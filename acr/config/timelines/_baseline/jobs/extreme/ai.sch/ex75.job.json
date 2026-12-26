@@ -19,31 +19,27 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows aligned to 120s Chain Stratagem cycle without untargetable downtime overlap.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.sch) to full Pos-based schedule covering [H1, H2] (40 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 40,
+        "positions": [
+          "H1",
+          "H2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 28 mitigation watches across p1-p4 (covering all Lethal/High mechanics including P3 p3_50048_1 with expedient and p3_50006_2 with seraphism, direct .Confirm on protraction/expedient, and usability-guarded handlers for aetherflow/fairy-bound skills).",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sch.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase-scoped ITimelineJobScript classes under TimelineScripts.Ex75.Scholar.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }

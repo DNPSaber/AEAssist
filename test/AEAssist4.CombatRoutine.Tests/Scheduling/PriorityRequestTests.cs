@@ -11,6 +11,35 @@ namespace AEAssist4.CombatRoutine.Tests;
 // 优先请求：校验与拒绝、同优先级按创建序、强制打断 plan、窗口关闭与取消的终态。
 public sealed class PriorityRequestTests
 {
+    [Theory]
+    [InlineData(InvocationKind.Resolver, 0)]
+    [InlineData(InvocationKind.Hotkey, 1)]
+    [InlineData(InvocationKind.PriorityRequestSource, 1)]
+    public void QueuedRotationAttacksRecheckTheFrozenTargetAfterItBecomesInvincible(InvocationKind kind, int expected)
+    {
+        var setup = Setup(idle: true);
+        var harness = new HeadlessCombatHarness();
+        harness.Entities[0] = harness.Entities[0] with { IsHostile = true };
+        var host = new HarnessExecutionHost();
+        var request = Template("attack") with { Target = ActionTarget.CurrentTarget };
+        Assert.True(harness.Publish(frame =>
+        {
+            var result = setup.Scheduler.SubmitPriorityRequest(request, setup.Rotation.SessionKey, setup.Scheduler.Epoch,
+                Invocation(setup.Rotation) with { Kind = kind }, frame, host, setup.Rotation);
+            Assert.Equal(PriorityRequestSubmitOutcome.Accepted, result.Outcome);
+        }));
+
+        harness.NowMs += 50;
+        harness.Entities.Add(harness.Entities[0] with { ObjectId = 8 });
+        harness.Entities[0] = harness.Entities[0] with { IsInvincible = true };
+        harness.CurrentTarget = new(8);
+        harness.Execute(setup.Scheduler, host, setup.Rotation, harness.OpenState() with { ActorId = 1 });
+        Assert.Equal(expected, host.Requests);
+        Assert.Equal(expected, setup.Scheduler.Attempts.Count);
+        if (expected > 0)
+            Assert.Equal(7UL, host.Target.ObjectId);
+    }
+
     [Fact]
     public void RejectsUnknownActionInvalidTargetAndStaleOwnerWithoutMutation()
     {
@@ -252,6 +281,7 @@ public sealed class PriorityRequestTests
         public string Name => "request";
         public string Author => "test";
         public ActionCatalog ActionCatalog { get; } = new([
+            new(new("attack"), ActionKind.Ogcd, 10, ActionTargetCompatibility.Hostile, false),
             new(new("one"), ActionKind.Ogcd, 1, ActionTargetCompatibility.Self, false),
             new(new("two"), ActionKind.Ogcd, 2, ActionTargetCompatibility.Self, false) { StartsBurst = true, IsOffensiveAoe = true }]);
         public IReadOnlyList<ResolverRegistration> ResolverRegistrations => burstResolver

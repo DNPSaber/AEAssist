@@ -293,6 +293,7 @@ internal static class SamuraiGcdRules
         {
             if (entity.ObjectId == primaryId
                 || entity.IsHostile != true
+                || entity.IsInvincible
                 || entity.IsDead == true
                 || entity.IsTargetable == false
                 || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in entity))

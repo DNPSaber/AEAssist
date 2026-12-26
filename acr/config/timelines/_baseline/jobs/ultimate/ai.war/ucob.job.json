@@ -32,73 +32,17 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined 52 mitigation/utility watches across 7 phases for Lv70 UCoB (removed Lv76 nascent_flash, cleared war-shake-personal overlap, resolved branch-p1-opt2 bloodwhetting CD collision, added .Confirm actionKey checks).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.war ucob timeline to 8-position Pos-based plan (117 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Ucob.Warrior covering 7 phases.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 117
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1-end_9909_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '巴哈姆特之爪' (p1-end@22051ms); p2_9909_1 uses bloodwhetting shortly after.",
-      "currentDefault": "Left uncovered; co-tank swap or healer spot shield."
-    },
-    {
-      "id": "uncovered-p3_9940_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '核爆吐息' (p3@35970ms).",
-      "currentDefault": "Left uncovered; covered by co-tank or thrill/rampart carryover."
-    },
-    {
-      "id": "uncovered-p3_9940_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '核爆吐息' (p3@133352ms).",
-      "currentDefault": "Left uncovered; co-tank/healer spot heal."
-    },
-    {
-      "id": "uncovered-p3_9940_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '核爆吐息' (p3@147609ms).",
-      "currentDefault": "Left uncovered; rampart/bloodwhetting reserved for Flatten 9941_3."
-    },
-    {
-      "id": "uncovered-p2-end_9939_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '灵灾之焰' (p2-end@13310ms) without war-shake-personal overlap.",
-      "currentDefault": "Left uncovered; co-tank/party mitigations (Teraflare)."
-    },
-    {
-      "id": "uncovered-p3_9942_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '十亿核爆' (p3@121991ms).",
-      "currentDefault": "Left uncovered; co-tank/party mitigations."
-    },
-    {
-      "id": "uncovered-p3_9912_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '天崩地裂' (p3@171658ms).",
-      "currentDefault": "Left uncovered; co-tank/party mitigations."
-    },
-    {
-      "id": "uncovered-p5_9964_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '无尽顿悟' (p5@0ms); phase entry precedes reprisal/shake_it_off window.",
-      "currentDefault": "Left uncovered; co-tank/party mitigations."
-    }
-  ]
+  "unresolved": []
 }

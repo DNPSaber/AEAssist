@@ -24,7 +24,9 @@
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'major'">$([MSBuild]::Add($(_VersionBaseMajor), 1)).0.0</CoreBuildVersion>
     <Version>$(CoreBuildVersion)</Version>
     <InformationalVersion>$(CoreBuildVersion)</InformationalVersion>
-    <CoreBuildDate Condition="'$(CoreBuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</CoreBuildDate>
+    <!-- 仅在 Release、显式发布版本或 -p:EmbedBuildDate=true 时写入构建日期，避免 Debug 增量构建跨 UTC 零点触发无意义重编。 -->
+    <EmbedBuildDate Condition="'$(EmbedBuildDate)' == '' And ('$(Configuration)' == 'Release' Or '$(AEAssistReleaseVersion)' != '')">true</EmbedBuildDate>
+    <CoreBuildDate Condition="'$(CoreBuildDate)' == '' And '$(EmbedBuildDate)' == 'true'">$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</CoreBuildDate>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -90,26 +92,38 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AssemblyMetadata Include="BuildDate" Value="$(CoreBuildDate)" />
+    <AssemblyMetadata Include="BuildDate" Value="$(CoreBuildDate)" Condition="'$(CoreBuildDate)' != ''" />
     <EmbeddedResource Include="Config\loc\*.json" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json"
+                      Condition="'$(SkipReleaseNotes)' != 'true' Or '$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or Exists('$(IntermediateOutputPath)release-notes.json')" />
   </ItemGroup>
 
   <!-- 由 Git 发布边界生成，内容不变时不改 release-notes.json 时间戳；Core 更新、离线 zip 共用一份。
-       常规增量构建用独立的 release-notes.stamp 跟踪 version.json、seed、脚本与 .git/HEAD（含分支 ref / packed-refs）新鲜度，
-       避免内容未变的提交后每次构建都重跑 node；strict 模式、显式 AEAssistReleaseVersion、缺少 release-notes.json 或无法定位 .git/HEAD（如 worktree）时强制重算。 -->
+       常规增量构建用独立的 release-notes.stamp 跟踪 version.json、seed、脚本与 .git/HEAD（支持 git worktree 的 gitdir: 文件与 commondir）新鲜度，
+       避免内容未变的提交后每次构建都重跑 node；开发内循环可传 -p:SkipReleaseNotes=true 跳过（strict 模式或显式 AEAssistReleaseVersion 下强制重算）。 -->
   <PropertyGroup>
     <_NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</_NotesNode>
     <_NotesNode Condition="'$(_NotesNode)' == ''">node</_NotesNode>
-    <_GitHeadPath>$(RepoRoot).git/HEAD</_GitHeadPath>
-    <_GitHeadContent Condition="Exists('$(_GitHeadPath)')">$([System.IO.File]::ReadAllText('$(_GitHeadPath)').Trim())</_GitHeadContent>
-    <_GitSymRefPath Condition="'$(_GitHeadContent)' != '' And $(_GitHeadContent.StartsWith('ref: '))">$(RepoRoot).git/$(_GitHeadContent.Substring(5).Trim())</_GitSymRefPath>
-    <_ReleaseNotesGitInputs Condition="Exists('$(_GitHeadPath)')">$(_GitHeadPath)</_ReleaseNotesGitInputs>
+    <_SkipReleaseNotesEffective Condition="'$(SkipReleaseNotes)' == 'true' And '$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == ''">true</_SkipReleaseNotesEffective>
+    <_GitEntryPath>$(RepoRoot).git</_GitEntryPath>
+    <_GitDirPath Condition="Exists('$(_GitEntryPath)/HEAD')">$(_GitEntryPath)</_GitDirPath>
+    <_GitFileText Condition="'$(_GitDirPath)' == '' And Exists('$(_GitEntryPath)')">$([System.IO.File]::ReadAllText('$(_GitEntryPath)').Trim())</_GitFileText>
+    <_GitDirRaw Condition="'$(_GitFileText)' != '' And $(_GitFileText.StartsWith('gitdir:'))">$(_GitFileText.Substring(7).Trim())</_GitDirRaw>
+    <_GitDirCombined Condition="'$(_GitDirRaw)' != ''">$([System.IO.Path]::Combine('$(RepoRoot)', '$(_GitDirRaw)'))</_GitDirCombined>
+    <_GitDirPath Condition="'$(_GitDirCombined)' != ''">$([System.IO.Path]::GetFullPath('$(_GitDirCombined)'))</_GitDirPath>
+    <_GitCommonDirRaw Condition="'$(_GitDirPath)' != '' And Exists('$(_GitDirPath)/commondir')">$([System.IO.File]::ReadAllText('$(_GitDirPath)/commondir').Trim())</_GitCommonDirRaw>
+    <_GitCommonDirCombined Condition="'$(_GitCommonDirRaw)' != ''">$([System.IO.Path]::Combine('$(_GitDirPath)', '$(_GitCommonDirRaw)'))</_GitCommonDirCombined>
+    <_GitCommonDirPath Condition="'$(_GitCommonDirCombined)' != ''">$([System.IO.Path]::GetFullPath('$(_GitCommonDirCombined)'))</_GitCommonDirPath>
+    <_GitCommonDirPath Condition="'$(_GitCommonDirPath)' == '' And '$(_GitDirPath)' != ''">$(_GitDirPath)</_GitCommonDirPath>
+    <_GitHeadPath Condition="'$(_GitDirPath)' != ''">$(_GitDirPath)/HEAD</_GitHeadPath>
+    <_GitHeadContent Condition="'$(_GitHeadPath)' != '' And Exists('$(_GitHeadPath)')">$([System.IO.File]::ReadAllText('$(_GitHeadPath)').Trim())</_GitHeadContent>
+    <_GitSymRefPath Condition="'$(_GitHeadContent)' != '' And $(_GitHeadContent.StartsWith('ref: '))">$(_GitCommonDirPath)/$(_GitHeadContent.Substring(5).Trim())</_GitSymRefPath>
+    <_ReleaseNotesGitInputs Condition="'$(_GitHeadPath)' != '' And Exists('$(_GitHeadPath)')">$(_GitHeadPath)</_ReleaseNotesGitInputs>
     <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And '$(_GitSymRefPath)' != '' And Exists('$(_GitSymRefPath)')">$(_ReleaseNotesGitInputs);$(_GitSymRefPath)</_ReleaseNotesGitInputs>
-    <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And Exists('$(RepoRoot).git/packed-refs')">$(_ReleaseNotesGitInputs);$(RepoRoot).git/packed-refs</_ReleaseNotesGitInputs>
+    <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And '$(_GitCommonDirPath)' != '' And Exists('$(_GitCommonDirPath)/packed-refs')">$(_ReleaseNotesGitInputs);$(_GitCommonDirPath)/packed-refs</_ReleaseNotesGitInputs>
   </PropertyGroup>
   <Target Name="GenerateReleaseNotes" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
-          Condition="'$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == '' And '$(_ReleaseNotesGitInputs)' != '' And Exists('$(IntermediateOutputPath)release-notes.json')"
+          Condition="'$(_SkipReleaseNotesEffective)' != 'true' And '$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == '' And '$(_ReleaseNotesGitInputs)' != '' And Exists('$(IntermediateOutputPath)release-notes.json')"
           Inputs="$(AEAssistVersionFile);$(RepoRoot)tools/release-notes.seed.json;$(RepoRoot)tools/generate-release-notes.mjs;$(RepoRoot)tools/commit-policy.mjs;$(_ReleaseNotesGitInputs)"
           Outputs="$(IntermediateOutputPath)release-notes.stamp">
     <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
@@ -119,7 +133,7 @@
     </ItemGroup>
   </Target>
   <Target Name="GenerateReleaseNotesUnconditional" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
-          Condition="'$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or '$(_ReleaseNotesGitInputs)' == '' Or !Exists('$(IntermediateOutputPath)release-notes.json')">
+          Condition="'$(_SkipReleaseNotesEffective)' != 'true' And ('$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or '$(_ReleaseNotesGitInputs)' == '' Or !Exists('$(IntermediateOutputPath)release-notes.json'))">
     <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
     <Touch Files="$(IntermediateOutputPath)release-notes.stamp" AlwaysCreate="true" />
     <ItemGroup>

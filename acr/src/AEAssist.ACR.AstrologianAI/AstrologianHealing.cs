@@ -172,7 +172,7 @@ internal static class AstrologianHealing
             {
                 if (CanActivateHoroscope(frame))
                     return IntentBuild.Ogcd(Horoscope.Key, target: ActionTarget.Self);
-                if (!holdDungeonBurst && !star.Linked && AstrologianStar.CanPlace(frame) && AstrologianStar.TargetPosition(frame, star.WaitOnTrash) is { } starPos)
+                if (!holdDungeonBurst && !star.Linked && AstrologianStar.CanPlace(frame) && AstrologianStar.TargetPosition(frame, star.WaitOnTrash, forHealing: true) is { } starPos)
                     return IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(starPos));
             }
         }
@@ -196,7 +196,7 @@ internal static class AstrologianHealing
 
         // 普通模式下可为团伤预放，所有地星都落在当前敌人脚下。
         if (heal && !holdDungeonBurst && !star.Linked && incomingParty && partyImpactMs is >= 3_500 and <= 12_000
-            && AstrologianStar.CanPlace(frame) && AstrologianStar.TargetPosition(frame, star.WaitOnTrash) is { } ground)
+            && AstrologianStar.CanPlace(frame) && AstrologianStar.TargetPosition(frame, star.WaitOnTrash, forHealing: true) is { } ground)
             return IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(ground));
 
         // 死刑前瞻单保：敌方读条或时间轴死刑在 4.5s 内落地时，先给目标坦克挂擢升/交错。

@@ -10,12 +10,15 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
 
-        plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音：开场高伤魔法 AOE，提前挂昏乱减轻团队治疗压力", "P1 Killer Voice (Magical Raidwide / High) - Addle (party magic mitigation) [opener]")
+        plan.OnMechanic("p1", "p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魅亡之音 (魔法全屏/高伤) · 昏乱(魔法团减)", "[D4] P1 Killer Voice (Magical Raidwide/High) - Addle (magic party mitigation)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("硬核之声：致命魔法高伤判定，开启魔罩吸收 30% 最大生命伤害", "P1 Hardcore (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 共振波 (魔法多段/中伤) · 魔罩个人护盾", "[D4] P1 Blast Beat (Magical MultiHit/Med, 12 hits) - Manaward (AoE personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }

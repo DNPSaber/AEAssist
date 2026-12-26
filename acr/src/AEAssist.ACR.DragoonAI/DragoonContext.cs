@@ -200,7 +200,6 @@ internal readonly ref struct DragoonOgcdContext(
     public long LanceChargeCd => DragoonPolicy.Cooldown(Frame, LanceCharge);
     public long BattleLitanyCd => DragoonPolicy.Cooldown(Frame, BattleLitany);
     public long GeirskogulCd => DragoonPolicy.Cooldown(Frame, Geirskogul);
-    public bool HasPartyLitany => DragoonPolicy.HasStatus(Frame, BattleLitanyStatus);
     public long LifeSurgeLeft => DragoonPolicy.Remaining(Frame, LifeSurgeStatus);
     public long StarcrossLeft => DragoonPolicy.Remaining(Frame, StarcrossReadyStatus);
     public long NastrondLeft => DragoonPolicy.Remaining(Frame, NastrondReadyStatus);
@@ -265,7 +264,6 @@ internal readonly ref struct DragoonOgcdContext(
         && !Frame.BurstDisabled
         && !HoldLongTrashBurst
         && !LitanyBurstHold
-        && !HasPartyLitany
         && FightRemainingMs > 8_000
         && BattleLitanyLeft == 0
         && BattleLitanyCd is > 0 and <= 6_000;
@@ -298,7 +296,6 @@ internal readonly ref struct DragoonOgcdContext(
         && !HoldLongTrashBurst
         && !DowntimeBurstHold
         && !LitanyBurstHold
-        && !HasPartyLitany
         && FightRemainingMs > 8_000
         && BattleLitanyLeft == 0
         && BattleLitanyWaitUntilReadyMs <= DragoonPolicy.CoreBuffWaitMs;

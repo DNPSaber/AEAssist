@@ -19,66 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Bound to ex75 encounter schedule (territoryId=1362, hash=472a098cea8f5a28, 4 phases).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.rpr) to full Pos-based schedule covering [D1, D2] (8 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "job-profile-and-api",
-      "claim": "Scheduled 120s/60s burst windows (9 allowed, 0 holds) and 11 confirmed arcane_crest watches (30s CD) covering Lethal/High Magical Raidwides and MultiHits; mit.party.feint omitted because ex75 raidwides/tankbusters are Magical while profile specifies effectiveDamageTypes=[Physical].",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/job-profiles/reaper.json",
-        "Output/Release/ACR/ReaperAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rpr.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "cooldown-constrained",
-      "detail": "High MultiHit '核心熔毁' (p1@51216ms impact) occurs 19.7s after Lethal Raidwide '回归重波动' (arcane_crest 30s CD).",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "cooldown-constrained",
-      "detail": "High Raidwide '集束波动' (p1@123269ms impact) is 11.2s before Lethal Raidwide '深度冻结'; arcane_crest is prioritized for '深度冻结'.",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_50049_2",
-      "kind": "cooldown-constrained",
-      "detail": "Lethal Raidwide '流星雨' (p1@141674ms impact) occurs 7.2s after Lethal Raidwide '深度冻结' (already covered by arcane_crest).",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "cooldown-constrained",
-      "detail": "High Raidwide '暗影神圣' (p3@72443ms impact) is 16.3s before Lethal Raidwide '回归重波动'; arcane_crest is prioritized for '回归重波动'.",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "cooldown-constrained",
-      "detail": "High MultiHit '零次元' (p3@99527ms impact) occurs 10.8s after Lethal Raidwide '回归重波动' (arcane_crest 30s CD).",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "cooldown-constrained",
-      "detail": "High MultiHit '爆炸' (p3@147760ms impact) occurs 23.1s after '核心熔毁' (arcane_crest 30s CD).",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "cooldown-constrained",
-      "detail": "High MultiHit '爆炸' (p3@154482ms impact) occurs 29.8s after '核心熔毁' (margin < 0s with 2000ms leadMs); arcane_crest is saved for '至高无上' at 170536ms.",
-      "currentDefault": "Covered by party healer/tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

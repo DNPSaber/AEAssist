@@ -376,6 +376,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
             Arena = perception.Arena,
             ActiveHazards = activeHazards,
             ActiveHazardMeta = mergedMeta,
+            ActiveGazes = sink.Gazes,
             EngineOwnedActionIds = sink.EngineOwnedActionIds,
             KnownRaidwideActionIds = sink.KnownRaidwideActionIds,
             KnownSpreadActionIds = sink.KnownSpreadActionIds,

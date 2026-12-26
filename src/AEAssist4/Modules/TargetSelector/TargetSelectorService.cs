@@ -6,7 +6,6 @@ using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
-using AEAssist4.Framework.OnlineData;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.TargetSelector;
@@ -17,7 +16,6 @@ internal sealed class TargetSelectorService(
     Configuration configuration,
     IMemApiTarget targets,
     IEnumerable<IDutyTargetRule> dutyRules,
-    OnlineDataCenter? onlineData = null,
     CombatTimelineService? timeline = null,
     StatusDamageGate? statusDamageGate = null,
     MechanicsWorldHintsChannel? mechanicsHints = null,
@@ -32,7 +30,6 @@ internal sealed class TargetSelectorService(
     private const float DefaultDirectionalParryHalfAngleRad = MathF.PI * 0.25f;
 
     private readonly EnemyTargetRanker _ranker = new(MergeDutyRules(dutyRules, builtInCatalog?.Rules), targets.CanAttackUnflaggedBattleNpc);
-    private readonly Func<IReadOnlySet<uint>?>? _invincibleStatus = onlineData is null ? null : () => onlineData.InvincibleStatus;
     private readonly StatusDamageGate? _statusDamageGate = statusDamageGate;
     private readonly HashSet<ulong> _statusGateBypassBuffer = new(8);
     private HashSet<ulong> _excludedTargets = [];
@@ -88,11 +85,6 @@ internal sealed class TargetSelectorService(
     public bool LastSwitchTriggeredByDutyRule => _lastSwitchTriggeredByDutyRule;
     public string? LastSwitchDutyRuleNameKey => _lastSwitchDutyRuleNameKey;
     public bool IsExternalAutoTargetSuspended => _externalAutoTargetSuspended;
-
-    internal TargetSelectorService(Configuration configuration, IMemApiTarget targets, IEnumerable<IDutyTargetRule> dutyRules,
-        Func<IReadOnlySet<uint>?> invincibleStatus, IMechanicPriorityTargetSource? priorityTargetSource = null)
-        : this(configuration, targets, dutyRules, priorityTargetSource: priorityTargetSource)
-        => _invincibleStatus = invincibleStatus;
 
     internal static IEnumerable<IDutyTargetRule> MergeDutyRules(
         IEnumerable<IDutyTargetRule> dutyRules,
@@ -369,10 +361,11 @@ internal sealed class TargetSelectorService(
         if (keepCurrentHardTarget && !canScoreAoe && !hasActiveRequestedTarget)
             return false;
 
-        // 脱战且视野内没有任何敌对实体时，跳过全量 512 状态与 256 实体的排除扫描。
+        // Neutral duty targets may be protected even before combat starts.
         var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
         var exclusionsChanged = false;
-        if (inCombat || HasHostileEntity(frame.Entities.Span))
+        _nextBlockedTargets.Clear();
+        if (inCombat || HasHostileOrInvincibleEntity(frame.Entities.Span))
         {
             // 排除目标变化后立即重评硬目标和上一发 AoE 的覆盖范围。
             exclusionsChanged = RefreshExcludedTargets(frame, settings);
@@ -1069,12 +1062,12 @@ internal sealed class TargetSelectorService(
         return count;
     }
 
-    private static bool HasHostileEntity(ReadOnlySpan<EntitySnapshot> entities)
+    private static bool HasHostileOrInvincibleEntity(ReadOnlySpan<EntitySnapshot> entities)
     {
         for (var i = 0; i < entities.Length; i++)
         {
             ref readonly var entity = ref entities[i];
-            if (entity.Category == CombatEntityCategory.Hostile || entity.IsHostile == true)
+            if (entity.Category == CombatEntityCategory.Hostile || entity.IsHostile == true || entity.IsInvincible)
                 return true;
         }
         return false;
@@ -1084,14 +1077,15 @@ internal sealed class TargetSelectorService(
     {
         _nextExcludedTargets.Clear();
         _nextPreferredTargets.Clear();
-        if (_invincibleStatus?.Invoke() is { } statusIds)
-            foreach (ref readonly var status in frame.Statuses.Span)
-                if (statusIds.Contains(status.StatusId))
-                    _nextExcludedTargets.Add(status.TargetObjectId);
         foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            // Temporary blocks allow a switch, but never clear the target on their own.
+            if (entity.IsInvincible)
+                _nextBlockedTargets.Add(entity.ObjectId);
             if (entity.CurrentHp == 1 || settings.ExcludeIgnoreMarkedTargets && entity.HasIgnoreMarker
                 || settings.ExcludeTrainingDummies && entity.IsDummy == true)
                 _nextExcludedTargets.Add(entity.ObjectId);
+        }
         if (_statusDamageGate is not null)
         {
             _statusGateBypassBuffer.Clear();
@@ -1396,7 +1390,6 @@ internal sealed class TargetSelectorService(
 
     private bool RefreshBlockedTargets(in CombatFrame frame, long now)
     {
-        _nextBlockedTargets.Clear();
         foreach (ref readonly var entry in frame.BlockedTargets.Span)
             if (entry.ExpiresAtMs > now)
                 _nextBlockedTargets.Add(entry.ObjectId);

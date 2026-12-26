@@ -1,8 +1,10 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
 using AEAssist4.Simulator.Mocks;
+using AEAssist4.TargetSelector;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
@@ -157,6 +159,187 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     }
 
     [Fact]
+    public void ChortReturnsAnOuterRingPullToSafetyBeforeBleeding()
+    {
+        using var loaded = CompileDutyScript("data/duties/scripts/d13the_clyteum/D13theClyteumEncounterScript.cs", out var cache);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var gate = new BossArenaGate();
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var center = new Vector2(660f, -141f);
+            var entrance = new Vector2(659.998f, -123.003f);
+
+            SolverResult Advance(long now, Vector2 position, uint wallState = 0, bool casting = false,
+                uint bleed = 0, bool inCombat = true, bool? bossInCombat = null)
+            {
+                if (!inCombat)
+                {
+                    // A non-wipe combat end preserves the active boss script.
+                    tracker.Reset();
+                    gate.Reset();
+                }
+
+                CombatEvent[] events = wallState == 0 ? [] :
+                    [new(CombatEventKind.MapEffect, 0UL, wallState, now, 2, (ulong)now, AuxiliaryValue: 0x0Bu)];
+                var boss = MakeBoss(BossId, 19519u, new Vector3(center.X, -15f, center.Y));
+                var frame = new CombatFrame
+                {
+                    Header = new CombatFrameHeader(now, 1345u, 1UL),
+                    Player = MakePlayer(new Vector3(position.X, -15f, position.Y)) with { InCombat = inCombat },
+                    Entities = new[] { boss with { InCombat = bossInCombat ?? inCombat } },
+                    Statuses = bleed != 0
+                        ? new[] { new StatusSnapshot(LocalPlayerId, bleed, 0UL, 14973L, null) }
+                        : ReadOnlyMemory<StatusSnapshot>.Empty,
+                    Events = new CombatEventBatch(now - 16, now, new EventLoss(EventLossKind.Complete, null), events)
+                };
+                gate.Observe(in frame);
+                var world = tracker.ProcessFrame(in frame, script.SyncActiveBoss(in frame));
+                sink.BeginFrame(world.NowSec);
+                script.Update(in world);
+                script.Emit(in world, sink);
+                Assert.Equal(inCombat, gate.Allows(sink.ArenaBounds, position));
+                if (!inCombat)
+                    return default;
+
+                var player = new SolverPlayerState
+                {
+                    Position = position,
+                    MoveSpeedYalmsPerSec = 6f,
+                    IsCasting = casting,
+                    RemainingCastSec = casting ? 2f : 0f,
+                    EffectiveGcdSec = 2.5f
+                };
+                return solver.Solve(workspace, WalkableDomain.FromArena(sink.ArenaBounds), sink.Hazards,
+                    GoalSpec.None(), player, world.NowSec, SolverConfig.CasterTurret);
+            }
+
+            var pull = Advance(1000, entrance);
+            Assert.True(pull.MovePermittedNow);
+            Assert.True(Vector2.Distance(pull.TargetPoint, center) < 15f);
+            Assert.False(Advance(1016, entrance, casting: true).MustInterruptCast);
+
+            var wall = Advance(9779, entrance, 0x00020001u, casting: true);
+            Assert.True(wall.MovePermittedNow);
+            Assert.True(wall.MustInterruptCast);
+            Assert.True(Vector2.Distance(wall.TargetPoint, center) < 15f);
+            Assert.True(Vector2.Distance(wall.NextWaypoint, center) < Vector2.Distance(entrance, center));
+            Assert.False(Advance(20026, new Vector2(663.703f, -127.253f), bleed: 3078u).PlanNeedsMove);
+
+            Advance(135342, center, 0x00080004u);
+            gate.Reset();
+            Assert.True(Advance(135500, entrance).MovePermittedNow);
+
+            script.ResetRun();
+            gate.Reset();
+            Assert.True(Advance(136000, entrance, 0x00020001u).MovePermittedNow);
+            Assert.True(Advance(136016, entrance, casting: true).MustInterruptCast);
+
+            script.ResetRun();
+            gate.Reset();
+            Assert.True(Advance(137000, entrance, bleed: 3077u).MovePermittedNow);
+            Assert.True(Advance(137016, entrance, casting: true, bleed: 3077u).MustInterruptCast);
+
+            Advance(138000, entrance, 0x00080004u, inCombat: false);
+            Assert.True(Advance(139000, entrance, 0x00020001u).MovePermittedNow);
+            Assert.True(Advance(139016, entrance, casting: true).MustInterruptCast);
+
+            // The party is still fighting. Re-enter the active ring without another map event.
+            Advance(140000, entrance, inCombat: false, bossInCombat: true);
+            Assert.True(Advance(141000, entrance).MovePermittedNow);
+            Assert.True(Advance(141016, entrance, casting: true).MustInterruptCast);
+
+            // Chort also disengaged, but no ring removal event arrived.
+            Advance(142000, entrance, inCombat: false);
+            Assert.True(Advance(143000, entrance).MovePermittedNow);
+            Assert.False(Advance(143016, entrance, casting: true).MustInterruptCast);
+
+            Advance(144000, entrance, inCombat: false);
+            Assert.True(Advance(145000, entrance, bleed: 3077u).MovePermittedNow);
+            Assert.True(Advance(145016, entrance, casting: true, bleed: 3077u).MustInterruptCast);
+        }
+        finally
+        {
+            TryDeleteTempDir(cache);
+        }
+    }
+
+    [Fact]
+    public void YolAimsTheConeAtTheMarkedAllyUntilTheActionResolves()
+    {
+        using var loaded = CompileDutyScript("data/duties/scripts/d03bardams_mettle/D03bardamsMettleEncounterScript.cs", out var cache);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var player = new Vector3(37.712f, 0f, -484.104f);
+            var ally = new Vector3(16.22f, 0f, -479.912f);
+            var yol = MakeBoss(BossId, 6822u, new Vector3(23.972f, 0f, -475.517f)) with { IsTargetable = false };
+            var add = MakeBoss(CloneId, 0x1AA7u, new Vector3(24f, 0f, -470f));
+
+            void Advance(long now, EntitySnapshot enemy, params CombatEvent[] events)
+            {
+                var frame = new CombatFrame
+                {
+                    Header = new CombatFrameHeader(now, 1143u, 1UL),
+                    Player = MakePlayer(player),
+                    Entities = new[] { enemy, MakeAllyEntity(Ally1Id, ally, JobRole.Healer) },
+                    Party = new[]
+                    {
+                        MakePartyMember(1, LocalPlayerId, player, JobId.BlackMage, JobRole.MagicDps),
+                        MakePartyMember(2, Ally1Id, ally, JobId.WhiteMage, JobRole.Healer)
+                    },
+                    Events = new CombatEventBatch(now - 16, now, new EventLoss(EventLossKind.Complete, null), events)
+                };
+                var module = script.SyncActiveBoss(in frame);
+                var world = tracker.ProcessFrame(in frame, module);
+                sink.BeginFrame(world.NowSec);
+                script.Update(in world);
+                script.Emit(in world, sink);
+            }
+
+            var mark = new CombatEvent(CombatEventKind.Headmarker, Ally1Id, 16u, 1000, 2, 1, TargetObjectId: Ally1Id);
+            Advance(1000, yol, mark);
+            var cone = Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(7951u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(HazardKind.Cone, cone.Kind);
+            Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
+            Assert.Equal(Ally1Id, cone.OwnerEntityId);
+            Assert.Equal(new Vector2(23.972f, -475.517f), cone.Origin);
+            Assert.True(cone.SignedDistance(new Vector2(ally.X, ally.Z)) < 0f);
+            Assert.True(cone.SignedDistance(new Vector2(player.X, player.Z)) > 0f);
+            Assert.InRange(5.328f, cone.StartSec, cone.EndSec);
+
+            ally = new Vector3(35.463f, 0f, -487.634f);
+            Advance(6313, yol, new CombatEvent(CombatEventKind.ActionEffect, CloneId, 7951u, 6313, 2, 2, LocalPlayerId));
+            cone = Assert.Single(sink.Hazards.ToArray());
+            Assert.InRange(cone.FacingRadians, 2.38f, 2.39f);
+            Assert.True(cone.SignedDistance(new Vector2(player.X, player.Z)) < 0f);
+            Advance(6328, yol, new CombatEvent(CombatEventKind.ActionEffect, BossId, 7951u, 6328, 2, 3, LocalPlayerId));
+            Assert.True(sink.Hazards.IsEmpty);
+
+            Advance(7000, yol, new CombatEvent(CombatEventKind.Headmarker, LocalPlayerId, 16u, 7000, 2, 4, LocalPlayerId));
+            Assert.True(sink.Hazards.IsEmpty);
+            Advance(8000, add, mark with { ObservedAtMs = 8000, SourceSequence = 5 });
+            Assert.True(sink.Hazards.IsEmpty);
+            Advance(8100, yol);
+            Assert.Single(sink.Hazards.ToArray());
+            Advance(8200, add);
+            Assert.True(sink.Hazards.IsEmpty);
+            Advance(14000, yol);
+            Assert.True(sink.Hazards.IsEmpty);
+        }
+        finally
+        {
+            TryDeleteTempDir(cache);
+        }
+    }
+
+    [Fact]
     public void UnscriptedMultiAllyHeadmarkerSpreadsPromoteImmediatelyThroughCooperativeHazardResolver()
     {
         var sensor = new AutoHazardSensor(CreateEmptyActionGeometryData());
@@ -206,6 +389,69 @@ public sealed class CrossDutySensorAndScriptRegressionTests
         Assert.Equal(2, output.ResolvedHazardCount);
         Assert.Equal(HazardCertainty.DeterministicStatic, resolved[0].Certainty);
         Assert.Equal(HazardCertainty.DeterministicStatic, resolved[1].Certainty);
+    }
+
+    [Fact]
+    public void BardamTrialReleasesForbiddenTargetsBeforeTheNextTrashPull()
+    {
+        using var loaded = CompileDutyScript("data/duties/scripts/d03bardams_mettle/D03bardamsMettleEncounterScript.cs", out var cache);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var targets = DispatchProxyStub.Create<IMemApiTarget>((method, _) =>
+                method.Name == nameof(IMemApiTarget.TrySetHostileTarget) ? true : DispatchProxyStub.Default(method.ReturnType));
+            var selector = new TargetSelectorService(
+                new Configuration { TargetSelector = new() { Enabled = true, KeepCurrentTarget = true } },
+                targets, [], priorityTargetSource: sink);
+
+            CombatFrame Advance(long now, Vector3 position, bool inCombat, params EntitySnapshot[] enemies)
+            {
+                var frame = new CombatFrame
+                {
+                    Header = new CombatFrameHeader(now, 1143u, 1UL),
+                    Encounter = new EncounterSnapshot(inCombat, now, null, 1143, 240, DutyState.InProgress, 1, false, true, false, 66),
+                    Player = MakePlayer(position) with { InCombat = inCombat, JobId = JobId.Bard, Role = JobRole.RangedDps },
+                    Entities = enemies,
+                    EnemyList = new EnemyListSnapshot(Availability.Available, enemies.Select(e => new EnemyListEntry(e.ObjectId, 1)).ToArray())
+                };
+                var module = script.SyncActiveBoss(in frame);
+                var world = tracker.ProcessFrame(in frame, module);
+                sink.BeginFrame(world.NowSec);
+                script.Update(in world);
+                script.Emit(in world, sink);
+                return frame;
+            }
+
+            var center = new Vector3(-28.5f, 0, -14.2f);
+            var trial = Advance(1000, center, true, MakeBoss(BossId, 6821, center));
+            Assert.True(sink.ForbidAllTargets);
+            Assert.False(selector.TrySelectTarget(in trial, out _));
+            Advance(2000, center, true);
+            Assert.True(sink.ForbidAllTargets);
+            Advance(2500, new Vector3(-44.331f, 0, -206.875f), true);
+            Assert.True(sink.ForbidAllTargets);
+            Advance(3000, new Vector3(-26.499f, 0, -31.821f), false);
+            Assert.True(sink.ForbidAllTargets);
+            Advance(5000, new Vector3(-44.331f, 0, -206.875f), false);
+            Assert.False(sink.ForbidAllTargets);
+
+            var trash = MakeBoss(CloneId, 7016, new Vector3(25.409f, 0, -346.637f)) with { IsBoss = false };
+            var pull = Advance(6000, new Vector3(25.751f, 0, -326.593f), true, trash);
+            Assert.True(selector.TrySelectTarget(in pull, out var selected));
+            Assert.Equal(CloneId, selected);
+            Assert.False(sink.ForbidAllTargets);
+
+            var yol = new Vector3(24, 0, -475.7f);
+            Advance(8000, yol, true, MakeBoss(BossId, 6822, yol));
+            Assert.True(sink.HasArenaBounds);
+            Assert.Equal(new Vector2(24, -475.7f), sink.ArenaBounds.Center);
+        }
+        finally
+        {
+            TryDeleteTempDir(cache);
+        }
     }
 
     [Fact]
@@ -364,6 +610,94 @@ public sealed class CrossDutySensorAndScriptRegressionTests
             {
                 TryDeleteTempDir(cacheDir);
             }
+        }
+    }
+
+    [Fact]
+    public void M5nDeepCutDualTankHeadmarkersAimFromBossTowardEachTankAndClearOnActionEffect()
+    {
+        using var loaded = CompileDutyScript(
+            Path.Combine("data", "duties", "scripts", "m05ndancinggreen", "M05ndancinggreenEncounterScript.cs"),
+            out var cacheDir);
+        try
+        {
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var mod = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+
+            const ulong mtId = Ally1Id;
+            const ulong stId = Ally2Id;
+            var bossPos = new Vector3(100f, 0f, 100f);
+            var mtPos = new Vector3(100f, 0f, 90f);   // 正北：Boss -> MT 朝向 PI
+            var stPos = new Vector3(110f, 0f, 100f);  // 正东：Boss -> ST 朝向 PI/2
+            var selfPos = new Vector3(100f, 0f, 108f);
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(10_000L, 1256u, 1UL),
+                Player = MakePlayer(selfPos),
+                Entities = new[]
+                {
+                    MakeBoss(BossId, 0x47B6u, bossPos),
+                    MakeAllyEntity(mtId, mtPos, JobRole.Tank),
+                    MakeAllyEntity(stId, stPos, JobRole.Tank)
+                },
+                Party = new[]
+                {
+                    MakePartyMember(1, LocalPlayerId, selfPos, JobId.BlackMage, JobRole.MagicDps),
+                    MakePartyMember(2, mtId, mtPos, JobId.Paladin, JobRole.Tank),
+                    MakePartyMember(3, stId, stPos, JobId.Warrior, JobRole.Tank)
+                },
+                Events = new CombatEventBatch(9_984L, 10_000L, new EventLoss(EventLossKind.Complete, null),
+                    new CombatEvent[]
+                    {
+                        new(CombatEventKind.Headmarker, mtId, 471u, 10_000L, SourceOrdinal: 2, SourceSequence: 1, TargetObjectId: mtId),
+                        new(CombatEventKind.Headmarker, stId, 471u, 10_000L, SourceOrdinal: 2, SourceSequence: 2, TargetObjectId: stId)
+                    })
+            };
+
+            var w1 = tracker.ProcessFrame(in frame, mod);
+            sink.BeginFrame(w1.NowSec);
+            mod.Update(in w1);
+            mod.Emit(in w1, sink);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            var mtCone = Assert.Single(sink.Hazards.ToArray(), h => h.OwnerEntityId == mtId);
+            var stCone = Assert.Single(sink.Hazards.ToArray(), h => h.OwnerEntityId == stId);
+
+            // 扇形原点必须在 Boss (100,100)，而不是坦克脚下。
+            Assert.Equal(new Vector2(100f, 100f), mtCone.Origin);
+            Assert.Equal(new Vector2(100f, 100f), stCone.Origin);
+            Assert.Equal(HazardKind.Cone, mtCone.Kind);
+            Assert.Equal(HazardKind.Cone, stCone.Kind);
+            // MT 在正北 (100,90)：Boss -> MT 方向应覆盖 MT、不覆盖 Boss 南侧玩家。
+            Assert.True(mtCone.SignedDistance(new Vector2(mtPos.X, mtPos.Z)) < 0f);
+            Assert.True(mtCone.SignedDistance(new Vector2(selfPos.X, selfPos.Z)) > 0f);
+            Assert.Equal(MathF.PI, MathF.Abs(mtCone.FacingRadians), precision: 3);
+            // ST 在正东 (110,100)：Boss -> ST 方向应覆盖 ST、不覆盖 Boss 南侧玩家。
+            Assert.True(stCone.SignedDistance(new Vector2(stPos.X, stPos.Z)) < 0f);
+            Assert.True(stCone.SignedDistance(new Vector2(selfPos.X, selfPos.Z)) > 0f);
+            Assert.Equal(MathF.PI * 0.5f, stCone.FacingRadians, precision: 3);
+
+            // 结算 ActionEffect(Boss, 42695) 后应立即清空两条引导扇形。
+            var hitFrame = frame with
+            {
+                Header = new CombatFrameHeader(15_700L, 1256u, 1UL),
+                Events = new CombatEventBatch(15_684L, 15_700L, new EventLoss(EventLossKind.Complete, null),
+                    new CombatEvent[]
+                    {
+                        new(CombatEventKind.ActionEffect, BossId, 42695u, 15_700L, SourceOrdinal: 2, SourceSequence: 3, TargetObjectId: mtId)
+                    })
+            };
+            var w2 = tracker.ProcessFrame(in hitFrame, mod);
+            sink.BeginFrame(w2.NowSec);
+            mod.Update(in w2);
+            mod.Emit(in w2, sink);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
         }
     }
 }

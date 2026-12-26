@@ -10,7 +10,5 @@ public sealed class P06_P5EndScript : ITimelineJobScript
 
         plan.HoldBurstWindow("p5-end", 6_670, 77_913);
         plan.AllowBurstWindow("p5-end", 77_913, 81_430);
-
-
     }
 }

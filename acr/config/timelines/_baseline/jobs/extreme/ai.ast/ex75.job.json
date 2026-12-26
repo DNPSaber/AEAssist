@@ -19,69 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 allowed burst windows across p1..p4 aligned to 120s Divination cycle with zero downtime overlap.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.ast) to full Pos-based schedule covering [H1, H2] (27 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/astrologian.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 27,
+        "positions": [
+          "H1",
+          "H2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 22 mitigation watches across p1..p4 using L5-verified instant oGCD commands (exaltation, celestial_intersection, collective_unconscious, neutral_sect), prioritizing Lethal raidwides (p1_49984_1, p1_50044_1, p3_49984_1) and branch-p2-opt1 entry offset.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/astrologian.json",
-        "Output/Release/ACR/AstrologianAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts (TimelineScripts.Ex75.Astrologian) with Chinese notes, verified single-cast Confirm() checks, and zero L1-L5 errors/warnings.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.ast.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '集束波动' (p1@123269ms) left uncovered to reserve collective_unconscious for Lethal p1_50044_1.",
-      "currentDefault": "Cover with co-healer / tank party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50049_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '流星雨' (p1@136673ms) follows 8.2s after p1_50044_1 ('深度冻结'), benefiting from collective_unconscious duration/HoT applied on p1_50044_1.",
-      "currentDefault": "Co-healer/party mitigation recommended alongside collective_unconscious HoT."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '零次元' (p3@99527ms) left uncovered: collective_unconscious is on CD from Lethal p3_49984_1 and neutral_sect is on CD from p3_50046_1.",
-      "currentDefault": "Cover with co-healer / tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '核心熔毁' (p3@119157ms) left uncovered: all non-auto-cast AST party mitigations are on cooldown.",
-      "currentDefault": "Cover with co-healer / tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '爆炸' (p3@147760ms) left uncovered to reserve collective_unconscious for p3_49972_2 with safe perturbation margin.",
-      "currentDefault": "Cover with co-healer / tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '爆炸' (p3@154482ms) left uncovered: neutral_sect is on CD from p3_50046_1.",
-      "currentDefault": "Cover with co-healer / tank party mitigation."
-    }
-  ]
+  "unresolved": []
 }

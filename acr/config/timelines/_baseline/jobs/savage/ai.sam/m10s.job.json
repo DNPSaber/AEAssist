@@ -19,73 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-alignment",
-      "claim": "Aligned 10 burst windows and 29 mitigation watches to m10s phase graph with 0 downtime overlap and 0 CD conflicts.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-strategy",
-      "claim": "Assigned mit.party.feint strictly to targetable Physical hits (90s CD), util.anti_kb to Knockback checks (120s CD), and prioritized mit.self.tengentsu (15s CD) for Lethal/High Raidwide and TankBuster mechanics with actionKey confirmation.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/job-profiles/samurai.json",
-        "Output/Release/ACR/SamuraiAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_48639_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High TankBuster '攻击' (p1@17955ms): within 15s CD of p1_48639_1 tengentsu.",
-      "currentDefault": "Left to tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_46525_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High TankBuster '浪顶炽火' (p1@37466ms): within 15s CD of p1_46523_1 tengentsu.",
-      "currentDefault": "Left to tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p1_48639_3",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High TankBuster '攻击' (p1@44995ms): within 15s CD of p1_46523_1 tengentsu.",
-      "currentDefault": "Left to tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical Medium Knockback '深海冲击' (p2@42494ms): within 120s CD of p2_46540_1 util.anti_kb.",
-      "currentDefault": "Knockback immunity prioritized for p2_46540_1 惊涛骇浪; handle positioning for 深海冲击."
-    },
-    {
-      "id": "uncovered-p3_46585_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High TankBuster '立式火浪' (p3@16262ms): within 15s CD of p3_46586_1 Lethal TankBuster.",
-      "currentDefault": "Tengentsu prioritized for p3_46586_1 Lethal TankBuster."
-    },
-    {
-      "id": "uncovered-p3_47391_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High TankBuster '腾火踏浪' (p3@103968ms) and p3_47393_1 (p3@108106ms): consecutive hits within 15s CD of p3_47390_1 tengentsu.",
-      "currentDefault": "Left to tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High TankBuster '攻击' (p3@126099ms): within 15s CD of p3_46538_1 High Raidwide tengentsu.",
-      "currentDefault": "Tengentsu prioritized for p3_46538_1 High Raidwide; Feint active from p3_44486_1."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical Medium Knockback '攻击' (p3@121703ms) and p3_48639_10 (p3@135489ms): within 120s CD of p3_48639_8 util.anti_kb.",
-      "currentDefault": "Only one Knockback per 120s can be covered by Arm's Length."
-    }
-  ]
+  "unresolved": []
 }

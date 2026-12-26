@@ -12,25 +12,32 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 121991, 127517);
         plan.AllowBurstWindow("p3", 238260, 245585);
 
-        plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆 #1（进军后致命AOE交策动）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p3", "p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 十亿核爆（Magical/Raidwide/Lethal）· 策动团减（Lv56）", "[D3] P3 Gigaflare (Magical Raidwide / Lethal) - Tactician (party mit, Lv56)")
             .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地 #3（黑炎后死刑交武装解除）", "P3 Flatten (Physical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap]")
+        plan.OnMechanic("p3", "p3_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 天崩地裂（Magical/Raidwide/Lethal）· 策动团减（Lv56）", "[D3] P3 Heavensfall (Magical Raidwide / Lethal) - Tactician (party mit, Lv56)")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 十亿核爆 · 武装解除（Lv62）", "[D3] P3 Gigaflare - Dismantle (Lv62)")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 天崩地裂（天地后致命AOE交策动）", "P3 Heavensfall (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地 #4（群龙后死刑交武装解除）", "P3 Flatten (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
+        plan.OnMechanic("p3", "p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 十亿核爆 · 武装解除（Lv62）", "[D3] P3 Gigaflare - Dismantle (Lv62)")
             .UseCommand("mit.party.dismantle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
     }
 }

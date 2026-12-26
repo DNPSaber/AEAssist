@@ -22,12 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "UCOB Gunbreaker P1-P5 schedule covering TankBusters, Raidwides, and Knockbacks with 60s Reprisal / 90s Heart of Light / 90s Rampart / 120s Nebula / 90s Camouflage (Physical only) / 25s Heart of Stone / 60s(2) Aurora / 360s Superbolide / 120s Arm's Length cooldown reachability.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.gnb ucob timeline to 8-position Pos-based plan (135 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/gunbreaker.json"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 135
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

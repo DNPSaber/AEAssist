@@ -25,59 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 16 phase-local burst windows and downtime holds across p1..p9-enrage (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.whm (healer) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 34 mitigation watches across 14 phases including P8 unordered primal roulette one-shot flag (rouletteMitUsed) for Plenary Indulgence.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 10 phase scripts under TimelineScripts.Uwu.WhiteMage covering all 14 encounter phases.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_11094_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '烈焰焚烧' (p2@24437ms).",
-      "currentDefault": "Left uncovered; rely on second Benison charge or tank invuln/co-healer."
-    },
-    {
-      "id": "uncovered-p5_11129_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '吸附式以太炸弹' (p5@82598ms).",
-      "currentDefault": "Left uncovered; Benison reserved for p5_11130_2 Lethal hit."
-    },
-    {
-      "id": "uncovered-p6_11137_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '以太炸弹' (p6@33179ms).",
-      "currentDefault": "Left uncovered; Benison on cooldown between p6_11137_2 and p6_11131_1."
-    },
-    {
-      "id": "uncovered-p7_11145_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal MultiHit '以太炸弹' (p7@66200ms) in L5-compatible command set.",
-      "currentDefault": "Left uncovered; Temperance covers p7_11147_1 and Plenary reserved for P8 roulette."
-    }
-  ]
+  "unresolved": []
 }

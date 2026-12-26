@@ -282,6 +282,16 @@ internal static class BmrFactAuditor
 
             if (HasAoeParamMismatch(bAoe, matchedAnyShape))
             {
+                // Allow duplicate BMR components sharing (ActionId, Shape) when AE4 matches at least one valid geometry.
+                var matchesAnyBmrSibling = aList.Any(a =>
+                    string.Equals(a.Shape, bAoe.Shape, StringComparison.Ordinal)
+                    && bmr.AoeFacts.Any(other =>
+                        other.ActionId == bAoe.ActionId
+                        && string.Equals(other.Shape, bAoe.Shape, StringComparison.Ordinal)
+                        && !HasAoeParamMismatch(other, a)));
+                if (matchesAnyBmrSibling)
+                    continue;
+
                 report.Findings.Add(new AuditFinding(
                     AuditSeverity.P0,
                     "P0_AOE_PARAM_MISMATCH",

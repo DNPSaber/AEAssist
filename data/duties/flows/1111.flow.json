@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1111,
+  "contentFinderConditionId": 141,
+  "dutyKey": "d11antitower",
+  "displayName": "d11antitower",
+  "minLevel": 60,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "trans_automove_1",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -315.28,
+        "y": 220,
+        "z": 139.54
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -315.5,
+          "y": 220,
+          "z": 169.61
+        },
+        {
+          "x": -315.25,
+          "y": 220,
+          "z": 146.02
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 4,
+      "expectedDestination": {
+        "x": -334.46,
+        "y": 255,
+        "z": 40.74
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "trans_automove_2",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -350.17,
+        "y": 255,
+        "z": 6.31
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -334.46,
+          "y": 255,
+          "z": 40.74
+        },
+        {
+          "x": -347.81,
+          "y": 255,
+          "z": 11.23
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3.5,
+      "expectedDestination": {
+        "x": -365.15,
+        "y": 290,
+        "z": -81.64
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "trans_automove_3",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -365.51,
+        "y": 290.1,
+        "z": -129.88
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -365.15,
+          "y": 290,
+          "z": -81.64
+        },
+        {
+          "x": -364.99,
+          "y": 290,
+          "z": -121.03
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3.7,
+      "expectedDestination": {
+        "x": -364.94,
+        "y": 325,
+        "z": -254.27
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -365.51,
+        "y": 290.1,
+        "z": -129.88
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -364.94,
+        "y": 325,
+        "z": -254.27
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_1_d111zuroroggo",
+      "kind": "BossArena",
+      "label": "d111zuroroggo",
+      "position": {
+        "x": -364.94,
+        "y": 325,
+        "z": -254.27
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11antitower_b1",
+      "primaryBossDataId": 5372,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -364.94,
+          "y": 325,
+          "z": -254.27
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_5",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -365.04,
+        "y": 325,
+        "z": -277.05
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -364.99,
+          "y": 325,
+          "z": -262.52
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 11,
+      "expectedDestination": {
+        "x": 191.18,
+        "y": 8,
+        "z": 231.03
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 17
+    },
+    {
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -365.04,
+        "y": 325,
+        "z": -277.05
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 191.18,
+        "y": 8,
+        "z": 231.03
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_2_d112ziggy",
+      "kind": "BossArena",
+      "label": "d112ziggy",
+      "position": {
+        "x": 185.36,
+        "y": -21.99,
+        "z": 137.4
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 191.18,
+          "y": 8,
+          "z": 231.03
+        },
+        {
+          "x": 151.05,
+          "y": -4,
+          "z": 167.94
+        }
+      ],
+      "bossKey": "d11antitower_b2",
+      "primaryBossDataId": 15746,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 185.36,
+          "y": -21.99,
+          "z": 137.4
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_7",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 217.47,
+        "y": -22,
+        "z": 137.32
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 199.77,
+          "y": -21.99,
+          "z": 137.5
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 7,
+      "expectedDestination": {
+        "x": 252.06,
+        "y": 0.68,
+        "z": -80.06
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 13
+    },
+    {
+      "id": "trans_8",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 217.47,
+        "y": -22,
+        "z": 137.32
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 252.06,
+        "y": 0.68,
+        "z": -80.06
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d113calcabrina",
+      "kind": "BossArena",
+      "label": "d113calcabrina",
+      "position": {
+        "x": 231.84,
+        "y": -9.45,
+        "z": -181.72
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 252.06,
+          "y": 0.68,
+          "z": -80.06
+        },
+        {
+          "x": 261.18,
+          "y": 0.17,
+          "z": -64.11
+        },
+        {
+          "x": 295.15,
+          "y": 0.66,
+          "z": -139.27
+        },
+        {
+          "x": 279.97,
+          "y": 0.17,
+          "z": -148.83
+        },
+        {
+          "x": 295.37,
+          "y": 0.69,
+          "z": -146.29
+        },
+        {
+          "x": 292.68,
+          "y": -6.1,
+          "z": -182.15
+        }
+      ],
+      "bossKey": "d11antitower_b3",
+      "primaryBossDataId": 5379,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 231.84,
+          "y": -9.45,
+          "z": -181.72
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "boss_4_small_calca_and_brina_dolls",
+      "kind": "BossArena",
+      "label": "Small Calca and Brina dolls",
+      "position": {
+        "x": 231.84,
+        "y": -9.45,
+        "z": -181.72
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11antitower_b4",
+      "primaryBossDataId": 5378,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 231.84,
+          "y": -9.45,
+          "z": -181.72
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_9",
+      "kind": "Interactable",
+      "label": "Exit",
+      "position": {
+        "x": 217.408,
+        "y": -9.459,
+        "z": -181.497
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 220.82,
+          "y": -9.46,
+          "z": -181.47
+        }
+      ],
+      "dataId": 2000139,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "transitionMinDisplacementYalms": 0
+    }
+  ]
+}

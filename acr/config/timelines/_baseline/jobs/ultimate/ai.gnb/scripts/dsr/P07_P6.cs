@@ -12,57 +12,123 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 116_852, 124_852);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6", "p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回 #1（双龙致命魔法分摊交光之心）", "P6 Akh Afah (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
-            .UseCommand("mit.party.heart_of_light")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_27945_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 神圣之羽 #1（平A死刑交石之心）", "P6 Hallowed Plume (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
+        plan.OnMechanic("p6_27952_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 灭杀的誓言（Magical/TankBuster/Low）· 石之心", "[MT] P6 Mortal Vow (Magical TankBuster / Low) - Heart of Corundum")
             .UseCommand("mit.self.heart_of_corundum")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_27953_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 灭杀的誓言 #1（传递前交星云）", "P6 Mortal Vow (Magical Tankbuster / Medium) - Great Nebula (major personal mitigation)")
-            .UseCommand("mit.self.nebula")
-            .RetryUntilWindowEnd()
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_27965_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 交错吐息（双龙致命魔法死刑交极光抬血）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - Aurora (regen)")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_27965_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 交错吐息（双龙致命魔法死刑叠石之心）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回 #2（致命分摊AOE交雪仇）", "P6 Akh Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 无尽轮回（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P6 Akh Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_27945_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 神圣之羽 #2（致命魔法死刑交铁壁）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
+        plan.OnMechanic("p6_27972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 无尽轮回（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[ST] P6 Akh Afah (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_27945_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 神圣之羽 #2（致命魔法死刑叠石之心）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [2 hits]")
+        plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 神圣之羽（Magical/TankBuster/Low）· 石之心", "[MT] P6 Hallowed Plume (Magical TankBuster / Low) - Heart of Corundum")
             .UseCommand("mit.self.heart_of_corundum")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 圣力俯冲（双龙俯冲致命魔法AOE交光之心）", "P6 Cauterize (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
+        plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 神圣之羽（Magical/TankBuster/Low）· 石之心", "[ST] P6 Hallowed Plume (Magical TankBuster / Low) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 交错吐息（Magical/TankBuster/Lethal）· 星云(Lv90同步无Lv92强化) · 可选无敌单吃/防死", "[MT] P6 Staggering Breath (Magical TankBuster / Lethal) - Nebula (no Lv92 Great Nebula trait synced Lv90) - optional invuln")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 交错吐息（Magical/TankBuster/Lethal）· 星云(Lv90同步无Lv92强化) · 可选无敌单吃/防死", "[ST] P6 Staggering Breath (Magical TankBuster / Lethal) - Nebula (no Lv92 Great Nebula trait synced Lv90) - optional invuln")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 交错吐息（Magical/TankBuster/Lethal）· 石之心", "[MT] P6 Staggering Breath (Magical TankBuster / Lethal) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 交错吐息（Magical/TankBuster/Lethal）· 石之心", "[ST] P6 Staggering Breath (Magical TankBuster / Lethal) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 无尽轮回（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[MT] P6 Akh Afah (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
             .UseCommand("mit.party.heart_of_light")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 无尽轮回（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P6 Akh Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 神圣之羽（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌单吃/防死", "[MT] P6 Hallowed Plume (Magical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 神圣之羽（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌单吃/防死", "[ST] P6 Hallowed Plume (Magical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 神圣之羽（Magical/TankBuster/Lethal）· 石之心", "[MT] P6 Hallowed Plume (Magical TankBuster / Lethal) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 神圣之羽（Magical/TankBuster/Lethal）· 石之心", "[ST] P6 Hallowed Plume (Magical TankBuster / Lethal) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 圣力俯冲（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[ST] P6 Cauterize (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 异史终结（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[MT] P6 Alternative End (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -50,10 +50,14 @@ public sealed class ReplayWorldTests
         Assert.Equal(new ReplayWorldPhaseVisit("p5", 9_000, 0), dropped.Visits[4]);
     }
 
-    [Fact]
-    public void LateActorJoinsOnFirstMentionAndUnfinishedCastDoesNotStick()
+    [Theory]
+    [InlineData(102000, false, 0, 2000)]
+    [InlineData(103000, false, 2000, 2000)]
+    [InlineData(103000, true, 3000, 3000)]
+    public void ActorSpawnRespectsExplicitAndInferredTimingAndUnfinishedCastDoesNotStick(
+        long firstCast, bool explicitSpawn, long spawnAtMs, long phaseAtMs)
     {
-        const string fightJson = """
+        var fightJson = $$"""
             {
               "reportCode": "SPAWN",
               "fightId": 2,
@@ -67,7 +71,7 @@ public sealed class ReplayWorldTests
               ],
               "events": [
                 { "timestamp": 101000, "type": "begincast", "sourceID": 10, "targetID": 1, "abilityGameID": 300 },
-                { "timestamp": 103000, "type": "begincast", "sourceID": 11, "targetID": 10, "abilityGameID": 400 },
+                { "timestamp": {{firstCast}}, "type": "begincast", "sourceID": 11, "targetID": 10, "abilityGameID": 400 },
                 { "timestamp": 104000, "type": "applybuff", "sourceID": 10, "targetID": 10, "abilityGameID": 500 }
               ]
             }
@@ -90,7 +94,11 @@ public sealed class ReplayWorldTests
             }
             """;
 
-        var timeline = ReplayInputLoader.LoadFromFflogsJson(fightJson);
+        const string augment = """
+            { "initialEntities": [ { "actorId": 11, "kind": "Helper", "dataId": 9002, "spawnAtMs": 3000 } ] }
+            """;
+        var timeline = ReplayInputLoader.LoadFromFflogsJson(fightJson, explicitSpawn ? augment : null);
+        Assert.Equal(spawnAtMs, Assert.Single(timeline.Actors, actor => actor.ActorId == 11).SpawnAtMs);
         var world = new SimulatedCombatWorld();
         world.SetPlayer(SimulatedPlayer.Default with { Level = 100 });
         world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress });
@@ -98,7 +106,7 @@ public sealed class ReplayWorldTests
         player.RunAll();
 
         Assert.Equal(
-            [new ReplayWorldPhaseVisit("p1", 0, 0), new ReplayWorldPhaseVisit("p2", 3_000, 0)],
+            [new ReplayWorldPhaseVisit("p1", 0, 0), new ReplayWorldPhaseVisit("p2", phaseAtMs, 0)],
             player.PhaseVisits);
         var boss = Assert.Single(world.Entities.ToArray(), entity => entity.Snapshot.DataId == 9001);
         Assert.NotEqual(true, boss.Snapshot.IsCasting);

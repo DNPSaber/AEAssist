@@ -94,6 +94,55 @@ public readonly struct MobilityEdgeOption
     /// <summary>允许参与规划的用途标志位。</summary>
     public MobilityEdgeUsageFlags UsageFlags { get; init; }
 
+    internal bool IsEnemyBackstep => TargetMode == MobilityEdgeTargetMode.TargetEnemy
+        && (UsageFlags & MobilityEdgeUsageFlags.Backstep) != 0;
+
+    /// <summary>按目标中心和碰撞半径检查射程，再按位移方向计算落点。</summary>
+    public bool TryGetTargetLanding(Vector2 player, out Vector2 landing)
+    {
+        landing = default;
+        if (TargetEntityId == 0UL || TargetMode is not (MobilityEdgeTargetMode.TargetEnemy or MobilityEdgeTargetMode.TargetAlly))
+            return false;
+
+        var away = player - FixedTargetPosXZ;
+        var distance = away.Length();
+        if (!float.IsFinite(distance) || !IsWithinRange(distance))
+            return false;
+
+        if (IsEnemyBackstep)
+        {
+            if (distance <= 0.001f || !(FixedDistanceYalms > 0f) || !(MaxRangeYalms > 0f))
+                return false;
+            landing = player + (away / distance) * FixedDistanceYalms;
+        }
+        else
+        {
+            landing = FixedTargetPosXZ;
+            if (TargetMode == MobilityEdgeTargetMode.TargetEnemy && TargetHitboxRadiusYalms > 0f
+                && distance > TargetHitboxRadiusYalms && distance > 0.001f)
+                landing += (away / distance) * TargetHitboxRadiusYalms;
+        }
+        return float.IsFinite(landing.X) && float.IsFinite(landing.Y);
+    }
+
+    internal bool IsWithinRange(float distance)
+    {
+        if (TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward)
+        {
+            var fixedDist = FixedDistanceYalms > 0f ? FixedDistanceYalms : MaxRangeYalms;
+            return fixedDist > 0.25f && MathF.Abs(distance - fixedDist) <= 0.15f;
+        }
+
+        if (MinRangeYalms > 0f && distance < MinRangeYalms - 0.05f)
+            return false;
+
+        var maxRange = MaxRangeYalms > 0f ? MaxRangeYalms : 25.0f;
+        if (TargetMode == MobilityEdgeTargetMode.TargetEnemy && TargetHitboxRadiusYalms > 0f)
+            maxRange += TargetHitboxRadiusYalms;
+
+        return distance <= maxRange + 0.05f;
+    }
+
     /// <summary>是否为有效位移能力条目。</summary>
     public bool IsValid => ActionId != 0u;
 }

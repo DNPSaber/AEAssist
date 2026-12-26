@@ -33,14 +33,20 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined P1-P7 mitigations including P1 Sanctity Expedient, P3 Akh Morn/Flare Expedient, P5 Death of the Heavens Seraph/Fey Illumination/Expedient, and P7 final Akh Morn Expedient/Seraph.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full H1/H2 Pos-based branches with targeted mit.ally.* (mt/st) and staggered AoE mitigation across P1-P7 (Lv100 caveats noted for seraphism/philosophia). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/scholar.json"
       ],
-      "metrics": null
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

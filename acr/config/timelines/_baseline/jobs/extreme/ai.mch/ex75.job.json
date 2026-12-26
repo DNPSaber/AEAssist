@@ -19,70 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 allowed burst windows across p1/p2/p3/p4 (cycle=120000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.mch) to full Pos-based schedule covering [D3] (7 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 7,
+        "positions": [
+          "D3"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 7 confirmed mitigation watches across p1/p3 with shortest-path CD & exclusivity verification; reassigned dismantle to Lethal Raidwide 流星雨 (p1_50049_2) and High Raidwide/MultiHit 至高无上 (p3_49972_1) & 爆炸 (p3_50006_1).",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase scripts covering p1..p4 under TimelineScripts.Ex75.Machinist.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Tactician on CD from p1_49984_1 for High MultiHit '核心熔毁' (p1@45728ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Dismantle reserved for Lethal Raidwide p1_50049_2 over unconverged High Raidwide '集束波动' (p1@123269ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Dismantle and Tactician reserved for surrounding High/Lethal Raidwides; High Raidwide '暗影神圣' (p3@66467ms) left to co-mitigation.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Tactician on CD from p3_49984_1 for High MultiHit '核心熔毁' (p3@119157ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "10s Dismantle applied on p3_50006_1 (6.7s prior) overlaps start of High MultiHit '爆炸' (p3@154482ms).",
-      "currentDefault": "Partially covered by p3_50006_1 Dismantle window."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Dismantle on CD from p3_50006_1 and Tactician on CD from p3_49984_1 for High Raidwide '至高无上' (p3@165543ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

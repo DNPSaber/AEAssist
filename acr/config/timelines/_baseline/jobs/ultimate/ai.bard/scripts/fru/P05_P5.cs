@@ -14,25 +14,29 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 353_217, 363_552);
 
         plan.OnMechanic("p5_40306_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光尘之剑 #1（开场致命物理AOE交行吟）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Troubadour (party mitigation) [opener]")
-            .UseCommand("mit.party.troubadour")
-            .RetryUntilWindowEnd()
-            .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p5_40326_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 潘多拉魔盒（大AOE交行吟）", "P5 Pandora's Box (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 光尘之剑（Physical/Raidwide/Lethal）· 行吟", "[D3] P5 Fulgent Blade (Physical Raidwide / Lethal) - Troubadour")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40306_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光尘之剑 #2（二轮地火后致命AOE交大地神增疗）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Nature's Minne (party healing boost)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 光尘之剑（Physical/Raidwide/Lethal）· 行吟", "[D3] P5 Fulgent Blade (Physical Raidwide / Lethal) - Troubadour")
+            .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
+            .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 死亡轮回（Magical/Raidwide/Lethal）· 大地神的抒情恋歌", "[D3] P5 Akh Morn (Magical Raidwide / Lethal) - Nature's Minne")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40306_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光尘之剑 #3（三轮地火后致命AOE交行吟）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Troubadour (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 光尘之剑（Physical/Raidwide/Lethal）· 行吟", "[D3] P5 Fulgent Blade (Physical Raidwide / Lethal) - Troubadour")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);

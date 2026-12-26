@@ -12,13 +12,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 145000);
 
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光#1（全团致命魔法AOE，交昏乱）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 昏乱", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd()
-            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光#2（全团致命AOE，交坦培拉扩散团盾）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 油性坦培拉", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Tempera Grassa")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }

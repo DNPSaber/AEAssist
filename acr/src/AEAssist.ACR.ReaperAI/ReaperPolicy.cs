@@ -803,7 +803,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     {
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsHostile == true && entity.IsDead != true && entity.IsTargetable != false)
+            if (entity.IsHostile == true && !entity.IsInvincible && entity.IsDead != true && entity.IsTargetable != false)
                 return true;
         }
 

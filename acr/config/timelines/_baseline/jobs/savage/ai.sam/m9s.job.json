@@ -19,61 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-alignment",
-      "claim": "Aligned 8 burst windows and 21 mitigation watches to m9s phase graph with 0 downtime overlap and 0 CD conflicts.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 2 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-strategy",
-      "claim": "Assigned mit.party.feint strictly to targetable Physical hits (90s CD) and prioritized mit.self.tengentsu (15s CD) for Lethal/High Raidwide and MultiHit mechanics with actionKey confirmation.",
-      "sources": [
-        "acr/config/job-profiles/samurai.json",
-        "Output/Release/ACR/SamuraiAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 2,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_45951_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical Lethal TankBuster '硬核之声' (p1@21291ms): within 15s CD of p1_45956_1 tengentsu and Magical damage type for Feint.",
-      "currentDefault": "Left to tank/healer mitigation; co-melee Addle/tank invuln handles Magical TankBuster."
-    },
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '全场杀伤' (p3@5968ms): within 15s CD of p2_45926_1 tengentsu on fast p2->p3 transition.",
-      "currentDefault": "Left to party mitigation; tengentsu prioritized for p3_45935_1 Lethal Raidwide."
-    },
-    {
-      "id": "uncovered-p3_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '施虐的尖啸' (p3@137220ms): within 15s CD of p3_45938_1 tengentsu.",
-      "currentDefault": "Left to co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '全场杀伤' (p4@81626ms): within 15s CD of p4_45926_1 tengentsu.",
-      "currentDefault": "Left to party mitigation; tengentsu reserved for p4_45936_1 Lethal Raidwide."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '音速集聚' (p4@126579ms): within 15s CD of p4_45982_1 tengentsu.",
-      "currentDefault": "Left to party mitigation."
-    },
-    {
-      "id": "uncovered-p4_47235_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical Lethal TankBuster '音速流散' (p4@148959ms): within 15s CD of p4_45983_2 tengentsu.",
-      "currentDefault": "Left to tank/healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

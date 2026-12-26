@@ -407,6 +407,20 @@ public sealed class ScholarCombatRunTests
     }
 
     [Fact]
+    public void DoesNotDelayChainStratagemWhenPartyScholarHasActiveChain()
+    {
+        const int allyChainExpiresAt = 15_000;
+        var world = World();
+        world.SetStatuses([new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 23, allyChainExpiresAt, 1)]);
+
+        var run = Run(world, 20_000);
+
+        var chain = Assert.Single(run, a => a.ActualId == 7436u);
+        Assert.True(chain.SubmittedAtMs < allyChainExpiresAt,
+            $"Chain Stratagem should not wait for ally Chain Stratagem; submitted at {chain.SubmittedAtMs}ms.");
+    }
+
+    [Fact]
     public void TimelineBurstWindowsGateChainStratagemAndDotBlacklistSkipsBiolysis()
     {
         var world = World();

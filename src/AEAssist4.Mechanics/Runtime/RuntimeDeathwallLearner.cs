@@ -207,6 +207,25 @@ public sealed class RuntimeDeathwallLearner
                 _learnedRotationRad = 0f;
             }
         }
+        else if (!_isRectMode && !HasLearnedBounds
+            && floorGrid is { HasData: true, HasCompletedInitialScan: true }
+            && floorGrid.ReachableCellCount > 0
+            && floorGrid.TryGetReachableAabb(out var fMin, out var fMax))
+        {
+            // 无界场地完成初扫且可达台面呈高填充率矩形（方形 ≈1.0，圆台 ≈π/4≈0.785），优先采用矩形边界学习。
+            var spanX = fMax.X - fMin.X;
+            var spanZ = fMax.Y - fMin.Y;
+            if (spanX is >= 10f and <= 58f && spanZ is >= 10f and <= 58f)
+            {
+                var cellArea = DynamicFloorGrid.CellSizeYalms * DynamicFloorGrid.CellSizeYalms;
+                var fillRatio = (floorGrid.ReachableCellCount * cellArea) / (spanX * spanZ);
+                if (fillRatio >= 0.88f)
+                {
+                    _isRectMode = true;
+                    _learnedRotationRad = 0f;
+                }
+            }
+        }
 
         // 3. 逐成员扫描存活/死亡/DoT 边沿并执行安全统计或触边收紧。
         var changed = false;
@@ -219,7 +238,8 @@ public sealed class RuntimeDeathwallLearner
             var slot = FindOrAllocateMemberSlot(frame.Player.ObjectId);
             if (slot >= 0)
             {
-                var hasPos = IsFinite(localPlayerXZ.X, localPlayerXZ.Y);
+                var hasPos = IsFinite(localPlayerXZ.X, localPlayerXZ.Y)
+                    && (frame.Player.PositionYalms.HasValue || localPlayerXZ != Vector2.Zero);
                 var isDead = frame.Player.IsDead == true;
                 EvaluateMember(
                     ref _members[slot],
@@ -432,7 +452,17 @@ public sealed class RuntimeDeathwallLearner
         {
             var gateRatio = isDotChannel ? 0.65f : OuterGateRatio;
             if (dist < _maxSafeRadiusFromCenter * gateRatio)
-                return false;
+            {
+                var maxSafeAxis = MathF.Max(_maxSafeHalfExtentU, _maxSafeHalfExtentV);
+                var passesUnboundedRectAxisGate = scriptArena.IsUnbounded
+                    && _maxSafeHalfExtentU >= MinLearnedRadiusYalms
+                    && _maxSafeHalfExtentV >= MinLearnedRadiusYalms
+                    && _maxSafeRadiusFromCenter > maxSafeAxis * 1.12f
+                    && ((MathF.Abs(rel.X) >= MinLearnedRadiusYalms && MathF.Abs(rel.X) >= _maxSafeHalfExtentU * 0.92f)
+                        || (MathF.Abs(rel.Y) >= MinLearnedRadiusYalms && MathF.Abs(rel.Y) >= _maxSafeHalfExtentV * 0.92f));
+                if (!passesUnboundedRectAxisGate)
+                    return false;
+            }
         }
 
         if (!scriptArena.IsUnbounded && scriptArena.Kind == ArenaBoundsKind.Circle)
@@ -447,6 +477,28 @@ public sealed class RuntimeDeathwallLearner
     private bool TightenBounds(Vector2 hitPos, Vector2 center, in ArenaBounds scriptArena)
     {
         var rel = hitPos - center;
+
+        // 无界场地若健康队友安全样本落在对角（半径显著大于坐标轴半宽）且本次触边发生在平直边，
+        // 自动由圆形升格为矩形边界学习，防止圆形边界被对角活人误判自愈或过宽漏掉平直悬崖。
+        if (scriptArena.IsUnbounded
+            && !_isRectMode
+            && _safeSampleCount >= MinSafeSamplesForOuterGate
+            && _maxSafeHalfExtentU >= MinLearnedRadiusYalms
+            && _maxSafeHalfExtentV >= MinLearnedRadiusYalms)
+        {
+            var relDist = rel.Length();
+            var absX = MathF.Abs(rel.X);
+            var absZ = MathF.Abs(rel.Y);
+            var maxSafeAxis = MathF.Max(_maxSafeHalfExtentU, _maxSafeHalfExtentV);
+            if (_maxSafeRadiusFromCenter > relDist + 1.0f
+                && _maxSafeRadiusFromCenter > maxSafeAxis * 1.12f
+                && ((absX >= absZ && absX >= _maxSafeHalfExtentU * 0.92f)
+                    || (absZ > absX && absZ >= _maxSafeHalfExtentV * 0.92f)))
+            {
+                _isRectMode = true;
+                _learnedRotationRad = 0f;
+            }
+        }
 
         if (_isRectMode)
         {
@@ -464,7 +516,12 @@ public sealed class RuntimeDeathwallLearner
 
             var ratioU = absU / MathF.Max(refW, 1f);
             var ratioV = absV / MathF.Max(refL, 1f);
-            var tightenU = ratioU >= ratioV;
+            var isUnboundedCornerHit = scriptArena.IsUnbounded
+                && absU >= MinLearnedRadiusYalms
+                && absV >= MinLearnedRadiusYalms
+                && MathF.Min(absU, absV) >= MathF.Max(absU, absV) * 0.75f;
+            var tightenU = isUnboundedCornerHit || ratioU >= ratioV;
+            var tightenV = isUnboundedCornerHit || ratioV > ratioU;
 
             var newW = _hasLearnedWidthSide ? _learnedHalfWidth : refW;
             var newL = _hasLearnedLengthSide ? _learnedHalfLength : refL;
@@ -483,15 +540,9 @@ public sealed class RuntimeDeathwallLearner
                     _hasLearnedWidthSide = true;
                     updated = true;
                 }
-                if (!_hasLearnedLengthSide)
-                {
-                    newL = MathF.Max(refL, _maxSafeHalfExtentV + 1.5f);
-                    if (!scriptArena.IsUnbounded && scriptArena.Kind == ArenaBoundsKind.Rect)
-                        newL = scriptArena.Param2;
-                    _learnedHalfLength = newL;
-                }
             }
-            else
+
+            if (tightenV)
             {
                 var candL = MathF.Max(MinLearnedRadiusYalms, absV - DefaultSafetyInsetYalms);
                 var scriptCapL = !scriptArena.IsUnbounded && scriptArena.Kind == ArenaBoundsKind.Rect
@@ -503,6 +554,17 @@ public sealed class RuntimeDeathwallLearner
                     _learnedHalfLength = newL;
                     _hasLearnedLengthSide = true;
                     updated = true;
+                }
+            }
+
+            if (updated)
+            {
+                if (!_hasLearnedLengthSide)
+                {
+                    newL = MathF.Max(refL, _maxSafeHalfExtentV + 1.5f);
+                    if (!scriptArena.IsUnbounded && scriptArena.Kind == ArenaBoundsKind.Rect)
+                        newL = scriptArena.Param2;
+                    _learnedHalfLength = newL;
                 }
                 if (!_hasLearnedWidthSide)
                 {

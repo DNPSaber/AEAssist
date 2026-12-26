@@ -2017,6 +2017,12 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ActionTargetKind.ObjectId, multiDotResult.Intent.Target.Kind);
         Assert.Equal(secondBossId, multiDotResult.Intent.Target.Value);
 
+        var invincibleOffBoss = dualBossFrame with
+        {
+            Entities = new[] { primaryBoss, offBoss with { IsInvincible = true } }
+        };
+        Assert.False(IsHiganbana(gcd(invincibleOffBoss, ctx)));
+
         // 3. WorldHints 指示 3s 后停手时，即使无时间轴也跳过 60s 彼岸花。
         var downtimeHintFrame = dualBossFrame with
         {

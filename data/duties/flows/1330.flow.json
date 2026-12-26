@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1330,
+  "contentFinderConditionId": 13,
+  "dutyKey": "d11dzemael_darkhold",
+  "displayName": "d11dzemael_darkhold",
+  "minLevel": 44,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pull_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 97.997,
+        "y": 1.276,
+        "z": 177.647
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_2",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 81.789,
+        "y": 2.068,
+        "z": 127.45
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 65.019,
+        "y": -14.497,
+        "z": 94.008
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d111allseeingeye",
+      "kind": "BossArena",
+      "label": "All-seeing Eye",
+      "position": {
+        "x": 46.36,
+        "y": -14.405,
+        "z": 75.003
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11dzemael_darkhold_b1",
+      "primaryBossDataId": 19082,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 46.36,
+          "y": -14.405,
+          "z": 75.003
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_4",
+      "kind": "Interactable",
+      "label": "Magitek Transporter",
+      "position": {
+        "x": 26.611,
+        "y": -13.482,
+        "z": 58.712
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000458,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -225.685,
+        "y": -23.138,
+        "z": 42.028
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_6",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -225.685,
+        "y": -23.138,
+        "z": 42.028
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_7",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -140.271,
+        "y": -25.818,
+        "z": 55.947
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d112taulurd",
+      "kind": "BossArena",
+      "label": "Taulurd",
+      "position": {
+        "x": -96.214,
+        "y": -30.5,
+        "z": -30.25
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -111.1,
+          "y": -23.805,
+          "z": 4.624
+        },
+        {
+          "x": -111.824,
+          "y": -24.439,
+          "z": -7.464
+        }
+      ],
+      "bossKey": "d11dzemael_darkhold_b2",
+      "primaryBossDataId": 19083,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -96.214,
+          "y": -30.5,
+          "z": -30.25
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_8",
+      "kind": "Interactable",
+      "label": "Magitek Transporter",
+      "position": {
+        "x": -96.869,
+        "y": -30.246,
+        "z": -37.788
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000474,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -6.961,
+        "y": -22.156,
+        "z": -160.73
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -6.961,
+        "y": -22.156,
+        "z": -160.73
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d113batraal",
+      "kind": "BossArena",
+      "label": "Batraal",
+      "position": {
+        "x": 79.074,
+        "y": -39,
+        "z": -170.152
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 47.792,
+          "y": -33.691,
+          "z": -139.743
+        }
+      ],
+      "bossKey": "d11dzemael_darkhold_b3",
+      "primaryBossDataId": 19085,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 80.1,
+          "y": -39,
+          "z": -175.4
+        },
+        "halfWidth": 24.4,
+        "halfDepth": 29
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

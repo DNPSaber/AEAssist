@@ -20,51 +20,34 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 12 burst windows (11 allow, 1 downtime hold) across p1-p5 aligned to Dancer 120s/60s cycle and untargetable gaps.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D3) with 12 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/dancer.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 7 confirmed direct mitigation/anti-KB watches (arms-length, shield-samba, curing-waltz) with 0 L3 CD conflicts; excluded improvisation due to L5 ACR rejection.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.dnc.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 5 phase-scoped ITimelineJobScript classes in TimelineScripts.Ex74.Dancer covering p1..p5.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 12,
+        "positions": [
+          "D3"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-cooldown",
-      "detail": "超增压抽雾 (p1@33999ms, Medium Knockback): 亲疏自行 (120s CD) 已用于 p1_45670_1，此处仍在冷却。",
-      "currentDefault": "留由玩家手动走位或防击退。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-cooldown",
-      "detail": "雷转质射线 (p3@7293ms, Medium Knockback): 亲疏自行 (120s CD) 距 p1_45670_1 仅约 86.6s，仍在冷却。",
-      "currentDefault": "留由玩家按机制走位处理。"
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-cooldown",
-      "detail": "脱轨捶打 (p4@9047ms, High Raidwide): 防守之桑巴与治疗之华尔兹分别刚用于 p3_45645_1 与 p3_45699_1；即兴表演在 L5 模拟中会被 ACR 拒绝。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

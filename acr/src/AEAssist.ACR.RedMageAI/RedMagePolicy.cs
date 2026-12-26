@@ -630,7 +630,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         var count = 0;
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsHostile == true && entity.IsDead != true && entity.IsTargetable != false
+            if (entity.IsHostile == true && !entity.IsInvincible && entity.IsDead != true && entity.IsTargetable != false
                 && cone.Contains(entity))
                 count++;
         }

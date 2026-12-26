@@ -1,0 +1,553 @@
+{
+  "schemaVersion": 1,
+  "id": "m12s",
+  "tier": "savage",
+  "title": "阿卡狄亚零式登天斗技场 重量级4 (P1+P2 林德布鲁姆)",
+  "titleEn": "AAC Heavyweight M4 (Savage) (Lindwurm I & II)",
+  "territoryId": 1327,
+  "sources": {
+    "fflogsV2CacheLogs": 18,
+    "evidenceReport": "artifacts/pos-evidence/m12s.evidence.md",
+    "guides": [
+      "CN MMW / NGA AAC Heavyweight M4 (Savage) guides (换T/减伤/防击退)",
+      "Icy Veins M12S Lindwurm I & II guide (dual auto-attacks, Mortal Slayer, Visceral Burst, Split Scourge, Double Sobat, Esoteric Finisher)",
+      "kitten-erp-guides.moe M12S Part 2 (Double Sobat shared cleave + Esoteric Finisher top-2 aggro spread)"
+    ]
+  },
+  "checkpointNote": "M12S merges Door Boss (p1 -> p2, 12.2s untargetable at p2 start) and Checkpoint Boss Lindwurm II (p3, starting fresh at offset 0). In-game p3 resets all CDs; job timelines additionally satisfy cross-phase CD checks on p1->p2, p2->p3, and p1->p3 edges.",
+  "antiKnockback": [
+    {
+      "phaseId": "p2",
+      "eventId": "p2_47559_1",
+      "offsetMs": 176420,
+      "name": "追猎重击 / Raptor Knuckles",
+      "damageType": "Physical",
+      "leadMs": 2500,
+      "positions": [
+        "All"
+      ],
+      "command": "util.anti_kb",
+      "tag": "knockback-immune-valid",
+      "skippable": true
+    }
+  ],
+  "tankSwaps": [
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46343_1",
+      "relatedEventId": "p3_46334_1",
+      "swapType": "MT->ST",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1000,
+      "shirkLeadMs": 0,
+      "shirkOptional": false,
+      "fflogsNote": "p3_46334_1 Bloody Burst (190596ms): P=100%, S=89%, Pair=89%, P@+2319ms, S@+3342.5ms; p3_46343_1 Dramatic Lysis (192215ms): P@+754ms, S@+1650ms",
+      "reasonZh": "魔力扩散后换坦（MT→ST）",
+      "reasonEn": "Post-Bloody Burst tank swap (MT->ST)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46374_1",
+      "relatedEventId": "p3_46369_1",
+      "swapType": "ST->MT",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1500,
+      "shirkLeadMs": 500,
+      "shirkOptional": false,
+      "fflogsNote": "p3_46374_1 Esoteric Finisher #1 (242984ms, tank-swap): P=33%, S=22%, Pair=11%, P@+2668ms, S@+4726.5ms; 89% invuln note",
+      "reasonZh": "魔力连击 #1 换回（ST→MT，可选无敌）",
+      "reasonEn": "Esoteric Finisher #1 swap back (ST->MT, optional invuln)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46345_2",
+      "relatedEventId": null,
+      "swapType": "MT->ST",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 3000,
+      "shirkLeadMs": 2000,
+      "shirkOptional": false,
+      "fflogsNote": "p3_46345_2 Idyllic Dream #2 (456595ms, cast 5004ms): P=44%, S=78%, Pair=33%, P@+1850.5ms, S@+2449ms",
+      "reasonZh": "境中奇梦 #2 换坦（MT→ST）",
+      "reasonEn": "Idyllic Dream #2 tank swap (MT->ST)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46374_2",
+      "relatedEventId": null,
+      "swapType": "ST->MT",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1000,
+      "shirkLeadMs": 0,
+      "shirkOptional": false,
+      "fflogsNote": "p3_46374_2 Esoteric Finisher #2 (477357ms, tank-swap): P=56%, S=22%, Pair=22%, P@+0ms, S@+2874ms; 67% invuln note",
+      "reasonZh": "魔力连击 #2 换回（ST→MT，可选无敌）",
+      "reasonEn": "Esoteric Finisher #2 swap back (ST->MT, optional invuln)"
+    }
+  ],
+  "burstWindows": {
+    "p1": {
+      "major": [
+        [
+          5000,
+          20000
+        ],
+        [
+          125000,
+          140000
+        ]
+      ],
+      "minor": [
+        [
+          65000,
+          73000
+        ],
+        [
+          185000,
+          193000
+        ]
+      ]
+    },
+    "p2": {
+      "major": [
+        [
+          34849,
+          49849
+        ],
+        [
+          154849,
+          169849
+        ]
+      ],
+      "minor": [
+        [
+          94849,
+          102849
+        ]
+      ]
+    },
+    "p3": {
+      "major": [
+        [
+          34849,
+          49849
+        ],
+        [
+          154849,
+          169849
+        ],
+        [
+          274849,
+          289849
+        ],
+        [
+          394849,
+          409849
+        ],
+        [
+          514849,
+          529849
+        ],
+        [
+          634849,
+          649849
+        ]
+      ],
+      "minor": [
+        [
+          94849,
+          102849
+        ],
+        [
+          214849,
+          222849
+        ],
+        [
+          334849,
+          342849
+        ],
+        [
+          454849,
+          462849
+        ],
+        [
+          574849,
+          582849
+        ],
+        [
+          694849,
+          700849
+        ]
+      ]
+    }
+  },
+  "mitigationMatrix": {
+    "reprisal": {
+      "MT": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_46295_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_44489_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46304_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46311_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46334_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46345_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46361_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46345_2",
+          "leadMs": 3000
+        }
+      ],
+      "ST": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46254_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p1",
+          "eventId": "p1_47558_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_46237_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_44489_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46304_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46384_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46376_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46322_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46328_1",
+          "leadMs": 3000
+        }
+      ]
+    },
+    "tankParty90": {
+      "MT": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_46295_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_44489_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46311_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46345_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46361_2",
+          "leadMs": 3000
+        }
+      ],
+      "ST": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46254_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_46237_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46376_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46312_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46376_2",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46322_1",
+          "leadMs": 3000
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46345_2",
+          "leadMs": 3000
+        }
+      ]
+    },
+    "feint": {
+      "D1": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_1",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46295_2",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_44489_1",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46369_1",
+          "leadMs": 3000,
+          "conditional": false
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46345_2",
+          "leadMs": 3000,
+          "conditional": true
+        }
+      ],
+      "D2": [
+        {
+          "phaseId": "p1",
+          "eventId": "p1_46254_1",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p2",
+          "eventId": "p2_46295_1",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46376_1",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46376_2",
+          "leadMs": 3000,
+          "conditional": true
+        },
+        {
+          "phaseId": "p3",
+          "eventId": "p3_46322_1",
+          "leadMs": 3000,
+          "conditional": true
+        }
+      ]
+    },
+    "ranged90_D3": [
+      {
+        "phaseId": "p1",
+        "eventId": "p1_46295_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p1",
+        "eventId": "p1_46295_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p2",
+        "eventId": "p2_46295_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p2",
+        "eventId": "p2_44489_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46304_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46376_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46322_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46345_2",
+        "leadMs": 3000
+      }
+    ],
+    "addle_D4": [
+      {
+        "phaseId": "p1",
+        "eventId": "p1_46295_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p1",
+        "eventId": "p1_46295_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p2",
+        "eventId": "p2_46295_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p2",
+        "eventId": "p2_44489_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46304_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46376_2",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46322_1",
+        "leadMs": 3000
+      },
+      {
+        "phaseId": "p3",
+        "eventId": "p3_46345_2",
+        "leadMs": 3000
+      }
+    ]
+  },
+  "invulnNotes": [
+    {
+      "phaseId": "p1",
+      "eventId": "p1_46294_1",
+      "fflogsRate": 0.44,
+      "note": "Visceral Burst dual-tank TB (note only, no UseCommand)"
+    },
+    {
+      "phaseId": "p2",
+      "eventId": "p2_46251_1",
+      "fflogsRate": 0.67,
+      "note": "Split Scourge TB (note only, no UseCommand)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46369_1",
+      "fflogsRate": 1.0,
+      "note": "Double Sobat Physical TB (note only, no UseCommand)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46374_1",
+      "fflogsRate": 0.89,
+      "note": "Esoteric Finisher #1 TB (note only, no UseCommand)"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46374_2",
+      "fflogsRate": 0.67,
+      "note": "Esoteric Finisher #2 TB (note only, no UseCommand)"
+    }
+  ]
+}

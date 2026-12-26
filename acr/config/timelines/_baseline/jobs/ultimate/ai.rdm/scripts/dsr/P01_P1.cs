@@ -11,36 +11,48 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1-door", 5000, 25000);
         plan.AllowBurstWindow("p1-door", 65000, 73000);
         plan.AllowBurstWindow("p1-door", 125000, 145000);
-
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 65000, 73000);
         plan.HoldBurstWindow("p1", 101891, 152528);
         plan.AllowBurstWindow("p1", 152528, 172528);
         plan.AllowBurstWindow("p1", 185000, 193000);
 
-        plan.OnMechanic("p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 雷枪·穿天（不可选中上天连击AOE交抗魔振奋）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Magick Barrier (party magic mitigation & heal boost) [3 hits]")
+        plan.OnMechanic("p1-door_25302_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1-DOOR 多维空间斩（Magical/MultiHit/High）· 昏乱 · 法系昏乱(魔法)", "[D4] P1-DOOR Hyperdimensional Slash (Magical MultiHit / High) - Addle - caster Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1-door_25308_1", TimelineAnchor.Impact, leadMs: 2400, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1-DOOR 坚定信仰（Physical/Knockback/Medium）· 防击退 · 机制防击退", "[D4] P1-DOOR Faith Unmoving (Physical Knockback / Medium) - Anti-KB - anti-KB mechanic immunity")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p1_25551_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 邪龙魔炎（Magical/Raidwide/Lethal）· 抗死", "[D4] P1 the Dragon's Rage (Magical Raidwide / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 古代爆震（落地致命AOE交昏乱）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 古代爆震（Magical/Raidwide/Lethal）· 昏乱 · 法系昏乱(魔法)", "[D4] P1 Ancient Quaga (Magical Raidwide / Lethal) - Addle - caster Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
             .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
             .Poll(TryPreventFaithUnmovingKnockback);
 
-        plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 万物终结（狂暴前致命AOE交昏乱）", "P1 Ultimate End (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-
         plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 灭绝之诗（入P2转场致命AOE交抗魔振奋）", "P1 Final Chorus (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost) [intermission]")
-            .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 灭绝之诗（Magical/Raidwide/Lethal）· 昏乱 · 法系昏乱(魔法)", "[D4] P1 Final Chorus (Magical Raidwide / Lethal) - Addle - caster Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

@@ -138,6 +138,7 @@ public sealed class CombatReplayAndToolsRegressionTests
 
     [Theory]
     [InlineData("gl_fan060_1bf", 30f)]
+    [InlineData("gl_fan_o60h30m6p", 30f)]
     [InlineData("gl_fan090_1bf", 45f)]
     [InlineData("gl_fan120_1bf", 60f)]
     [InlineData("gl_fan270_0100af", 135f)]
@@ -159,7 +160,7 @@ public sealed class CombatReplayAndToolsRegressionTests
     [InlineData("   ")]
     [InlineData("gl_circle_1bf")]
     [InlineData("m0532om_fan01x")]
-    [InlineData("gl_fan_o60h30m6p")]
+    [InlineData("gl_fan_oh30m6p")]
     public void TryParseConeHalfAngleFromOmenPathRejectsInvalidPaths(string? path)
     {
         Assert.False(ReplayActionGeometryFactory.TryParseConeHalfAngleFromOmenPath(path, out _));

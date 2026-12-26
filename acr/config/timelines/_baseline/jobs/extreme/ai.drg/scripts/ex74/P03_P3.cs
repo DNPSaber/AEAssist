@@ -13,8 +13,15 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 91778, 99778);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔全屏物理死刑AOE：牵制团队减伤覆盖", "P3 Runaway Train (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 无控急行 (物理全屏/致命) · 牵制物理团减", "[D2] P3 Unlimited Express (Physical Raidwide/Lethal) - Feint (Physical, staggered)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 无尽狂奔 (物理全屏/致命) · 牵制物理团减", "[D1] P3 Runaway Train (Physical Raidwide/Lethal) - Feint (Physical, staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);

@@ -2,9 +2,6 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ex75.Bard;
 
-/// <summary>
-/// 恩欧歼殛战 P3（恩欧 后半）：续接 4 分钟爆发与 6 分钟爆发，覆盖至高无上、回归重波动与爆炸多段掉血。
-/// </summary>
 public sealed class P03_P3Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
@@ -14,20 +11,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 0, 13125);
         plan.AllowBurstWindow("p3", 113125, 133125);
 
-        plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("至高无上（魔法全屏/High）：大地神的抒情恋歌辅助团血恢复", "P3 Almagest (Magical Raidwide / High) - Nature's Minne (party healing boost)")
-            .UseCommand("mit.party.natures_minne")
-            .RetryUntilWindowEnd()
-            .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("回归重波动（魔法全屏/Lethal）：行吟 15% 团减保命", "P3 Great Return to Nothing (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+        plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 回归重波动 (魔法全屏/致命) · 行吟90s团减", "[D3] P3 Great Return to Nothing (Magical Raidwide/Lethal) - Troubadour")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_50006_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("爆炸（魔法多段/High）：大地神的抒情恋歌覆盖连续爆炸掉血", "P3 Burst (Magical Multi-Hit / High) - Nature's Minne (party healing boost) [3 hits]")
+        plan.OnMechanic("p3", "p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 至高无上1 (魔法全屏/高伤) · 大地神增疗", "[D3] P3 Almagest 1 (Magical Raidwide/High) - Nature's Minne")
+            .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
+            .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_50006_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 爆炸1 (魔法3连/高伤) · 大地神增疗", "[D3] P3 Burst 1 (Magical MultiHit/High, 3 hits) - Nature's Minne")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);

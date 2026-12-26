@@ -23,6 +23,15 @@
    - C# 代码与测试断言消息中禁止中文字面量（注释用中文）；`data/duties/scripts/` 下脚本保持纯 ASCII 且无 `TODO`。
 5. **注意 `AEAssist4.Mechanics.Tests` 的产物路径**
    - DLL 位于 `test/AEAssist4.Mechanics.Tests/bin/x64/Debug/AEAssist4.Mechanics.Tests.dll`（不在 `Output/Debug/Tests/` 下）。
+6. **新增副本脚本须同步计数断言、文档与 Release 分发目录**
+   - 新增脚本后若不同步更新，会卡在 `DutyDataIntegrityRegressionTests` 失败、文档规模漂移，以及游戏仍加载旧版 `Output/Release/Duties/`。
+   - 同步更新 `test/AEAssist4.DutyDataGen.Tests/DutyDataIntegrityRegressionTests.cs` 中的硬编码脚本数断言（`Assert.Equal(N, scriptsProbed)`）与 `data/duties/AGENTS.md` 计数，执行 `DutyDataGen validate --data data/duties --duty <key> --strict-warnings`（默认启用 SHA-256 磁盘缓存，多副本可重复传 `--duty` 或逗号分隔；仅怀疑缓存陈旧或发布前复核时加 `--no-script-cache`），并跑 `cmd /c build-release.bat host` 刷新 `Output/Release/Duties/`。
+7. **`HazardPrimitive` 是托管结构体，测试中不可 `stackalloc`**
+   - 在测试代码中写 `stackalloc HazardPrimitive[N]` 会报 `CS0208`（无法获取托管类型的地址或大小）。
+   - 改用数组分配 `new HazardPrimitive[N]`。
+8. **Windows PowerShell 5.1 日志分析避开 `node -e` 双引号剥离与并发重命令**
+   - PS 5.1 调用原生可执行文件时会剥离 `"`，导致 `node -e "..."` 报 JS `SyntaxError`；同时并发启动多个重型 PowerShell / `git grep` 任务易卡顿超时。
+   - 临时分析脚本改用单引号 here-string 管道 `@' ... '@ | node`（或优先使用 `tools/combat-log-analyzer.mjs`），重型检索与构建命令串行执行。
 
 ## 3. 按改动层分级的串行验证模板
 
@@ -36,9 +45,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/run-tests.ps1 -Dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -Class AEAssist4.CombatRoutine.Tests.Mechanics.MechanicsAndMovementFixRegressionTests
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/run-tests.ps1 -Dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -Class AEAssist4.CombatRoutine.Tests.Hosting.AvoidancePipelineRegressionTests
 
-# ③ 改动 data/duties/scripts/：执行全量副本脚本校验（含 Roslyn 编译与安全门）
+# ③ 改动 data/duties/scripts/：默认启用 SHA-256 磁盘缓存按副本校验（支持重复 --duty 或逗号分隔）；
+#    仅排查缓存陈旧或发布前全量复核时加 --no-script-cache
 dotnet build tools/AEAssist4.DutyDataGen -c Debug -p:Platform=x64
-if ($LASTEXITCODE -eq 0) { dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties }
+if ($LASTEXITCODE -eq 0) { dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties --duty <key> --strict-warnings }
+if ($LASTEXITCODE -eq 0) { dotnet build test/AEAssist4.DutyDataGen.Tests -c Debug -p:Platform=x64 }
+if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/run-tests.ps1 -Dll test/AEAssist4.DutyDataGen.Tests/bin/x64/Debug/AEAssist4.DutyDataGen.Tests.dll }
+# 需供 Release 实战加载时，额外执行：cmd /c build-release.bat host
 
 # ④ 收尾宿主全量快速回归
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Fast

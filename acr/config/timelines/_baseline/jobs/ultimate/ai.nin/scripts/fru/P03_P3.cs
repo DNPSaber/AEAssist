@@ -4,6 +4,10 @@ namespace TimelineScripts.Fru.Ninja;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
+    private const uint MudraStatusId = 496u;
+    private const uint TenChiJinStatusId = 1186u;
+    private static readonly ActionCatalogKey FeintKey = new("feint");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3", "p3-end");
@@ -12,21 +16,46 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 105_432, 113_432);
 
         plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 时间压缩·绝（开场致命全屏AOE交残影）", "P3 Ultimate Relativity (Magical Raidwide / Lethal) - Shade Shift (personal shield) [opener]")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 残影", "[D1] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Shade Shift")
+            .Poll(TryUseShadeShift);
+
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 残影", "[D2] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Shade Shift")
+            .Poll(TryUseShadeShift);
 
         plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑色光环（一击后致命物理死刑交牵制）", "P3 Black Halo (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
-            .UseCommand("mit.party.feint")
-            .RetryUntilWindowEnd()
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 黑色光环（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D1] P3 Black Halo (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .Poll(TryUseFeint);
 
-        plan.OnMechanic("p3_40335_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 记忆终结（软狂暴致命全屏AOE交残影）", "P3 Memory's End (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_40182_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 暗夜舞蹈（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D2] P3 Darkest Dance (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .Poll(TryUseFeint);
+    }
+
+    private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.HasPlayerStatus(MudraStatusId)
+            || frame.HasPlayerStatus(TenChiJinStatusId)
+            || !FrameQuery.HasAttackableTarget(in frame)
+            || FrameQuery.ActionOffCooldown(in frame, FeintKey) != true)
+        {
+            return false;
+        }
+
+        ctx.InvokeCommand("mit.party.feint");
+        return true;
+    }
+
+    private static bool TryUseShadeShift(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.HasPlayerStatus(MudraStatusId) || frame.HasPlayerStatus(TenChiJinStatusId))
+            return false;
+
+        ctx.InvokeCommand("mit.self.shade_shift");
+        return true;
     }
 }

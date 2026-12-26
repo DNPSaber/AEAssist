@@ -19,87 +19,21 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 大爆发与 60s 小爆发周期在 P1–P4 编排 8 个允许爆发窗口（无停手冲突）。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D4) with 9 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "跨 4 个阶段编排 9 个魔法减伤监听（昏乱/抗死），关键稳定节点附带单技能确认，通过最短路径 CD 与 L5 多轨迹校验。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按阶段拆分为 4 个静态可分析 C# 脚本（P01_P1–P04_P4），无闭包含 lambda。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 9,
+        "positions": [
+          "D4"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P2 施虐的尖啸 (p2@75310ms) 期间抗死处于冷却，昏乱需保留给 P3 致命的闭幕曲 (Lethal)。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 全场杀伤 (p3@5968ms) 期间抗死冷却中，昏乱保留给随后的致命的闭幕曲 (Lethal)。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 施虐的尖啸 (p3@137220ms) 距离上次昏乱仅 13s 且抗死留给 P4 魅亡之音。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45956_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 魅亡之音 (p4@11015ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 施虐的尖啸 (p4@67190ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 全场杀伤 (p4@81626ms) 后紧接致命的闭幕曲 (Lethal)，昏乱保留给致命伤害。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45982_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 音速流散 (p4@119491ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 音速集聚 (p4@126579ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p4_45983_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 音速集聚 (p4@142024ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    }
-  ]
+  "unresolved": []
 }

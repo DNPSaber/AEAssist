@@ -27,20 +27,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 allowed burst windows and 5 downtime holds across P1-P9 (120s/60s Red Mage cycle, holding through primal/predation/annihilation/suppression transitions).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.rdm (caster) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ]
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 10 mitigation watches across P1-P7 (90s Addle, 120s Magick Barrier, 120s Surecast) with confirm gates; P8 roulette leaves Addle/Magick Barrier unscheduled because P7 Ultima & Aetheric Boom consume both within 37s of P8 entry.",
-      "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

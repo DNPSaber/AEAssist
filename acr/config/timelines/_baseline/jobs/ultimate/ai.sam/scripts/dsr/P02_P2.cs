@@ -13,21 +13,17 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 106_317, 114_317);
 
         plan.OnMechanic("p2_26382_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 黑暗高跳（麻将物理分摊死刑交牵制）", "P2 Dark High Jump (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 黑暗高跳（Physical/TankBuster/Medium）· 牵制 · 错峰牵制(物理)", "[D1] P2 Dark High Jump (Physical TankBuster / Medium) - Feint - staggered Feint (Physical)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_26388_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 暴君之瞳1（致命全团AOE交天眼通）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
+        plan.OnMechanic("p2_26383_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 黑暗破碎冲（Physical/TankBuster/Medium）· 牵制 · 错峰牵制(物理)", "[D2] P2 Dark Spineshatter Dive (Physical TankBuster / Medium) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_26388_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 暴君之瞳2（致命全团AOE交天眼通）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

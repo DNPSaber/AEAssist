@@ -20,52 +20,34 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120000ms 主爆发周期编排 5 轮爆发（6 段相位爆发允许窗口，含 P3 跨 P4 续接）与 1 段 P3 上天停手 HoldBurstWindow，全部爆发窗口与不可选中区间零重叠。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D3) with 8 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "在 P1/P3/P5 编排 7 条高危机制减伤与防击退监听（3 次行吟 troubadour、3 次大地神的抒情恋歌 natures-minne、1 次亲疏自行 arms-length），均附单步 Confirm 校验，满足最短路径 CD 与互斥组约束。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "共 5 个分阶段 C# 脚本覆盖 P1–P5 全阶段（TimelineScripts.Ex74.Bard），配置完全静态可分析（零 Lambda/闭包/LINQ）。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D3"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1@33999ms「超增压抽雾」(Medium Knockback) 距 P1@14968ms 亲疏自行仅间隔约 19s，arms-length (120s CD) 尚在冷却，需走位处理或队友防击退。",
-      "currentDefault": "保留为空缺，由站位/场地机制处理。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3@7293ms「雷转质射线」(Medium Knockback) 距 P1 亲疏自行最短仅约 86.6s，arms-length (120s CD) 尚未转好。",
-      "currentDefault": "保留为空缺，按击退方向预站位处理。"
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4@9047ms「脱轨捶打」(High Raidwide) 距 P3 末行吟/恋歌仅约 35.3s / 16.1s，诗人双团队辅助技能均在冷却。",
-      "currentDefault": "保留为空缺，由治疗或坦克/近战/法系减伤覆盖。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

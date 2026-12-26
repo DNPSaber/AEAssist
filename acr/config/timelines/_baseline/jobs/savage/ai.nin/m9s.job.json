@@ -19,33 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 8 burst windows (3 minor, 120s/60s cycles) aligned with encounter phase durations.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 10 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 8 confirmed mitigation watches across P1-P4: Feint restricted to Physical mechanics and Shade Shift assigned to Lethal/High Raidwides with verified shortest-path CD margins.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.nin.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts (TimelineScripts.M9S.Ninja) with Chinese mechanic notes and single-cast .Confirm bindings.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 10,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
 using AEAssist4.Simulator.Mocks;
@@ -15,21 +13,19 @@ namespace AEAssist4.CombatReplay.Engine;
 /// <summary>
 /// 离线动作几何表填充器：
 /// 旧版声明式 <c>mechanics/*.mechanics.json</c> 已由 C# <c>IEncounterScript</c> 取代；
-/// 离线回放可经 <see cref="PopulateFromLuminaSqpack"/> 从本地 FFXIV sqpack 提取并缓存真实敌方动作几何与 Omen 扇形半角。
+/// 离线回放可经 <see cref="PopulateFromLuminaSqpack"/> 从本地 FFXIV sqpack 提取并缓存真实敌方动作几何与 Omen 辅助几何信息。
 /// </summary>
-public static partial class ReplayActionGeometryFactory
+public static class ReplayActionGeometryFactory
 {
     private sealed record CachedLuminaData(
         Dictionary<uint, ActionGeometryInfo> Geometries,
+        Dictionary<ushort, OmenGeometryInfo> OmenGeometries,
         Dictionary<ushort, float> OmenConeHalfAnglesRad);
 
     private static readonly ConcurrentDictionary<string, CachedLuminaData> LuminaCache =
         new(StringComparer.OrdinalIgnoreCase);
 
     private static volatile Dictionary<ushort, float>? _lastOmenConeHalfAngles;
-
-    [GeneratedRegex(@"fan_?(\d{2,3})(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex OmenFanAngleRegex();
 
     /// <summary>解析默认 <c>data/duties</c> 或运行目录 <c>Duties</c> 路径。</summary>
     public static string? ResolveDutiesDirectory(string? explicitDir = null)
@@ -140,22 +136,9 @@ public static partial class ReplayActionGeometryFactory
     /// <summary>从 Lumina <c>Omen.Path</c> 解析扇形半角（弧度），如 <c>gl_fan060_1bf</c> → 30°。</summary>
     public static bool TryParseConeHalfAngleFromOmenPath(string? path, out float halfAngleRad)
     {
-        halfAngleRad = 0f;
-        if (string.IsNullOrWhiteSpace(path))
-            return false;
-
-        var m = OmenFanAngleRegex().Match(path);
-        if (!m.Success)
-            return false;
-
-        if (!int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fullAngleDeg))
-            return false;
-
-        if (fullAngleDeg is < 10 or > 360)
-            return false;
-
-        halfAngleRad = fullAngleDeg * 0.5f * (MathF.PI / 180f);
-        return true;
+        var parsed = OmenGeometryParser.Parse(path);
+        halfAngleRad = parsed.ConeHalfAngleRad;
+        return halfAngleRad > 0f;
     }
 
     /// <summary>从已缓存的 Lumina Omen 表查询指定 OmenId 的扇形半角（弧度）。</summary>
@@ -203,6 +186,7 @@ public static partial class ReplayActionGeometryFactory
     private static CachedLuminaData LoadFromSqpack(string sqpackPath)
     {
         var geometries = new Dictionary<uint, ActionGeometryInfo>(16384);
+        var omenGeometries = new Dictionary<ushort, OmenGeometryInfo>(512);
         var omenCones = new Dictionary<ushort, float>(128);
         Language[] candidateLanguages =
         [
@@ -236,12 +220,15 @@ public static partial class ReplayActionGeometryFactory
             {
                 if (row.RowId == 0u || row.RowId > ushort.MaxValue)
                     continue;
-                var omenPath = row.Path.ToString();
-                if (TryParseConeHalfAngleFromOmenPath(omenPath, out var halfAngleRad))
-                    omenCones[(ushort)row.RowId] = halfAngleRad;
+                var omenId = (ushort)row.RowId;
+                var parsed = OmenGeometryParser.Parse(row.Path.ToString());
+                if (parsed.HasOmenPath)
+                    omenGeometries[omenId] = parsed;
+                if (parsed.ConeHalfAngleRad > 0f)
+                    omenCones[omenId] = parsed.ConeHalfAngleRad;
             }
 
-            if (omenCones.Count > 0)
+            if (omenGeometries.Count > 0)
                 break;
         }
 
@@ -265,20 +252,26 @@ public static partial class ReplayActionGeometryFactory
                 if (row.RowId == 0u || row.IsPlayerAction || row.CastType == 0)
                     continue;
 
+                var omenId = (ushort)row.Omen.RowId;
+                omenGeometries.TryGetValue(omenId, out var omenGeom);
                 geometries[row.RowId] = new ActionGeometryInfo(
                     CastType: row.CastType,
                     EffectRange: row.EffectRange,
                     XAxisModifier: row.XAxisModifier,
                     Range: row.Range,
                     TargetArea: row.TargetArea,
-                    OmenId: (ushort)row.Omen.RowId);
+                    OmenId: omenId,
+                    ConeHalfAngleRad: omenGeom.ConeHalfAngleRad,
+                    DonutInnerRatio: omenGeom.DonutInnerRatio,
+                    IsBidirectionalRect: omenGeom.IsBidirectionalRect,
+                    HasOmenPath: omenGeom.HasOmenPath);
             }
 
             if (geometries.Count > 0)
-                return new CachedLuminaData(geometries, omenCones);
+                return new CachedLuminaData(geometries, omenGeometries, omenCones);
         }
 
-        return new CachedLuminaData(geometries, omenCones);
+        return new CachedLuminaData(geometries, omenGeometries, omenCones);
     }
 
     /// <summary>

@@ -19,57 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "对 ex75 (恩欧歼殛战) 4 个阶段与全魔法死刑/全屏 AoE 时间轴进行爆发对齐与不可选中避让。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.gnb) to full Pos-based schedule covering [MT, ST] (40 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 40,
+        "positions": [
+          "MT",
+          "ST"
+        ]
+      }
     },
     {
-      "kind": "burst-schedule",
-      "claim": "规划 10 个阶段爆发窗口 (cycle=120000ms, minorCycle=60000ms)，避开 P1 末与 P2 开场不可选中时段。",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "针对全魔法伤害轴移除仅限物理的伪装冲突，重排大星云与极光覆盖高伤攻击及强爆炸死刑。",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 02:03.3 集束波动 (Raidwide/Magical/High) 后 11.2s 即是致命级深度冻结且 18.4s 后是流星雨，雪仇与光之心分别预留给致命机制。",
-      "currentDefault": "保留雪仇与光之心于致命全屏，集束波动由搭档坦克/治疗覆写。"
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 01:39.5 零次元 (MultiHit/Magical/High) 时雪仇仍在 01:28.7 回归重波动冷却内，光之心仍在 01:06.5 暗影神圣冷却内。",
-      "currentDefault": "由搭档坦克团减或治疗群盾覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 01:59.2 核心熔毁 (MultiHit/Magical/High) 时雪仇与光之心均处于冷却窗口。",
-      "currentDefault": "由搭档坦克团减或治疗减伤处理。"
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 02:27.8 爆炸 (MultiHit/Magical/High) 时雪仇距离前次使用尚差约 1s，故延后至 02:34.5 第二轮爆炸确保稳定触发。",
-      "currentDefault": "第一轮爆炸由搭档坦克/治疗覆盖，本职覆盖第二轮爆炸。"
-    }
-  ]
+  "unresolved": []
 }

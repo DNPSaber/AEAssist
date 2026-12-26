@@ -451,7 +451,7 @@ internal static class ScholarHealing
         var isMultiHit = request.IsMultiHit || request.MarkerKind == DamageMarkerKind.MultiHitStack;
         var allowFeyIllum = request.DamageType != TimelineDamageType.Physical;
         var holdBurstForDyingTrash = !frame.DungeonSaveBurstDisabled
-            && TargetQuery.TryAttackTarget(frame, out var trashTarget, out _)
+            && TargetQuery.TryHostileTarget(frame, out var trashTarget, out _)
             && DungeonTrashQuery.Measure(frame, in trashTarget).IsDyingPack();
 
         if (isMultiHit)
@@ -547,7 +547,7 @@ internal static class ScholarHealing
         if (frame.Encounter.IsDungeon != true || frame.Encounter.InBossBattle == true)
             return true;
 
-        if (TargetQuery.TryAttackTarget(frame, out var target, out _)
+        if (TargetQuery.TryHostileTarget(frame, out var target, out _)
             && TargetQuery.IsBossOrHighEndTarget(frame, in target))
         {
             return true;

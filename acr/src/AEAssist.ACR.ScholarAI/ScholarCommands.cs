@@ -28,13 +28,15 @@ internal static class ScholarCommands
         "Activate Seraphism for party HoT, instant Manifestation/Accession, and 1s Emergency Tactics.",
         "mit.party.seraphism");
 
-    public static readonly CommandSpec SpecExcogitation = AcrCommonCommands.MitigationSpec(
-        "Apply Excogitation to the explicit party target or lowest-HP tank/ally in reach.",
-        "mit.ally.excogitation");
+    public static readonly CommandSpec SpecExcogitation = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Excogitation to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.excogitation",
+        tankDefaultCoTank: false);
 
-    public static readonly CommandSpec SpecProtraction = AcrCommonCommands.MitigationSpec(
-        "Apply Protraction to the explicit party target or lowest-HP tank/ally in reach.",
-        "mit.ally.protraction");
+    public static readonly CommandSpec SpecProtraction = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Protraction to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.protraction",
+        tankDefaultCoTank: false);
 
     public static readonly CommandSpec SpecSurecast = AcrCommonCommands.UtilitySpec(
         "Activate Surecast for knockback immunity and uninterruptible casting.",
@@ -66,10 +68,10 @@ internal static class ScholarCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, Seraphism, JobId.Scholar, MinLevel, MaxLevel);
 
     public static NamedCommandResult MitAllyExcogitation(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Excogitation, HealRange, JobId.Scholar, minLevel: MinLevel, maxLevel: MaxLevel, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Excogitation, HealRange, JobId.Scholar, minLevel: MinLevel, maxLevel: MaxLevel, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult MitAllyProtraction(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Protraction, HealRange, JobId.Scholar, minLevel: MinLevel, maxLevel: MaxLevel, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Protraction, HealRange, JobId.Scholar, minLevel: MinLevel, maxLevel: MaxLevel, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, Surecast, JobId.Scholar, MinLevel, MaxLevel);

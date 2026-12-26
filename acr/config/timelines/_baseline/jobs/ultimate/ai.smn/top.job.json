@@ -23,13 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "TOP Summoner (ai.smn) covering P1-P6 with 90s Addle, 60s 2-charge Radiant Aegis, P4 Blue Screen & P5 Dynamis/P6 Cosmo Memory raidwide mitigation.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.smn to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (15 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/summoner.json"
+      ],
+      "metrics": {
+        "watchCount": 15
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

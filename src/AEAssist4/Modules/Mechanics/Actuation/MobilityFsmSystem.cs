@@ -200,6 +200,15 @@ internal static class MobilityFsmSystem
         }
 
         // 2. 到点安全复核（Blink 过 5 门含孤岛隔离；滑步全程校线段并透传真实 SnapshotCushionSec）。
+        var landing = planned.LandingPosXZ;
+        if (hasSpec
+            && abilitySpec.TargetMode is MobilityTargetMode.TargetEnemy or MobilityTargetMode.TargetEnemyOrAlly or MobilityTargetMode.TargetAlly
+            && !TryResolveTargetLanding(in planned, objective.MobilityOptions, perception.PlayerXZ, currentTargetId, out landing))
+        {
+            CancelAll(ref state, actuationCoordinator, combatScheduler);
+            return;
+        }
+
         var isBlink = hasSpec && abilitySpec.IsBlink;
         var isAnchorReturn = hasSpec && abilitySpec.TargetMode == MobilityTargetMode.AnchorReturn;
         if (!IsMobilityExecutionSafeNow(
@@ -208,7 +217,7 @@ internal static class MobilityFsmSystem
                 activeHazards,
                 futureHazards,
                 perception.PlayerXZ,
-                planned.LandingPosXZ,
+                landing,
                 isBlink,
                 isAnchorReturn,
                 planned.IsSurvivalMandatory,
@@ -325,6 +334,32 @@ internal static class MobilityFsmSystem
         combatScheduler?.RequestMobilityActionScheduled(in req);
     }
 
+    private static bool TryResolveTargetLanding(
+        in PlannedMobilityAction planned,
+        in MobilityOptionBuffer options,
+        Vector2 player,
+        ulong currentTargetId,
+        out Vector2 landing)
+    {
+        landing = default;
+        for (var i = 0; i < options.Count; i++)
+        {
+            var option = options[i];
+            if (option.ActionId != planned.ActionId || option.TargetEntityId != planned.TargetEntityId)
+                continue;
+
+            if (option.TargetMode == MobilityEdgeTargetMode.TargetEnemy && planned.TargetEntityId != currentTargetId)
+                return false;
+            if ((option.IsSurvivalOnly && !planned.IsSurvivalMandatory) || !option.TryGetTargetLanding(player, out landing))
+                return false;
+
+            // 目标移动后，后跳仍须落在计划的逃生方向一侧。
+            return (option.UsageFlags & MobilityEdgeUsageFlags.Backstep) == 0
+                || Vector2.Dot(planned.LandingPosXZ - player, landing - player) > 0f;
+        }
+        return false;
+    }
+
     /// <summary>取消仅在途调度（保留延迟计划与预转向状态）。</summary>
     public static void CancelPendingScheduleOnly(
         ref MobilitySessionState state,
@@ -365,14 +400,12 @@ internal static class MobilityFsmSystem
         float snapshotCushionSec = 0f)
     {
         // 门 1：当前时刻与驻留视野内落点可行走。
-        if (!domain.ContainsWalkable(landingXZ, nowSec))
-            return false;
-
         var landHorizonSec = isAnchorReturn || !isSurvivalMandatory
             ? MathF.Max(MobilityLandingSafetyHorizonSec, solverHorizonSec)
             : MathF.Max(MobilityLandingSafetyHorizonSec, 1.5f);
         var landHorizon = nowSec + landHorizonSec;
-        if (!domain.ContainsWalkable(landingXZ, landHorizon))
+        if (!WorldHintsAndEdgeLogSystem.IsLandingWalkable(in domain, landingXZ, nowSec, isBlink)
+            || !WorldHintsAndEdgeLogSystem.IsLandingWalkable(in domain, landingXZ, landHorizon, isBlink))
             return false;
 
         // 门 2：孤岛隔离校验（Blink 仅豁免中线碰撞，若落点在断开的孤岛且不满足必达硬约束，严禁跳死/困死）。

@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.Scholar;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ExcogitationKey = new("excogitation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
@@ -11,52 +13,84 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 160381, 175381);
         plan.HoldBurstWindow("p6", 241126, 245884);
 
-        plan.OnMechanic("p6", "p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛（开场致命AOE交野战治疗阵）", "P5 Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [opener]")
+        plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S/O 代码：＊能＊（西格玛）（Magical/Raidwide/Lethal） · 野战治疗阵", "[H2] P5-S/O Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_32788_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 西格玛（召唤炽天铺慰藉盾）", "P5 Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields)")
-            .UseCommand("mit.party.seraph")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_31493_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛清除记忆（落地前铺野战治疗阵）", "P5 Storage Violation (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen) [post-retarget, 2 hits]")
+
+        plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S/O 代码：＊能＊（西格玛）（Magical/Raidwide/Lethal） · 野战治疗阵", "[H1] P5-S/O Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_33197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛后太阳射线（死刑交深谋远虑之策）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_31490_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛后太阳射线（双T死刑交生命回生法）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
+
+        plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(mt)", "[H2] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(mt)", "[H1] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S/O 代码：＊能＊（欧米茄）（Magical/Raidwide/Lethal） · 疾风怒涛之计", "[H2] P5-S/O Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Expedient")
+            .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6", "p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 欧米茄（致命全屏AOE交野战治疗阵）", "P5 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S/O 代码：＊能＊（欧米茄）（Magical/Raidwide/Lethal） · 疾风怒涛之计", "[H1] P5-S/O Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_33197_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(st)", "[H2] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=st]")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p6_33197_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(st)", "[H1] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=st]")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S/O 盲信（Magical/Raidwide/High） · 野战治疗阵", "[H2] P5-S/O Blind Faith (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_32789_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 欧米茄（叠加异想的幻光减魔伤+增疗）", "P5 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.fey_illumination")
-            .RetryUntilWindowEnd()
-            .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6", "p6_33197_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 欧米茄后太阳射线（死刑交深谋远虑之策）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_31490_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 欧米茄后太阳射线（双T死刑交生命回生法）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6", "p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 盲信（转P6前全屏AOE交野战治疗阵）", "P5 Blind Faith (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S/O 盲信（Magical/Raidwide/High） · 野战治疗阵", "[H1] P5-S/O Blind Faith (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_32626_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 盲信（开启炽天附体全队HoT+瞬发盾）", "P5 Blind Faith (Magical Raidwide / High) - Seraphism (party instant shields & HoT)")
-            .UseCommand("mit.party.seraphism")
-            .RetryUntilWindowEnd();
+
+        plan.AtPhaseTime("p6", 33393, windowMs: 1500)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-S 能量放出 · 沉稳咏唱防击退", "[H1] P5 Sigma Discharger - Surecast anti-KB")
+            .UseCommand("util.anti_kb");
+
+        plan.AtPhaseTime("p6", 33393, windowMs: 1500)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-S 能量放出 · 沉稳咏唱防击退", "[H2] P5 Sigma Discharger - Surecast anti-KB")
+            .UseCommand("util.anti_kb");
+    }
+
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
     }
 }

@@ -192,9 +192,6 @@ internal readonly ref struct SummonerContext
         Remaining(Frame, SearingLightStatus) == 0
         && PendingEffectQuery.IsActionOnDebounce(Frame, SearingLight.Key, 1_500);
     public bool AetherflowSpendPending => Policy.IsAetherflowSpendPending(Frame, Gauge.AetherflowStacks);
-    public bool WaitForAllySearing =>
-        !Frame.BurstDisabled
-        && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, SearingLightStatus, SearingReady ? 0 : RawSearingCd);
 
     /// <summary>构建用于 GCD 优先级评估的单帧上下文。</summary>
     public static SummonerContext ForGcd(

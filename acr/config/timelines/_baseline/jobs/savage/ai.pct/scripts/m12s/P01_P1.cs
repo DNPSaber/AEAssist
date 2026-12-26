@@ -14,15 +14,19 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 185000, 193000);
 
         plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手：致命魔法全屏，开启昏乱", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 补天之手 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] The Fixer (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46254_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞轰炸：致命魔法全屏，开启守护之涂鸦群盾", "P1 Fourth-wall Fusion (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 细胞轰炸 (Raidwide/Magical/Lethal) · 守护之涂鸦·群盾团减", "[D4] Fourth-wall Fusion (Magical Raidwide / Lethal) - Tempera Grassa (party mit)")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手：致命魔法全屏，开启昏乱", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 补天之手 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] The Fixer (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);

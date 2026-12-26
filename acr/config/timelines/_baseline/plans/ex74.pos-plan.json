@@ -1,0 +1,1084 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "ex74",
+  "tier": "extreme",
+  "title": "格莱杨拉波尔歼殛战",
+  "titleEn": "Hell on Rails (Extreme)",
+  "boss": "Doomtrain",
+  "encounterHash": "0adc56a8fbc17a21",
+  "sources": {
+    "fflogsV2SampleCount": 9,
+    "fflogsEvidence": "artifacts/pos-evidence/ex74.evidence.md",
+    "guides": [
+      "https://consolegameswiki.com/wiki/Hell_on_Rails_(Extreme)",
+      "https://www.icy-veins.com/ffxiv/hell-on-rails-extreme-trial-guide",
+      "https://gamerescape.com/wiki/Hell_on_Rails_(Extreme)",
+      "https://xivstrat.cn/ (国服 7.4 极魔列车文字攻略与机制解析)",
+      "https://ff14.huijiwiki.com/ (格莱杨拉波尔歼殛战)"
+    ]
+  },
+  "damageProfile": {
+    "physicalEvents": [
+      "p1_45670_1",
+      "p1_45677_1",
+      "p1_45680_1",
+      "p3_45645_1",
+      "p3_45670_1",
+      "p3_45677_1",
+      "p3_45680_1",
+      "p4_45706_1",
+      "p4_45707_1",
+      "p5_45669_1",
+      "p5_45669_2",
+      "p5_45669_3",
+      "p5_45669_4",
+      "p5_45706_1",
+      "p5_45706_2",
+      "p5_45707_1",
+      "p5_45707_2"
+    ],
+    "magicalEvents": [
+      "p1_45696_1",
+      "p3_45681_1",
+      "p3_45693_1",
+      "p3_45699_1",
+      "p3_45715_1",
+      "p3_45715_2",
+      "p3_45715_3",
+      "p4_45713_1",
+      "p4_45714_1",
+      "p4_45714_2",
+      "p4_45714_3",
+      "p4_45715_1",
+      "p5_45666_1",
+      "p5_45681_1",
+      "p5_45715_1"
+    ],
+    "notes": "EX74 为物魔混合本：无控急行/无尽狂奔/掉落/脱轨捶打/急行与抽雾击退为 Physical；冲击波/重雷/雷电爆发/雷转质射线/以太射线/雷光雨/雷光一闪为 Magical。暗黑布道/光之心/弃明投暗/昏乱/抗死仅覆盖 Magical 事件；壁垒(Bulwark)/伪装(Camouflage)/牵制(Feint)仅覆盖 Physical 事件。"
+  },
+  "tankSwaps": [],
+  "tankSwapAnalysis": {
+    "mandatorySwaps": false,
+    "summary": "EX74 无强制 debuff 换T机制：Lightning Burst(雷电爆发, 45715) 为同时点名双T的双目标魔法死刑；Aetherial Ray(以太射线, 45693) 为同时点名一二仇的扇形死刑；P5 Derailment Siege(脱轨捶打, 45706/45707) 为多段物理死刑/分摊，FFLogs v2 (n=9) 78%–100% 队伍选择坦克无敌逃课。全部事件成对换T率最高仅 11% (1/9)。",
+    "optionalEvidence": [
+      {
+        "phaseId": "p1",
+        "eventId": "p1_45677_1",
+        "name": "超增压抽雾 (Dead Man's Windpipe)",
+        "fflogsSwapPairRate": "11%/22%/11%",
+        "medianProvokeCastMs": 12298.0,
+        "medianShirkCastMs": 3921.0,
+        "note": "仅 1/9 场出现可选换T，默认不自动挑衅退避。"
+      },
+      {
+        "phaseId": "p5",
+        "eventId": "p5_45706_1",
+        "name": "脱轨捶打 (Derailment Siege)",
+        "fflogsSwapPairRate": "0%/0%/0%",
+        "note": "FFLogs 78%–100% 使用坦克无敌处理多段物理死刑，无须换T。"
+      }
+    ]
+  },
+  "knockbackWindows": [
+    {
+      "phaseId": "p1",
+      "eventId": "p1_45677_1",
+      "absImpactS": 40.0,
+      "fflogsAntiKbRate": "100%@1167ms",
+      "command": "util.anti_kb",
+      "note": "全职业派发防击退（物理职业亲疏自行 / 法系治疗沉稳咏唱）；p1_45670_1 仅早 19s、p3_45670_1/p3_45677_1 仅晚 68s，受 120s CD 限制留由掩体/走位处理。"
+    }
+  ],
+  "knockbackAnalysis": "P1 超增压抽雾(p1_45677_1) FFLogs 防击退使用率 100%，全 21 职业自动派发 util.anti_kb；P1 超增压急行(p1_45670_1) 与 P3 同名双击退(p3_45670_1/45677_1) 均在 120s 冷却内，通过车厢围栏/箱子阻挡处理。",
+  "invulnNotes": [
+    {
+      "phaseId": "p5",
+      "eventId": "p5_45706_1",
+      "note": "Derailment Siege (3 hits Physical Lethal, FFLogs 78% invuln): 可选坦克无敌逃课，脚本仅走常规物理减伤并在 Note 提示。"
+    },
+    {
+      "phaseId": "p5",
+      "eventId": "p5_45707_1",
+      "note": "Derailment Siege (Physical Lethal, FFLogs 78% invuln): 可选坦克无敌逃课，严禁 UseCommand 调用无敌。"
+    },
+    {
+      "phaseId": "p5",
+      "eventId": "p5_45706_2",
+      "note": "Derailment Siege (4 hits Physical High, FFLogs 100% invuln): 可选坦克无敌逃课，脚本走常规短 CD 减伤。"
+    },
+    {
+      "phaseId": "p5",
+      "eventId": "p5_45707_2",
+      "note": "Derailment Siege (Physical Lethal, FFLogs 86% invuln): 可选坦克无敌逃课，脚本走常规减伤并在 Note 提示。"
+    }
+  ],
+  "staggeredCooldowns": {
+    "reprisal": {
+      "cooldownMs": 60000,
+      "MT": [
+        "p1_45680_1",
+        "p3_45680_1",
+        "p3_45699_1",
+        "p4_45714_1",
+        "p5_45669_1",
+        "p5_45669_4"
+      ],
+      "ST": [
+        "p3_45645_1",
+        "p4_45714_3",
+        "p5_45669_3"
+      ]
+    },
+    "feint": {
+      "cooldownMs": 90000,
+      "D1": [
+        "p1_45680_1",
+        "p3_45645_1",
+        "p5_45669_1",
+        "p5_45669_4"
+      ],
+      "D2": [
+        "p3_45680_1",
+        "p4_45707_1",
+        "p5_45669_2"
+      ],
+      "note": "严格绑定 Physical 事件（零重叠）。"
+    },
+    "ranged90s": {
+      "cooldownMs": 90000,
+      "D3": [
+        "p1_45680_1",
+        "p3_45645_1",
+        "p5_45669_1",
+        "p5_45669_4"
+      ]
+    },
+    "addle": {
+      "cooldownMs": 90000,
+      "D4": [
+        "p3_45699_1",
+        "p4_45714_3"
+      ],
+      "note": "严格绑定 Magical Raidwide/MultiHit 事件。"
+    }
+  },
+  "phaseMatrix": {
+    "p1": {
+      "anchorMs": 0,
+      "burst": "All: Preserve per-job AllowBurstWindow / HoldBurstWindow (P3 28344..34163ms)",
+      "events": {
+        "p1_45670_1": {
+          "absImpactS": 20.9,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium"
+        },
+        "p1_45677_1": {
+          "absImpactS": 40.0,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium",
+          "All": [
+            "AST:anti_kb",
+            "BARD:anti_kb",
+            "BLM:anti_kb",
+            "DNC:anti_kb",
+            "DRG:anti_kb",
+            "DRK:anti_kb",
+            "GNB:anti_kb",
+            "MCH:anti_kb",
+            "MNK:anti_kb",
+            "NIN:anti_kb",
+            "PCT:anti_kb",
+            "PLD:anti_kb",
+            "RDM:anti_kb",
+            "RPR:anti_kb",
+            "SAM:anti_kb",
+            "SCH:anti_kb",
+            "SGE:anti_kb",
+            "SMN:anti_kb",
+            "VPR:anti_kb",
+            "WAR:anti_kb",
+            "WHM:anti_kb"
+          ]
+        },
+        "p1_45696_1": {
+          "absImpactS": 41.0,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "ST": [
+            "DRK:blackest_night(cotank)",
+            "GNB:heart_of_corundum(cotank)",
+            "PLD:intervention(cotank)",
+            "WAR:nascent_flash(cotank)"
+          ]
+        },
+        "p1_45680_1": {
+          "absImpactS": 52.9,
+          "damageType": "Physical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "PLD:divine_veil",
+            "WAR:reprisal",
+            "WAR:shake_it_off"
+          ],
+          "H1": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:liturgy"
+          ],
+          "H2": [
+            "AST:neutral_sect",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:temperance"
+          ],
+          "D1": [
+            "DRG:feint",
+            "MNK:feint",
+            "MNK:riddle_of_earth",
+            "NIN:feint",
+            "NIN:shade_shift",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D2": [
+            "MNK:mantra",
+            "MNK:riddle_of_earth",
+            "NIN:shade_shift"
+          ],
+          "D3": [
+            "BARD:troubadour",
+            "DNC:shield_samba",
+            "MCH:tactician"
+          ],
+          "D4": [
+            "BLM:manaward",
+            "PCT:tempera_grassa",
+            "SMN:radiant_aegis"
+          ]
+        }
+      }
+    },
+    "p2": {
+      "anchorMs": 67148,
+      "burst": "All: Preserve per-job AllowBurstWindow / HoldBurstWindow (P3 28344..34163ms)",
+      "events": {}
+    },
+    "p3": {
+      "anchorMs": 93222,
+      "burst": "All: Preserve per-job AllowBurstWindow / HoldBurstWindow (P3 28344..34163ms)",
+      "events": {
+        "p3_45715_1": {
+          "absImpactS": 98.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:vengeance"
+          ],
+          "ST": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:vengeance"
+          ],
+          "H1": [
+            "AST:exaltation(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:aquaveil(mt)"
+          ],
+          "H2": [
+            "AST:exaltation(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:aquaveil(st)"
+          ]
+        },
+        "p3_45681_1": {
+          "absImpactS": 107.5,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Medium",
+          "ST": [
+            "PLD:intervention(cotank)"
+          ]
+        },
+        "p3_45670_1": {
+          "absImpactS": 108.3,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium"
+        },
+        "p3_45677_1": {
+          "absImpactS": 108.3,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium"
+        },
+        "p3_45680_1": {
+          "absImpactS": 121.3,
+          "damageType": "Physical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "PLD:passage_of_arms",
+            "WAR:reprisal"
+          ],
+          "ST": [
+            "PLD:divine_veil",
+            "WAR:shake_it_off"
+          ],
+          "H1": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SCH:expedient",
+            "SGE:kerachole",
+            "WHM:temperance"
+          ],
+          "H2": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:plenary"
+          ],
+          "D1": [
+            "MNK:mantra"
+          ],
+          "D2": [
+            "DRG:feint",
+            "MNK:feint",
+            "NIN:feint",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D3": [
+            "BARD:natures_minne",
+            "DNC:improvisation",
+            "DNC:curing_waltz",
+            "MCH:dismantle"
+          ],
+          "D4": [
+            "SMN:radiant_aegis"
+          ]
+        },
+        "p3_45715_2": {
+          "absImpactS": 137.1,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:rampart",
+            "DRK:oblation",
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "GNB:heart_of_corundum",
+            "PLD:rampart",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:rampart",
+            "DRK:oblation",
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "GNB:heart_of_corundum",
+            "PLD:rampart",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:nascent_flash(cotank)"
+          ],
+          "H1": [
+            "AST:celestial_intersection(mt)",
+            "SCH:protraction(mt)",
+            "SGE:haima(mt)",
+            "WHM:benison(mt)"
+          ],
+          "H2": [
+            "AST:celestial_intersection(st)",
+            "SCH:protraction(st)",
+            "SGE:haima(st)",
+            "WHM:benison(st)"
+          ]
+        },
+        "p3_45693_1": {
+          "absImpactS": 175.2,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "MT": [
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:heart_of_corundum",
+            "PLD:sheltron",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:heart_of_corundum",
+            "PLD:sheltron",
+            "WAR:bloodwhetting"
+          ],
+          "H1": [
+            "AST:exaltation(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:aquaveil(mt)"
+          ],
+          "H2": [
+            "AST:exaltation(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:aquaveil(st)"
+          ]
+        },
+        "p3_45645_1": {
+          "absImpactS": 226.5,
+          "damageType": "Physical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": [
+            "PLD:divine_veil",
+            "WAR:shake_it_off"
+          ],
+          "ST": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "PLD:passage_of_arms",
+            "WAR:reprisal"
+          ],
+          "H1": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:plenary"
+          ],
+          "H2": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:temperance"
+          ],
+          "D1": [
+            "DRG:feint",
+            "MNK:feint",
+            "MNK:riddle_of_earth",
+            "NIN:feint",
+            "NIN:shade_shift",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D2": [
+            "MNK:mantra",
+            "MNK:riddle_of_earth",
+            "NIN:shade_shift"
+          ],
+          "D3": [
+            "BARD:troubadour",
+            "DNC:shield_samba",
+            "MCH:tactician"
+          ],
+          "D4": [
+            "BLM:manaward",
+            "PCT:tempera_grassa",
+            "SMN:radiant_aegis"
+          ]
+        },
+        "p3_45699_1": {
+          "absImpactS": 245.8,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "MT": [
+            "DRK:reprisal",
+            "DRK:dark_missionary",
+            "GNB:reprisal",
+            "GNB:heart_of_light",
+            "PLD:reprisal",
+            "PLD:passage_of_arms",
+            "WAR:reprisal"
+          ],
+          "H1": [
+            "SCH:fey_illumination",
+            "WHM:temperance"
+          ],
+          "H2": [
+            "SCH:fey_illumination"
+          ],
+          "D1": [
+            "MNK:mantra"
+          ],
+          "D3": [
+            "BARD:natures_minne",
+            "DNC:improvisation",
+            "DNC:curing_waltz",
+            "MCH:dismantle"
+          ],
+          "D4": [
+            "BLM:addle",
+            "PCT:addle",
+            "RDM:addle",
+            "RDM:magick_barrier",
+            "SMN:addle"
+          ]
+        },
+        "p3_45715_3": {
+          "absImpactS": 255.7,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "H1": [
+            "AST:exaltation(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:aquaveil(mt)"
+          ],
+          "H2": [
+            "AST:exaltation(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:aquaveil(st)"
+          ]
+        }
+      }
+    },
+    "p4": {
+      "anchorMs": 257297,
+      "burst": "All: Preserve per-job AllowBurstWindow / HoldBurstWindow (P3 28344..34163ms)",
+      "events": {
+        "p4_45706_1": {
+          "absImpactS": 264.4,
+          "damageType": "Physical",
+          "kind": "MultiHit",
+          "severity": "Medium"
+        },
+        "p4_45707_1": {
+          "absImpactS": 266.8,
+          "damageType": "Physical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "ST": [
+            "PLD:divine_veil",
+            "WAR:shake_it_off"
+          ],
+          "H1": [
+            "AST:neutral_sect",
+            "SCH:sacred_soil",
+            "SGE:kerachole"
+          ],
+          "H2": [
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:liturgy"
+          ],
+          "D2": [
+            "DRG:feint",
+            "MNK:feint",
+            "NIN:feint",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ]
+        },
+        "p4_45714_1": {
+          "absImpactS": 320.4,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "Low",
+          "MT": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "PLD:divine_veil",
+            "WAR:reprisal"
+          ],
+          "ST": [
+            "DRK:dark_missionary",
+            "GNB:heart_of_light"
+          ],
+          "H2": [
+            "AST:neutral_sect"
+          ],
+          "D3": [
+            "DNC:curing_waltz"
+          ],
+          "D4": [
+            "SMN:radiant_aegis"
+          ]
+        },
+        "p4_45713_1": {
+          "absImpactS": 331.5,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Medium",
+          "MT": [
+            "DRK:blackest_night",
+            "GNB:heart_of_corundum",
+            "PLD:sheltron",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:blackest_night(cotank)",
+            "GNB:heart_of_corundum(cotank)",
+            "PLD:intervention(cotank)",
+            "WAR:nascent_flash(cotank)"
+          ]
+        },
+        "p4_45714_2": {
+          "absImpactS": 331.6,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "Low"
+        },
+        "p4_45714_3": {
+          "absImpactS": 345.6,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "Low",
+          "MT": [
+            "DRK:dark_missionary",
+            "GNB:heart_of_light"
+          ],
+          "ST": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "WAR:reprisal"
+          ],
+          "D4": [
+            "BLM:addle",
+            "PCT:addle",
+            "RDM:addle",
+            "SMN:addle"
+          ]
+        },
+        "p4_45715_1": {
+          "absImpactS": 375.7,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "GNB:heart_of_corundum",
+            "PLD:sheltron"
+          ],
+          "ST": [
+            "GNB:heart_of_corundum",
+            "PLD:sheltron"
+          ],
+          "H1": [
+            "AST:exaltation(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:aquaveil(mt)"
+          ],
+          "H2": [
+            "AST:exaltation(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:aquaveil(st)"
+          ]
+        }
+      }
+    },
+    "p5": {
+      "anchorMs": 350667,
+      "burst": "All: Preserve per-job AllowBurstWindow / HoldBurstWindow (P3 28344..34163ms)",
+      "events": {
+        "p5_45706_1": {
+          "absImpactS": 357.8,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:rampart",
+            "DRK:oblation",
+            "GNB:camouflage",
+            "PLD:bulwark",
+            "WAR:vengeance"
+          ],
+          "ST": [
+            "DRK:rampart",
+            "DRK:oblation",
+            "GNB:camouflage",
+            "PLD:bulwark",
+            "WAR:vengeance"
+          ],
+          "H1": [
+            "AST:celestial_intersection(mt)",
+            "SCH:protraction(mt)",
+            "SGE:haima(mt)",
+            "WHM:benison(mt)"
+          ],
+          "H2": [
+            "AST:celestial_intersection(st)",
+            "SCH:protraction(st)",
+            "SGE:haima(st)",
+            "WHM:benison(st)"
+          ],
+          "invulnNote": "Optional tank invuln cheese (FFLogs 78-100%); notes only, no UseCommand invuln."
+        },
+        "p5_45707_1": {
+          "absImpactS": 361.2,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "PLD:rampart"
+          ],
+          "ST": [
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "PLD:rampart"
+          ],
+          "H1": [
+            "SGE:krasis"
+          ],
+          "H2": [
+            "SGE:krasis"
+          ],
+          "invulnNote": "Optional tank invuln cheese (FFLogs 78-100%); notes only, no UseCommand invuln."
+        },
+        "p5_45669_1": {
+          "absImpactS": 386.2,
+          "damageType": "Physical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "MT": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "WAR:reprisal"
+          ],
+          "ST": [
+            "PLD:divine_veil"
+          ],
+          "H1": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:plenary"
+          ],
+          "H2": [
+            "AST:collective_unconscious",
+            "SCH:sacred_soil",
+            "SGE:kerachole",
+            "WHM:temperance"
+          ],
+          "D1": [
+            "DRG:feint",
+            "MNK:feint",
+            "MNK:mantra",
+            "MNK:riddle_of_earth",
+            "NIN:feint",
+            "NIN:shade_shift",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D2": [
+            "MNK:riddle_of_earth",
+            "NIN:shade_shift"
+          ],
+          "D3": [
+            "BARD:troubadour",
+            "DNC:shield_samba",
+            "MCH:tactician"
+          ],
+          "D4": [
+            "BLM:manaward",
+            "PCT:tempera_grassa",
+            "SMN:radiant_aegis"
+          ]
+        },
+        "p5_45669_2": {
+          "absImpactS": 401.3,
+          "damageType": "Physical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "MT": [
+            "PLD:passage_of_arms"
+          ],
+          "ST": [
+            "PLD:passage_of_arms"
+          ],
+          "H1": [
+            "AST:neutral_sect",
+            "SCH:expedient",
+            "SGE:holos",
+            "WHM:temperance"
+          ],
+          "H2": [
+            "SCH:expedient",
+            "SGE:holos",
+            "WHM:plenary"
+          ],
+          "D2": [
+            "DRG:feint",
+            "MNK:feint",
+            "MNK:mantra",
+            "NIN:feint",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D3": [
+            "BARD:natures_minne",
+            "DNC:improvisation",
+            "DNC:curing_waltz",
+            "MCH:dismantle"
+          ]
+        },
+        "p5_45715_1": {
+          "absImpactS": 407.9,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:shadow_wall",
+            "DRK:dark_mind",
+            "DRK:blackest_night",
+            "GNB:nebula",
+            "GNB:heart_of_corundum",
+            "PLD:sentinel",
+            "PLD:sheltron",
+            "WAR:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "H1": [
+            "AST:celestial_intersection(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:benison(mt)"
+          ],
+          "H2": [
+            "AST:celestial_intersection(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:benison(st)"
+          ]
+        },
+        "p5_45669_3": {
+          "absImpactS": 412.5,
+          "damageType": "Physical",
+          "kind": "MultiHit",
+          "severity": "Low",
+          "MT": [
+            "PLD:divine_veil"
+          ],
+          "ST": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "WAR:reprisal"
+          ],
+          "H1": [
+            "SGE:panhaima"
+          ],
+          "H2": [
+            "SGE:panhaima"
+          ]
+        },
+        "p5_45706_2": {
+          "absImpactS": 434.7,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": [
+            "DRK:blackest_night",
+            "GNB:heart_of_corundum",
+            "PLD:sheltron",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:blackest_night",
+            "GNB:heart_of_corundum",
+            "PLD:sheltron",
+            "WAR:bloodwhetting"
+          ],
+          "invulnNote": "Optional tank invuln cheese (FFLogs 78-100%); notes only, no UseCommand invuln."
+        },
+        "p5_45707_2": {
+          "absImpactS": 439.1,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": [
+            "DRK:oblation",
+            "GNB:aurora"
+          ],
+          "ST": [
+            "DRK:oblation",
+            "GNB:aurora"
+          ],
+          "H1": [
+            "AST:exaltation(mt)",
+            "SCH:protraction(mt)",
+            "SGE:krasis",
+            "WHM:aquaveil(mt)"
+          ],
+          "H2": [
+            "AST:exaltation(st)",
+            "SCH:protraction(st)",
+            "SGE:krasis",
+            "WHM:aquaveil(st)"
+          ],
+          "invulnNote": "Optional tank invuln cheese (FFLogs 78-100%); notes only, no UseCommand invuln."
+        },
+        "p5_45681_1": {
+          "absImpactS": 489.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": [
+            "DRK:dark_mind",
+            "GNB:heart_of_corundum",
+            "PLD:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "ST": [
+            "DRK:dark_mind",
+            "GNB:heart_of_corundum",
+            "PLD:rampart",
+            "WAR:bloodwhetting"
+          ],
+          "H1": [
+            "AST:celestial_intersection(mt)",
+            "SCH:excogitation",
+            "SGE:taurochole(mt)",
+            "WHM:benison(mt)"
+          ],
+          "H2": [
+            "AST:celestial_intersection(st)",
+            "SCH:excogitation",
+            "SGE:taurochole(st)",
+            "WHM:benison(st)"
+          ]
+        },
+        "p5_45669_4": {
+          "absImpactS": 488.6,
+          "damageType": "Physical",
+          "kind": "MultiHit",
+          "severity": "Low",
+          "MT": [
+            "DRK:reprisal",
+            "GNB:reprisal",
+            "PLD:reprisal",
+            "WAR:reprisal"
+          ],
+          "ST": [
+            "PLD:divine_veil"
+          ],
+          "H1": [
+            "WHM:liturgy"
+          ],
+          "H2": [
+            "AST:neutral_sect"
+          ],
+          "D1": [
+            "DRG:feint",
+            "MNK:feint",
+            "MNK:mantra",
+            "NIN:feint",
+            "RPR:feint",
+            "SAM:feint",
+            "VPR:feint"
+          ],
+          "D3": [
+            "BARD:troubadour",
+            "DNC:shield_samba",
+            "MCH:tactician"
+          ],
+          "D4": [
+            "SMN:radiant_aegis"
+          ]
+        },
+        "p5_45666_1": {
+          "absImpactS": 498.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": [
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "PLD:sheltron",
+            "WAR:thrill"
+          ],
+          "ST": [
+            "DRK:blackest_night",
+            "GNB:rampart",
+            "PLD:sheltron",
+            "WAR:thrill"
+          ],
+          "H1": [
+            "SGE:haima(mt)"
+          ],
+          "H2": [
+            "SGE:haima(st)"
+          ]
+        }
+      }
+    }
+  }
+}

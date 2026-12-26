@@ -37,6 +37,7 @@ public readonly record struct ExecutionHostState(
     public bool ActionsSuppressed { get; init; }
     // BMR 正在走位或等待走位结束，只限制需要读条的动作。
     internal bool HoldCasts { get; init; }
+    internal AttemptId? PendingCastEffect { get; init; }
     // BMR 从当前副本帧预测的团伤命中时刻，使用帧单调毫秒。
     internal long? RaidwideAtMs { get; init; }
     // BMR 死刑预测只提供时间，目标必须在当前帧另行确认。

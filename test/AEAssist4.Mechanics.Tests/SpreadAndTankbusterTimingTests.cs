@@ -304,4 +304,127 @@ public sealed class SpreadAndTankbusterTimingTests
         Assert.Contains(37715u, sink.OwnedActionIds);
         Assert.Contains(218u, sink.OwnedHeadmarkerIds);
     }
+
+    [Fact]
+    public void BaitAwayComponent_WithoutIconSourceDataId_AimsDualTankConesFromPrimaryBossAndClearsOnActionEffect()
+    {
+        var module = new TestEncounterModule();
+        var bait = new BaitAwayComponent(
+            module, HazardShape.Cone, param1: 60f, param2: 22.5f * (MathF.PI / 180f),
+            actionId: 42695u, iconId: 471u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.7f);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(100f, 0f, 108f), Role = JobRole.MagicDps, PartySlot = 0 };
+        var mt = new EncounterActor { EntityId = TankId, PositionYalms = new Vector3(100f, 0f, 90f), Role = JobRole.Tank, PartySlot = 1 };
+        var st = new EncounterActor { EntityId = 201UL, PositionYalms = new Vector3(110f, 0f, 100f), Role = JobRole.Tank, PartySlot = 2 };
+        var boss = new EncounterActor { EntityId = 900UL, DataId = 0x47B6u, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true };
+
+        // FFXIV Headmarker 协议下 ActorObjectId == TargetObjectId == 被点名坦克自身。
+        bait.OnEventIcon(in mt, iconId: 471u, targetEntityId: mt.EntityId, nowSec: 10.0f);
+        bait.OnEventIcon(in st, iconId: 471u, targetEntityId: st.EntityId, nowSec: 10.0f);
+
+        var world = new EncounterWorldView
+        {
+            NowSec = 10.1f,
+            Player = self,
+            PlayerSlot = 0,
+            PrimaryBoss = boss,
+            HasPrimaryBoss = true,
+            Party = [self, mt, st],
+            Actors = [self, mt, st, boss],
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+
+        bait.Update(in world);
+        var sink = new RecordingMechanicSink();
+        bait.Emit(in world, sink);
+
+        Assert.Equal(2, sink.Hazards.Count);
+        var mtCone = Assert.Single(sink.Hazards, h => h.OwnerEntityId == mt.EntityId);
+        var stCone = Assert.Single(sink.Hazards, h => h.OwnerEntityId == st.EntityId);
+        Assert.Equal(new Vector2(100f, 100f), mtCone.OriginXZ);
+        Assert.Equal(new Vector2(100f, 100f), stCone.OriginXZ);
+        Assert.Equal(MathF.PI, MathF.Abs(mtCone.FacingRad), precision: 3);
+        Assert.Equal(MathF.PI * 0.5f, stCone.FacingRad, precision: 3);
+
+        // 结算 ActionEffect(Boss, 42695) 后应立即清空全部已绑定引导。
+        bait.OnEventCast(in boss, new ActorCastInfo { ActionId = 42695u, TargetEntityId = mt.EntityId }, nowSec: 15.7f);
+        var sinkAfter = new RecordingMechanicSink();
+        bait.Emit(in world, sinkAfter);
+        Assert.Empty(sinkAfter.Hazards);
+    }
+
+    [Fact]
+    public void BaitAwayComponent_ReversesTankToBossTetherAndDeduplicatesSameTarget()
+    {
+        var module = new TestEncounterModule();
+        var bait = new BaitAwayComponent(
+            module, HazardShape.Rect, param1: 50f, param2: 4f,
+            actionId: 51001u, tetherId: 84u, isTankBuster: false, defaultDurationSec: 5.0f);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(100f, 0f, 110f), Role = JobRole.MagicDps, PartySlot = 0 };
+        var tank = new EncounterActor { EntityId = TankId, PositionYalms = new Vector3(100f, 0f, 90f), Role = JobRole.Tank, PartySlot = 1 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true };
+
+        // 模拟连线先以 stub（PartySlot=-1）从 Tank 指向 Boss，随后再同目标重复触发。
+        var stubTank = new EncounterActor { EntityId = TankId };
+        bait.OnTethered(in stubTank, new ActorTetherEvent { TargetEntityId = boss.EntityId, TetherId = 84u }, nowSec: 10.0f);
+        bait.OnTethered(in tank, new ActorTetherEvent { TargetEntityId = boss.EntityId, TetherId = 84u }, nowSec: 10.1f);
+
+        var world = new EncounterWorldView
+        {
+            NowSec = 10.2f,
+            Player = self,
+            PlayerSlot = 0,
+            PrimaryBoss = boss,
+            HasPrimaryBoss = true,
+            Party = [self, tank],
+            Actors = [self, tank, boss],
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+
+        bait.Update(in world);
+        var sink = new RecordingMechanicSink();
+        bait.Emit(in world, sink);
+
+        var rect = Assert.Single(sink.Hazards);
+        Assert.Equal(new Vector2(100f, 100f), rect.OriginXZ);
+        Assert.Equal(tank.EntityId, rect.OwnerEntityId);
+        Assert.Equal(MathF.PI, MathF.Abs(rect.FacingRad), precision: 3);
+    }
+
+    [Fact]
+    public void WildChargeComponent_UsesPrimaryBossOriginWhenHeadmarkerActorEqualsTarget()
+    {
+        var module = new TestEncounterModule();
+        var charge = new WildChargeComponent(module, actionId: 52001u, halfWidthYalms: 4f, lengthYalms: 50f, iconId: 101u);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(100f, 0f, 100f), Role = JobRole.Tank, PartySlot = 0 };
+        var target = new EncounterActor { EntityId = 202UL, PositionYalms = new Vector3(100f, 0f, 120f), Role = JobRole.Healer, PartySlot = 1 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true };
+
+        charge.OnEventIcon(in target, iconId: 101u, targetEntityId: target.EntityId, nowSec: 10.0f);
+
+        var world = new EncounterWorldView
+        {
+            NowSec = 10.1f,
+            Player = self,
+            PlayerSlot = 0,
+            PrimaryBoss = boss,
+            HasPrimaryBoss = true,
+            Party = [self, target],
+            Actors = [self, target, boss],
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+
+        var sink = new RecordingMechanicSink();
+        charge.Emit(in world, sink);
+
+        var goal = Assert.Single(sink.Goals);
+        // 坦克应站在 Boss (100,100) 与目标 (100,120) 之间 40% 位置 (100,108)，绝不是目标脚下 (100,122.5)。
+        Assert.Equal(100f, goal.TargetXZ.X, precision: 3);
+        Assert.Equal(108f, goal.TargetXZ.Y, precision: 3);
+    }
 }

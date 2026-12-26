@@ -25,73 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 14 burst windows (7 minor) and 4 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.drk (tank) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Refined DRK mitigation watches across P1-P9 with physical/magical alignment, MP/CD-guarded TBN polling, and P8 unordered primal roulette flag guard.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_11080_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '烈风刃' (p1@55503ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_11189_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '超级气旋' (p1@60906ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_11189_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '超级气旋' (p1@126384ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_11189_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '超级气旋' (p1@126630ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p6_11143_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔导核爆' (p6@36299ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p7_11083_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '寒风之歌' (p7@17917ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p7_11101_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '烈焰碎击' (p7@36087ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p7_11143_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔导核爆' (p7@37407ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    }
-  ]
+  "unresolved": []
 }

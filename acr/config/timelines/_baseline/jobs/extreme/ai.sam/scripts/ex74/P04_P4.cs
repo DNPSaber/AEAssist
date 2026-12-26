@@ -11,15 +11,11 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 0, 5088);
         plan.AllowBurstWindow("p4", 47703, 55703);
 
-        plan.OnMechanic("p4_45707_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("脱轨捶打 (Raidwide/Physical/High) - 天眼通自保", "P4 Derailment Siege (Physical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
+        plan.OnMechanic("p4", "p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 脱轨捶打 (物理全屏/高伤) · 牵制物理团减", "[D2] P4 Derailment Siege (Physical Raidwide/High) - Feint (Physical, staggered)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_45713_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("雷光雨 (TankBuster/Magical/Medium) - 天眼通自保", "P4 Hail of Thunder (Magical Tankbuster / Medium) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

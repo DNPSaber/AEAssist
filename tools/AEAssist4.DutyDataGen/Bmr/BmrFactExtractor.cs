@@ -59,7 +59,10 @@ internal static class BmrFactExtractor
                 RelativePath = fact.RelativePath
             };
             if (BmrAstParser.IsForayModule(probe))
+            {
+                fact.CfcId = BmrAstParser.ResolveForayBucketId(fact.GroupType, fact.CfcId);
                 foray.Add(fact);
+            }
             else if (string.Equals(fact.GroupType, "CFC", StringComparison.Ordinal))
                 cfc.Add(fact);
         }

@@ -18,33 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor, 120s/60s cycles) across P1-P3.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 11 confirmed mitigation watches across P1-P3: Feint covering 6 Physical Lethal Raidwides and Shade Shift covering P1/P2/P3 Lethal & High Raidwides/MultiHits.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D1,D2 (14 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.nin.json"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/ninja.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts (TimelineScripts.M11S.Ninja) with Chinese mechanic notes and single-cast .Confirm bindings.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 14
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

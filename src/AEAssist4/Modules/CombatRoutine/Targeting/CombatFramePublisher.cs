@@ -104,6 +104,7 @@ public sealed class CombatFramePublisher
     private FramePublishDiagnostics _diagnostics;
     // 量谱钳位诊断用的职业定义查找。默认走 `JobCatalog`；测试可以注入。
     private readonly Func<JobGaugeKind, IJobDefinition?> _gaugeDefinitionResolver;
+    internal Func<IReadOnlySet<uint>?>? InvincibleStatus { get; init; }
 
     public CombatFramePublisher(ICombatFrameSnapshotSource source, TargetMemory memory, int entityCapacity = 256, int partyCapacity = 8, int statusCapacity = 512, int eventCapacity = 256, IReadOnlyList<ActionSamplerEntry>? declaredActions = null, int actionStateCapacity = 256, int enemyListCapacity = 64, int blockedTargetCapacity = 16, TargetRejectionMemory? rejections = null, Func<JobGaugeKind, IJobDefinition?>? gaugeDefinitionResolver = null, CombatRoutineSettings? settings = null)
     {
@@ -161,6 +162,21 @@ public sealed class CombatFramePublisher
         ArgumentNullException.ThrowIfNull(callback);
         return TryPublishCore(new ValueFrameCallback(callback));
     }
+
+    private static bool HasPotentialEnemy(ReadOnlySpan<EntitySnapshot> entities)
+    {
+        foreach (ref readonly var entity in entities)
+            if (IsPotentialEnemy(in entity))
+                return true;
+        return false;
+    }
+
+    // Some attackable duty NPCs stay friendly until the native target check.
+    private static bool IsPotentialEnemy(in EntitySnapshot entity) =>
+        entity.Category != CombatEntityCategory.PartyMember
+        && (entity.Category == CombatEntityCategory.Hostile || entity.IsHostile == true
+            || entity is { Category: CombatEntityCategory.Friendly, IsPlayerCharacter: not true, IsAllianceMember: false }
+                && (entity.ObjectKind == EntityObjectKind.BattleNpc || entity.BattleNpcNameId is not null));
 
     private bool TryPublishCore<TCallback>(TCallback callback) where TCallback : struct, IFrameCallback
     {
@@ -312,6 +328,22 @@ public sealed class CombatFramePublisher
         var statusIndex = StatusIndex.Build(buffer.StatusIndexBucketsView.Memory, buffer.StatusIndexNextView.Memory, sampledStatuses);
         var entityIndex = EntityIndex.Build(buffer.EntityIndexBucketsView.Memory, sampledEntities);
         _memory.InvalidateRecycledEntities(sampledEntities, entityIndex);
+        if (!sampledStatuses.IsEmpty && InvincibleStatus is { } readInvincible
+            && (encounter.InCombat == true || HasPotentialEnemy(sampledEntities))
+            && readInvincible() is { Count: > 0 } invincible)
+        {
+            foreach (ref readonly var status in sampledStatuses)
+            {
+                if (status.TargetObjectId == playerValue.ObjectId || !invincible.Contains(status.StatusId))
+                    continue;
+                var slot = entityIndex.IndexOf(sampledEntities, status.TargetObjectId);
+                if (slot < 0)
+                    continue;
+                ref var entity = ref sampledEntities[slot];
+                if (IsPotentialEnemy(in entity))
+                    entity = entity with { IsInvincible = true };
+            }
+        }
 
         // ExecutionWindow/两份历史由 scheduler 在包侧回调前补齐；发布帧只承载采样面。
         // 视线拒绝记忆没有"可用性"这一档：宿主没喂过它就是空的，空就是真的没有。

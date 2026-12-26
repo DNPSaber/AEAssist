@@ -19,58 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows across p1-p4 aligned to 60s/120s Paladin Fight or Flight cycles.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 88 mitigation watches across p1-p4 with verified .Confirm() bindings, physical-only Bulwark reassignment, Reprisal moved to High Raidwide p4_46511_1, and zero untargetable Reprisal casts.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "4 phase-scoped ITimelineJobScript files under namespace TimelineScripts.M10S.Paladin.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
+      ],
+      "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '深海冲击' (p2@37601ms) occurs 23.3s after '惊涛骇浪' while Arm's Length (120s CD) is on cooldown.",
-      "currentDefault": "Left uncovered; use Intervene (2 charges) or directional positioning to recover."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '水蛇夺浪' (p3@51400ms) occurs simultaneously with '火蛇夺浪' (p3_45953_1) which already carries Passage of Arms.",
-      "currentDefault": "Covered in-fight by the simultaneous Passage of Arms on p3_45953_1."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '攻击' (p3@121703ms) occurs 9.5s after Arm's Length on p3_48639_8 (120s CD).",
-      "currentDefault": "Left uncovered; recover with Intervene or positioning."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '攻击' (p3@135489ms) occurs 23.3s after Arm's Length on p3_48639_8 (120s CD).",
-      "currentDefault": "Left uncovered; recover with Intervene or positioning."
-    }
-  ]
+  "unresolved": []
 }

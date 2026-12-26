@@ -17,37 +17,71 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 全能之主·第一轮塔接死刑（交擢升）", "P1 Blaster (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 冲击波（Magical/TankBuster/Lethal） · 擢升(mt)", "[H1] P1 Blaster (Magical TankBuster / Lethal) - Exaltation [target=mt]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 全能之主·第二轮塔接死刑（交天星交错）", "P1 Blaster (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 冲击波（Magical/TankBuster/Lethal） · 擢升(mt)", "[H2] P1 Blaster (Magical TankBuster / Lethal) - Exaltation [target=mt]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 冲击波（Magical/TankBuster/Lethal） · 天星交错(st)", "[H1] P1 Blaster (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P1 运动会·大功率波动炮P（激光分摊阶段交中间学派）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Neutral Sect (party shield & healing boost) [2 hits]")
+        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 冲击波（Magical/TankBuster/Lethal） · 天星交错(st)", "[H2] P1 Blaster (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 大功率波动炮P（Magical/Raidwide/High） · 中间学派", "[H1] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Neutral Sect")
             .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_31502_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 运动会·跟踪导弹P（连线死刑交天星交错）", "P1 Guided Missile Kyrios (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 大功率波动炮P（Magical/Raidwide/High） · 中间学派", "[H2] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31502_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 跟踪导弹P（Magical/TankBuster/High） · 天星交错(boss_target)", "[H1] P1 Guided Missile Kyrios (Magical TankBuster / High) - Celestial Intersection [target=boss_target]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_31504_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 狂暴前扩散波动炮P（点名死刑交擢升）", "P1 Diffuse Wave Cannon Kyrios (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
+        plan.OnMechanic("p1_31502_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 跟踪导弹P（Magical/TankBuster/High） · 天星交错(boss_target)", "[H2] P1 Guided Missile Kyrios (Magical TankBuster / High) - Celestial Intersection [target=boss_target]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_31505_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 狂暴前波动炮P（连续激光分摊交命运之轮）", "P1 Wave Cannon Kyrios (Magical Multi-Hit / Medium) - Collective Unconscious (party mitigation & regen) [3 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 波动炮P（Magical/MultiHit/Medium） · 命运之轮", "[H1] P1 Wave Cannon Kyrios (Magical MultiHit / Medium) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31505_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 波动炮P（Magical/MultiHit/Medium） · 命运之轮", "[H2] P1 Wave Cannon Kyrios (Magical MultiHit / Medium) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);

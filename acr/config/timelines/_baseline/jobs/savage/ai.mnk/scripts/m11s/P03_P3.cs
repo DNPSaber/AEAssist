@@ -17,44 +17,70 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 379312, 396312);
 
         plan.OnMechanic("p3_46122_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("举世无双的霸王 (全屏AOE/致命 · 真言)", "P3 One and Only (Physical Raidwide / Lethal) - Mantra (party healing boost)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 举世无双的霸王 · 牵制（物理团减）", "[D1] P3 One and Only - Feint (physical mit)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46122_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 举世无双的霸王 · 真言增疗", "[D1/D2] P3 One and Only - Mantra (heal boost)")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("大火 (全屏AOE/致命 · 金刚极意)", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Riddle of Earth (personal mitigation)")
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 大火 #2 · 金刚极意", "[D1/D2] P3 Fearsome Fireball #2 - Riddle of Earth")
             .UseCommand("mit.self.riddle_of_earth")
             .RetryUntilWindowEnd()
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_47760_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("绝命分断击 (物理全屏AOE/致命 · 牵制)", "P3 Flatliner (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 绝命分断击 · 牵制（物理团减）", "[D1] P3 Flatliner - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石 (多段AOE/致命 · 真言)", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Mantra (party healing boost) [8 hits]")
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 重陨石 · 真言增疗", "[D1/D2] P3 Massive Meteor - Mantra (heal boost)")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (物理全屏AOE/致命 · 牵制)", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
-            .UseCommand("mit.party.feint")
-            .RetryUntilWindowEnd()
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("天顶的主宰 (全屏AOE/致命 · 金刚极意)", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Riddle of Earth (personal mitigation)")
+        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 重陨石 · 金刚极意", "[D1/D2] P3 Massive Meteor - Riddle of Earth")
             .UseCommand("mit.self.riddle_of_earth")
             .RetryUntilWindowEnd()
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 天顶的主宰 #1 · 牵制（物理团减）", "[D1] P3 Crown of Arcadia #1 - Feint (physical mit)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 天顶的主宰 #2 · 牵制（物理团减）", "[D2] P3 Crown of Arcadia #2 - Feint (physical mit)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46163_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("遮天陨石 (全屏AOE/高伤 · 真言)", "P3 Mammoth Meteor (Magical Raidwide / High) - Mantra (party healing boost) [2 hits]")
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 遮天陨石 · 真言增疗", "[D1/D2] P3 Mammoth Meteor - Mantra (heal boost)")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (物理全屏AOE/致命 · 牵制)", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 天顶的主宰 #3 · 牵制（物理团减）", "[D1] P3 Crown of Arcadia #3 - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 天顶的主宰 #3 · 金刚极意", "[D1/D2] P3 Crown of Arcadia #3 - Riddle of Earth")
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
     }
 }

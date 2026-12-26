@@ -23,95 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Bound to top encounter schedule (29a5d731e61be709) across 10 phases (p1..p7).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pld to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (100 watches across 8 scripts, Lv90-safe).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/paladin.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 100
+      }
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled burst windows, Physical-only Bulwark, P1 Reprisal on 大功率波动炮P, P4 Divine Veil + P5 Reprisal + P6 Passage of Arms avoiding untargetable Reprisal.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_31743_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p2@15770ms).",
-      "currentDefault": "Left uncovered; co-tank swap/mitigation."
-    },
-    {
-      "id": "uncovered-p4_31615_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '波动炮' (p4@30900ms); Reprisal reserved for Lethal '代码：＊能＊（德尔塔）' (p5@16500ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_31597_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '探测式波动炮' (p5@55095ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_31529_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '能量投射' (p5@55676ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_31626_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p5@69701ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_33041_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p5@69701ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p6_33041_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@65154ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p6_31626_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p6@130596ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p6_33041_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@130596ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p6_33041_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@148589ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p7_31667_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '宇宙流星' (p7@193611ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p7_31668_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '宇宙流星' (p7@193611ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    }
-  ]
-}
+  "unresolved": []
+}

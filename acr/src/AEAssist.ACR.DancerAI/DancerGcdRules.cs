@@ -162,12 +162,12 @@ internal static class DancerGcdRules
             ? SelfGcd(StandardStep)
             : ResolverResult.NoDecision;
 
-    // 零堆分配扫描：只要场上还有 25 米内可选中存活敌对目标，就视为仍可输出，不得抢起标准舞步。
     private static bool HasAttackableHostileInRange(in DancerGcdContext ctx)
     {
         foreach (ref readonly var entity in ctx.Frame.Entities.Span)
         {
             if (entity.IsHostile == true
+                && !entity.IsInvincible
                 && entity.IsDead != true
                 && entity.IsTargetable != false
                 && FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, entity) is not > AttackRange)
@@ -281,11 +281,11 @@ internal static class DancerGcdRules
             ? Hit(LastDance)
             : ResolverResult.NoDecision;
 
-    // 起舞与提前预留共用条件，避免时间轴保留、目标太远或队友已有团辅时空等。
+    // 起舞与提前预留共用条件，避免时间轴保留或目标太远时空等。
     private static bool CanPlanTechnicalStep(in DancerGcdContext ctx)
     {
         var mini = DancerMicroRollout.FromContext(in ctx);
-        return DancerMicroRollout.CanStartTechnicalStep(in mini) && !HasActivePartyTechnicalFinish(ctx.Frame);
+        return DancerMicroRollout.CanStartTechnicalStep(in mini);
     }
 
     private static ResolverResult TechnicalStepRule(in DancerGcdContext ctx) =>

@@ -23,12 +23,20 @@
   ],
   "evidence": [
     {
-      "kind": "job-pilot",
-      "claim": "DSR Monk multi-script timeline covering P1-P7 with 90s physical Feint, 90s Mantra, 120s Riddle of Earth, 120s Arm's Length, and confirmed single-cast mitigation watches.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full D1/D2 Pos-based branches with staggered Feint on targetable Physical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
         "acr/config/job-profiles/monk.json"
-      ]
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

@@ -115,14 +115,18 @@ public readonly record struct DawnDutyInfo(
     string Name,
     byte MinLevel);
 
-/// <summary>动作的几何形状与范围参数（来自 Lumina <c>Action</c> 表）。</summary>
+/// <summary>动作的几何形状与范围参数（来自 Lumina <c>Action</c> 与 <c>Omen</c> 表）。</summary>
 public readonly record struct ActionGeometryInfo(
     byte CastType,
     byte EffectRange,
     byte XAxisModifier,
     sbyte Range = 0,
     bool TargetArea = false,
-    ushort OmenId = 0);
+    ushort OmenId = 0,
+    float ConeHalfAngleRad = 0f,
+    float DonutInnerRatio = 0f,
+    bool IsBidirectionalRect = false,
+    bool HasOmenPath = false);
 
 // 用于判断仅能抵御某种伤害的技能能否生效。
 public enum ActionDamageType : byte

@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.Dancer;
 
 public sealed class P08_P7Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p7");
@@ -18,24 +20,52 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 298324, 318324);
 
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 宇宙记忆（开场致命AOE交防守之桑巴）", "P6 Cosmo Memory (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [opener]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙记忆（Magical/Raidwide/Lethal） · 防守之桑巴 · 远敏90s团减", "[D3] P6 Cosmo Memory (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P6 宇宙龙炎 #1（地火分摊后交治疗之华尔兹抬血）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 波动炮 #2（二轮分摊激光交防守之桑巴）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 波动炮（Magical/Raidwide/Lethal） · 防守之桑巴 · 远敏90s团减", "[D3] P6 Wave Cannon (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P6 宇宙龙炎 #2（二轮地火分摊后交治疗之华尔兹抬血）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 魔数（Magical/Raidwide/Lethal） · 防守之桑巴 · 远敏90s团减", "[D3] P6 Magic Number (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙记忆（Magical/Raidwide/Lethal） · 即兴表演 · 额外团减/抬血", "[D3] P6 Cosmo Memory (Magical Raidwide / Lethal) - Improvisation - extra utility")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 即兴表演 · 额外团减/抬血", "[D3] P6 Cosmo Dive (Magical Raidwide / Lethal) - Improvisation - extra utility")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 治疗华尔兹 · 群抬", "[D3] P6 Cosmo Dive (Magical Raidwide / Lethal) - Curing Waltz - party heal")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 魔数 #2（终末连击二段交防守之桑巴）", "P6 Magic Number (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba")
+
+        plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 波动炮（Magical/Raidwide/Lethal） · 治疗华尔兹 · 群抬", "[D3] P6 Wave Cannon (Magical Raidwide / Lethal) - Curing Waltz - party heal")
+            .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
     }
 }

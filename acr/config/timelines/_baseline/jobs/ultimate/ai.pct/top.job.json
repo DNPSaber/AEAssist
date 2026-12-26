@@ -23,22 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to top.encounter.json (territoryId=1122, encounterHash=29a5d731e61be709) across 8 phase scripts covering 10 phases.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pct to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (15 watches across 8 scripts, Lv90-safe).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/pictomancer.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 15
+      }
     },
     {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s).",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
   ],
   "unresolved": []
-}
+}

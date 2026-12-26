@@ -169,6 +169,7 @@
     'nascent-flash': { aliasOf: 'mit.ally.nascent_flash' },
     'ShirkOtherTank': { 'zh-CN': '退避 (另一坦克)', 'en': 'Shirk (Other Tank)', 'ja': 'シャーク (他タンク)' },
     'shirk-other-tank': { aliasOf: 'ShirkOtherTank' },
+    'util.provoke': { 'zh-CN': '挑衅', 'en': 'Provoke', 'ja': '挑発' },
 
     'mit.party.temperance': { 'zh-CN': '节制', 'en': 'Temperance', 'ja': 'テンペランス', canonicalFor: 'Temperance' },
     'Temperance': { aliasOf: 'mit.party.temperance' },

@@ -26,57 +26,17 @@
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled 11 burst windows (120s/60s cycles) and 31 mitigation watches covering all Lethal Raidwides (including p3_46122_1, p3_47760_1, p3_46086_1) and Lethal TankBusters with single-cast actionKey confirmations.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering MT,ST (42 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits). Includes tank_swap option with MT<->ST swaps on p3_46124_1 and p3_46124_2.",
       "sources": [
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/warrior.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 42
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p2@24271ms): reprisal and shake_it_off reserved for Lethal p2_46086_1 and p2_47082_1/p2_46116_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p2@139622ms): reprisal used on p2_46107_2 (15s duration covers ~141s in-flight).",
-      "currentDefault": "Covered in-flight by p2_46107_2 reprisal."
-    },
-    {
-      "id": "uncovered-p3_46085_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@34795ms): covered in-flight by p3_46124_1 Rampart 20s window.",
-      "currentDefault": "Covered by preceding Rampart window."
-    },
-    {
-      "id": "uncovered-p3_46138_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '大火' (p3@75926ms, 95901ms, 105906ms): reprisal reserved for Lethal p3_46138_2 (85912ms).",
-      "currentDefault": "Assign co-tank reprisal or healer mitigation on adjacent waves."
-    },
-    {
-      "id": "uncovered-p3_46147_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '王者陨石震' (p3@180084ms & 212215ms): party mitigations reserved for p3_47760_1 and Lethal p3_46153_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46163_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '遮天陨石' (p3@312120ms): party mitigations on CD from p3_46086_2 / p3_46086_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '王者陨石震' (p3@343711ms): party mitigations reserved for Lethal p3_46086_3.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    }
-  ]
+  "unresolved": []
 }

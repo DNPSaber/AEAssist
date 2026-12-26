@@ -223,6 +223,7 @@ public sealed class ForcedMarch : EncounterComponent
 public sealed class Gaze : EncounterComponent
 {
     private bool _active;
+    private ulong _sourceEntityId;
     private Vector2 _originXZ;
     private float _startSec;
     private float _endSec;
@@ -247,6 +248,7 @@ public sealed class Gaze : EncounterComponent
     {
         if (cast.ActionId != ActionId) return;
         _active = true;
+        _sourceEntityId = caster.EntityId;
         _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
@@ -272,6 +274,7 @@ public sealed class Gaze : EncounterComponent
         sink.SubmitKinematicsOverride(new KinematicsSpec
         {
             Kind = KinematicsKind.Gaze, OriginXZ = _originXZ, StartSec = _startSec, EndSec = _endSec,
+            ActionId = ActionId, SourceEntityId = _sourceEntityId,
             ExtraParam = InvertLookAt ? 1 : 0, TargetPartyMask = PartyBitMask.All8
         });
     }

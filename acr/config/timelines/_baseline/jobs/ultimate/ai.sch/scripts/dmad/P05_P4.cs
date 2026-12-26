@@ -13,79 +13,131 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 73898, 88898);
         plan.AllowBurstWindow("p4", 193898, 208898);
 
-        plan.OnMechanic("p4", "p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 开场全屏AOE（交野战治疗阵）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen) [opener]")
+        plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 开场AOE（Magical/Raidwide/High）· 野战治疗阵", "[H1] P4 Opener Raidwide (47858) (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47884_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑 #1（双体死刑交深谋远虑之策）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p4", "p4_47884_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑 #2（双体死刑交生命回生法）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 单减MT", "[H1] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Excogitation [target=mt] - spot mit MT")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 单减ST", "[H2] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Excogitation [target=st] - spot mit ST")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 双体强死刑（Magical/TankBuster/Lethal）· 生命回生法(MT) · 单减MT", "[H1] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Protraction [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命多段分摊 #1（交野战治疗阵）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [8 hits]")
-            .UseCommand("mit.party.sacred_soil")
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 双体强死刑（Magical/TankBuster/Lethal）· 生命回生法(ST) · 单减ST", "[H2] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Protraction [target=st] - spot mit ST")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47844_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 多段AOE（跑位阶段开疾风怒涛之计）", "P4 _rsv_47844_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / High) - Expedient (party mitigation & sprint) [9 hits]")
-            .UseCommand("mit.party.expedient")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑 #3（交深谋远虑之策）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p4", "p4_47866_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 中段连续AOE（交异想的幻光增疗减魔伤）", "P4 _rsv_47866_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Medium) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命八段连击（Magical/MultiHit/Lethal）· 异想的幻光", "[H1] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命全屏AOE（交野战治疗阵）", "P4 _rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命八段连击（Magical/MultiHit/Lethal）· 野战治疗阵", "[H2] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47884_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑 #7（交深谋远虑之策）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p4", "p4_47884_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑 #8（交生命回生法）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 单减MT", "[H1] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Excogitation [target=mt] - spot mit MT")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 单减ST", "[H2] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Excogitation [target=st] - spot mit ST")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47866_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 后段连续AOE（召唤炽天铺慰藉盾）", "P4 _rsv_47866_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Medium) - Summon Seraph (party Consolation shields)")
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 疾风怒涛之计", "[H2] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 生命回生法(MT) · 单减MT", "[H1] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Protraction [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 生命回生法(ST) · 单减ST", "[H2] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Protraction [target=st] - spot mit ST")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 炽天召唤", "[H1] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Summon Seraph")
             .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命多段伤害 #2（交野战治疗阵）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 野战治疗阵", "[H2] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命多段伤害 #4（交野战治疗阵）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 单减MT", "[H1] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Excogitation [target=mt] - spot mit MT")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 单减ST", "[H2] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Excogitation [target=st] - spot mit ST")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 野战治疗阵", "[H1] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47868_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 尾段死刑（交深谋远虑之策）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [finale]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p4", "p4_47875_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 尾段致命全屏AOE（交野战治疗阵）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [finale]")
-            .UseCommand("mit.party.sacred_soil")
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 结尾死刑（Magical/TankBuster/Lethal）· 生命回生法(MT) · 单减MT", "[H1] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Protraction [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47856_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 尾段联合死刑（交生命回生法）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [finale]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4", "p4_47856_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 尾段致命全屏AOE（交异想的幻光）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost) [finale, 2 hits]")
-            .UseCommand("mit.party.fey_illumination")
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 结尾死刑（Magical/TankBuster/Lethal）· 生命回生法(ST) · 单减ST", "[H2] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Protraction [target=st] - spot mit ST")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 
-    private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
     {
-        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 }
-            && FrameQuery.Action(in frame, ExcogitationKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsUsable: true } state
-            && (state.CooldownRemainingMs ?? 0) <= 0)
-        {
-            ctx.InvokeCommand("mit.ally.excogitation");
-        }
+        if (FrameQuery.ActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
     }
 }

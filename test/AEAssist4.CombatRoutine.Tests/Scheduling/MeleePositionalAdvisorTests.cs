@@ -107,6 +107,11 @@ public sealed class MeleePositionalAdvisorTests
         };
         Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in trueNorthFrame, SamuraiActions.Gekko.CanonicalId, acrForecastPositional: MeleePositionalAdvisor.Flank));
 
+        var invincible = frame with { Entities = new[] { frame.Entities.Span[0] with { IsInvincible = true } } };
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in invincible));
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in invincible, acrForecastPositional: MeleePositionalAdvisor.Flank));
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in invincible, SamuraiActions.Gekko.CanonicalId));
+
         var omniFrame = Frame(
             job: JobId.Samurai,
             targetOmnidirectional: true,

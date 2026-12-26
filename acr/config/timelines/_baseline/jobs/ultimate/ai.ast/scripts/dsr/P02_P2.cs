@@ -10,22 +10,23 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 73845, 93845);
 
-        plan.OnMechanic("p2_26382_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 堕天龙炎冲·黑暗高跳（交天星交错）", "P2 Dark High Jump (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_26388_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 暴君之瞳（第二发全屏致命AOE交命运之轮）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p2_26388_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 暴君之瞳（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 追魂炮（大死刑分摊交擢升）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 追魂炮（Magical/TankBuster/Lethal）· 擢升(MT)", "[H1] P2 Soul Tether (Magical TankBuster / Lethal) - Exaltation [target=mt]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 追魂炮（Magical/TankBuster/Lethal）· 擢升(ST)", "[H2] P2 Soul Tether (Magical TankBuster / Lethal) - Exaltation [target=st]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
     }
 }

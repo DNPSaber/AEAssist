@@ -20,22 +20,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows and 2 downtime holds across P1-P5 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D3']: 16 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/machinist.json"
+      ],
+      "metrics": {
+        "positions": [
+          "D3"
+        ],
+        "watchCount": 16,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 17 single-cast mitigation watches across P1-P5 with 90s Tactician, 120s Dismantle (including P2 Absolute Zero before untargetable), and 120s Arm's Length cooldown reachability and ActionKey confirmation.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
-      ]
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

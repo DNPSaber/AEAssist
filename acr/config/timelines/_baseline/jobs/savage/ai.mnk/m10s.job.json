@@ -19,29 +19,20 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows (4 minor) across 4 phases and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/monk.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 physical/magic-compatible mitigation and anti-knockback watches across 4 phases with Confirm actionKeys and shortest-path CD verification.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/monk.json",
-        "Output/Release/ACR/MonkAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts under TimelineScripts.M10S.Monk covering phases p1-p4.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }

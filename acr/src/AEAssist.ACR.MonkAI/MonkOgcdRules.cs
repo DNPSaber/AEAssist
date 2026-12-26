@@ -145,7 +145,6 @@ internal static class MonkOgcdRules
             && ctx.Level >= BrotherhoodLevel
             && ctx.OpenerSettled
             && !ctx.WaitForExpectedSupport
-            && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, BrotherhoodStatus)
             && ctx.FightRemainingMs > 5L * ctx.GcdMs
             && ctx.DowntimeInMs > 5L * ctx.GcdMs
             && MonkPolicy.Ready(ctx.Frame, Brotherhood))

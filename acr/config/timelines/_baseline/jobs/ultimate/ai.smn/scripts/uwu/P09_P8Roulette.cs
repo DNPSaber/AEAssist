@@ -1,4 +1,4 @@
-﻿using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Uwu.Summoner;
 
@@ -14,26 +14,27 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
         plan.AllowBurstWindow("p8-fire", 0, 4782);
         plan.AllowBurstWindow("p8-earth", 0, 4782);
 
-        plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P8 乱序风神·大气爆发（首轮交守护之光）", "P8 Aerial Blast (Magical Raidwide / Lethal) - First P8 Primal Roulette: Radiant Aegis")
-            .Run(UseAegisOnFirstRoulettePrimal);
-
-        plan.OnMechanic("p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P8 乱序火神·地狱之火炎（首轮交守护之光）", "P8 Hellfire (Magical Raidwide / Lethal) - First P8 Primal Roulette: Radiant Aegis")
-            .Run(UseAegisOnFirstRoulettePrimal);
-
-        plan.OnMechanic("p8-earth_11152_1", TimelineAnchor.Start, leadMs: 2500, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（首轮交守护之光）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Primal Roulette: Radiant Aegis")
-            .Run(UseAegisOnFirstRoulettePrimal);
+        plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 大气爆发 · 首轮昏乱（魔法）", "[D4] Aerial Blast - First P8 Roulette: Addle (Magical)")
+            .Run(UseAddleOnFirstRoulettePrimal);
+        plan.OnMechanic("p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 地狱之火炎 · 首轮昏乱（魔法）", "[D4] Hellfire - First P8 Roulette: Addle (Magical)")
+            .Run(UseAddleOnFirstRoulettePrimal);
+        plan.OnMechanic("p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 大地之怒 · 首轮昏乱（魔法）", "[D4] Earthen Fury - First P8 Roulette: Addle (Magical)")
+            .Run(UseAddleOnFirstRoulettePrimal);
     }
 
-    private static void UseAegisOnFirstRoulettePrimal(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void UseAddleOnFirstRoulettePrimal(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (ctx.GetFlag("rouletteMitUsed"))
             return;
 
         ctx.SetFlag("rouletteMitUsed", true);
-        ctx.InvokeCommand("mit.self.radiant_aegis");
-        ctx.LogInfo("P8 Primal Roulette (round 1): using Radiant Aegis");
+        ctx.InvokeCommand("mit.party.addle");
+        ctx.LogInfo("P8 Primal Roulette (round 1): using Addle");
     }
 }

@@ -19,88 +19,21 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 0 downtime holds on 120000ms cycle across P1-P4 (opener + 2m/4m/6m/8m).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D3) with 9 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 9 confirmed mitigation watches (5x Troubadour, 4x Nature's Minne) across P1-P4 with shortest-path CD, exclusivity, and action confirmation.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "4 phase-scoped C# scripts covering p1, p2, p3, and p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 9,
+        "positions": [
+          "D3"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p2@75310ms); Troubadour reserved for Lethal '致命的闭幕曲' 33.5s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '全场杀伤' (p3@5968ms); Troubadour reserved for Lethal '致命的闭幕曲' 19s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p3@137220ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45956_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@11015ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p4@67190ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '全场杀伤' (p4@81626ms); Troubadour reserved for Lethal '致命的闭幕曲' 19s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45982_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速流散' (p4@119491ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@126579ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p4_45983_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@142024ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    }
-  ]
+  "unresolved": []
 }

@@ -19,68 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (cycle=120000ms, window=20000ms, potionPreferredMin=[0,6]) across p1/p2/p3/p4 with zero downtime overlaps.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.blm) to full Pos-based schedule covering [D4] (7 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/blackmage.json",
-        "acr/config/timelines/_baseline/guides/ai.blm.md"
-      ]
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 7,
+        "positions": [
+          "D4"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 7 verified single-cast mitigation watches across p1/p3/p4: mit.party.addle (addle) on Lethal Magical Raidwides (p1_49984_1, p1_50044_1, p3_49984_1) and mit.self.manaward (manaward) prioritizing Lethal/High Raidwides (p1_50049_2, p3_50046_1) plus p1_49937_1 and p4_49985_1.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/blackmage.json",
-        "acr/config/timelines/_baseline/guides/ai.blm.md"
-      ]
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase-scoped ITimelineJobScript files (TimelineScripts.Ex75.BlackMage) with static flat Configure() and .Confirm(actionKey, timeoutMs: 4000, phaseBound: true).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/blackmage.json"
-      ]
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
+      ],
+      "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '核心熔毁' (p1@45728ms) left uncovered to reserve Addle for Lethal Raidwides and Manaward for p1_50049_2.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '集束波动' (p1@123269ms) left uncovered to keep Addle (p1_50044_1) and Manaward (p1_50049_2) on Lethal Raidwides.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_49972_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '至高无上' (p3@20182ms) left uncovered so Addle is ready for Lethal p3_49984_1 and Manaward is ready for p3_50046_1.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '零次元' (p3@99527ms) occurs while Addle and Manaward are on cooldown.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '核心熔毁' (p3@119157ms) occurs while Addle and Manaward are on cooldown.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '至高无上' (p3@165543ms) occurs while Addle (85.7s->170.5s) and Manaward are on cooldown.",
-      "currentDefault": "Covered by co-healer/party mitigation."
-    }
-  ]
+  "unresolved": []
 }

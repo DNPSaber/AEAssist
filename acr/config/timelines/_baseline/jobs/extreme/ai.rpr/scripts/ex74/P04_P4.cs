@@ -11,10 +11,11 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 0, 10088);
         plan.AllowBurstWindow("p4", 47703, 55703);
 
-        plan.OnMechanic("p4_45714_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("重雷 (连续魔法多段伤害 · 神秘纹护盾回复)", "P4 Hyperconductive Plasma (Magical Multi-Hit / Low) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
+        plan.OnMechanic("p4", "p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 脱轨捶打 (物理全屏/高伤) · 牵制物理团减", "[D2] P4 Derailment Siege (Physical Raidwide/High) - Feint (Physical, staggered)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

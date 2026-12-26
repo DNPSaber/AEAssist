@@ -19,65 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) aligned with 2-minute raid buffs across p1-p4 (cycle=120000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.whm) to full Pos-based schedule covering [H1, H2] (31 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 31,
+        "positions": [
+          "H1",
+          "H2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 23 mitigation watches across 4 phases with verified actionKey confirmations and shortest-path CD validation.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase-scoped C# scripts covering p1-p4 with zero lambdas/closures/LINQ.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/whitemage.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '集束波动' (p1@123269ms) occurs 5.2s before Lethal '深度冻结' and 13.4s before Lethal '流星雨'; party mitigations are reserved for the Lethal pair.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and immediate AoE healing."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '零次元' (p3@99527ms) occurs 10.8s after Lethal '回归重波动' and 19.6s before High '核心熔毁' while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and reactive AoE healing."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '核心熔毁' (p3@119157ms) occurs 30.5s after Lethal '回归重波动' (plenary) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and GCD/Lily AoE healing."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '爆炸' (p3@147760ms) occurs 17.8s before High '至高无上' while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and GCD/Lily AoE healing."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '爆炸' (p3@154482ms) occurs 11.1s before High '至高无上' while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and GCD/Lily AoE healing."
-    }
-  ]
+  "unresolved": []
 }

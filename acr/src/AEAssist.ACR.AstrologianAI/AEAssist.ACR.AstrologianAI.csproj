@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/AstrologianAI/AstrologianAI.dll。 -->
     <AssemblyName>AstrologianAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)AstrologianAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 占星不装载规划内核；宿主对象与职业事实都不复制进包目录。 -->

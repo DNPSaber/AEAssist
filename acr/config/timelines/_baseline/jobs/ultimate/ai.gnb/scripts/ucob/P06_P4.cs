@@ -4,6 +4,11 @@ namespace TimelineScripts.Ucob.Gunbreaker;
 
 public sealed class P06_P4Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -12,77 +17,151 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 182_442, 197_442);
 
         plan.OnMechanic("p4", "p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P4 旋风冲/百万核爆（八重奏击退前开亲疏自行双覆盖）", "P4 Twisting Dive (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .Note("P4 旋风冲（Physical/Knockback/Medium）· 防击退（FFLogs 78%）", "P4 Twisting Dive (Physical Knockback / Medium) - knockback immunity (FFLogs 78%)")
             .UseCommand("util.anti_kb");
 
-        plan.OnMechanic("p4", "p4_9909_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 巴哈姆特之爪（双体落地死刑交极光）", "P4 Bahamut's Claw (Physical Tankbuster / Medium) - Aurora (regen) [post-retarget, 5 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2400, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 死刑 · 换T挑衅（受 tank_swap 控制）", "[ST] P4 Death Sentence - Swap Provoke (gated by tank_swap)")
+            .Run(TryProvokeForSwap);
 
-        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 垂直下落 #1（死刑交石之心）", "P4 Plummet (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_9910_1", TimelineAnchor.Impact, leadMs: 2300, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 凶鸟尖喙 · 换T挑衅（受 tank_swap 控制）", "[MT] P4 Ravensbeak - Swap Provoke (gated by tank_swap)")
+            .Run(TryProvokeForSwap);
 
-        plan.OnMechanic("p4", "p4_9918_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 凶鸟冲 #1（死刑交石之心）", "P4 Raven Dive (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
+        plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 百万核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[MT] P4 Megaflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_9917_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 热离子光束（魔法全屏AOE交光之心）", "P4 Thermionic Beam (Magical Raidwide / High) - Heart of Light (party magic mitigation)")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 热离子光束（Magical/Raidwide/High）· 雪仇团减", "[ST] P4 Thermionic Beam (Magical Raidwide / High) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 万亿核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[ST] P4 Teraflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9950_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 百万核爆（魔法AOE）· 光之心（Lv64）", "[MT] P4 Megaflare (Magical AoE) - Heart of Light (Lv64)")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 万亿核爆（魔法AOE）· 光之心（Lv64）", "[MT] P4 Teraflare (Magical AoE) - Heart of Light (Lv64)")
             .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 百万核爆（致命全屏AOE交雪仇）", "P4 Megaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 百万核爆（魔法AOE）· 光之心（Lv64）", "[ST] P4 Megaflare (Magical AoE) - Heart of Light (Lv64)")
+            .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑（双体物理死刑交伪装）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Camouflage (personal mitigation & parry) [tank swap]")
-            .UseCommand("mit.self.camouflage")
-            .RetryUntilWindowEnd()
-            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p4", "p4_9910_1", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
-            .Note("P4 凶鸟尖喙（双体致命死刑交星云）", "P4 Ravensbeak (Physical Tankbuster / Lethal) - Great Nebula (major personal mitigation) [tank swap]")
-            .UseCommand("mit.self.nebula")
-            .RetryUntilWindowEnd()
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p4", "p4_9910_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
-            .Note("P4 凶鸟尖喙（双体致命死刑叠铁壁）", "P4 Ravensbeak (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 死刑（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[MT] P4 Death Sentence (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 死刑（双体致命死刑叠石之心）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.heart_of_corundum")
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 死刑（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[ST] P4 Death Sentence (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
+            .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_9901_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 液体地狱 #2（引导期间补极光自保）", "P4 Liquid Hell (Magical Tankbuster / Low) - Aurora (regen) [5 hits]")
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 垂直下落（Physical/TankBuster/Medium）· 星云大减", "[MT] P4 Plummet (Physical TankBuster / Medium) - Nebula (major personal mit)")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 垂直下落（Physical/TankBuster/Medium）· 星云大减", "[ST] P4 Plummet (Physical TankBuster / Medium) - Nebula (major personal mit)")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 死刑（物理死刑）· 伪装（Lv6）", "[MT] P4 Death Sentence (Physical TB) - Camouflage (parry & mit, Lv6)")
+            .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd()
+            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 死刑（物理死刑）· 伪装（Lv6）", "[ST] P4 Death Sentence (Physical TB) - Camouflage (parry & mit, Lv6)")
+            .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd()
+            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9896_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 垂直下落 · 极光缓回（Lv45）", "[MT] P4 Plummet - Aurora (regen, Lv45)")
             .UseCommand("mit.self.aurora")
             .RetryUntilWindowEnd()
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_9918_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 凶鸟冲 #2（死刑交石之心）", "P4 Raven Dive (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
+        plan.OnMechanic("p4", "p4_9896_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 垂直下落 · 极光缓回（Lv45）", "[ST] P4 Plummet - Aurora (regen, Lv45)")
+            .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
+            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 垂直下落 · 石之心（70级同步）", "[MT] P4 Plummet - Heart of Stone / Corundum (Lv70 synced)")
             .UseCommand("mit.self.heart_of_corundum")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 万亿核爆（转场前致命AOE交雪仇）", "P4 Teraflare (Magical Raidwide / Lethal) - Reprisal (party mitigation) [pre-intermission]")
-            .UseCommand("mit.party.reprisal")
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 垂直下落 · 石之心（70级同步）", "[ST] P4 Plummet - Heart of Stone / Corundum (Lv70 synced)")
+            .UseCommand("mit.self.heart_of_corundum")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 死刑 · 石之心（70级同步）", "[MT] P4 Death Sentence - Heart of Stone / Corundum (Lv70 synced)")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 死刑 · 石之心（70级同步）", "[ST] P4 Death Sentence - Heart of Stone / Corundum (Lv70 synced)")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (ctx.GetOptionEquals(OptTankSwap, OptOn))
+        {
+            ctx.InvokeCommand(CmdProvoke);
+        }
     }
 }

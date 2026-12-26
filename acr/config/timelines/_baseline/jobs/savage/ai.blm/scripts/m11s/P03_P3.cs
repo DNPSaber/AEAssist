@@ -13,28 +13,34 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 259312, 279312);
         plan.AllowBurstWindow("p3", 379312, 396312);
 
-        plan.OnMechanic("p3_46124_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流：高伤魔法点名判定，开启魔罩吸收伤害保住火阶段节奏", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap, 2 hits]")
-            .UseCommand("mit.self.manaward")
+        plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 大火 #2 · 昏乱（魔法团减）", "[D4] P3 Fearsome Fireball #2 - Addle (magic mit)")
+            .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火：连环魔法 AOE 致命段，挂昏乱覆盖 15s 减轻连续团血压力", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 大火 #2 · 魔罩护盾", "[D4] P3 Fearsome Fireball #2 - Manaward")
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 重陨石 · 昏乱（魔法团减）", "[D4] P3 Massive Meteor - Addle (magic mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石：致命魔法多段砸地，挂昏乱配合团减稳血", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [8 hits]")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46124_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流：二轮高伤魔法判定，开启魔罩自保避免减员", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 重陨石 · 魔罩护盾", "[D4] P3 Massive Meteor - Manaward")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46163_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("遮天陨石：高伤魔法全屏 AOE，交昏乱覆盖终盘魔法压力点", "P3 Mammoth Meteor (Magical Raidwide / High) - Addle (party magic mitigation) [finale, 2 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 遮天陨石 · 昏乱（魔法团减）", "[D4] P3 Mammoth Meteor - Addle (magic mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46174_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("碎心踢：终盘高伤魔法判定，交完最后一次魔罩稳住收尾", "P3 Heartbreak Kick (Magical Tankbuster / High) - Manaward (personal shield) [finale]")
+        plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 天顶的主宰 #3 · 魔罩护盾", "[D4] P3 Crown of Arcadia #3 - Manaward")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }

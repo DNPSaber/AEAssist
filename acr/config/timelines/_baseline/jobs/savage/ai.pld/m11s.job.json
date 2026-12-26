@@ -18,70 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows across p1-p3 aligned to 60s/120s Paladin Fight or Flight cycles.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 59 mitigation watches across p1-p3 with verified .Confirm() bindings, physical-only Bulwark reassignment, and added Reprisal/Passage coverage on p3_46138_1, p3_47760_1, and p3_46147_1.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 phase-scoped ITimelineJobScript files under namespace TimelineScripts.M11S.Paladin.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering MT,ST (52 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits). Includes tank_swap option with MT<->ST swaps on p3_46124_1 and p3_46124_2.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/paladin.json"
+      ],
+      "metrics": {
+        "watchCount": 52
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46109_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重斩波' (p1@55800ms) occurs 0.4s after '重打击' (p1_46107_1) which already carries Passage of Arms.",
-      "currentDefault": "Covered in-fight by the lingering 5s Passage of Arms buff from p1_46107_1."
-    },
-    {
-      "id": "uncovered-p2_46116_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '霸王飓风' (p2@69762ms) and simultaneous High Raidwide '统治的战舞' (p2_47082_1) occur while all three party CDs are on cooldown or reserved for p3 entry.",
-      "currentDefault": "Left uncovered; rely on co-tank Reprisal and healer shields."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p2@139600ms) occurs 10.4s after Passage of Arms on p2_46107_2 with Reprisal reserved for p3 opener.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal / healer shields."
-    },
-    {
-      "id": "uncovered-p3_46138_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '大火' (p3@95900ms) and (p3@105900ms) occur 10s/20s after Divine Veil (30s duration) on p3_46138_2.",
-      "currentDefault": "Covered in-fight by lingering Divine Veil; coordinate co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '王者陨石震' (p3@212215ms) occurs 10.5s before Lethal '重陨石' (Divine Veil) while Reprisal is on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-tank mitigation and healer shields."
-    },
-    {
-      "id": "uncovered-p3_46169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '王者陨石震' (p3@343700ms) occurs 7.7s before Lethal '天顶的主宰' (Reprisal) with Divine Veil and Passage on cooldown.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal."
-    }
-  ]
+  "unresolved": []
 }

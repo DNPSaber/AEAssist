@@ -15,23 +15,21 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 257047, 265047);
 
         plan.OnMechanic("p2_40197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 钻石星尘（开幕全屏致命AOE交昏乱）", "P2 Diamond Dust (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P2 钻石星尘（Magical/Raidwide/Lethal）· 昏乱", "[D4] P2 Diamond Dust (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
 
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控（运动会前全屏致命AOE交昏乱）", "P2 Light Rampant (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P2 光之失控（Magical/Raidwide/Lethal）· 昏乱", "[D4] P2 Light Rampant (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 绝对零度（转冰柱前致命AOE交抗魔振奋）", "P2 Absolute Zero (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+        plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P2 光之失控（Magical/Raidwide/Lethal）· 抗死", "[D4] P2 Light Rampant (Magical Raidwide / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 融合光波（狂暴前大AOE交昏乱）", "P2 Junction (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }
 }

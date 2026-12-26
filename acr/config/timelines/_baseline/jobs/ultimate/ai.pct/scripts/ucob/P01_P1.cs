@@ -12,13 +12,16 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
         plan.AllowBurstWindow("p1", 125000, 135645);
 
-        plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球#1（全团魔法高伤，交昏乱）", "P1 Fireball (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 火球（魔法AOE）· 昏乱（Lv8）", "[D4] P1 Fireball (Magical AoE) - Addle (Lv8)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球#2（全团致命魔法分摊，交坦培拉涂层扩散团盾）", "P1 Fireball (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 火球（AOE）· 坦培拉涂层群盾（Lv88+，70级同步不可用）", "[D4] P1 Fireball (AoE) - Tempera Grassa (Lv88+)")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }

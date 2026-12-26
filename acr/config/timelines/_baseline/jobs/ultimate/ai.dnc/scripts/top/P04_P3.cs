@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.Dancer;
 
 public sealed class P04_P3Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3", "p3-end");
@@ -12,13 +14,28 @@ public sealed class P04_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 41977, 49977);
         plan.AllowBurstWindow("p3", 104071, 124071);
 
-        plan.OnMechanic("p3_31575_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P3 严重错误：上溢（HW二轮炸线后交治疗之华尔兹抬血）", "P3 Critical Overflow Bug (Magical Raidwide / Medium) - Curing Waltz (party heal) [2 hits]")
+        plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 严重错误（Magical/Raidwide/Lethal） · 防守之桑巴 · 远敏90s团减", "[D3] P3 Critical Error (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 严重错误（Magical/Raidwide/Lethal） · 即兴表演 · 额外团减/抬血", "[D3] P3 Critical Error (Magical Raidwide / Lethal) - Improvisation - extra utility")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 严重错误（Magical/Raidwide/Lethal） · 治疗华尔兹 · 群抬", "[D3] P3 Critical Error (Magical Raidwide / Lethal) - Curing Waltz - party heal")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 严重错误（HW全屏致命AOE交防守之桑巴）", "P3 Critical Error (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
     }
 }

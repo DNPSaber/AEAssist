@@ -18,52 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 burst windows (0 minor) and 0 downtime holds across p1-p3 (cycle=120000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/sage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 41 mitigation watches across 3 phases with verified CD/exclusivity reachability; shifted p3 krasis from p3_46085_16 (+0.1s) to p3_46085_17 (+9.2s) and removed p3_46085_2/p3_46085_5 (auto-heal krasis conflicts in L5).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/sage.json",
-        "Output/Release/ACR/SageAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sge.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts covering p1-p3 under TimelineScripts.M11S.Sage.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering H1,H2 (35 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/sage.json"
+      ],
+      "metrics": {
+        "watchCount": 35
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46109_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重斩波' (p1@55827ms) hits 0.4s after p1_46107_1 (covered by kerachole 15s duration); long-CD party mitigations reserved for p2.",
-      "currentDefault": "Covered in-game by active kerachole duration from p1_46107_1."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p2@139600ms) hits 10.4s after p2_46107_2 (kerachole); holos/panhaima/philosophia on CD.",
-      "currentDefault": "Covered in-game by active kerachole duration from p2_46107_2."
-    },
-    {
-      "id": "uncovered-p3_46138_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '大火' (p3@95900ms) hits 10.0s after p3_46138_2 (kerachole); panhaima/holos/philosophia on CD.",
-      "currentDefault": "Covered in-game by active kerachole duration from p3_46138_2."
-    }
-  ]
+  "unresolved": []
 }

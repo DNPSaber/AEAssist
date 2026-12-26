@@ -82,7 +82,7 @@ internal sealed class DragoonTracker
             var hasLitany = RoutineGuard.TryActiveLevel(frame, JobId.Dragoon, MinLevel, MaxLevel, out var level)
                 && level >= BattleLitanyLevel;
             var ownBurstActive = hasLitany
-                ? DragoonPolicy.HasStatus(frame, BattleLitanyStatus)
+                ? DragoonPolicy.Remaining(frame, BattleLitanyStatus) > 0
                 : DragoonPolicy.HasStatus(frame, LanceChargeStatus);
             _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }

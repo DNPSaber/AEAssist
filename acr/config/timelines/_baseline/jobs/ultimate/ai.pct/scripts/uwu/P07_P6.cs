@@ -11,9 +11,10 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 0, 3212);
         plan.AllowBurstWindow("p6", 50029, 57928);
 
-        plan.OnMechanic("p6_11137_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 二运 以太炸弹（全团高伤AOE，交坦培拉扩散团盾，CD可转回P8）", "P6 Aetheroplasm (Magical Raidwide / High) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa")
+        plan.OnMechanic("p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魔导核爆 · 昏乱（魔法）", "[D4] Tank Purge - Addle (Magical)")
+            .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }
 }

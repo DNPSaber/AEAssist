@@ -15,33 +15,44 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 514849, 534849);
         plan.AllowBurstWindow("p3", 634849, 654849);
 
-        plan.OnMechanic("p3_46376_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇焰：P3 起手致命魔法全屏 AOE，昏乱未转好时优先开魔罩自保", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Manaward (personal shield) [opener]")
+        plan.OnMechanic("p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 强力魔法 (MultiHit/Magical/High) · 昏乱（魔法团减）", "[D4] Mighty Magic (Magical MultiHit / High) - Addle (magic party mit)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46311_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魔力爆发 (MultiHit/Magical/High) · 魔罩个人护盾", "[D4] Mana Burst (Magical MultiHit / High) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("强力魔法：爆发窗尾段高伤魔法多段判定，昏乱转好即交覆盖团血", "P3 Mighty Magic (Magical Multi-Hit / High) - Addle (party magic mitigation) [finale, 4 hits]")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇焰：二轮致命魔法全屏 AOE，提前挂昏乱减轻团队爆发伤害", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 境中奇焰 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] Arcadia Aflame (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46369_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("双重飞踢：P3 中段致命高伤判定，开启魔罩吸收 30% 最大生命伤害", "P3 Double Sobat (Physical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 境中奇梦 (Raidwide/Magical/Lethal) · 魔罩个人护盾", "[D4] Idyllic Dream (Magical Raidwide / Lethal) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("林德布鲁姆陨石：致命魔法陨石全屏 AOE，挂昏乱配合团减稳血", "P3 Lindwurm's Meteor (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 林德布鲁姆陨石 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] Lindwurm's Meteor (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇梦：终盘致命魔法全屏 AOE，提前交昏乱稳住末段团血", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Addle (party magic mitigation) [finale]")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46374_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魔力连击：狂暴前致命魔法高伤判定，开启最后一次魔罩保命收尾", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Manaward (personal shield) [finale, tank swap, 2 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46328_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 林德布鲁姆闪耀 (MultiHit/Magical/High) · 魔罩个人护盾", "[D4] Lindwurm's Glare (Magical MultiHit / High) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 境中奇梦 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] Idyllic Dream (Magical Raidwide / Lethal) - Addle (magic party mit)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 }

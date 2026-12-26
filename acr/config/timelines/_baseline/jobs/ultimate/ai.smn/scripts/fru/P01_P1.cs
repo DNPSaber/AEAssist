@@ -11,18 +11,21 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 23000);
         plan.AllowBurstWindow("p1", 125000, 143000);
 
-        plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 罪雷（起手高伤连击及连锁爆印前交守护之光）", "P1 Sinsmite (Magical Multi-Hit / High) - Radiant Aegis (personal shield) [opener, 8 hits]")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光（雾龙落地致命全屏AOE交昏乱）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 昏乱", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
 
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 守护之光", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Radiant Aegis")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 光焰圆光（二轮致命全屏AOE及后续死刑交守护之光）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 守护之光", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Radiant Aegis")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

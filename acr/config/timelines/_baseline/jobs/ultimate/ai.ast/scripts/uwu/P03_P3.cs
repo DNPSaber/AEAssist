@@ -4,6 +4,9 @@ namespace TimelineScripts.Uwu.Astrologian;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
+    private const uint MacrocosmosStatusId = 2718u;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3");
@@ -11,43 +14,88 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.HoldBurstWindow("p3", 31699, 44024);
         plan.AllowBurstWindow("p3", 44024, 64024);
 
-        plan.OnMechanic("p3_11517_1", TimelineAnchor.Impact, leadMs: 2994, windowMs: 2000)
-            .Note("P3 大地粉碎（土神落地AOE交中间学派）", "P3 Geocrush (Magical Raidwide / Medium) - Neutral Sect (party shield & healing boost) [post-retarget, 2 hits]")
-            .UseCommand("mit.party.neutral_sect")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("P3 大地之怒（土神转场致命AOE交大宇宙）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal) [intermission]")
-            .UseCommand("mit.party.macrocosmos")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p3_11106_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 碎岩（第一轮死刑交天星交错）", "P3 Rock Buster (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 山崩（第一轮死刑连击交擢升）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大怒震（石牢后全屏AOE交命运之轮）", "P3 Upheaval (Magical Raidwide / Medium) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 命运之轮", "[H1] Tumult - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 大地之怒 · 中间学派 (Lv80+)", "[H1] Earthen Fury - Neutral Sect (Lv80+)")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 大宇宙 (Lv90+)", "[H1] Tumult - Macrocosmos (Lv90+)")
+            .Poll(TryMacrocosmos);
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 擢升 (MT) (Lv86+)", "[H1] Mountain Buster - Exaltation (mt) (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 山崩（慢打分支第二轮死刑交擢升）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation")
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 擢升 (MT) (Lv86+)", "[H1] Mountain Buster - Exaltation (mt) (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 天星交错 (MT) (Lv74+)", "[H1] Mountain Buster - Celestial Intersection (mt) (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 天星交错 (MT) (Lv74+)", "[H1] Mountain Buster - Celestial Intersection (mt) (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 命运之轮", "[H2] Tumult - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_11106_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 碎岩（慢打分支第三轮死刑交天星交错）", "P3 Rock Buster (Physical Tankbuster / High) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 大地之怒 · 中间学派 (Lv80+)", "[H2] Earthen Fury - Neutral Sect (Lv80+)")
+            .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 大宇宙 (Lv90+)", "[H2] Tumult - Macrocosmos (Lv90+)")
+            .Poll(TryMacrocosmos);
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 擢升 (MT) (Lv86+)", "[H2] Mountain Buster - Exaltation (mt) (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 擢升 (MT) (Lv86+)", "[H2] Mountain Buster - Exaltation (mt) (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 天星交错 (MT) (Lv74+)", "[H2] Mountain Buster - Celestial Intersection (mt) (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 天星交错 (MT) (Lv74+)", "[H2] Mountain Buster - Celestial Intersection (mt) (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static bool TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.AoeDisabled
+            || FrameQuery.HasOwnedStatus(in frame, MacrocosmosStatusId)
+            || !FrameQuery.ActionReadyForExplicitTarget(in frame, MacrocosmosKey))
+            return false;
+
+        ctx.InvokeCommand("mit.party.macrocosmos");
+        return true;
     }
 }

@@ -195,7 +195,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
 
         var burstCongested = HasStatus(frame, LanceChargeStatus)
-            || HasStatus(frame, BattleLitanyStatus)
+            || Remaining(frame, BattleLitanyStatus) > 0
             || gauge.IsLifeOfTheDragonActive
             || HasStatus(frame, StarcrossReadyStatus)
             || HasStatus(frame, NastrondReadyStatus)

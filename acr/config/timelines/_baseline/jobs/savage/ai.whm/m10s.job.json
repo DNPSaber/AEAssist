@@ -19,102 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 0 downtime holds aligned to 120000ms Presence of Mind cycle.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 34 mitigation watches across 4 phases covering all Lethal Raidwides and TankBusters; guarded Liturgy of the Bell via TryCastLiturgy and widened p1->p2 Aquaveil/Temperance CD margins.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts under TimelineScripts.M10S.WhiteMage covering p1..p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_48639_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@17955ms); Benison and Aquaveil on CD from opener and Lethal '炽焰冲击'.",
-      "currentDefault": "Left uncovered; rely on tank personal mitigation and Tetragrammaton."
-    },
-    {
-      "id": "uncovered-p1_46523_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '浪顶炽火' (p1@30866ms); Benison 3s short of 30s CD and saved for '浪顶炽火' at 37.5s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_48639_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@44995ms); Benison used 7.5s earlier.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms); Surecast on CD from '惊涛骇浪' 23s earlier.",
-      "currentDefault": "Left uncovered; resolve knockback via positioning."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Simultaneous dual-boss High Raidwide '水蛇夺浪' (p3@51400ms) occurs at same timestamp as '火蛇夺浪' covered by Liturgy of the Bell.",
-      "currentDefault": "Effectively co-covered by Liturgy placed on '火蛇夺浪'."
-    },
-    {
-      "id": "uncovered-p3_47391_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '腾火踏浪' (p3@103968ms) occurs 2.1s after '腾火踏浪' covered by 15s Divine Benison shield.",
-      "currentDefault": "Rely on active Benison shield and tank personal mitigation."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '腾火踏浪' (p3@108106ms) occurs 6.2s after '腾火踏浪' covered by 15s Divine Benison shield.",
-      "currentDefault": "Rely on active Benison shield and tank personal mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms); Surecast on 120s CD from p3@112.2s.",
-      "currentDefault": "Left uncovered; resolve knockback via positioning."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@126099ms) occurs 0.7s after Lethal '深海冲击' covered by Aquaveil.",
-      "currentDefault": "Left uncovered; co-tank swap or personal mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms); Surecast on 120s CD.",
-      "currentDefault": "Left uncovered; resolve knockback via positioning."
-    },
-    {
-      "id": "uncovered-p4_46511_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Simultaneous dual-boss High Raidwide '极限水蛇夺浪' (p4@122700ms) occurs at same timestamp as Lethal '极限火蛇夺浪' covered by Temperance.",
-      "currentDefault": "Effectively co-covered by Temperance placed on '极限火蛇夺浪'."
-    }
-  ]
+  "unresolved": []
 }

@@ -32,37 +32,17 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 44 mitigation watches across 7 phases using Temperance, Plenary Indulgence, Aquaveil, Divine Benison, and Surecast with L3 cooldown verification and L5 simulation verification.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.whm ucob timeline to 8-position Pos-based plan (92 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 7 phase scripts under TimelineScripts.Ucob.WhiteMage covering p1 through p5.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 92
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p4_9950_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Knockback '百万核爆' (p4@41412ms); util.anti_kb reserved for p4_9906_1.",
-      "currentDefault": "Left uncovered; use party mitigation or manual positioning."
-    },
-    {
-      "id": "uncovered-p5_9963_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '死亡轮回' (p5@45780ms); Benison/Aquaveil on cooldown from p5_9962_1/p5_9962_2.",
-      "currentDefault": "Left uncovered; rely on second Benison charge/Tetragrammaton/Benediction or tank invuln."
-    }
-  ]
+  "unresolved": []
 }

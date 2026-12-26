@@ -32,12 +32,29 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 single-cast mitigation watches across P1-P6 with 90s Tactician, 120s Dismantle, and 120s Arm's Length cooldown reachability and ActionKey confirmation.",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D3 (14 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14,
+        "positions": [
+          "D3"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Machinist covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

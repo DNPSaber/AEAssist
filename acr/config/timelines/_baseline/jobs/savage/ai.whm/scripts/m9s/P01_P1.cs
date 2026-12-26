@@ -10,22 +10,42 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音 (全场AOE/魔法·高伤) · 节制 10% 团减+20% 增疗覆盖开场与平砍", "P1 Killer Voice (Magical Raidwide / High) - Temperance (party mitigation & healing boost) [opener]")
+        plan.OnMechanic("p1", "p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魅亡之音 (魔法全屏/高伤) · 节制10%团减+20%增疗", "[H1] P1 Killer Voice (Magical Raidwide/High) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("硬核之声 (死刑/魔法·致命) · 水流幕 15% 单体减伤", "P1 Hardcore (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("共振波 (多段AOE/魔法·中伤) · 全大赦 10% 减伤并联动群疗", "P1 Blast Beat (Magical Multi-Hit / Medium) - Plenary Indulgence (party AoE heal boost) [12 hits]")
+        plan.OnMechanic("p1", "p1_45942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 共振波 (魔法多段/中伤) · 全大赦10%减伤与群疗增益", "[H1] P1 Blast Beat (Magical MultiHit/Med, 12 hits) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("施虐的尖啸 (全场AOE/魔法·高伤) · 若礼仪之铃就绪则离体群抬兜底", "P1 Sadistic Screech (Magical Raidwide / High) - Liturgy of the Bell fallback if ready")
+        plan.OnMechanic("p1", "p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 施虐的尖啸 (魔法全屏/高伤) · 礼仪之铃离体群抬", "[H1] P1 Sadistic Screech (Magical Raidwide/High) - Liturgy of the Bell")
             .Run(TryCastLiturgy);
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 粗暴之雨 (魔法多段/中伤) · 节制10%团减+20%增疗", "[H2] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Temperance")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45926_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 施虐的尖啸 (魔法全屏/高伤) · 全大赦10%减伤与群疗增益", "[H2] P1 Sadistic Screech (Magical Raidwide/High) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 硬核之声 (魔法二连死刑/致命) · 水流幕15%单减(MT)", "[H1] P1 Hardcore (Magical TB/Lethal, 2 hits) - Aquaveil (MT)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 硬核之声 (魔法二连死刑/致命) · 水流幕15%单减(ST)", "[H2] P1 Hardcore (Magical TB/Lethal, 2 hits) - Aquaveil (ST)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
     }
 
     private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)

@@ -23,21 +23,19 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to dsr.encounter.json (territoryId=968, encounterHash=2dd4d5ec24cb21d9) across 8 phase scripts covering 9 phases.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D4 Pos-based branch with Addle/Magick Barrier/Tempera Grassa on targetable Magical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/pictomancer.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s + Surecast 120s).",
-      "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
   ],
   "unresolved": []

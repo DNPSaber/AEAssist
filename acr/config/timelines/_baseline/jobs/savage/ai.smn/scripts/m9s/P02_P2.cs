@@ -10,8 +10,9 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 60866, 78866);
 
-        plan.OnMechanic("p2_45926_1", TimelineAnchor.Impact, leadMs: 18000, windowMs: 2000)
-            .Note("施虐的尖啸 (全场AOE·魔法/高伤，2分爆发前预铺30s盾) - 守护之光", "P2 Sadistic Screech (Magical Raidwide / High) - Radiant Aegis (personal shield)")
+        plan.OnMechanic("p2", "p2_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 施虐的尖啸 (魔法全屏/高伤) · 守护之光个人护盾", "[D4] P2 Sadistic Screech (Magical Raidwide/High) - Radiant Aegis (AoE personal shield)")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

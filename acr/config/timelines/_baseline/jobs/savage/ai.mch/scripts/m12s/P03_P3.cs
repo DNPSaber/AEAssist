@@ -8,53 +8,60 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.AllowBurstWindow("p3", 34_849, 49_849);
-        plan.AllowBurstWindow("p3", 154_849, 169_849);
-        plan.AllowBurstWindow("p3", 274_849, 289_849);
-        plan.AllowBurstWindow("p3", 394_849, 409_849);
-        plan.AllowBurstWindow("p3", 514_849, 529_849);
-        plan.AllowBurstWindow("p3", 634_849, 649_849);
+        plan.AllowBurstWindow("p3", 34849, 49849);
+        plan.AllowBurstWindow("p3", 154849, 169849);
+        plan.AllowBurstWindow("p3", 274849, 289849);
+        plan.AllowBurstWindow("p3", 394849, 409849);
+        plan.AllowBurstWindow("p3", 514849, 529849);
+        plan.AllowBurstWindow("p3", 634849, 649849);
 
+        plan.OnMechanic("p3_46376_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇焰 (Raidwide/Magical/Lethal) · 武装解除团队辅助", "[D3] Arcadia Aflame (Magical Raidwide / Lethal) - Dismantle (party utility)")
+            .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 强力魔法 — 连段魔法高伤，提前 3s 策动减伤", "P3 Mighty Magic (Magical Multi-Hit / High) - Tactician (party mitigation) [4 hits]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 强力魔法 (MultiHit/Magical/High) · 策动团减", "[D3] Mighty Magic (Magical MultiHit / High) - Tactician (party mit)")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 魔力爆发 — 魔法高伤接重猛击，提前 3s 武装解除同步覆盖", "P3 Mana Burst (Magical Multi-Hit / High) - Dismantle (party mitigation) [3 hits]")
+        plan.OnMechanic("p3_46312_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 重猛击 (Raidwide/Magical/High) · 武装解除团队辅助", "[D3] Heavy Slam (Magical Raidwide / High) - Dismantle (party utility)")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 境中奇焰 #2 — 致命魔法全团，提前 3s 策动减伤", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇焰 (Raidwide/Magical/Lethal) · 策动团减", "[D3] Arcadia Aflame (Magical Raidwide / Lethal) - Tactician (party mit)")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46374_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 魔力连击 #1 — 致命魔法死刑，提前 3s 武装解除降伤", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap, 2 hits]")
+        plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇梦 (Raidwide/Magical/Lethal) · 武装解除团队辅助", "[D3] Idyllic Dream (Magical Raidwide / Lethal) - Dismantle (party utility)")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 林德布鲁姆陨石 — 致命魔法全团，提前 3s 策动减伤", "P3 Lindwurm's Meteor (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 林德布鲁姆陨石 (Raidwide/Magical/Lethal) · 策动团减", "[D3] Lindwurm's Meteor (Magical Raidwide / Lethal) - Tactician (party mit)")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 境中奇梦 #2 — 致命魔法全团，提前 3s 策动减伤", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46374_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 魔力连击 #2 — 终盘致命魔法死刑，提前 3s 武装解除降伤", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [finale, tank swap, 2 hits]")
+        plan.OnMechanic("p3_46328_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 林德布鲁姆闪耀 (MultiHit/Magical/High) · 武装解除团队辅助", "[D3] Lindwurm's Glare (Magical MultiHit / High) - Dismantle (party utility)")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇梦 (Raidwide/Magical/Lethal) · 策动团减", "[D3] Idyllic Dream (Magical Raidwide / Lethal) - Tactician (party mit)")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

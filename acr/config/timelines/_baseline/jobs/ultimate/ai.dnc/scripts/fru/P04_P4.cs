@@ -4,6 +4,8 @@ namespace TimelineScripts.Fru.Dancer;
 
 public sealed class P04_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4", "p4-end");
@@ -14,16 +16,37 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 153733, 160516);
 
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟 #1（双体致命分摊交防守之桑巴）", "P4 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 无尽顿悟（Magical/Raidwide/Lethal）· 防守之桑巴", "[D3] P4 Morn Afah (Magical Raidwide / Lethal) - Shield Samba")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P4 时间结晶（大圈转场致命AOE交治疗之华尔兹抬血）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Curing Waltz (party heal) [intermission]")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 黑暗暴风（Magical/Raidwide/Lethal）· 治疗之华尔兹", "[D3] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P4 无尽顿悟 #2（二运收尾致命分摊交治疗之华尔兹抬血）", "P4 Morn Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal) [finale]")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[D3] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 无尽顿悟（Magical/Raidwide/Lethal）· 即兴表演", "[D3] P4 Morn Afah (Magical Raidwide / Lethal) - Improvisation")
+            .Run(TryImprovisation);
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
+    }
+
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

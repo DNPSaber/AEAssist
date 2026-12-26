@@ -25,13 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "究极神兵绝境战 (UWU) 钐镰客全阶段轴：对齐 120s/60s 爆发与转场停手；牵制仅覆物理死刑（P1 下行突风、P3 山崩），神秘纹覆盖全阶段高危/致命全屏，亲疏自行覆盖 P2 火神爆裂与 P7 以太波动击退，P8 乱序三蛮神轮盘使用 rouletteCrestUsed 标志位首轮自保。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.rpr (melee) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/reaper.json",
-        "acr/config/timelines/_baseline/jobs/ultimate/ai.bard/scripts/P7_P9_UltimaFinale.cs"
-      ]
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

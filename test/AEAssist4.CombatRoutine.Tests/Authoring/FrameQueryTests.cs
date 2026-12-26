@@ -236,6 +236,28 @@ public sealed class FrameQueryTests
     }
 
     [Fact]
+    public void InvincibleTargetRemainsVisibleToMechanicsButDoesNotCountForDamage()
+    {
+        var boss = Entity() with
+        {
+            PositionYalms = new(0, 0, 0),
+            HitboxRadiusYalms = 1f,
+            IsTargetable = true,
+            IsHostile = true,
+            IsDead = false,
+            IsInvincible = true
+        };
+        var add = boss with { ObjectId = 2, IsInvincible = false, PositionYalms = new(3, 0, 0) };
+        var frame = FrameWithEntities([boss, add]);
+        var circle = new AoeCircle(new(0, 0, 0), 5f);
+        Assert.False(FrameQuery.HasAttackableTarget(frame));
+        Assert.True(FrameQuery.HasAttackableTarget(frame, includeInvincible: true));
+        Assert.Equal(1, FrameQuery.CountNearTarget(frame, 5f));
+        Assert.Equal(1, FrameQuery.CountHostileHits(frame, circle));
+        Assert.Equal(2, FrameQuery.CountHostileHits(frame, circle, includeInvincible: true));
+    }
+
+    [Fact]
     public void CountNearTargetExcludesCenterHitboxRadius()
     {
         var boss = Entity(objectId: 1, dataId: 100) with

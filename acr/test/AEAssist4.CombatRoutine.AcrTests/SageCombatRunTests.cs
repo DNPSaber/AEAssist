@@ -477,6 +477,20 @@ public sealed class SageCombatRunTests
     }
 
     [Fact]
+    public void InvincibleBossAllowsPneumaForPartyHealingOnly()
+    {
+        var world = World(100, Ally(FirstAlly, 2, 60, 4), Ally(FirstAlly + 1, 3, 60, 5), Ally(FirstAlly + 2, 4, 62, 6));
+        world.SetGauge(new(JobGaugeKind.Sage, 1, null) { Sage = new(0, 0, false, 15_000) });
+        var entities = world.Entities.ToArray();
+        entities[1] = entities[1] with { Snapshot = entities[1].Snapshot with { IsInvincible = true } };
+        world.SetEntities(entities);
+        var attempts = Run(world, 6_000, mitigate: false, heal: true, autoKardia: false);
+        var heal = Assert.Single(attempts, action => action.TargetObjectId == Enemy);
+        Assert.Equal(SageActions.Pneuma.CanonicalId, heal.ActualId);
+        Assert.Equal(Enemy, world.CurrentTargetObjectId);
+    }
+
+    [Fact]
     public void TimelinePreMitigatesTankBusterAndHeavyGroupHurtUsesZoeAndPneuma()
     {
         var tank = Ally(FirstAlly, 2, 100, 4);

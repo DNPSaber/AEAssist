@@ -14,34 +14,11 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 204_787, 224_787);
         plan.AllowBurstWindow("p2", 257_047, 265_047);
 
-        plan.OnMechanic("p2", "p2_40197_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 钻石星尘（上天前致命全屏AOE交神秘纹）", "P2 Diamond Dust (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
+        plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 四剑斩（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D1] P2 Quadruple Slap (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_40211_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 神圣射线（镜子后致命全屏分摊交神秘纹）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_40212_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 光之失控（上天前致命全屏AOE交神秘纹）", "P2 Light Rampant (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_40333_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 绝对零度（转场不可选中前先开神秘纹覆盖AOE）", "P2 Absolute Zero (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [intermission]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_40226_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 融合光波（光之泛滥尾段致命AOE交神秘纹）", "P2 Junction (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [finale]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

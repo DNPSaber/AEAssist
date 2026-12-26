@@ -10,30 +10,55 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音 (全场AOE/高伤魔法) - 预铺野战治疗阵 (-10%减伤+HoT)", "P1 Killer Voice (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p1", "p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魅亡之音 (魔法全屏/高伤) · 野战治疗阵10%群减与缓回", "[H2] P1 Killer Voice (Magical Raidwide/High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("硬核之声 (死刑2连/致命魔法) - 生命回生法 (+10%HP上限与受疗)", "P1 Hardcore (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 粗暴之雨 (魔法多段/中伤) · 野战治疗阵10%群减与缓回", "[H2] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 施虐的尖啸 (魔法全屏/高伤) · 野战治疗阵10%群减与缓回", "[H1] P1 Sadistic Screech (Magical Raidwide/High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魅亡之音 (魔法全屏/高伤) · 召唤炽天准备慰藉双群盾", "[H1] P1 Killer Voice (Magical Raidwide/High) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 粗暴之雨 (魔法多段/中伤) · 疾风怒涛10%群减与疾跑", "[H1] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Expedient")
+            .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("共振波 (多段AOE/魔法) - 异想的幻光 (-5%魔法减伤/+10%治疗)", "P1 Blast Beat (Magical Multi-Hit / Medium) - Fey Illumination (party magic mitigation & heal boost) [12 hits]")
-            .UseCommand("mit.party.fey_illumination")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("施虐的尖啸 (全场AOE/高伤魔法) - 预铺野战治疗阵", "P1 Sadistic Screech (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd();
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 硬核之声 (魔法二连死刑/致命) · 豆子就绪时深谋远虑(MT)", "[H1] P1 Hardcore (Magical TB/Lethal, 2 hits) - Excogitation if Aetherflow ready (MT)")
+            .Run(TryExcogitationMt);
+        plan.OnMechanic("p1", "p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 硬核之声 (魔法二连死刑/致命) · 豆子就绪时深谋远虑(ST)", "[H2] P1 Hardcore (Magical TB/Lethal, 2 hits) - Excogitation if Aetherflow ready (ST)")
+            .Run(TryExcogitationSt);
     }
 
-    private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
         {
-            ctx.InvokeCommand("mit.ally.excogitation");
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+        }
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+        {
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
         }
     }
 }

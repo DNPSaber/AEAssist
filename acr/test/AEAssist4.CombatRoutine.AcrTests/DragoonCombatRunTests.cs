@@ -1249,6 +1249,27 @@ public sealed class DragoonCombatRunTests
     }
 
     [Fact]
+    public void DoesNotDelayBattleLitanyWhenPartyDragoonHasActiveLitany()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+
+        var frame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 125_000, combatElapsedMs: 125_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[]
+            {
+                new(1, PowerSurgeStatus, 1, 20_000, 1),
+                new(1, BattleLitanyStatus, 2, 15_000, 1)
+            });
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var decision = ogcd(frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("battle-litany", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void OpenerAndEvenMinuteBurstPrioritizeBattleLitanyBeforeLanceChargeAndGeirskogul()
     {
         var frozen = LoadFrozenRotation();

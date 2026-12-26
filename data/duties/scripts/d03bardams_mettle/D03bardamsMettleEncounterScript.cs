@@ -25,6 +25,8 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
 
     private sealed class D033YolModule : EncounterModule
     {
+        private const uint BossDataId = 0x1AA6u;
+
         public D033YolModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(24.0f, -475.7f), 19.0f))
         {
@@ -40,7 +42,8 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1C0Bu, 0x1C0Au, 0x1AA7u], priority: 10));
             ActivatePersistentComponent(new FeatherSquallComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 23u, 6f, durationSec: 5.4f, clearActionId: 7948u));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 42.8f, 0.785f, actionId: 7951u, iconId: 16u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 42.8f, 0.785f,
+                actionId: 7951u, iconId: 16u, defaultDurationSec: 5.4f) { IconSourceDataId = BossDataId });
             ActivatePersistentComponent(new Gaze(this, 7949u, invertLookAt: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 7953u, HazardShape.Rect, 40.5f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 7954u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
@@ -52,7 +55,6 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
         /// <summary>Tracks Yol's dive charge triggered by timeline event 0x1E43 off-center.</summary>
         private sealed class FeatherSquallComponent : EncounterComponent
         {
-            private const uint BossDataId = 0x1AA6u;
             private const uint AidFeatherSquall = 7950u;
             private static readonly Vector2 CenterPos = new(24f, -475.5f);
 

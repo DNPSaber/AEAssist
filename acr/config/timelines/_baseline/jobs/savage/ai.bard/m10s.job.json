@@ -18,66 +18,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) on 120000ms cycle across P1-P4 plus P3/P4 water-prison conditional burst hold (WaitForJobBurstStatus -> HoldBurstWhenPrisonVisible -> ReleaseBurstAtP4Split).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md",
-        "acr/config/timelines/tools/specs/savage/m10s.bard/scripts/P3_P4_WaterPrison.cs"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 10 confirmed mitigation/utility watches (4x Troubadour, 4x Nature's Minne, 2x Arm's Length) across P1-P4 with shortest-path CD, exclusivity, and action confirmation.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules. Water-prison burst-hold logic (delayPrison, entity 19292) in P03_p3_p4.cs preserved verbatim.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 phase-scoped C# scripts covering p1, p2, and combined p3+p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/timelines/tools/specs/savage/m10s.bard/scripts/P3_P4_WaterPrison.cs"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms); Arm's Length on CD from '惊涛骇浪' 21s earlier.",
-      "currentDefault": "Left uncovered; handle knockback positioning manually."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火蛇夺浪' (p3@51399ms); Troubadour on CD from P2 '极限炫技' and Nature's Minne used on '斗志昂扬'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '水蛇夺浪' (p3@51399ms); simultaneous with '火蛇夺浪'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms); Arm's Length on CD from 9.5s earlier.",
-      "currentDefault": "Left uncovered; handle knockback positioning manually."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms); Arm's Length on CD.",
-      "currentDefault": "Left uncovered; handle knockback positioning manually."
-    }
-  ]
+  "unresolved": []
 }

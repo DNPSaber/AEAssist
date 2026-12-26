@@ -15,7 +15,8 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 257_047, 265_047);
 
         plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 霜之篡位者·四剑斩（起手致命物理死刑连斩交牵制）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [opener, tank swap]")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 四剑斩（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D1] P2 Quadruple Slap (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);

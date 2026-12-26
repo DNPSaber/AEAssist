@@ -19,43 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows (4 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/pictomancer.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 10 mitigation watches (4 Addle, 3 Tempera Grassa, 1 Tempera Coat, 2 Surecast anti-KB) across 4 phases; avoids enemy-targeted Addle during untargetable windows by using Tempera Grassa on P2 '极限炫技'.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Knockback '深海冲击' (p2@42494ms) occurs 21s after '惊涛骇浪' while Surecast is on 120s cooldown.",
-      "currentDefault": "Handle knockback with positioning."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Raidwides '火蛇夺浪'/'水蛇夺浪' (p3@56394ms) occur while Addle and Tempera Grassa are on cooldown.",
-      "currentDefault": "Left to co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Knockbacks '攻击' (p3@121703ms, 135489ms) occur while Surecast is on cooldown after p3@112190ms.",
-      "currentDefault": "Handle knockback with positioning."
-    }
-  ]
+  "unresolved": []
 }

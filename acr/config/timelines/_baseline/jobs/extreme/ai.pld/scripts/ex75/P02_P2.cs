@@ -11,13 +11,32 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 15395, 23395);
         plan.AllowBurstWindow("p2", 75395, 82270);
 
-        plan.OnMechanic("p2_50023_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("恶魔之瞳 (TankBuster/Low) · 圣盾阵自保", "P2 Demon Eye (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_49982_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 1500)
-            .Note("虚无大冲击 (Knockback/Medium) · 亲疏自行防击退", "P2 Looming Emptiness (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+        plan.OnMechanic("p2", "p2_49982_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT, PartyPosition.ST)
+            .Note("[MT/ST] 虚无大冲击 (魔法击退/中伤) · 亲疏自行防击退", "[MT/ST] P2 Looming Emptiness (Magical Knockback/Med) - Arm's Length (KB immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2", "p2_50023_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 恶魔之瞳 (小怪阶段背对/死刑窗口) · 干预支援搭档(小怪期需打断汲取之触/防无之重压直线死刑)", "[MT] P2 Demon Eye (Magical TB/Low; adds gaze + interrupt Drain Touch) - Intervention (co-tank; interrupt Drain Touch & point Weight of Nothing away)")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2", "p2_50023_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 恶魔之瞳 (小怪阶段背对/死刑窗口) · 铁壁20%减伤(应对小怪线死刑)", "[MT] P2 Demon Eye (Magical TB/Low; adds gaze + interrupt Drain Touch) - Rampart (adds Weight of Nothing)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2", "p2_50023_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 恶魔之瞳 (小怪阶段背对/死刑窗口) · 干预支援搭档(小怪期需打断汲取之触/防无之重压直线死刑)", "[ST] P2 Demon Eye (Magical TB/Low; adds gaze + interrupt Drain Touch) - Intervention (co-tank; interrupt Drain Touch & point Weight of Nothing away)")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2", "p2_50023_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 恶魔之瞳 (小怪阶段背对/死刑窗口) · 铁壁20%减伤(应对小怪线死刑)", "[ST] P2 Demon Eye (Magical TB/Low; adds gaze + interrupt Drain Touch) - Rampart (adds Weight of Nothing)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
     }
 }

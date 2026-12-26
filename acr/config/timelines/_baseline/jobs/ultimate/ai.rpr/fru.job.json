@@ -20,12 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "光暗未来绝境战 (FRU) 钐镰客全阶段轴：对齐 120s/60s 爆发窗口与 P2/P4 不可选中停手；牵制仅覆物理死刑及 P5 三轮光尘之剑物理致死全屏，神秘纹覆盖全阶段光焰圆光/钻石星尘/光之失控/脉冲星震波/时间结晶/无尽顿悟/潘多拉魔盒等致死全屏，亲疏自行覆盖 P4 神圣之翼击退。",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D1', 'D2']: 11 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
         "acr/config/job-profiles/reaper.json"
-      ]
+      ],
+      "metrics": {
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "watchCount": 11,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

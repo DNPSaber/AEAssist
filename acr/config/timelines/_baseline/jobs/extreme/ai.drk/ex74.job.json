@@ -20,63 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 主爆发 / 60s 小爆发与 P3 不可选中停手窗口编排 11 个允许爆发窗口与 1 个停手保留窗口。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 58 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "按暗黑骑士单双减伤冷却、魔法专属约束（弃暗投明/暗黑布道仅对魔法）与不可选中窗口编排 35 条机制减伤监听；非 MP 竞争单发技能与防击退均绑定 Confirm 校验并通过 L5 全轨迹模拟。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按 P1-P5 阶段拆分为 5 个零闭包静态可分析 ITimelineJobScript 脚本。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 58,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-medium-knockback",
-      "detail": "P1 00:34.0 超增压抽雾 (Knockback/Physical/Medium): 亲疏自行处于 120s 冷却中（00:15.0 超增压急行刚使用）。",
-      "currentDefault": "由玩家按站位或击退机制处理。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-medium-knockback",
-      "detail": "P3 00:07.3 雷转质射线 (Knockback/Magical/Medium): 亲疏自行处于 120s 冷却中。",
-      "currentDefault": "由玩家按站位处理击退。"
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 00:09.0 脱轨捶打 (Raidwide/Physical/High): 物理全屏 AOE，雪仇刚刚用于 P3 末尾致命全屏无尽狂奔仍在 60s 冷却中，且暗黑布道仅减免魔法伤害。",
-      "currentDefault": "留由搭档坦克雪仇或治疗盾减覆盖。"
-    },
-    {
-      "id": "uncovered-p5_45669_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 00:45.7 掉落 (MultiHit/Physical/High): 物理多段分摊，雪仇刚用于 P5 00:30.6 掉落仍在冷却中，且暗黑布道仅减免魔法伤害。",
-      "currentDefault": "留由搭档坦克雪仇或治疗团减覆盖。"
-    },
-    {
-      "id": "uncovered-p5_45706_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 01:24.0 脱轨捶打第一段 (TankBuster/Physical/High): 与 01:27.9 第二段致命脱轨捶打共用 P5 01:21.9 触发的 10s 奉献覆盖（实战已同时覆盖两段）。",
-      "currentDefault": "由绑定于第二段致命脱轨捶打的 10s 奉献提前量顺带覆盖。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

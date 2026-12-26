@@ -4,8 +4,6 @@ namespace TimelineScripts.Ex74.Sage;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
-    private static readonly ActionCatalogKey KrasisKey = new("krasis");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3");
@@ -14,40 +12,65 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 34163, 54163);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
-            .Note("雷电爆发（TankBuster/Lethal）：对当前承伤坦克使用白牛清汁", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole")
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(MT)", "[H1] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无控急行（Raidwide/Lethal）：开启坚角清汁减免全屏致死伤害", "P3 Unlimited Express (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(ST)", "[H2] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 无控急行 (物理全屏/致命) · 坚角清汁10%团减", "[H1] P3 Unlimited Express (Physical Raidwide/Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("第二次雷电爆发（TankBuster/Lethal）：使用输血护盾应对两段伤害", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [2 hits]")
-            .UseCommand("mit.ally.haima")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45693_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("以太射线（TankBuster/Low）：上天回归后对坦克使用白牛清汁", "P3 Aetherial Ray (Magical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔（Raidwide/Lethal）：提前开启坚角清汁覆盖全屏致死AOE", "P3 Runaway Train (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 无控急行 (物理全屏/致命) · 坚角清汁10%团减", "[H2] P3 Unlimited Express (Physical Raidwide/Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("冲击波（Raidwide/High）：预铺泛输血减轻全队高额魔法AOE", "P3 Shockwave (Magical Raidwide / High) - Panhaima (party multi-stack shield)")
-            .UseCommand("mit.party.panhaima")
-            .RetryUntilWindowEnd()
-            .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 末段雷电爆发（TankBuster/Lethal）：补白牛清汁保住主坦血线", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole")
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 雷电爆发 (魔法2连死刑/致命) · 输血单盾(MT)", "[H1] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Haima (MT)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-    }
-
-    private static void InvokeKrasisIfReady(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, KrasisKey))
-            ctx.InvokeCommand("mit.ally.krasis");
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 雷电爆发 (魔法2连死刑/致命) · 输血单盾(ST)", "[H2] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Haima (ST)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 以太射线 (魔法死刑/轻伤) · 白牛清汁(MT)", "[H1] P3 Aetherial Ray (Magical TB/Low) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 以太射线 (魔法死刑/轻伤) · 白牛清汁(ST)", "[H2] P3 Aetherial Ray (Magical TB/Low) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 无尽狂奔 (物理全屏/致命) · 坚角清汁10%团减", "[H1] P3 Runaway Train (Physical Raidwide/Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 无尽狂奔 (物理全屏/致命) · 坚角清汁10%团减", "[H2] P3 Runaway Train (Physical Raidwide/Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(MT)", "[H1] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(ST)", "[H2] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
     }
 }

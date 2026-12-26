@@ -13,20 +13,27 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 91778, 99778);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
-            .Note("无控急行高伤物理AOE：离场前开启残影自保", "P3 Unlimited Express (Physical Raidwide / Lethal) - Shade Shift (personal shield)")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔高伤物理AOE：对Boss施放牵制减伤", "P3 Runaway Train (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 无控急行 (物理全屏/致命) · 牵制物理团减", "[D2] P3 Unlimited Express (Physical Raidwide/Lethal) - Feint (Physical, staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("冲击波魔法AOE：开启残影吸收伤害", "P3 Shockwave (Magical Raidwide / High) - Shade Shift (personal shield)")
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 无尽狂奔 (物理全屏/致命) · 牵制物理团减", "[D1] P3 Runaway Train (Physical Raidwide/Lethal) - Feint (Physical, staggered)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 无尽狂奔 (物理全屏/致命) · 残影AoE护盾", "[D1] P3 Runaway Train (Physical Raidwide/Lethal) - Shade Shift (AoE)")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 无尽狂奔 (物理全屏/致命) · 残影AoE护盾", "[D2] P3 Runaway Train (Physical Raidwide/Lethal) - Shade Shift (AoE)")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);

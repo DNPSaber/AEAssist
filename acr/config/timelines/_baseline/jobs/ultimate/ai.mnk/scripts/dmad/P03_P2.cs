@@ -12,26 +12,47 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 106417, 114417);
         plan.AllowBurstWindow("p2", 166417, 168746);
 
-        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 终末双腕 #1（开场致命物理死刑开金刚极意自保）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [opener]")
-            .UseCommand("mit.self.riddle_of_earth")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 终末双腕（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D1] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 遗弃末世（致命全屏AOE交真言增疗）", "P2 Forsaken (Magical Raidwide / Lethal) - Mantra (party healing boost)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 遗弃末世（Magical/Raidwide/Lethal）· 真言", "[D1] P2 Forsaken (Magical Raidwide / Lethal) - Mantra")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 遗弃末世（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D2] P2 Forsaken (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
+
+        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 遗弃末世（Magical/Raidwide/Lethal）· 金刚极意", "[D1] P2 Forsaken (Magical Raidwide / Lethal) - Riddle of Earth")
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 制裁之光（咏唱危机后致命AOE交真言增疗）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Mantra (party healing boost)")
-            .UseCommand("mit.party.mantra")
-            .RetryUntilWindowEnd()
-            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 制裁之光（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D1] P2 Light of Judgment (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
 
-        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 终末双腕 #2（尾段致命物理死刑开金刚极意自保）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [finale]")
-            .UseCommand("mit.self.riddle_of_earth")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 终末双腕（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D2] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

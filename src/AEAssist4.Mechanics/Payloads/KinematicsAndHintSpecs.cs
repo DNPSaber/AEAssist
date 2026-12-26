@@ -29,6 +29,11 @@ public readonly struct KinematicsSpec
     /// <summary>运动学机制类型。</summary>
     public KinematicsKind Kind { get; init; }
 
+    /// <summary>触发机制的技能 ID，未知时为 0。</summary>
+    public uint ActionId { get; init; }
+    /// <summary>施法者实体 ID，未知时为 0。</summary>
+    public ulong SourceEntityId { get; init; }
+
     /// <summary>机制原点（凝视/径向击退源）。</summary>
     public Vector2 OriginXZ { get; init; }
 

@@ -1,0 +1,1064 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "dsr",
+  "tier": "ultimate",
+  "title": "幻想龙诗绝境战",
+  "titleEn": "Dragonsong's Reprise (Ultimate)",
+  "boss": "The Vault Knights / King Thordan / Nidhogg / Eyes / Dark King Thordan / Nidhogg & Hraesvelgr / Dragon-king Thordan",
+  "encounterHash": "cb1838d85b3fac98",
+  "levelSync": 90,
+  "simulatorLevel": 100,
+  "sources": {
+    "fflogsV2SampleCount": 9,
+    "fflogsEvidence": "artifacts/pos-evidence/dsr.evidence.md",
+    "guides": [
+      "https://consolegameswiki.com/wiki/Dragonsong%27s_Reprise_(Ultimate)",
+      "https://www.icy-veins.com/ffxiv/dragonsongs-reprise-ultimate-guide",
+      "https://www.thebalanceffxiv.com/ (DSR Tank, Trinity & Mitigation Notes)",
+      "https://tuufless.com/ (DSR P7 Trinity / Akh Morn's Edge / Gigaflare's Edge Notes)",
+      "https://materiaraiding.com/ (DSR Timeline / Tank Swap Notes)",
+      "NGA 幻想龙诗绝境战攻略与换T/团减轴参考"
+    ]
+  },
+  "damageProfile": {
+    "physicalEvents": [
+      "p1-door_25308_1",
+      "p1_25541_1",
+      "p1_25297_1",
+      "p1_25299_1",
+      "p1_25543_1",
+      "p1_25541_2",
+      "p1_25571_1",
+      "p1_25308_1",
+      "p2_26382_1",
+      "p2_26383_1",
+      "p2_26384_1",
+      "p2_26383_2",
+      "p2_26384_2",
+      "p3_26820_1",
+      "p3_26820_2",
+      "p3_26820_3",
+      "p5_25543_1",
+      "p5_25541_1",
+      "p5_25308_1",
+      "p5_25543_2",
+      "p5_25541_2",
+      "p6_28903_1",
+      "p7_28065_1",
+      "p7_28065_2",
+      "p7_28065_3",
+      "p7_28065_4",
+      "p7_28065_5",
+      "p7_28065_6",
+      "p7_28065_7",
+      "p7_28065_8",
+      "p7_28065_9",
+      "p7_28065_10",
+      "p7_28065_11",
+      "p7_28065_12",
+      "p7_28065_13",
+      "p7_28065_14",
+      "p7_28065_15",
+      "p7_28065_16"
+    ],
+    "knockbackWindows": [
+      "p1-door_25308_1",
+      "p1_25308_1"
+    ],
+    "notes": "物理事件: Ascalon's Might, Holy Shield Bash, Holy Bladedance, Sacred Sever, Faith Unmoving, Dark High Jump / Spineshatter / Elusive Jump, Mirage Dive, Trinity #3 (28065), Touchdown。魔法事件: Holiest of Holy, Heavensblaze, Hyperdimensional Slash, Heavensflame, Skyward Leap, the Dragon's Rage, Ancient Quaga, Ultimate End, Final Chorus, Eye of the Tyrant, Soul Tether, Resentment, Flare Nova/Star, Shockwave, Brightwing, Pure of Heart, Spiral Pierce, Akh Afah, Akh Morn, Hallowed Plume, Staggering Breath, Cauterize, Alternative End, Trinity #1/#2 (28063/28064), Akh Morn's Edge, Gigaflare's Edge。feint/bulwark/camouflage 仅用于目标可选中的 Physical 事件；dark_missionary/heart_of_light/dark_mind/addle/magick_barrier 仅用于 Magical 事件。p1_25308_1 保留全职业空间判定防击退（GetDistantCastRemainingMs(12602, 25308, 4f)），不添加 ForPositions。"
+  },
+  "tankSwaps": [
+    {
+      "phaseId": "p1",
+      "eventId": "p1_25541_2",
+      "name": "天踵 -> 阿斯卡隆之威 #2 (Heavenly Heel -> Ascalon's Might #2)",
+      "swapType": "full-swap",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1500,
+      "shirkLeadMs": 500,
+      "shirkOptional": false,
+      "fflogsSwapRate": "33%/33%/33%",
+      "fflogsMedianProvokeOffsetMs": 1692.0,
+      "fflogsMedianShirkOffsetMs": 5789.0,
+      "note": "P1 天踵(p1_25543_1 @ 81.1s)施加斩击易伤后3.1s接阿斯卡隆之威(p1_25541_2 @ 84.3s)；于阿斯卡隆之威前1500ms挑衅、500ms退避（等价天踵命中后+1.6s/+2.6s），对齐 FFLogs 天踵后换T中位 1692ms。可选无敌单吃仅写于 Note。"
+    },
+    {
+      "phaseId": "p5",
+      "eventId": "p5_25541_1",
+      "name": "天踵 #1 -> 阿斯卡隆之威 #1 (P5 Heavenly Heel #1 -> Ascalon's Might #1)",
+      "swapType": "full-swap",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1500,
+      "shirkLeadMs": 500,
+      "shirkOptional": false,
+      "fflogsSwapRate": "0%/0%/0% (guide-verified)",
+      "fflogsMedianProvokeOffsetMs": null,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P5 一运后天踵 #1(p5_25543_1 @ 71.5s)接阿斯卡隆之威 #1(p5_25541_1 @ 74.7s)；MT 挑衅接回、ST 退避，与 P1 交替（ST 首次退避，距 P1 MT 退避 456s）。"
+    },
+    {
+      "phaseId": "p5",
+      "eventId": "p5_25541_2",
+      "name": "天踵 #2 -> 阿斯卡隆之威 #2 (P5 Heavenly Heel #2 -> Ascalon's Might #2)",
+      "swapType": "full-swap",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1500,
+      "shirkLeadMs": 500,
+      "shirkOptional": false,
+      "fflogsSwapRate": "0%/0%/0% (guide-verified)",
+      "fflogsMedianProvokeOffsetMs": null,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P5 二运后天踵 #2(p5_25543_2 @ 155.1s)接阿斯卡隆之威 #2(p5_25541_2 @ 158.2s，skippable)；ST 挑衅、MT 退避，交替保护。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_2",
+      "name": "三剑一体 #1b (Trinity Swap #1)",
+      "swapType": "provoke-only",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "67%/33%/22%",
+      "fflogsMedianProvokeOffsetMs": 3482.5,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体每组2击相隔4.0s交替光/暗易伤；因退避 CD=120s 无法覆盖每组换T，按主流攻略采用挑衅+关盾姿交替（shirkOptional=true）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_4",
+      "name": "三剑一体 #2b (Trinity Swap #2)",
+      "swapType": "provoke-only",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "100%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": 3178.0,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第2组挑衅交替（MT 挑衅接回，退避可选）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_6",
+      "name": "三剑一体 #3b (Trinity Swap #3)",
+      "swapType": "provoke-only",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "89%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": 3599.5,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第3组挑衅交替（ST 挑衅，距上次 ST 挑衅 57.8s >= 30s）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_8",
+      "name": "三剑一体 #4b (Trinity Swap #4)",
+      "swapType": "provoke-only",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "67%/11%/11%",
+      "fflogsMedianProvokeOffsetMs": 2743.5,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第4组挑衅交替（MT 挑衅，距上次 MT 挑衅 54.5s >= 30s）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_10",
+      "name": "三剑一体 #5b (Trinity Swap #5)",
+      "swapType": "provoke-only",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "89%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": 4393.5,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第5组挑衅交替（ST 挑衅，距上次 ST 挑衅 46.7s >= 30s）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_12",
+      "name": "三剑一体 #6b (Trinity Swap #6)",
+      "swapType": "provoke-only",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "100%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": 3561.0,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第6组挑衅交替（MT 挑衅，距上次 MT 挑衅 58.8s >= 30s）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_14",
+      "name": "三剑一体 #7b (Trinity Swap #7)",
+      "swapType": "provoke-only",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "44%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": 4363.0,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第7组挑衅交替（ST 挑衅，距上次 ST 挑衅 54.5s >= 30s）。"
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_28063_16",
+      "name": "三剑一体 #8b (Trinity Swap #8, skippable)",
+      "swapType": "provoke-only",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": null,
+      "shirkOptional": true,
+      "fflogsSwapRate": "17%/0%/0%",
+      "fflogsMedianProvokeOffsetMs": null,
+      "fflogsMedianShirkOffsetMs": null,
+      "note": "P7 三剑一体第8组挑衅交替（狂暴前，skippable，距上次 MT 挑衅 47.7s >= 30s）。"
+    }
+  ],
+  "phaseMatrix": {
+    "p1-door": {
+      "anchorS": 0.0,
+      "events": {
+        "p1-door_25300_1": {
+          "absImpactS": 9.4,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "MT": "reprisal",
+          "H2": "sacred_soil/kerachole"
+        },
+        "p1-door_25309_1": {
+          "absImpactS": 27.6,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "H1": "sacred_soil/kerachole",
+          "D3": "troubadour/tactician/shield_samba"
+        },
+        "p1-door_25302_1": {
+          "absImpactS": 43.0,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "D3": "curing_waltz",
+          "D4": "addle"
+        },
+        "p1-door_25308_1": {
+          "absImpactS": 59.1,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium",
+          "MT": "anti_kb",
+          "ST": "anti_kb",
+          "H1": "anti_kb",
+          "H2": "anti_kb",
+          "D1": "anti_kb",
+          "D2": "anti_kb",
+          "D3": "anti_kb",
+          "D4": "anti_kb"
+        },
+        "p1-door_25300_2": {
+          "absImpactS": 60.1,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "ST": "reprisal",
+          "H2": "sacred_soil/kerachole"
+        },
+        "p1-door_25310_1": {
+          "absImpactS": 87.2,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H1": "plenary/collective_unconscious",
+          "D1": "mantra"
+        },
+        "p1-door_25300_3": {
+          "absImpactS": 101.6,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "MT": "reprisal",
+          "H2": "sacred_soil/kerachole"
+        }
+      }
+    },
+    "p1": {
+      "anchorS": 146.5,
+      "events": {
+        "p1_25541_1": {
+          "absImpactS": 161.9,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "ST": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)",
+          "D1": "feint"
+        },
+        "p1_25565_1": {
+          "absImpactS": 206.0,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "Lethal",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H1": "temperance/neutral_sect/fey_illumination/panhaima",
+          "H2": "sacred_soil/kerachole",
+          "D1": "mantra/shade_shift",
+          "D2": "riddle_of_earth",
+          "D3": "troubadour/tactician/shield_samba"
+        },
+        "p1_25551_1": {
+          "absImpactS": 206.4,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H2": "plenary/collective_unconscious/seraph/holos",
+          "D4": "magick_barrier/tempera_grassa/manaward"
+        },
+        "p1_25299_1": {
+          "absImpactS": 209.7,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "vengeance/sentinel/shadow_wall/nebula...",
+          "ST": "vengeance/sentinel/shadow_wall/nebula...",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p1_25542_1": {
+          "absImpactS": 217.5,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal",
+          "H1": "liturgy/macrocosmos",
+          "D3": "dismantle/curing_waltz",
+          "D4": "addle/radiant_aegis"
+        },
+        "p1_25543_1": {
+          "absImpactS": 227.7,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum...",
+          "ST": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)",
+          "D2": "feint"
+        },
+        "p1_25541_2": {
+          "absImpactS": 230.8,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "ShirkOtherTank",
+          "ST": "provoke/rampart/sheltron/blackest_night..."
+        },
+        "p1_25571_1": {
+          "absImpactS": 258.9,
+          "damageType": "Physical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "H1": "sacred_soil/kerachole",
+          "H2": "expedient",
+          "D3": "natures_minne"
+        },
+        "p1_25553_1": {
+          "absImpactS": 259.1,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum"
+        },
+        "p1_25554_1": {
+          "absImpactS": 259.1,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "ST": "bloodwhetting/sheltron/blackest_night/heart_of_corundum"
+        },
+        "p1_25308_1": {
+          "absImpactS": 291.7,
+          "damageType": "Physical",
+          "kind": "Knockback",
+          "severity": "Medium",
+          "MT": "anti_kb(spatial)",
+          "ST": "anti_kb(spatial)",
+          "H1": "anti_kb(spatial)",
+          "H2": "anti_kb(spatial)",
+          "D1": "anti_kb(spatial)",
+          "D2": "anti_kb(spatial)",
+          "D3": "anti_kb(spatial)",
+          "D4": "anti_kb(spatial)"
+        },
+        "p1_25534_1": {
+          "absImpactS": 312.6,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "ST": "reprisal",
+          "H2": "sacred_soil/kerachole",
+          "D1": "mantra",
+          "D2": "arcane_crest",
+          "D3": "improvisation"
+        },
+        "p1_26377_1": {
+          "absImpactS": 332.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light...",
+          "H1": "seraph/holos",
+          "H2": "temperance/neutral_sect/fey_illumination/panhaima",
+          "D1": "tengentsu",
+          "D4": "addle/tempera_coat"
+        }
+      }
+    },
+    "p2": {
+      "anchorS": 345.2,
+      "events": {
+        "p2_26382_1": {
+          "absImpactS": 360.0,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Medium",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "D1": "feint"
+        },
+        "p2_26388_1": {
+          "absImpactS": 360.2,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "H1": "plenary/collective_unconscious/sacred_soil/kerachole",
+          "D3": "dismantle/curing_waltz"
+        },
+        "p2_26383_2": {
+          "absImpactS": 370.0,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Medium",
+          "D2": "feint"
+        },
+        "p2_26388_2": {
+          "absImpactS": 381.7,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "reprisal",
+          "H2": "sacred_soil/kerachole",
+          "D1": "riddle_of_earth",
+          "D2": "shade_shift",
+          "D3": "troubadour/tactician/shield_samba",
+          "D4": "magick_barrier"
+        },
+        "p2_26396_1": {
+          "absImpactS": 413.9,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "vengeance/sentinel/shadow_wall/nebula...",
+          "ST": "vengeance/sentinel/shadow_wall/nebula...",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)"
+        }
+      }
+    },
+    "p3": {
+      "anchorS": 461.8,
+      "events": {
+        "p3_26810_1": {
+          "absImpactS": 466.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "ST": "reprisal/shake_it_off/divine_veil/dark_missionary...",
+          "H1": "liturgy/macrocosmos",
+          "H2": "sacred_soil/kerachole",
+          "D4": "addle"
+        },
+        "p3_26817_1": {
+          "absImpactS": 482.3,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "D1": "mantra",
+          "D3": "natures_minne/curing_waltz"
+        },
+        "p3_26815_1": {
+          "absImpactS": 488.3,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "D2": "arcane_crest",
+          "D4": "manaward/radiant_aegis"
+        },
+        "p3_26820_1": {
+          "absImpactS": 501.2,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "ST": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)",
+          "D1": "feint"
+        },
+        "p3_26820_2": {
+          "absImpactS": 506.4,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "D2": "feint"
+        },
+        "p3_26820_3": {
+          "absImpactS": 511.5,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "intervention(cotank)/blackest_night(cotank)",
+          "ST": "rampart/sheltron/blackest_night/bulwark..."
+        },
+        "p3_26813_1": {
+          "absImpactS": 520.4,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Low",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light"
+        }
+      }
+    },
+    "p4": {
+      "anchorS": 546.1,
+      "events": {
+        "p4_25368_1": {
+          "absImpactS": 558.4,
+          "damageType": "Magical",
+          "kind": "MultiHit",
+          "severity": "High",
+          "H1": "temperance/neutral_sect/fey_illumination/panhaima",
+          "H2": "sacred_soil/kerachole"
+        },
+        "p4_25369_1": {
+          "absImpactS": 562.0,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "ST": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)"
+        },
+        "p4_25369_3": {
+          "absImpactS": 572.1,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)"
+        }
+      }
+    },
+    "p5": {
+      "anchorS": 611.1,
+      "events": {
+        "p5_25316_1": {
+          "absImpactS": 617.7,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal/passage_of_arms",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H1": "plenary/collective_unconscious",
+          "H2": "sacred_soil/kerachole",
+          "D1": "mantra",
+          "D3": "dismantle/improvisation"
+        },
+        "p5_27530_1": {
+          "absImpactS": 651.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum...",
+          "ST": "bloodwhetting/sheltron/blackest_night/heart_of_corundum..."
+        },
+        "p5_25542_1": {
+          "absImpactS": 672.2,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "reprisal",
+          "H1": "sacred_soil/kerachole",
+          "H2": "seraph/holos",
+          "D1": "tengentsu",
+          "D3": "troubadour/tactician/shield_samba",
+          "D4": "addle/magick_barrier/tempera_grassa"
+        },
+        "p5_25543_1": {
+          "absImpactS": 682.6,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "ST": "vengeance/sentinel/shadow_wall/nebula...",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)",
+          "D1": "feint"
+        },
+        "p5_25541_1": {
+          "absImpactS": 685.8,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "provoke/vengeance/sentinel/shadow_wall...",
+          "ST": "ShirkOtherTank",
+          "D2": "feint"
+        },
+        "p5_25542_2": {
+          "absImpactS": 756.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H1": "temperance/neutral_sect/fey_illumination/panhaima",
+          "H2": "sacred_soil/kerachole",
+          "D2": "arcane_crest",
+          "D3": "curing_waltz"
+        },
+        "p5_25543_2": {
+          "absImpactS": 762.2,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "ST": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p5_25541_2": {
+          "absImpactS": 769.3,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "ShirkOtherTank",
+          "ST": "provoke/rampart/sheltron/blackest_night"
+        }
+      }
+    },
+    "p6": {
+      "anchorS": 803.4,
+      "events": {
+        "p6_27952_1": {
+          "absImpactS": 817.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum"
+        },
+        "p6_27970_1": {
+          "absImpactS": 829.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal",
+          "H1": "liturgy/macrocosmos/sacred_soil/kerachole",
+          "D1": "mantra",
+          "D3": "troubadour/tactician/shield_samba"
+        },
+        "p6_27972_1": {
+          "absImpactS": 829.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H2": "plenary/collective_unconscious/fey_illumination/panhaima",
+          "D4": "addle/manaward/radiant_aegis"
+        },
+        "p6_27945_1": {
+          "absImpactS": 842.9,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Low",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "ST": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p6_27974_1": {
+          "absImpactS": 868.0,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "H1": "sacred_soil/kerachole",
+          "D1": "shade_shift",
+          "D2": "riddle_of_earth",
+          "D3": "curing_waltz"
+        },
+        "p6_27965_1": {
+          "absImpactS": 870.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "vengeance/sentinel/shadow_wall/nebula...",
+          "ST": "vengeance/sentinel/shadow_wall/nebula...",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)"
+        },
+        "p6_27970_2": {
+          "absImpactS": 898.2,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal",
+          "H1": "plenary/collective_unconscious/sacred_soil/kerachole",
+          "D3": "dismantle"
+        },
+        "p6_27972_2": {
+          "absImpactS": 898.2,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H2": "seraph/holos",
+          "D1": "tengentsu",
+          "D3": "natures_minne"
+        },
+        "p6_27945_2": {
+          "absImpactS": 911.3,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "ST": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p6_27966_1": {
+          "absImpactS": 943.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "D3": "improvisation",
+          "D4": "magick_barrier/tempera_grassa"
+        },
+        "p6_27967_1": {
+          "absImpactS": 943.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H1": "sacred_soil/kerachole",
+          "H2": "temperance/neutral_sect",
+          "D3": "troubadour/tactician/shield_samba"
+        },
+        "p6_26810_1": {
+          "absImpactS": 970.6,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "H1": "plenary/collective_unconscious",
+          "H2": "sacred_soil/kerachole",
+          "D1": "mantra"
+        },
+        "p6_29156_1": {
+          "absImpactS": 987.6,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "D2": "arcane_crest"
+        },
+        "p6_29752_1": {
+          "absImpactS": 1003.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "ST": "passage_of_arms",
+          "H1": "sacred_soil/kerachole",
+          "H2": "expedient"
+        }
+      }
+    },
+    "p7": {
+      "anchorS": 1016.7,
+      "events": {
+        "p7_28063_1": {
+          "absImpactS": 1031.9,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "rampart/sheltron/blackest_night/dark_mind",
+          "ST": "intervention(cotank)/blackest_night(cotank)",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)"
+        },
+        "p7_28065_1": {
+          "absImpactS": 1031.9,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "Medium",
+          "D1": "feint"
+        },
+        "p7_28063_2": {
+          "absImpactS": 1035.9,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "ST": "provoke"
+        },
+        "p7_29453_1": {
+          "absImpactS": 1044.6,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "H1": "sacred_soil/kerachole",
+          "D3": "curing_waltz"
+        },
+        "p7_28055_1": {
+          "absImpactS": 1046.7,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "ST": "vengeance/sentinel/shadow_wall/nebula..."
+        },
+        "p7_28063_4": {
+          "absImpactS": 1060.4,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "provoke"
+        },
+        "p7_28058_1": {
+          "absImpactS": 1071.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal",
+          "H1": "liturgy/macrocosmos",
+          "D1": "mantra",
+          "D3": "dismantle",
+          "D4": "addle"
+        },
+        "p7_28114_1": {
+          "absImpactS": 1075.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "ST": "shake_it_off/divine_veil/dark_missionary/heart_of_light",
+          "H2": "temperance/neutral_sect/fey_illumination/panhaima",
+          "D1": "shade_shift",
+          "D2": "riddle_of_earth",
+          "D3": "troubadour/tactician/shield_samba"
+        },
+        "p7_28115_1": {
+          "absImpactS": 1079.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "passage_of_arms",
+          "ST": "reprisal",
+          "H1": "seraph/holos",
+          "H2": "sacred_soil/kerachole",
+          "D4": "manaward/radiant_aegis"
+        },
+        "p7_28063_5": {
+          "absImpactS": 1089.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "bloodwhetting/sheltron/blackest_night/heart_of_corundum",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p7_28063_6": {
+          "absImpactS": 1093.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "ST": "provoke"
+        },
+        "p7_28063_7": {
+          "absImpactS": 1110.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "ST": "dark_mind/blackest_night/sheltron"
+        },
+        "p7_28063_8": {
+          "absImpactS": 1114.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "provoke"
+        },
+        "p7_29453_2": {
+          "absImpactS": 1123.5,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Low",
+          "H1": "sacred_soil/kerachole/plenary/collective_unconscious",
+          "D3": "natures_minne/curing_waltz"
+        },
+        "p7_28055_2": {
+          "absImpactS": 1125.7,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "rampart/bloodwhetting/sheltron/blackest_night...",
+          "ST": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)"
+        },
+        "p7_28063_9": {
+          "absImpactS": 1136.3,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "H1": "aquaveil(mt)/exaltation(mt)/protraction(mt)/krasis(mt)",
+          "H2": "aquaveil(st)/exaltation(st)/protraction(st)/krasis(st)"
+        },
+        "p7_28065_9": {
+          "absImpactS": 1136.3,
+          "damageType": "Physical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "bulwark/camouflage",
+          "D2": "feint"
+        },
+        "p7_28063_10": {
+          "absImpactS": 1140.4,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "ST": "provoke"
+        },
+        "p7_28058_2": {
+          "absImpactS": 1151.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Lethal",
+          "MT": "reprisal/shake_it_off/divine_veil/dark_missionary...",
+          "H2": "plenary/collective_unconscious/sacred_soil/kerachole",
+          "D1": "tengentsu",
+          "D4": "magick_barrier/tempera_grassa"
+        },
+        "p7_28114_2": {
+          "absImpactS": 1155.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "D2": "arcane_crest",
+          "D3": "improvisation"
+        },
+        "p7_28115_2": {
+          "absImpactS": 1159.3,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "High",
+          "H2": "seraphism/philosophia"
+        },
+        "p7_28063_11": {
+          "absImpactS": 1169.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "ST": "vengeance/sentinel/shadow_wall/nebula..."
+        },
+        "p7_28063_12": {
+          "absImpactS": 1173.6,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "provoke"
+        },
+        "p7_28063_13": {
+          "absImpactS": 1190.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "blackest_night/sheltron",
+          "H1": "benison(mt)/celestial_intersection(mt)/excogitation(mt)/taurochole(mt)",
+          "H2": "benison(st)/celestial_intersection(st)/excogitation(st)/taurochole(st)"
+        },
+        "p7_28063_14": {
+          "absImpactS": 1194.8,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "ST": "provoke"
+        },
+        "p7_29453_3": {
+          "absImpactS": 1203.5,
+          "damageType": "Magical",
+          "kind": "Raidwide",
+          "severity": "Medium",
+          "H1": "sacred_soil/kerachole",
+          "H2": "temperance/neutral_sect/fey_illumination/panhaima",
+          "D1": "mantra",
+          "D3": "troubadour/tactician/shield_samba/dismantle",
+          "D4": "addle"
+        },
+        "p7_28055_3": {
+          "absImpactS": 1205.7,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "Lethal",
+          "MT": "nascent_flash(cotank)/intervention(cotank)/blackest_night(cotank)/heart_of_corundum(cotank)",
+          "ST": "rampart/bloodwhetting/sheltron/blackest_night..."
+        },
+        "p7_28063_15": {
+          "absImpactS": 1217.3,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "H1": "haima(mt)",
+          "H2": "haima(st)"
+        },
+        "p7_28063_16": {
+          "absImpactS": 1221.4,
+          "damageType": "Magical",
+          "kind": "TankBuster",
+          "severity": "High",
+          "MT": "provoke"
+        }
+      }
+    }
+  }
+}

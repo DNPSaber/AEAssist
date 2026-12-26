@@ -18,120 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-binding",
-      "claim": "Bound to m12s encounter schedule (fb8ee2e98d1a7513, territoryId=1327, 3 phases including p1->p2->p3 and p1->p3 branches).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Mitigation rotation across p1/p2/p3 shortest-path graph, burst alignment (120s cycle), anti-knockback, and Aetherflow-safe TankBuster allocation follow scholar profile and ai.sch guide.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (H1+H2 branches with targeted mt/st/boss_target ally mits); 56 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/ACR/ScholarAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 56,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46230_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_46230_2 (p1@44440ms) lands inside p1_46230_1 protraction 10s window.",
-      "currentDefault": "Covered in-combat by p1_46230_1 protraction."
-    },
-    {
-      "id": "uncovered-p1_46260_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_46260_3 (p1@165824ms) lands inside p1_46260_2 protraction 10s window.",
-      "currentDefault": "Covered in-combat by p1_46260_2 protraction."
-    },
-    {
-      "id": "uncovered-p2_46230_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p2_46230_2 (p2@115457ms) lands inside p2_46230_1 protraction 10s window.",
-      "currentDefault": "Covered in-combat by p2_46230_1 protraction."
-    },
-    {
-      "id": "uncovered-p2_46293_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide p2_46293_2 (p2@170760ms) lands simultaneously with p2_46292_1 covered by mit.party.seraphism.",
-      "currentDefault": "Shared coverage from p2_46292_1 seraphism window."
-    },
-    {
-      "id": "uncovered-p3_46367_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_2 (p3@6990ms) occurs while excogitation is on CD and protraction is held for p3_46367_3.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46302_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46302_1 (p3@29229ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_13",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_13 (p3@196642ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_14",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_14 (p3@208768ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_15",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_15 (p3@219828ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_16",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_16 (p3@227882ms) occurs while excogitation/protraction are reserved for Lethal p3_46369_1 and p3_46374_1.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_17",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_17 (p3@245853ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_36",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_36 (p3@445654ms) occurs while single-target mitigations are reserved for Lethal p3_46374_2 and p3_46367_40.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_37",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_37 (p3@462807ms) occurs while single-target mitigations are reserved for Lethal p3_46374_2 and p3_46367_40.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_38",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_38 (p3@470861ms) occurs while single-target mitigations are reserved for Lethal p3_46374_2 and p3_46367_40.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_39",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_39 (p3@473943ms) occurs while single-target mitigations are reserved for Lethal p3_46374_2 and p3_46367_40.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p3_46367_41",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_46367_41 (p3@491168ms) occurs while single-target mitigations are on cooldown after Lethal p3_46367_40.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    }
-  ]
+  "unresolved": []
 }

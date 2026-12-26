@@ -12,20 +12,28 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 94849, 102849);
         plan.AllowBurstWindow("p2", 154849, 169849);
 
-        plan.OnMechanic("p2_46295_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("补天之手 (全场AOE · 魔法/致命) — 残影自保", "P2 The Fixer (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
+        plan.OnMechanic("p2_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 补天之手 (Raidwide/Magical/Lethal) · 牵制（5%魔法减伤，D2轴）", "[D2] The Fixer (Magical Raidwide / Lethal) - Feint (5% magic mit, D2 rotation)")
+            .Run(TryFeint);
+        plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 喋血 (Raidwide/Magical/Lethal) · 牵制（5%魔法减伤，D1轴）", "[D1] Slaughtershed (Magical Raidwide / Lethal) - Feint (5% magic mit, D1 rotation)")
+            .Run(TryFeint);
+        plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] 喋血 (Raidwide/Magical/Lethal) · 残影个人减伤", "[D1/D2] Slaughtershed (Magical Raidwide / Lethal) - Shade Shift (personal mit)")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_44489_2", TimelineAnchor.Impact, leadMs: 13000, windowMs: 2000)
-            .Note("喋血 (全场AOE · 魔法/致命) — 提前残影自保", "P2 Slaughtershed (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2_47559_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("追猎重击 (击退 · 物理/中伤) — 亲疏自行防击退", "P2 Raptor Knuckles (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+            .Note("追猎重击 (P2末尾击退) · 亲疏自行防击退", "P2 Raptor Knuckles (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

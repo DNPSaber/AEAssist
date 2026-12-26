@@ -680,7 +680,6 @@ internal static class ReaperResidualOverride
                     && !ctx.TimelineBurstHold
                     && !ctx.DowntimeBurstHold
                     && ctx.Level >= ArcaneCircleLevel
-                    && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, ArcaneCircleStatus)
                     && ReaperPolicy.Ready(ctx.Frame, ArcaneCircle))
                 {
                     result = ReaperPolicy.SelfOgcd(ArcaneCircle);

@@ -23,12 +23,20 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "DSR Astrologian P1-P7 timeline covering raidwides, multi-hits, tankbusters, and knockback with 60s Collective Unconscious / Exaltation, 120s Neutral Sect / Surecast, 180s Macrocosmos, and 2-charge 30s Celestial Intersection.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full H1/H2 Pos-based branches with targeted mit.ally.* (mt/st) and staggered AoE mitigation across P1-P7 (Lv100 caveats noted for seraphism/philosophia). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
         "acr/config/job-profiles/astrologian.json"
-      ]
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

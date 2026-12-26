@@ -23,24 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled phase-scoped burst windows and downtime holds across P1-P6 (cycle=120000ms, potionPreferredMin=[0,6]), plus mut.heal.off on P1 entry.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.sch to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (68 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/scholar.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 68
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined P1-P6 mitigations including P1 Pantokrator Sacred Soil/Expedient, P5 Delta Expedient, P6 Sigma/Omega/Blind Faith Seraph/Fey Illumination/Seraphism, and Alpha Omega stacked raidwides.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

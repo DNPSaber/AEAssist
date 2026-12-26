@@ -65,6 +65,7 @@ public sealed class PaladinPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .Command("mit.ally.cover", PaladinCommands.MitAllyCover, PaladinCommands.SpecMitAllyCover)
             .Command("util.anti_kb", PaladinCommands.UtilAntiKb, PaladinCommands.SpecUtilAntiKb)
             .Command("util.interrupt", PaladinCommands.UtilInterrupt, PaladinCommands.SpecUtilInterrupt)
+            .Command("util.provoke", PaladinCommands.UtilProvoke, PaladinCommands.SpecUtilProvoke)
             .Mitigation(PaladinDefense.Mitigation)
             .TankBusterMitigation(
                 (frame, context, request) => PaladinDefense.TankBusterMitigation(frame, context, request, _timeline),

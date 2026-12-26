@@ -19,82 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 0 downtime holds across p1-p4 (cycle=120000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/sage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 37 mitigation watches across 4 phases; promoted p3 kerachole to p3_45953_1 (High) and p4 philosophia to p4_46511_1 (High), and removed watches that conflicted in L5 branch/auto-heal simulation.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/sage.json",
-        "Output/Release/ACR/SageAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sge.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts covering p1-p4 under TimelineScripts.M10S.Sage.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
+      ],
+      "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46523_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '浪顶炽火' (p1@30866ms); haima/taurochole/krasis all on CD from opener.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_46525_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '浪顶炽火' (p1@37466ms); haima/taurochole/krasis all on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_48639_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@44995ms); haima/taurochole/krasis all on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms); surecast on CD from p2_46540_1.",
-      "currentDefault": "Left uncovered; handle knockback via positioning."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '腾火踏浪' (p3@108106ms); haima/krasis already active from 101900ms/104000ms.",
-      "currentDefault": "Covered in-game by active haima/krasis durations; taurochole reserved for Lethal p3_44486_1."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms); surecast on CD from p3_48639_8.",
-      "currentDefault": "Left uncovered; handle knockback via positioning."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@126099ms); simultaneous with Lethal p3_44486_1 (taurochole).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms); surecast on CD from p3_48639_8.",
-      "currentDefault": "Left uncovered; handle knockback via positioning."
-    }
-  ]
+  "unresolved": []
 }

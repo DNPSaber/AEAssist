@@ -41,7 +41,7 @@ internal sealed class AstrologianPolicy
             return true;
 
         return motion is not null
-            && TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
+            && TargetQuery.TryHostileTarget(frame, out var target, out _, HealRange)
             && DungeonTrashQuery.IsDungeonTrash(frame, in target)
             && !motion.IsSettled(frame, TrashDungeonSettledMs);
     }
@@ -246,7 +246,7 @@ internal sealed class AstrologianPolicy
 
     private static bool IsDyingDungeonPack(ICombatFrame frame, bool saveDungeonBurst) =>
         saveDungeonBurst
-        && TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
+        && TargetQuery.TryHostileTarget(frame, out var target, out _, HealRange)
         && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
 
     // 命运之轮只等首次生效。战果确认和自身状态可能先后到达，任一到达即可恢复循环。
@@ -271,7 +271,7 @@ internal sealed class AstrologianPolicy
         && PendingEffectQuery.IsTransitionPending(frame, Lightspeed.Key, 1_500);
 
     internal static bool IsDivinationInFlight(ICombatFrame frame) =>
-        !HasStatus(frame, frame.Player.ObjectId, DivinationStatus)
+        FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DivinationStatus) is not > 0
         && PendingEffectQuery.IsTransitionPending(frame, Divination.Key, 1_500);
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>

@@ -10,7 +10,7 @@
          所以产物必须是 Output/<配置>/ACR/BardAI/BardAI.dll，不能带 AEAssist.ACR 前缀。 -->
     <AssemblyName>BardAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)BardAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 宿主对象（Contracts / Jobs）由宿主发布，包内不复制（Private=false）：

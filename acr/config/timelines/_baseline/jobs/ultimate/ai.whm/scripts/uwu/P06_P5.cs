@@ -10,29 +10,55 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82235, 97235);
 
-        plan.OnMechanic("p5_11143_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运起手魔导核爆（全屏AOE交全大赦）", "P5 Tank Purge (Magical Raidwide / High) - Plenary Indulgence (party AoE heal boost) [opener]")
+        plan.OnMechanic("p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 寒风之啸 · 全大赦", "[H1] Mistral Shriek - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_11129_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运吸附式以太炸弹（死刑交神祝祷）", "P5 Viscous Aetheroplasm (Magical Tankbuster / High) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
+        plan.OnMechanic("p5_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 追踪射线 · 水流幕 (MT) (Lv86+)", "[H1] Homing Lasers - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p5_11129_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 吸附式以太炸弹 · 水流幕 (MT) (Lv86+)", "[H1] Viscous Aetheroplasm - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p5_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运追踪射线（致命死刑交水流幕）", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 追踪射线 · 神祝祷 (MT)", "[H1] Homing Lasers - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p5_11129_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 吸附式以太炸弹 · 神祝祷 (MT)", "[H1] Viscous Aetheroplasm - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 一运寒风之啸（致命AOE交节制）", "P5 Mistral Shriek (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
-            .UseCommand("mit.party.temperance")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 寒风之啸 · 全大赦", "[H2] Mistral Shriek - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_11130_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运引爆吸附式炸弹（致命死刑交神祝祷）", "P5 Viscous Aetheroplasm (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
+        plan.OnMechanic("p5_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 追踪射线 · 水流幕 (MT) (Lv86+)", "[H2] Homing Lasers - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_11131_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运追踪射线（致命死刑交水流幕）", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.aquaveil")
+        plan.OnMechanic("p5_11129_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 吸附式以太炸弹 · 水流幕 (MT) (Lv86+)", "[H2] Viscous Aetheroplasm - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p5_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 追踪射线 · 神祝祷 (MT)", "[H2] Homing Lasers - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p5_11129_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 吸附式以太炸弹 · 神祝祷 (MT)", "[H2] Viscous Aetheroplasm - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
     }
 }

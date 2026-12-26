@@ -19,39 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows (4 minor) across P1-P4 aligned to 120s/60s Reaper cycle with zero downtime overlap.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/reaper.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Covered Lethal/High Raidwides with Arcane Crest (30s CD), Physical Lethal TankBusters with targetable Feint (90s CD), and Knockbacks with Arm's Length (120s CD), all with single-cast Confirm.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/reaper.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rpr.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts (P01_P1..P04_P4) in TimelineScripts.M10S.Reaper.",
-      "sources": [
-        "acr/config/timelines/_baseline/jobs/savage/ai.rpr/m10s.job.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-overlapping-mechanics",
-      "kind": "job-kit-limit",
-      "detail": "Closely spaced Knockbacks (p2_46519_1, p3_48639_9, p3_48639_10) and back-to-back Magical Raidwides/TankBusters fall within Arm's Length 120s CD and Arcane Crest 30s CD.",
-      "currentDefault": "Prioritized Lethal Raidwides, primary Knockbacks, and Lethal Physical TankBusters; remaining mechanics rely on party mitigation."
-    }
-  ]
+  "unresolved": []
 }

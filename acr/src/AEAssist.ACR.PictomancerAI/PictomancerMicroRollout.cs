@@ -20,7 +20,6 @@ internal readonly struct PictomancerMiniState
     private const byte FlagIsOpening = 1 << 7;
 
     private const byte FlagBurstDisabled = 1 << 0;
-    private const byte FlagWaitForAllyStarry = 1 << 1;
     private const byte FlagAoe = 1 << 2;
     private const byte FlagCleave2 = 1 << 3;
     private const byte FlagOverwritesPortrait = 1 << 4;
@@ -64,7 +63,6 @@ internal readonly struct PictomancerMiniState
         bool inStarry,
         bool isOpening,
         bool burstDisabled,
-        bool waitForAllyStarry,
         bool aoe,
         bool cleave2,
         bool overwritesPortrait,
@@ -94,7 +92,6 @@ internal readonly struct PictomancerMiniState
             | (isOpening ? FlagIsOpening : 0));
         _flags2 = (byte)(
             (burstDisabled ? FlagBurstDisabled : 0)
-            | (waitForAllyStarry ? FlagWaitForAllyStarry : 0)
             | (aoe ? FlagAoe : 0)
             | (cleave2 ? FlagCleave2 : 0)
             | (overwritesPortrait ? FlagOverwritesPortrait : 0)
@@ -112,7 +109,6 @@ internal readonly struct PictomancerMiniState
     public bool InStarry => (_flags1 & FlagInStarry) != 0;
     public bool IsOpening => (_flags1 & FlagIsOpening) != 0;
     public bool BurstDisabled => (_flags2 & FlagBurstDisabled) != 0;
-    public bool WaitForAllyStarry => (_flags2 & FlagWaitForAllyStarry) != 0;
     public bool Aoe => (_flags2 & FlagAoe) != 0;
     public bool Cleave2 => (_flags2 & FlagCleave2) != 0;
     public bool OverwritesPortrait => (_flags2 & FlagOverwritesPortrait) != 0;
@@ -162,7 +158,6 @@ internal static class PictomancerMicroRollout
             inStarry: ctx.StarryLeft > 0,
             isOpening: ctx.IsOpening,
             burstDisabled: ctx.Frame.BurstDisabled,
-            waitForAllyStarry: ctx.WaitForAllyStarry,
             aoe: ctx.Aoe,
             cleave2: ctx.Cleave2,
             overwritesPortrait: ctx.OverwritesPortrait,
@@ -188,7 +183,7 @@ internal static class PictomancerMicroRollout
         var reserveMs = (long)Math.Round(tune.CreatureReserveMs);
         var highBuffMinCdMs = (long)Math.Round(tune.HighBuffHoldStarryMinCdMs);
 
-        if (state.InStarry || state.WaitForAllyStarry || state.FightRemainingMs <= fightEndMs)
+        if (state.InStarry || state.FightRemainingMs <= fightEndMs)
             return true;
         if (state.IsOpening && isPomMuse)
             return true;
@@ -222,7 +217,6 @@ internal static class PictomancerMicroRollout
             return true;
 
         return state.InStarry
-            || state.WaitForAllyStarry
             || state.FightRemainingMs <= fightEndMs
             || state.BurstDisabled
             || state.StarryCdMs > portraitReserve

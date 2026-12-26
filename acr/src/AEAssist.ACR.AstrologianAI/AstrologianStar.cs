@@ -13,9 +13,10 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
     // 约在占卜前 10 秒放置，令自然爆炸落在 20 秒增益的中段。
     private const long LeadMs = EarthlyStarTotalDurationMs - DivinationDurationMs / 2;
 
-    public static Vector3? TargetPosition(ICombatFrame frame, bool waitOnTrash)
+    public static Vector3? TargetPosition(ICombatFrame frame, bool waitOnTrash, bool forHealing = false)
     {
-        if (!TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
+        if (!TargetQuery.TryHostileTarget(frame, out var target, out _, HealRange)
+            || (target.IsInvincible && !forHealing)
             || (waitOnTrash && !TargetQuery.IsBossOrHighEndTarget(frame, in target))
             || target.IsHostile != true || target.PositionYalms is not { } position || !Geometry.IsFinite(position)
             || frame.Player.PositionYalms is not { } self || !Geometry.IsFinite(self)

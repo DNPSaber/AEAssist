@@ -11,34 +11,160 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 70606, 90606);
         plan.AllowBurstWindow("p5", 190606, 210606);
 
-        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟（第1次致命AOE交坚角清汁）", "P5 Morn Afah (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H1] P5 Morn Afah - Kerachole (Lv50)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9962_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 死亡轮回（第1次双坦死刑交白牛清汁）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9962_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 死亡轮回（第2次双坦死刑交输血）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [tank swap]")
-            .UseCommand("mit.ally.haima")
-            .RetryUntilWindowEnd()
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟（第2次致命AOE交坚角清汁）", "P5 Morn Afah (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H1] P5 Morn Afah - Kerachole (Lv50)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 死亡轮回（第3次双坦死刑交白牛清汁）", "P5 Akh Morn (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟（第4次致命AOE交坚角清汁）", "P5 Morn Afah (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p5", "p5_9964_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H1] P5 Morn Afah - Kerachole (Lv50)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9963_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 死亡轮回（慢轴第4次死刑交白牛清汁）", "P5 Akh Morn (Magical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation) [3 hits]")
-            .UseCommand("mit.ally.taurochole")
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H1] P5 Morn Afah - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H2] P5 Morn Afah - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H2] P5 Morn Afah - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H2] P5 Morn Afah - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 坚角清汁10%减伤（Lv50）", "[H2] P5 Morn Afah - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 整体论（Lv76+，70级同步不可用）", "[H2] P5 Morn Afah - Holos (Lv76+)")
+            .UseCommand("mit.party.holos")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 泛海马（Lv80+，70级同步不可用）", "[H2] P5 Morn Afah - Panhaima (Lv80+)")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 泛海马（Lv80+，70级同步不可用）", "[H2] P5 Morn Afah - Panhaima (Lv80+)")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 整体论（Lv76+，70级同步不可用）", "[H1] P5 Morn Afah - Holos (Lv76+)")
+            .UseCommand("mit.party.holos")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 整体论（Lv76+，70级同步不可用）", "[H1] P5 Morn Afah - Holos (Lv76+)")
+            .UseCommand("mit.party.holos")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 无尽顿悟 · 泛海马（Lv80+，70级同步不可用）", "[H1] P5 Morn Afah - Panhaima (Lv80+)")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 无尽顿悟 · 哲学（Lv100，70级同步不可用）", "[H2] P5 Morn Afah - Philosophia (Lv100)")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 死亡轮回 · 白牛清汁10%减伤（Lv62）", "[H1] P5 Akh Morn - Taurochole [target=mt] (Lv62)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 死亡轮回 · 白牛清汁10%减伤（Lv62）", "[H2] P5 Akh Morn - Taurochole [target=st] (Lv62)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 死亡轮回 · 白牛清汁10%减伤（Lv62）", "[H1] P5 Akh Morn - Taurochole [target=mt] (Lv62)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 死亡轮回 · 白牛清汁10%减伤（Lv62）", "[H2] P5 Akh Morn - Taurochole [target=st] (Lv62)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 死亡轮回 · 混合（Lv86+，70级同步不可用）", "[H1] P5 Akh Morn - Krasis [target=mt] (Lv86+)")
+            .Run(TryKrasisMt);
+
+        plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 死亡轮回 · 混合（Lv86+，70级同步不可用）", "[H2] P5 Akh Morn - Krasis [target=st] (Lv86+)")
+            .Run(TryKrasisSt);
+
+        plan.OnMechanic("p5", "p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 死亡轮回 · 混合（Lv86+，70级同步不可用）", "[H1] P5 Akh Morn - Krasis [target=mt] (Lv86+)")
+            .Run(TryKrasisMt);
+
+        plan.OnMechanic("p5", "p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 死亡轮回 · 混合（Lv86+，70级同步不可用）", "[H2] P5 Akh Morn - Krasis [target=st] (Lv86+)")
+            .Run(TryKrasisSt);
+
+        plan.OnMechanic("p5", "p5_9962_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 死亡轮回 · 海马（Lv70）", "[H1] P5 Akh Morn - Haima [target=mt] (Lv70)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5", "p5_9962_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 死亡轮回 · 海马（Lv70）", "[H2] P5 Akh Morn - Haima [target=st] (Lv70)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryKrasisMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryKrasisSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("st"));
     }
 }

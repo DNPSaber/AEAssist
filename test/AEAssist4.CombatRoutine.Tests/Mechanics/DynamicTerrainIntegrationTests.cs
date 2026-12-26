@@ -746,6 +746,92 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void ArenaPhysicsValidator_YolIsolatedFloorGapsStayBlockedWithoutAnAreaWarning()
+    {
+        var arena = ArenaBounds.CreateCircle(new Vector2(24f, -475.7f), 19f);
+        var player = new Vector2(25.996f, -463f);
+        Vector2[] gaps =
+        [
+            new(18.125f, -476.875f), new(21.875f, -478.125f),
+            new(21.875f, -473.125f), new(28.125f, -478.125f)
+        ];
+        var grid = CreateScannedFloor(arena.Center, player, gaps);
+        var validator = new ArenaPhysicsValidator();
+
+        validator.Observe(in arena, grid, player, 1f, true, true, "d03bardams_mettle", null);
+        validator.Observe(in arena, grid, player, 3f, true, true, "d03bardams_mettle", null);
+        validator.Observe(in arena, grid, new Vector2(31.644f, -465.561f), 19f, true, true, "d03bardams_mettle", null);
+
+        Assert.Equal(0, validator.MismatchCount);
+        Assert.Equal(1, validator.InsideBlockedRecomputeCount);
+        Assert.All(gaps, point => Assert.Equal(DynamicFloorCellState.Blocked, grid.GetCellState(point)));
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 1, 0)]
+    [InlineData(0, -1, 0, 1)]
+    [InlineData(1, 0, 0, 1)]
+    [InlineData(-1, 0, 0, -1)]
+    public void ArenaPhysicsValidator_ThreeEdgeConnectedCellsRequireAnUncoveredBridgeAndLogTheFullCount(
+        int ax, int az, int bx, int bz)
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 15f);
+        var player = new Vector2(8f, 0f);
+        var bridge = new Vector2(0.625f, 0.625f);
+        var grid = CreateScannedFloor(arena.Center, player,
+            bridge, bridge + new Vector2(ax, az) * DynamicFloorGrid.CellSizeYalms,
+            bridge + new Vector2(bx, bz) * DynamicFloorGrid.CellSizeYalms, new Vector2(-7f, 5f));
+        var validator = new ArenaPhysicsValidator();
+        var logPath = BeginFight(new TestClock());
+        ReadOnlySpan<HazardPrimitive> hazards =
+        [
+            HazardPrimitive.CreateCircle(bridge, 0.4f, 1f, 4f, id: ArenaPhysicsValidator.TileGridVoidzoneIdBase)
+        ];
+
+        validator.Observe(in arena, grid, player, 1f, true, true, "test_duty", "p1", hazards);
+        validator.Observe(in arena, grid, player, 3f, true, true, "test_duty", "p1", hazards);
+        Assert.Equal(0, validator.MismatchCount);
+
+        validator.Observe(in arena, grid, player, 5f, true, true, "test_duty", "p1", hazards);
+        Assert.Equal(0, validator.MismatchCount);
+        validator.Observe(in arena, grid, player, 7f, true, true, "test_duty", "p1", hazards);
+        validator.Observe(in arena, grid, player, 8f, true, true, "test_duty", "p1", hazards);
+        Assert.Equal(1, validator.MismatchCount);
+        Assert.Equal(2, validator.InsideBlockedRecomputeCount);
+        CombatLog.Current!.EndFight(CombatEndReason.CombatEnded);
+        var warning = Assert.Single(ReadRecords(logPath), r => r.TryGetProperty("ev", out var ev) && ev.GetString() == "trust.arena_mismatch");
+        Assert.Equal(4, warning.GetProperty("d").GetProperty("insideBlockedCells").GetInt32());
+    }
+
+    [Fact]
+    public void ArenaPhysicsValidator_SingleBlockedCellUnderPlayerStillWarns()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 15f);
+        var player = new Vector2(0.625f, 0.625f);
+        var grid = CreateScannedFloor(arena.Center, player, player);
+        var validator = new ArenaPhysicsValidator();
+
+        validator.Observe(in arena, grid, player, 1f, true, true, "test_duty", "p1");
+        validator.Observe(in arena, grid, player, 3f, true, true, "test_duty", "p1");
+        Assert.Equal(1, validator.MismatchCount);
+        Assert.Equal(ArenaPhysicsValidator.KindScriptWalkableFloorMissing, validator.LastMismatchKind);
+    }
+
+    private static DynamicFloorGrid CreateScannedFloor(Vector2 center, Vector2 player, params Vector2[] blocked)
+    {
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(center, 0f);
+        for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
+            for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
+                grid.SetCellState(gx, gz, DynamicFloorCellState.Walkable);
+        foreach (var point in blocked)
+            grid.SetCellState(point, DynamicFloorCellState.Blocked);
+        grid.RecomputeConnectivity(player, isArenaUnbounded: false);
+        grid.HasCompletedInitialScan = true;
+        return grid;
+    }
+
+    [Fact]
     public void ArenaPhysicsValidator_CachesInsideBlockedCells_AndExemptsDegradedVoidzones()
     {
         using var rig = new TestRig();

@@ -15,15 +15,52 @@
 - **现象特征**：`trust.hit.unplanned` 报告 `script_active_hit_outside`，或提前跳回正在判定的 AoE。
 - **日志信号**：对照 `enc.event`（`CastStarted`）的 `castX`/`castZ`/`castRot`/`castType`/`effectRange`/`xAxis`/`omenId`/`targetArea`，与脚本发射参数或 `CastFinished` 实际结束时刻不一致。
 - **核查不变量**：形状、半径/半宽、原点来源须与 Lumina 一致；预测倒计时在真实 `OnCastStarted` 到达后必须重同步。
+- **易踩陷阱**　长条的 `effectRange` 是长度，侧移距离看 `xAxis` 的一半。头标的事件主体可能是被点名队员，定向扇形应从施法者指向该队员。
 
 ### 1.3 场地边界 / 空洞失配
 - **现象特征**：贴边或跨平台时求解器把玩家引向虚空或误判场地外。
 - **日志信号**：`trust.arena_mismatch`（`script_walkable_but_floor_missing` 或 `script_outside_but_floor_solid`）。
-- **核查不变量**：多腔体/岛屿场地避免用跨虚空的大矩形替代；动态挖空或切换阶段需对齐场地边界与 `BossArenaGate`。
+- **地面缺失**　场内至少 3 个阻挡格共边连通，或玩家脚下单格被阻挡时告警。`insideBlockedCells` 是场内计入的总格数，`playerX/Z` 是玩家位置。孤立阻挡格仍参与寻路判定。脚本预热期间仅校验生效的场地。
+- **核查不变量**：多腔体/岛屿场地避免用跨虚空的大矩形替代；动态挖空或切换阶段需对齐场地边界与 `BossArenaGate`。同时核对全场（含小怪/通道转场阶段）玩家与敌人的 `X/Z` 坐标极值，避免在转场进入走廊或第二房间后仍保留固定半径 `Circle(R)` 修饰器（否则触发 `script_outside_but_floor_solid` 把玩家往回拉），该阶段应切换为 `ArenaBoundsSpec.Unbounded()` 或精确走廊边界并在回主场地时清除修饰器。
 
 ### 1.4 脚本缺少归因标识
 - **现象特征**：受击复盘日志无法把脚本危险区精确关联到对应技能。
 - **核查不变量**：所有 `HazardSpec` 构造函数尽量显式传入 `actionId:`（见 `data/duties/AGENTS.md`）。
+
+### 1.5 离开首领场地后仍沿用禁打规则
+- **现象特征**　手选小怪后可以输出，目标死亡后无法自动接敌。
+- **日志信号**　`trust.context` 仍显示上一阶段，玩家已在场外，后续战斗缺少 `target.switch`。
+- **核查不变量**　无首领匹配、已脱战且越过场地缓冲区时释放旧阶段。战斗中首领暂时消失时保留阶段。
+
+### 1.6 缺脚本副本回退 `AutoHazardSensor` 的连锁症状
+- **现象特征**：未接入脚本的副本（常见于新增普通/极神讨伐战）出现成簇异常：站吃瞬发追踪 AoE、被无害预告连线推入致死危险区、宽扇弧/交错旋转扇形触发 `Unavoidable` 与护栏回退、躲开小队分摊头标。
+- **日志信号**：`trust.context` 显示 `scriptState=None`、`dutyKey=-`、`arena=Unbounded`；`trust.hit.unplanned` 出现 `untracked_no_cast`；`trust.guard.fallback` 出现 `ImminentHazardReflexFallback`；`enc.event` 含未归属的 `Tether`、`Headmarker`、`castType=10`（`DonutSector` 弧线）或长读条重叠的 `castType=13` 扇形。
+- **易踩陷阱**：误把 `AutoHazardSensor` 的回退失真（无害预告连线→2y 胶囊、`ct=10` 弧线→满 360° 月环、未收录分摊头标如 `719`→5y 躲避圆）当成求解器或护栏缺陷；漏查同系列姐妹难度（如极神 vs 普通）是否已有脚本——既可作参考，也可能存在同源机制缺陷。
+- **核查不变量**：排查起点先看 `trust.context` 并检索 `data/duties/` 是否有姐妹难度脚本；确认为缺脚本时，依据全场 `enc.event`（`CastStarted`/`ActionEffect`/`Headmarker`/`Tether`/`MapEffect`）补齐 `manifest.json`、`metadata/duties.json` 与 `scripts/<key>/*EncounterScript.cs`。若遇通用分摊头标（如 `62`/`161`/`305`/`719`）被误判为躲避圆，须同步加入 `AutoHazardSensor.IsKnownPartyStackHeadmarker` 以惠及所有无脚本副本。
+
+### 1.7 瞬发无读条追踪波（Chasing AoE）二段续跑、`TetherBroken` 与前瞻步进
+- **现象特征**：多波次追踪 AoE 第一波能躲开，二段重连时却原地吃满连击，或刚走出当前圆边缘半步就吃到下一跳脉冲。
+- **日志信号**：`enc.event` 显示首波有初始读条，随后转为周期性无读条瞬发 `ActionEffect`（约 0.6–1.0s 间隔、2.5–3.5y 步长）；二段 `Tether` 重定向到已在场的追踪实体后 `<1s` 内继续判定（无首波 5–6s 读条延迟）；实战 `TetherBroken` 到达时 `TetherId == 0u`。
+- **易踩陷阱**：用全局连线计数区分波次并在二段重连时误套用首波约 6s 启动延迟；在 `OnUntethered` 中按 `tether.TetherId == X` 过滤（漏掉 `TetherId == 0u` 的实战断线事件，残留幽灵追踪圆）；仅把 `+1` 预测步提交给 `SubmitFutureHazard`，导致求解器停在当前圆外半步并吃到下一跳瞬发判定。
+- **核查不变量**：按 `SourceId`（`source.EntityId`）键控追踪槽位，二段重连时延续当前脉冲节拍（`+StepSec`），仅在真实 `OnCastStarted` 到达时重同步；`OnUntethered` 按 `source.EntityId` 清理（不依赖 `TetherId != 0u`）并保留超时兜底；高频步进追踪波同时将当前圆与 `+1` 预测步经 `SubmitHazard` 提交，驱使求解器主动拉距风筝；将无害预告连线 ID 登记进 `RegisterOwnedIds`，防止 `AutoHazardSensor` 发射假胶囊。
+
+### 1.8 `AutoHazardSensor` 通用回退覆盖缺口与误避分摊
+- **现象特征**：无脚本副本中，长射程直线/扇形/月环（`EffectRange > 44`）漏发危险区；缺 `DonutInnerRatio` 且 `XAxisModifier == 0` 的月环内圈估值失真；不可躲避圆形预警（距离衰减 `OmenId=27`、陨石/视野阻挡 `OmenId=181`、踩塔/流星 `OmenId=487`）把玩家推向场地外缘；或 7.x 分摊头标（`318`/`527`/`719`）及其对应点名目标圆被当成躲避圈。
+- **日志信号**：`trust.context` 为 `scriptState=None`、`arena=Unbounded`；`enc.event` 中 `CastType=10/12/13` 且 `EffectRange=60–100` 的技能在 `trust.move.plan` 中 `hazards=0`；或 `Headmarker 318/527/719` 触发反向远离分摊队友。
+- **易踩陷阱**：放宽 `EffectRange` 上限时切忌一并放宽 `CastType=2/5/7` 满圆上限（否则全屏 AOE 又被当成可躲避大圆）；月环内半径缺省兜底必须只在 Omen 未解析出 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时生效，不得覆盖 Omen 比例或显式 `XAxisModifier`；严禁硬编码 `TerritoryId`/`ActionId`。
+- **核查不变量**：`AutoHazardSensor` 允许长射程方向性/月环（`CastType 3/10/13` 限 `100y`，`4/11/12` 校验 Omen/白名单与窄半宽）；`CastType=2` 过滤通用非躲避圆形 `OmenId`（`27`/`181`/`487`）；月环在缺 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时使用保守内径兜底（`min(range*0.45, 5y)`）；通用分摊头标（`62`/`161`/`305`/`318`/`527`/`719`）既不发躲避圆，也将携带者在短窗内记为分摊宿主以抑制指向该宿主的 `AllyOwnedDynamic` 点名圆。
+
+### 1.9 动态地面采样器漏扫与无界场地防坠崖缺口
+- **现象特征**：(a) 同中心有界场地发生形状/半径/挖洞变更，或副本仅通过 `DirectorUpdate 0x8000000D` 切换地貌（无 `MapEffect`）时，旧 `DynamicFloorGrid` 残留不刷新；(b) 无界场地 4-邻域 BFS 漏探正方形/圆形凸角外侧对角格（保持 `Unknown`），叠加无界 `Unknown` 乐观放行或应急逃生未约束到已探明 `Walkable`，导致角色从场边或角落坠崖；(c) 本地玩家阵亡帧早退跳过 `RuntimeDeathwallLearner.Observe`，导致即死边界学习器对自身摔死完全失明；(d) 30y 无界全屏自动圆在 `distToEdge > 8y` 时穿透无界过滤把人推出场外。
+- **日志信号**：`enc.event` 出现 `DirectorUpdate`（`ActionId=0x8000000D`）后无 `trust.terrain.diff`；`trust.context` 呈 `arena=Unbounded` 且角色持续沿场边向外移动直至 `IsDead=true`；死亡后 `RuntimeDeathwallLearner.HasLearnedBounds` 仍为 `false`。
+- **易踩陷阱**：监听 `DirectorUpdate` 必须按通用地形相关命令白名单过滤（如 `0x8000000D` 场地/环境切换、`0x40000001`/`0x40000006` 屏障开关），切忌放行高频非地形命令（如 `0x8000000C` 副本量谱心跳或 `0x80000027` 音效指令），否则每战触发数十次无谓重扫。
+- **核查不变量**：`DynamicFloorSampler` 对有界场地比对几何指纹（含 `Kind`/中心/参数/旋转/顶点/洞），同中心变形即时触发重扫；`CollectMapEffects` 接纳通用地形 `DirectorUpdate`；无界 `Walkable` 扩展采用 8-邻域探测以封死对角悬崖角（`Blocked` 不外扩）；`EncounterPerceptionPipeline` 在 `isDead` 早退前仍须向 `RuntimeDeathwallLearner` 上报本地玩家死亡边沿，并收紧无界自动全屏圆过滤阈值为 `r >= 24y` 且 `distToEdge > 8y`。
+
+### 1.10 开发态 `Output/<Config>/Duties/` 资产漂移导致 `scriptState=None`
+- **现象特征**：仓库 `data/duties/manifest.json` 已收录目标副本且脚本完备，真机战斗日志 `trust.context` 却仍报 `dutyKey=- scriptState=None arena=Unbounded`，且 `trust.load`/`trust.compile` 计数为 0。
+- **日志信号**：对比 `data/duties/manifest.json` 与 `Output/<Config>/Duties/manifest.json` 出现副本条目缺失或时间戳落后；或 `manifest.json` 声明 `hasCustomScript=true` 但对应 `scripts/<key>/*.cs` 缺失。
+- **易踩陷阱**：本地 `Output/<Config>/Duties/` 存在时会优先于源码目录被 `RuntimePathLayout` 解析；仅改 `data/duties/` 未重跑 staging/构建会导致新脚本在真机静默不生效。
+- **核查不变量**：真机出现 `scriptState=None` 时第一步核对 `Output/<Config>/Duties/`（及 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\`）与 `data/duties/` 是否同步；`EncounterHost` 在目录缺失、首次加载、副本未收录与 `HasCustomScript=true` 但脚本文件缺失时必须输出明确诊断日志（并将缺文件态置为 `Failed` 而非静默 `None`）。
 
 ---
 
@@ -83,6 +120,11 @@
 4. `SyncRealtimeGuard` 接管与防误熔断（见 4.1）
 5. `WorldHintsAndEdgeLogSystem` 推荐提示 / `MobilityFsmSystem` 提交门控
 
+### 4.5 对敌位移的目标与落点
+- **现象特征**　禁打时仍请求对敌位移，或后跳落点与预期方向相反。
+- **日志信号**　对照 `trust.context`、位移目标、施放距离和 `sched.submit.fail`。
+- **核查不变量**　对敌位移遵守当帧禁打规则。后跳按目标距离检查射程，按远离目标的固定距离计算落点。执行前按当前目标重算落点。无界场地已有采样时，滑步只能落在已确认且可达的地面上。
+
 ---
 
 ## 层 6：受击追踪与复盘层
@@ -94,6 +136,11 @@
 - **核查不变量**：
   - 仅按 `OwnerObjectId` 归属玩家/小队、`Category == PartyMember` 与 `IMemApiData.GetStatusCategory(statusId) == 1`（有益 Buff）过滤。
   - `MechanicsUnplannedHitTracker` 存在**两个** `ObserveFrame` 重载（旧版与复盘版），任何过滤规则修改必须两边同步更新。
+
+### 6.2 成功回避凝视后仍记录受击
+- **现象特征**　结算时朝向安全，玩家未受伤也没有新增负面状态。
+- **日志信号**　`trust.hit.unplanned` 将对应凝视的零伤害效果记为受击。
+- **核查不变量**　按施法者、动作和结算时间匹配凝视，区分正视与背对要求。`CastFinished` 可能早于效果回执。实际伤害与负面状态独立记录。
 
 ---
 

@@ -18,43 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-alignment",
-      "claim": "Aligned 19 burst windows and 41 mitigation watches to m12s phase graph with 0 downtime overlap and 0 CD conflicts.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-strategy",
-      "claim": "Assigned mit.party.feint strictly to P3 Physical hits including both Lethal Physical TankBusters (90s CD), util.anti_kb to P2 Knockback (120s CD), and prioritized mit.self.tengentsu (15s CD) for Lethal/High Raidwide and MultiHit mechanics with actionKey confirmation.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D1+D2 staggered Feint, zero personal mit on TankBusters); 31 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/job-profiles/samurai.json",
-        "Output/Release/ACR/SamuraiAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 31,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46294_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical Lethal TankBuster '脏腑爆裂' and High Raidwide '细胞轰炸' (p1@98160ms): within 15s CD of p1_46254_1 and p1_46295_2 Lethal Raidwides.",
-      "currentDefault": "Tengentsu prioritized for p1_46254_1 and p1_46295_2 Lethal Raidwides; p1 has no Physical targets for Feint."
-    },
-    {
-      "id": "uncovered-p2_46293_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '细胞轰炸' (p2@141842ms) and p2_46292_1/p2_46293_2 (p2@170787ms): within 15s CD of p2_44489_1/2 Lethal Raidwides.",
-      "currentDefault": "Tengentsu prioritized for both p2_44489_1 and p2_44489_2 喋血 Lethal Raidwides."
-    },
-    {
-      "id": "uncovered-p3_46384_1_cluster",
-      "kind": "uncovered-high-severity",
-      "detail": "Dense Magical Raidwides/TankBusters in P3 (e.g. 重猛击 p3@154522/162591, 阴界波 p3@219316, 攻击 p3@470861/473943/491168): within 15s CD of neighboring Lethal/High watches.",
-      "currentDefault": "Tengentsu prioritized for Lethal Raidwides (境中奇焰/境中奇梦/林德布鲁姆陨石) and High MultiHits."
-    }
-  ]
+  "unresolved": []
 }

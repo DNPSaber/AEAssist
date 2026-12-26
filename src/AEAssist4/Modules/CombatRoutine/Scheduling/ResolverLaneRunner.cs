@@ -126,7 +126,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
     private static bool CanEngage(FrameView frame) =>
         frame.Encounter.IsPvp != true && frame.Player.IsDead != true
         && FrameQuery.TryCurrentEntity(frame, out var target)
-        && target is { IsHostile: true, HasIgnoreMarker: false }
+        && target is { IsHostile: true, IsInvincible: false, HasIgnoreMarker: false }
         && TargetSelection.Admit(frame, target.ObjectId) == TargetAdmission.Admitted
         && (frame.Player.Role != JobRole.Tank || !TargetSelection.IsDungeonTrashPhase(frame.Encounter)
             || target.IsBoss == true || target.IsDummy == true);

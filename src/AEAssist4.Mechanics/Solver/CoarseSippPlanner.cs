@@ -348,7 +348,11 @@ internal static class CoarseSippPlanner
                         {
                             var floorOk = domain.FloorGrid is not { HasData: true } fg
                                 || (fg.GetCellState(nextCenter) != DynamicFloorCellState.Blocked
-                                    && fg.IsSegmentClearOfWalls(curCenter, nextCenter));
+                                    && fg.IsSegmentClearOfTerrain(
+                                        curCenter,
+                                        nextCenter,
+                                        domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded,
+                                        allowExitStartBlocked: true));
                             if (floorOk)
                             {
                                 var retMoveSec = (stepDistBase * scale) / speed;
@@ -374,6 +378,24 @@ internal static class CoarseSippPlanner
                             }
                         }
                     }
+                    continue;
+                }
+
+                if (curWalkable && dx != 0 && dz != 0)
+                {
+                    var orthCell1 = (cz * ws.GridCols) + nx;
+                    var orthCell2 = (nz * ws.GridCols) + cx;
+                    if (!ws.Cells[orthCell1].IsWalkable && !ws.Cells[orthCell2].IsWalkable)
+                        continue;
+                }
+
+                if (domain.FloorGrid is { HasData: true } activeFg
+                    && !activeFg.IsSegmentClearOfTerrain(
+                        curCenter,
+                        nextCenter,
+                        domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded,
+                        allowExitStartBlocked: !curWalkable))
+                {
                     continue;
                 }
 

@@ -4,8 +4,8 @@ namespace TimelineScripts.Fru.Ninja;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
-    private const uint MudraStatusId = 496;
-    private const uint TenChiJinStatusId = 1186;
+    private const uint MudraStatusId = 496u;
+    private const uint TenChiJinStatusId = 1186u;
 
     public void Configure(ITimelineJobPlan plan)
     {
@@ -14,18 +14,15 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5_000, 20_000);
         plan.AllowBurstWindow("p1", 125_000, 140_000);
 
-        plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 罪雷（起手八方分散与爆印连击避开结印交残影）", "P1 Sinsmite (Magical Multi-Hit / High) - Shade Shift (avoiding Mudra window) [opener, avoid Mudra, 8 hits]")
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 光焰圆光（Magical/Raidwide/Lethal）· 残影", "[D1] P1 Burnished Glory (Magical Raidwide / Lethal) - Shade Shift")
             .Poll(TryUseShadeShift);
-    }
 
-    private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.HasPlayerStatus(MudraStatusId) || frame.HasPlayerStatus(TenChiJinStatusId))
-            return false;
-
-        ctx.InvokeCommand("mit.party.feint");
-        return true;
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 光焰圆光（Magical/Raidwide/Lethal）· 残影", "[D2] P1 Burnished Glory (Magical Raidwide / Lethal) - Shade Shift")
+            .Poll(TryUseShadeShift);
     }
 
     private static bool TryUseShadeShift(in CombatFrame frame, ITimelineJobContext ctx)

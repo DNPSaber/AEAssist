@@ -34,6 +34,7 @@ public sealed class DutyCycleAndWatchdogAndPrepTests
 
     private sealed class FakeCyclePort : IDutyCyclePort
     {
+        public bool IsLevelingDungeon(uint contentFinderConditionId) => contentFinderConditionId == 6;
         public int OpenPanelCalls { get; private set; }
         public int QueueCalls { get; private set; }
         public uint LastConditionId { get; private set; }

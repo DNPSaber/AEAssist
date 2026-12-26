@@ -124,6 +124,35 @@ public sealed class BardCombatRunTests
     }
 
     [Fact]
+    public void LatePaeonMaintainsSongCoverageAcrossTwoBurstCycles()
+    {
+        var silentMs = 0;
+        var trace = Run(
+            durationMs: 240_000,
+            enableBurst: true,
+            prepare: world =>
+            {
+                world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 120_000 });
+                world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+                    new BardGauge(BardSong.ArmysPaeon, 29_000, 4, 20,
+                        BardCoda.Wanderer, BardCoda.Mage, BardCoda.Army)));
+                world.PutOnRecast(BardActionIds.ArmysPaeon, 16_000);
+                world.PutOnRecast(BardActionIds.MagesBallad, 76_000);
+            },
+            onFrame: (world, _) =>
+            {
+                if (world.ReadActiveSong() == BardSong.None)
+                    silentMs += 100;
+            });
+
+        var songs = trace.Where(x => x.Id is BardActionIds.WanderersMinuet or BardActionIds.MagesBallad or BardActionIds.ArmysPaeon).ToArray();
+        Assert.True(silentMs == 0, $"Silent for {silentMs}ms. Songs: {string.Join(", ", songs.Select(x => $"{x.Ms}:{x.Id}"))}");
+        Assert.Equal([BardActionIds.WanderersMinuet, BardActionIds.MagesBallad, BardActionIds.ArmysPaeon,
+            BardActionIds.WanderersMinuet, BardActionIds.MagesBallad, BardActionIds.ArmysPaeon], songs.Select(x => x.Id));
+        Assert.InRange(trace.First(x => x.Id == BardActionIds.RagingStrikes).Ms, 0, 5_000);
+    }
+
+    [Fact]
     public void PrePullGuardHoldsUntilFinalWindowAndNeverSubmitsOgcdsEarly()
     {
         // 倒计时 2500ms -> 推进 1200ms 时仍剩余 > 800ms，绝不能提前开怪。

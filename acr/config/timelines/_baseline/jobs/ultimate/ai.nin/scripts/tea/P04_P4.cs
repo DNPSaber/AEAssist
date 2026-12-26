@@ -4,10 +4,6 @@ namespace TimelineScripts.Tea.Ninja;
 
 public sealed class P04_P4Script : ITimelineJobScript
 {
-    private const uint MudraStatusId = 496;
-    private const uint TenChiJinStatusId = 1186;
-    private static readonly ActionCatalogKey ShadeShiftKey = new("shade-shift");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -15,21 +11,28 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 8_833, 68_430);
         plan.AllowBurstWindow("p4", 68_430, 83_430);
 
-        plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 百万神圣（二连致命全屏AOE避开结印交残影）", "P4 Mega Holy (Magical Raidwide / Lethal) - Shade Shift (avoiding Mudra window) [avoid Mudra]")
-            .Poll(TryUseShadeShift);
-    }
+        plan.OnMechanic("p4_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 阿尔法之剑（Physical/Knockback/High）· 防击退 · 运动会防击退（按数字号时机微调）", "[D1] P4 Alpha Sword (Physical Knockback / High) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
 
-    private static bool TryUseShadeShift(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.HasPlayerStatus(MudraStatusId)
-            || frame.HasPlayerStatus(TenChiJinStatusId)
-            || FrameQuery.ActionOffCooldown(in frame, ShadeShiftKey) != true)
-        {
-            return false;
-        }
+        plan.OnMechanic("p4_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 阿尔法之剑（Physical/Knockback/High）· 防击退 · 运动会防击退（按数字号时机微调）", "[D2] P4 Alpha Sword (Physical Knockback / High) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
 
-        ctx.InvokeCommand("mit.self.shade_shift");
-        return true;
+        plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 百万神圣（Magical/Raidwide/Lethal）· 残影", "[D1] P4 Mega Holy (Magical Raidwide / Lethal) - Shade Shift")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 百万神圣（Magical/Raidwide/Lethal）· 残影", "[D2] P4 Mega Holy (Magical Raidwide / Lethal) - Shade Shift")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 }

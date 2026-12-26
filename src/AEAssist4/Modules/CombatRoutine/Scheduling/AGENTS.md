@@ -13,7 +13,7 @@
 - `IActionExecutionHost` / `IManualActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`、`ExecutionWindowGates`（`CastSubmissionGate`）、`CombatActionToggleGate`（`BurstDisabled`/`AoeDisabled`）。
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏插队（容量 4）；入 GCD 队列后每 `140ms` 续播热栏动画（`SimulateHotbarPress`，默认开启）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），已被职业时间轴脚本 `mit.*` 命令监听接管的机制事件不再由自动减伤重复响应（按机制事件粒度、分团伤/死刑通道，动作/别名 + 命中时刻匹配；过滤在候选入池前逐条判定），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。DSR 圣杖阶段由 `DsrSanctityKnockback` 识别机制时段，框架按实际读条和玩家站位复核防击退预测。
-- `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
+- `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期（`RetireMissedOgcd` 仅在常规循环跨周期重试仍就绪的单充能长冷却能力技时撤销无本地发送记录的旧请求）、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
 - `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `BossModRebornReflectionFallback` / `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`；状态快照经 `BossMod.Config.Get` 与 `Presets.GetActive`（回退 `AI.GetPreset`）并配合只读反射兜底探测 AI 开关（`AIManager.Beh` / 原版 `AIConfig.Enabled`）、移动暂停与活跃预设；兼容原版/第三方未修改 BMR（匹配 `BossModReborn`/`BossMod` 插件名、热病本地强断读条、定制 IPC 缺失时表达式编译只读反射兜底凝视倒计时与死刑点名掩码、`BossMod.Config.SetTemporary` 临时让权及预设身位桥接回退 `AI.GetPreset` 并自动关跟随）。
 - `IncomingDamageForecastTracker` / `DefensiveMitigationTable` — 从 `ActionEffect` 伤害读数按动作记录无减伤基线，再按当前减伤与 `PlayerSnapshot.ShieldPercent` 折算存活预测，随 `MitigationRequest.Forecast` 交给循环；状态减伤百分比表随版本维护。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.*` IPC；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
@@ -39,7 +39,7 @@
 
 - 提交门走 `ExecutionWindowGates.Allows`（框架技走 `AllowsFrameworkAction`）：关闸 → lane 队列 → 插槽容量（plan 受 `!ServerAckPending && WeavesThatFit > 0` 约束，常规 `AllowedWeaves`）→ 时机。
 - 关闸释放条件为“GCD 进排队窗”或“周期号翻页”且激活仍在进行；`Interrupt` 清 `_bound`、重置步预算并置 `Interrupted`；可见性看 `ProgressSequence`。
-- 本地成功生效事件的多目标列表首项须与事件目标一致。动画目标有效且出现在列表内时用它关联敌方提交（同动画目标按 FIFO）；没有动画目标凭证时，精确目标优先于命中列表候选（多个同目标按 FIFO），命中列表包含提交目标即可确认（同目标多个候选按 FIFO，不同目标并存按歧义放弃），不再依赖 ACR 目录声明。动画目标候选与精确目标/缺目标通配候选并存时按歧义放弃；缺目标通配与命中列表候选并存时同样放弃。保留同批冲突、提交水位和去重检查。
+- 本地多目标成功事件的列表首项须匹配事件目标。列表内有效动画目标关联敌方提交，否则精确目标优先于命中列表，列表含提交目标即可确认，无需 ACR 声明。同目标按 FIFO。命中候选跨目标、动画与精确或通配候选并存、缺目标通配与命中候选并存时均放弃。保留同批冲突、提交水位和去重检查。
 - attempt 从 `Submitted` 只转移一次并写单条终态，`AttemptLedger.Transition` 与 `FindMatchingAttempt` 双重拦截重复结算。包侧异常在边界隔离（resolver → `NoDecision`，plan → `CallbackFault`，`OnUpdate` → 记诊断）。
 
 ## 调试日志、裁决与失败模式

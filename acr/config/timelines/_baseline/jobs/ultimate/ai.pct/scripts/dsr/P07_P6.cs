@@ -12,18 +12,16 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 116852, 124852);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 双龙 无尽轮回#1（全团致命分摊，交坦培拉扩散团盾）", "P6 Akh Afah (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 双龙 无尽轮回#2（全团致命魔法分摊，交昏乱）", "P6 Akh Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p6_27972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P6 无尽轮回（Magical/Raidwide/Lethal）· 昏乱 · 法系昏乱(魔法)", "[D4] P6 Akh Afah (Magical Raidwide / Lethal) - Addle - caster Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 异史终结（转场不可选中致命AOE，交坦培拉扩散团盾）", "P6 Alternative End (Magical Raidwide / Lethal) - Tempera Grassa (party shield) [intermission]")
+        plan.OnMechanic("p6_27966_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P6 邪炎俯冲（Magical/Raidwide/High）· 油性坦培拉涂层", "[D4] P6 Cauterize (Magical Raidwide / High) - Tempera Grassa")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }

@@ -63,6 +63,17 @@ public sealed class LevelSyncMatrixTests
 
     [Theory]
     [MemberData(nameof(JobCases))]
+    public void InvincibleEnemyStaysSelectedAndTakesDamageOnlyAfterRecovery(
+        JobId job, JobRole role, string folder, string key, byte maxLevel)
+    {
+        var result = RunLevel(job, role, folder, key, maxLevel, maxLevel, "invincible", durationMs: 18_000);
+        Assert.True(result.Selected);
+        Assert.Empty(result.Failures);
+        Assert.Equal(0u, result.LastFailureId);
+    }
+
+    [Theory]
+    [MemberData(nameof(JobCases))]
     public void RepresentativeCountdownPullDoesNotSubmitInvalidActions(JobId job, JobRole role, string folder, string key, byte maxLevel)
     {
         foreach (var level in RepresentativeLevels.Where(level => level <= maxLevel).Append(maxLevel).Distinct().Order())
@@ -217,6 +228,8 @@ public sealed class LevelSyncMatrixTests
             Entity(AllyId, CombatEntityCategory.PartyMember, new Vector3(4, 0, 0), 100_000, inCombat: !pull),
             .. enemies,
         ]);
+        if (scenario == "invincible")
+            SetInvincible(world, true);
 
         using var directory = new TemporaryDirectory();
         var host = new MockDalamudHost(world, directory.Path);
@@ -246,6 +259,13 @@ public sealed class LevelSyncMatrixTests
             var runDurationMs = pull ? 5_500 : durationMs;
             for (var elapsed = 0; elapsed < runDurationMs; elapsed += (int)StepMs)
             {
+                if (scenario == "invincible" && elapsed == 6_000)
+                {
+                    Assert.Equal(EnemyId, world.CurrentTargetObjectId);
+                    Assert.DoesNotContain(combat.Snapshot.Attempts, action => action.TargetObjectId == EnemyId);
+                    Assert.Empty(world.DamageLog);
+                    SetInvincible(world, false);
+                }
                 world.Advance(StepMs);
                 if (!pull)
                     world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
@@ -253,6 +273,11 @@ public sealed class LevelSyncMatrixTests
                 host.MockFramework.TriggerFrame();
             }
 
+            if (scenario == "invincible")
+            {
+                Assert.Equal(EnemyId, world.CurrentTargetObjectId);
+                Assert.Contains(world.DamageLog, damage => damage.TargetObjectId == EnemyId);
+            }
             var attempts = combat.Snapshot.Attempts;
             var gcdSpecs = new Dictionary<uint, SimulatedActionSpec>();
             foreach (var spec in specs)
@@ -305,6 +330,15 @@ public sealed class LevelSyncMatrixTests
         {
             core.Dispose();
         }
+    }
+
+    private static void SetInvincible(SimulatedCombatWorld world, bool active)
+    {
+        var entities = world.Entities.ToArray();
+        var index = Array.FindIndex(entities, e => e.Snapshot.ObjectId == EnemyId);
+        var enemy = entities[index];
+        entities[index] = enemy with { Snapshot = enemy.Snapshot with { IsInvincible = active } };
+        world.SetEntities(entities);
     }
 
     private static SimEntity Entity(ulong id, CombatEntityCategory category, Vector3 position, uint hp, bool dummy = false, bool inCombat = true) =>

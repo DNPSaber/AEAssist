@@ -467,7 +467,6 @@ internal static class MonkResidualOverride
                 if (ctx.AllowBurstWindow
                     && !ctx.HoldLongTrashBurst
                     && ctx.Level >= MonkJobFacts.BrotherhoodLevel
-                    && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, MonkJobFacts.BrotherhoodStatus)
                     && ctx.FightRemainingMs > 5L * ctx.GcdMs
                     && ctx.DowntimeInMs > 5L * ctx.GcdMs
                     && MonkPolicy.Ready(ctx.Frame, MonkActions.Brotherhood))

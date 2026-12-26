@@ -22,13 +22,30 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "TEA Summoner (ai.smn) covering P1-P6 with 90s Addle, 60s 2-charge Radiant Aegis, 120s Surecast, 4s phase-bound confirmations, and lethal raidwide coverage (Cascade, Sacrament, Almighty Judgment, Trine).",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D4 (14 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14,
+        "positions": [
+          "D4"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Summoner covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

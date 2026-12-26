@@ -61,6 +61,7 @@ public sealed class DutyFlowWave2AFixesTests
 
     private sealed class StubCyclePort : IDutyCyclePort
     {
+        public bool IsLevelingDungeon(uint contentFinderConditionId) => contentFinderConditionId == 6;
         public DutyFlowPortResult OpenDutyPanel(DutyEntryMode entryMode) => DutyFlowPortResult.Succeeded;
         public DutyFlowPortResult QueueDuty(DutyEntryMode entryMode, uint contentFinderConditionId, ReadOnlySpan<byte> trustMemberIds, in DutyQueueOptions options) => DutyFlowPortResult.Succeeded;
         public DutyQueueState GetQueueState() => DutyQueueState.Idle;

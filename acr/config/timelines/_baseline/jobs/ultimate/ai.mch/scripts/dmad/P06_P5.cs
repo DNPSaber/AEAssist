@@ -11,14 +11,16 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.HoldBurstWindow("p5", 7_974, 17_605);
         plan.AllowBurstWindow("p5", 17_605, 32_605);
 
-        plan.OnMechanic("p5", "p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 开场致命全屏AOE #1（47892 交策动）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Tactician (party mitigation) [opener]")
-            .UseCommand("mit.party.tactician")
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 武装解除", "[D3] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Dismantle")
+            .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5", "p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极 #2（转场前致命AOE交策动）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Tactician (party mitigation) [pre-intermission]")
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 策动 · 90s团减", "[D3] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Tactician - 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);

@@ -413,11 +413,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             : -1;
         var detail = group >= 0 ? Detail(am, group) : null;
 
-        float perChargeSeconds = group < 0 || am == null
-            ? 0f
-            : group != GcdRecastGroup && cap > 1
-                ? SingleChargeSeconds(adjusted)
-                : am->GetRecastTimeForGroup(group);
+        var perChargeSeconds = am == null ? 0f : MainPerChargeSeconds(am, adjusted, group, cap);
 
         var durationMs = am == null ? 0d : perChargeSeconds * 1000d;
 
@@ -672,24 +668,27 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         var am = ReadableInstance();
         if (am == null) return TimeSpan.Zero;
         var adjusted = am->GetAdjustedActionId(spellId);
-        return TimeSpan.FromSeconds(MainPerChargeSeconds(am, adjusted));
+        var group = am->GetRecastGroup((int)ActionType.Action, adjusted);
+        return TimeSpan.FromSeconds(MainPerChargeSeconds(am, adjusted, group));
     }
 
     private int EffectiveChargeCap(uint adjusted)
         => Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)Math.Max(0, EffectivePlayerLevel)), 1);
 
     // 复唱组的总时长可能仍按未同步的层数记账（如 60 级虹吸弹的总时长为 90 秒，手里只有两层）。
-    // 多充能动作直接问客户端每层复唱。其余动作继续读组时长，公共 GCD 随最后使用的战技变化。
+    // 多充能动作直接问客户端每层复唱。公共 GCD 随最后使用的战技变化，只读组时长。
     private static unsafe float SingleChargeSeconds(uint adjusted)
         => ActionManager.GetAdjustedRecastTime(ActionType.Action, adjusted) / 1000f;
 
-    private unsafe float MainPerChargeSeconds(ActionManager* am, uint adjusted)
+    private unsafe float MainPerChargeSeconds(ActionManager* am, uint adjusted, int group, int? chargeCap = null)
     {
-        var group = am->GetRecastGroup((int)ActionType.Action, adjusted);
         if (group < 0) return 0f;
-        return group != GcdRecastGroup && EffectiveChargeCap(adjusted) > 1
-            ? SingleChargeSeconds(adjusted)
-            : am->GetRecastTimeForGroup(group);
+        if (group == GcdRecastGroup) return am->GetRecastTimeForGroup(group);
+        if ((chargeCap ?? EffectiveChargeCap(adjusted)) > 1) return SingleChargeSeconds(adjusted);
+
+        // 复唱组尚无时长时，已就绪的单充能动作仍有自己的复唱时长。
+        var seconds = am->GetRecastTimeForGroup(group);
+        return seconds == 0f ? SingleChargeSeconds(adjusted) : seconds;
     }
 
     // 主复唱组的"还要多久能用"；读不到复唱组时报"未知"（+∞）而不是 0。
@@ -700,7 +699,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (group < 0) return 0f;
         var detail = Detail(am, group);
         return detail == null ? CooldownUnknownMs
-            : detail->IsActive ? MathF.Max(0f, MainPerChargeSeconds(am, adjusted) - detail->Elapsed) : 0f;
+            : detail->IsActive ? MathF.Max(0f, MainPerChargeSeconds(am, adjusted, group) - detail->Elapsed) : 0f;
     }
 
     // 某个复唱组的剩余时长，按单次冷却算（附加组不分充能——它是"除了主冷却之外另挂的一个冷却"）。

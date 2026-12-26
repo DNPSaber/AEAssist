@@ -43,6 +43,7 @@ internal sealed unsafe class MemApiDutyControl(
     // 一次只试一种，避免同帧连呼两次 SelectContentEntry 互相覆盖（issue #189）。
     private DawnSelectState _trustSelectState;
     private DawnSelectState _storySelectState;
+    private StoryQueueRetry _storyRetry;
 
     private struct DawnSelectState
     {
@@ -175,6 +176,22 @@ internal sealed unsafe class MemApiDutyControl(
                 return false;
             }
 
+            if (agent->VirtualTable == null || !CanOpenDutyAgent()
+                || ContentsFinder.StaticAddressPointers.pInstance == null || ContentsFinder.Instance() == null
+                || GetQueueState() != DutyQueueState.Idle)
+                return false;
+
+            if (_storyRetry.TryRecover(contentFinderConditionId))
+            {
+                _storySelectState.Reset();
+                if (agent->IsAgentActive() && agent->VirtualTable->Hide != null)
+                {
+                    CoreLogger.Info($"[DutyFlow] Duty Support retry without queue, reopening once: cfc={contentFinderConditionId}");
+                    agent->Hide();
+                    return false;
+                }
+            }
+
             if (!EnsureDawnStoryAgentReady(agent))
             {
                 _storySelectState.Reset();
@@ -215,8 +232,36 @@ internal sealed unsafe class MemApiDutyControl(
             if (!SelectDawnStoryContentEntry(agent, data, matchedIndex, contentFinderConditionId))
                 return false;
 
+            if (!playerState.IsLoaded || agent->Data != data)
+                return false;
+
+            var job = playerState.ClassJob.RowId;
+            if (job is 0 or > byte.MaxValue)
+                return false;
+
+            // 职业字段正确不代表上次的 NPC 分工仍适用。清空旧成员，让游戏按当前副本重新分配。
+            var before = DescribeStoryParty(ref data->PartyData);
+            if (AgentDawnInterface.DawnPartyData.MemberFunctionPointers.ClearParty != null)
+                data->PartyData.ClearParty();
             agent->SetupDefaultParty();
+            if (agent->Data != data)
+                return false;
+            if (AgentDawnStory.MemberFunctionPointers.UpdateAddon != null)
+                agent->UpdateAddon();
+            if (agent->Data != data)
+                return false;
+
+            var full = AgentDawnInterface.DawnPartyData.MemberFunctionPointers.IsFull == null
+                ? (bool?)null : data->PartyData.IsFull();
+            var ready = data->PartyData.PlayerClassJobId == job && full != false
+                && IsDawnContentSelected(&data->ContentData, agent->SelectedContentId,
+                    entries[matchedIndex].DawnContentId, contentFinderConditionId);
+            CoreLogger.Info($"[DutyFlow] Duty Support party: cfc={contentFinderConditionId}, job={job}, expansion={data->ContentData.SelectedExpansion}, entry={data->ContentData.SelectedContentEntry}, membersIndex={data->MemberData.CurrentMembersIndex}, before={before}, after={DescribeStoryParty(ref data->PartyData)}, full={full}, ready={ready}");
+            if (!ready)
+                return false;
+
             agent->RegisterForDuty();
+            _storyRetry.Submitted(contentFinderConditionId);
             return true;
         }
         catch (InvalidOperationException)
@@ -335,13 +380,15 @@ internal sealed unsafe class MemApiDutyControl(
             if (cf == null)
                 return DutyQueueState.Idle;
 
-            return cf->QueueInfo.QueueState switch
+            var state = cf->QueueInfo.QueueState switch
             {
                 ContentsFinderQueueState.Pending or ContentsFinderQueueState.Queued => DutyQueueState.Queued,
                 ContentsFinderQueueState.Ready => DutyQueueState.ConfirmReady,
                 ContentsFinderQueueState.Accepted or ContentsFinderQueueState.InContent => DutyQueueState.Entering,
                 _ => DutyQueueState.Idle
             };
+            _storyRetry.Observe(state);
+            return state;
         }
         catch (InvalidOperationException)
         {
@@ -572,6 +619,17 @@ internal sealed unsafe class MemApiDutyControl(
         }
 
         return 0;
+    }
+
+    /// <inheritdoc />
+    public bool IsLevelingDungeon(uint contentFinderConditionId)
+    {
+        // 练级随机也包含低等级讨伐战，需同时确认副本类型为迷宫。
+        const uint dungeonContentType = 2;
+        return contentFinderConditionId != 0
+            && dataManager.GameData?.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>() is { } sheet
+            && sheet.TryGetRow(contentFinderConditionId, out var row)
+            && row.LevelingRoulette && row.ContentType.RowId == dungeonContentType && row.ContentType.IsValid;
     }
 
     public int ReadAverageItemLevel()
@@ -806,6 +864,44 @@ internal sealed unsafe class MemApiDutyControl(
             agent->Show();
 
         return false;
+    }
+
+    private static string DescribeStoryParty(ref AgentDawnInterface.DawnPartyData party)
+    {
+        var slots = party.PartyMembers;
+        var result = $"job:{party.PlayerClassJobId}/count:{party.MemberCount}";
+        for (var i = 0; i < slots.Length; i++)
+            if (slots[i].MemberIndex != byte.MaxValue)
+                result += $"/{i}={slots[i].MemberIndex}:{slots[i].Role}";
+        return result;
+    }
+
+    // 只在提交后始终未观察到入队、且上层再次请求同一副本时恢复一次。
+    internal struct StoryQueueRetry
+    {
+        private uint _submitted;
+        private bool _recovered;
+
+        public void Submitted(uint duty)
+        {
+            if (_submitted != duty)
+                _recovered = false;
+            _submitted = duty;
+        }
+
+        public void Observe(DutyQueueState state)
+        {
+            if (state != DutyQueueState.Idle)
+                this = default;
+        }
+
+        public bool TryRecover(uint duty)
+        {
+            if (_submitted == 0 || _submitted != duty || _recovered)
+                return false;
+            _recovered = true;
+            return true;
+        }
     }
 
     private bool EnsureDawnStoryAgentReady(AgentDawnStory* agent)

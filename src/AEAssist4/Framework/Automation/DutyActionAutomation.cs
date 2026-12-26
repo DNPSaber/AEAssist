@@ -145,9 +145,18 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         if (target.Kind != ResolvedActionTargetKind.ObjectId
             || !source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
             || live.IsDead != rule.TargetsDead || live.DataId != target.FrozenDataId
+            || TargetsInvincibleEnemy(frame, live) && OccultCrescentActionRules.RequiresDamageableEnemy(frame, rule, settings)
             || rule.TargetsDead && !ActionTargetResolver.AllowsRaiseTarget(frame, live, configuration.CombatRoutine.EffectiveRaiseScope))
             return ErrorCode.TargetUnavailable;
         return CanSubmit(rule, target) ? ErrorCode.None : ErrorCode.ActionUnavailable;
+    }
+
+    // Native live reads do not include the frame's status projection. Self-cast attacks use the current enemy.
+    internal static bool TargetsInvincibleEnemy(in CombatFrame frame, in EntitySnapshot live)
+    {
+        var id = live.ObjectId == frame.Player.ObjectId ? frame.CurrentTarget.ObjectId : live.ObjectId;
+        return live.IsInvincible || id is { } targetId
+            && TargetSelection.TryFindEntity(frame, targetId, out var target) && target.IsInvincible;
     }
 
     private bool CanSubmit(PhantomAction rule, in ResolvedActionTarget target) =>

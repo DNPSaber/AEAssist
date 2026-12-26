@@ -22,12 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "巴哈姆特绝境战 (UCOB) 钐镰客全阶段轴：120s/60s 爆发窗口对齐与 P3 不可选中停手延后；牵制仅覆盖目标可选中的物理死刑，神秘纹覆盖全阶段高危/致命全屏与群伤，亲疏自行覆盖 P4 八重奏击退。",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.rpr ucob timeline to 8-position Pos-based plan (12 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/reaper.json"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 12
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

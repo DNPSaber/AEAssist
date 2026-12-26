@@ -241,6 +241,31 @@ public sealed class FrameworkActionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BloodbathRequiresAnotherDamageableEnemyWhenSelectedBossIsInvincible(bool hasAdd)
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Samurai, Role = JobRole.MeleeDps, Level = 100, CurrentHp = 250, MaxHp = 1_000 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var boss = new EntitySnapshot(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100_000, 100_000, null, null, null) { IsInvincible = true };
+        List<SimEntity> entities = [new(player, "Player"), new(boss, "Boss")];
+        if (hasAdd)
+            entities.Add(new(boss with { ObjectId = 51UL, IsInvincible = false }, "Add"));
+        world.SetEntities([.. entities]);
+        world.SetCurrentTarget(boss.ObjectId);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false });
+        world.DeclareRange([SimulatedActionSpec.Ogcd(Bloodbath, recastMs: 90_000, rangeYalms: 0) with { Level = 12 }]);
+
+        var attempts = Run(world, new() { IsEnabled = true, BloodbathHpThresholdPercent = 50, SecondWindHpThresholdPercent = 0 });
+        if (hasAdd)
+            Assert.Equal(Bloodbath, Assert.Single(attempts).ActualId);
+        else
+            Assert.Empty(attempts);
+    }
+
     [Fact]
     public void FrameworkPrefersSecondWindOverBloodbathWhenBothQualify()
     {

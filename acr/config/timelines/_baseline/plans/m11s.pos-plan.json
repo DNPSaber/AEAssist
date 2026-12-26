@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "m11s",
+  "tier": "savage",
+  "titleZh": "阿卡狄亚零式登天斗技场 重量级3 · 八位置总计划",
+  "titleEn": "AAC Heavyweight M3 (Savage) · 8-Position Master Plan",
+  "encounterHash": "6f660c1bf081ba74",
+  "sources": {
+    "fflogsV2CacheCount": 9,
+    "evidenceReport": "artifacts/pos-evidence/m11s.evidence.md",
+    "guides": [
+      "CN xivstrat / 灰机Wiki M11S（火焰流换T/无敌、绝命分断击左右平台、碎心踢五连塔）",
+      "EN Icy Veins / Kitten-ERP / Thaliak / Game8 M11S (The Tyrant: Great Wall of Fire swap, Flatliner knockup, Heartbreak Kick)"
+    ]
+  },
+  "notes": [
+    "P1/P2 铸兵之令（Raw Steel 46091-46096）顺序随机，不在 encounter.json 固定轴内；本文档聚焦可确定绑定的 p1/p2/p3 事件。",
+    "Anti-KB（util.anti_kb）：本地 9 份 FFLogs v2 日志在绝命分断击（p3_47760_1）等机制上防击退使用率为 0%（0/9），且 encounter.json 无 Knockback 事件，因此不自动派发 util.anti_kb。",
+    "坦克无敌（hallowed_ground/holmgang/superbolide/living_dead）绝不自动 UseCommand；仅在 p3_46124_1 与 p3_46174_1 的 Note 中标注可选无敌策略。"
+  ],
+  "tankSwaps": [
+    {
+      "id": "swap_p3_great_wall_1",
+      "phaseId": "p3",
+      "eventId": "p3_46124_1",
+      "actionId": 46124,
+      "nameZh": "火焰流 #1（二连直线分摊死刑）",
+      "nameEn": "Great Wall of Fire #1",
+      "swapType": "tank-swap",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 3500,
+      "shirkLeadMs": 2500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.56,
+        "shirkRate": 0.11,
+        "pairedRate": 0.11,
+        "provokeMedianFromImpactMs": 6999,
+        "shirkMedianFromImpactMs": 4368,
+        "invulnRate": 1.0,
+        "invulnMedianLeadMs": 2457
+      },
+      "note": "默认由 ST 在 46123 读条后段（Impact -3500ms）挑衅接管、MT（Impact -2500ms）退避；可在选项 tank_swap=off 下关闭以改用单 T 无敌硬吃。"
+    },
+    {
+      "id": "swap_p3_great_wall_2",
+      "phaseId": "p3",
+      "eventId": "p3_46124_2",
+      "actionId": 46124,
+      "nameZh": "火焰流 #2（二连直线分摊死刑）",
+      "nameEn": "Great Wall of Fire #2",
+      "swapType": "tank-swap",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 3500,
+      "shirkLeadMs": 2500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.0,
+        "shirkRate": 0.0,
+        "pairedRate": 0.0,
+        "note": "距 #1 约 239s，挑衅/退避全就绪；攻略推荐双 T 交替接手以均衡大减与无敌压力。"
+      },
+      "note": "MT 在 46123 读条后段（Impact -3500ms）挑衅换回、ST（Impact -2500ms）退避，承接后续融解轰击/轰击/碎心踢 #1。"
+    }
+  ],
+  "positions": {
+    "MT": {
+      "reprisal": ["p1_46086_1", "p2_46086_1", "p2_46107_2", "p3_46138_2", "p3_46153_1", "p3_46086_2"],
+      "party90sAll": ["p1_46086_1", "p2_46086_1", "p3_46122_1", "p3_47760_1", "p3_46086_1", "p3_46086_3"],
+      "party90sMagical": ["p2_46116_1", "p3_46138_2", "p3_46153_1", "p3_46163_1"],
+      "pldPassage": ["p2_47082_1", "p3_46138_2", "p3_46153_1", "p3_46086_3"],
+      "tankBusterOwnership": ["p3_46124_2", "p3_46164_1", "p3_46164_2", "p3_46166_1", "p3_46174_1"],
+      "coTankAllyMitEvents": ["p3_46124_1", "p3_46134_1", "p3_46134_2", "p3_46174_2"]
+    },
+    "ST": {
+      "reprisal": ["p1_46107_1", "p2_47082_1", "p3_46122_1", "p3_47760_1", "p3_46086_1", "p3_46086_3"],
+      "party90sAll": ["p1_46107_1", "p2_46107_2", "p3_46138_2", "p3_46147_1", "p3_46086_2"],
+      "party90sMagical": ["p2_46101_1", "p3_46138_1", "p3_46147_1", "p3_46169_1"],
+      "pldPassage": ["p1_46086_1", "p2_47082_1", "p3_47760_1", "p3_46163_1"],
+      "tankBusterOwnership": ["p3_46124_1", "p3_46134_1", "p3_46134_2", "p3_46174_2"],
+      "coTankAllyMitEvents": ["p3_46124_2", "p3_46164_2", "p3_46166_1", "p3_46174_1"]
+    },
+    "H1": {
+      "primaryJobs": ["ai.whm", "ai.ast"],
+      "alternateJobs": ["ai.sch", "ai.sge"],
+      "role": "pure-healer-slot"
+    },
+    "H2": {
+      "primaryJobs": ["ai.sch", "ai.sge"],
+      "alternateJobs": ["ai.whm", "ai.ast"],
+      "role": "barrier-healer-slot"
+    },
+    "D1": {
+      "feint": ["p1_46086_1", "p2_46086_1", "p3_46122_1", "p3_47760_1", "p3_46086_1", "p3_46086_3"]
+    },
+    "D2": {
+      "feint": ["p1_46107_1", "p2_46107_2", "p3_46086_2"]
+    },
+    "D3": {
+      "party90s": ["p1_46086_1", "p2_46086_1", "p3_46122_1", "p3_47760_1", "p3_46086_1", "p3_46086_3"],
+      "bardMinne": ["p1_46086_1", "p2_47082_1", "p3_46138_2", "p3_46153_1", "p3_46086_3"],
+      "mchDismantle": ["p1_46086_1", "p2_46116_1", "p3_46138_2", "p3_46153_1", "p3_46169_1"],
+      "dncWaltz": ["p1_46107_1", "p2_46116_1", "p2_46107_3", "p3_46138_1", "p3_46153_1", "p3_46163_1"],
+      "dncImprovisation": ["p2_47082_1", "p3_46138_2", "p3_46153_1", "p3_46086_3"]
+    },
+    "D4": {
+      "addle": ["p2_46116_1", "p3_46138_2", "p3_46153_1", "p3_46163_1"],
+      "rdmMagickBarrier": ["p2_46116_1", "p3_46138_2", "p3_46153_1", "p3_46169_1"],
+      "pctTemperaGrassa": ["p1_46086_1", "p2_47082_1", "p3_46138_2", "p3_46153_1", "p3_46086_3"]
+    }
+  },
+  "burstWindows": {
+    "notes": "保留各职业既有 AllowBurstWindow 配置；不新增 HoldBurstWindow（P1-P3 全程 Boss 可选中）。",
+    "p1": "opener 4.5s/5.0s + 65s 1m window (jobs with 1m cadence)",
+    "p2": "48.0s/48.5s 2m window + 108.5s 1m window",
+    "p3": "18.8s/19.3s 2m, 79.3s 1m, 139.3s 2m, 199.3s 1m, 259.3s 2m, 319.3s 1m, 379.3s 2m"
+  },
+  "antiKb": {
+    "enabled": false,
+    "events": [],
+    "reason": "0/9 FFLogs v2 logs cast Arm's Length/Surecast in M11S and encounter.json defines no Knockback events."
+  }
+}

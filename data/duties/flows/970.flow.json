@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 970,
+  "contentFinderConditionId": 789,
+  "dutyKey": "d03vanaspati",
+  "displayName": "d03vanaspati",
+  "minLevel": 85,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "trans_1",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -205.43,
+        "y": 15.48,
+        "z": 271.22
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -375.01,
+        "y": 14.5,
+        "z": 81.24
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_1_d031snatcher",
+      "kind": "BossArena",
+      "label": "d031snatcher",
+      "position": {
+        "x": -375.01,
+        "y": 14.5,
+        "z": 81.24
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d03vanaspati_b1",
+      "primaryBossDataId": 13288,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -375,
+          "y": 14.5,
+          "z": 85
+        },
+        "radius": 19.57
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_2",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": -375.01,
+        "y": 14.5,
+        "z": 81.24
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -330.68,
+        "y": 41,
+        "z": -146.37
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_wave_3",
+      "kind": "PullAnchor",
+      "label": "wait_for_combat",
+      "position": {
+        "x": -330.68,
+        "y": 41,
+        "z": -146.37
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 24,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 3
+    },
+    {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -340.88,
+        "y": 41.57,
+        "z": -196.51
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_5",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -309.54,
+        "y": 41.28,
+        "z": -265.19
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d032wrecker",
+      "kind": "BossArena",
+      "label": "d032wrecker",
+      "position": {
+        "x": -295.17,
+        "y": 41.5,
+        "z": -347.53
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d03vanaspati_b2",
+      "primaryBossDataId": 13289,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -295,
+          "y": 41.5,
+          "z": -354
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_6",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -295.57,
+        "y": 43.56,
+        "z": -406.51
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5,
+      "expectedDestination": {
+        "x": 307.18,
+        "y": 53.89,
+        "z": -6.11
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 11
+    },
+    {
+      "id": "chest_8",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 307.18,
+        "y": 53.89,
+        "z": -6.11
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_9",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 291.58,
+        "y": 54.5,
+        "z": -110.32
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 290.05,
+          "y": 56.79,
+          "z": -9.06
+        },
+        {
+          "x": 309.66,
+          "y": 57.8,
+          "z": -66.89
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_3_d033svarbhanu",
+      "kind": "BossArena",
+      "label": "d033svarbhanu",
+      "position": {
+        "x": 300.11,
+        "y": 55.01,
+        "z": -157.43
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d03vanaspati_b3",
+      "primaryBossDataId": 13291,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 300.11,
+          "y": 55.01,
+          "z": -157.43
+        },
+        "radius": 19.43
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

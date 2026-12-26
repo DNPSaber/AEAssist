@@ -11,14 +11,23 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 65000, 73000);
 
-        plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 12500, windowMs: 2000)
-            .Note("炽焰冲击 (死刑 · 物理/致命) — 提前牵制", "P1 Hot Impact (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p1", "p1_46518_1", TimelineAnchor.Impact, leadMs: 12500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 炽焰冲击（Physical/TankBuster/Lethal）· 提前牵制避开忍者起手结印", "[D1] P1 Hot Impact (Physical TankBuster / Lethal) - Feint (early pre-opener window)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_46525_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("浪顶炽火 (死刑 · 魔法/高伤) — 残影自保", "P1 Flame Floater (Magical Tankbuster / High) - Shade Shift (personal shield)")
+        plan.OnMechanic("p1", "p1_46538_1", TimelineAnchor.Impact, leadMs: 12000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 火浪回切（Magical/Raidwide/High）· 提前残影避开1分钟结印", "[D1] P1 Cutback Blaze (Magical Raidwide / High) - Shade Shift (early personal shield)")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_46538_1", TimelineAnchor.Impact, leadMs: 12000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 火浪回切（Magical/Raidwide/High）· 提前残影避开1分钟结印", "[D2] P1 Cutback Blaze (Magical Raidwide / High) - Shade Shift (early personal shield)")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);

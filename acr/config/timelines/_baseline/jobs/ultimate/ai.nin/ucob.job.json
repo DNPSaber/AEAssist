@@ -22,13 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "UCOB Ninja job timeline covering P1-P5 with 120s/60s burst windows, Physical-only 90s Feint, 120s Shade Shift, and P4 Arm's Length knockback immunity.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.nin ucob timeline to 8-position Pos-based plan (24 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 24
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

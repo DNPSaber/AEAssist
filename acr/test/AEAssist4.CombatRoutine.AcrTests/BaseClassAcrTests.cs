@@ -82,6 +82,14 @@ public sealed class BaseClassAcrTests
                     Assert.Contains(frozen.ActionCatalog.Entries, entry => entry.CanonicalId == hotkey.IconActionId);
                 }
 
+                var duringImmunity = RunSingleAction(frozen, job, ResolverLane.Gcd, gauge: null, mp: 10_000, level: 30, inCombat: true, invincible: true);
+                if (duringImmunity is { } upkeep)
+                {
+                    var entry = Assert.Single(frozen.ActionCatalog.Entries, entry => entry.Key == upkeep);
+                    Assert.Equal(ActionTargetCompatibility.Self, entry.TargetCompatibility);
+                    Assert.False(entry.HasAreaDamage);
+                }
+
                 var action = RunSingleAction(frozen, job, ResolverLane.Gcd, gauge: null, mp: 10_000, level: 30, inCombat: true);
                 Assert.NotNull(action);
             }
@@ -445,7 +453,8 @@ public sealed class BaseClassAcrTests
         uint[]? playerStatuses = null,
         ActionCatalogKey[]? onCooldown = null,
         IReadOnlyDictionary<string, SettingValue>? settings = null,
-        uint selfHp = 100_000)
+        uint selfHp = 100_000,
+        bool invincible = false)
     {
         var harness = new HeadlessCombatHarness { NowMs = 5_000 };
         harness.Gauge = gauge;
@@ -463,7 +472,7 @@ public sealed class BaseClassAcrTests
         harness.Entities.Clear();
         harness.Entities.Add(new EntitySnapshot(
             7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
-            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null));
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null) { IsInvincible = invincible });
         if (playerStatuses is { Length: > 0 })
         {
             foreach (var statusId in playerStatuses)

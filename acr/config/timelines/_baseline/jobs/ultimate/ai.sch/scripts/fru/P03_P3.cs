@@ -12,52 +12,100 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 53172, 68172);
 
-        plan.OnMechanic("p3", "p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 时间压缩·绝（开场致命AOE召唤炽天铺慰藉盾）", "P3 Ultimate Relativity (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields) [opener]")
-            .UseCommand("mit.party.seraph")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40276_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑暗爆炎（连线阶段单保交深谋远虑之策）", "P3 Dark Fire III (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [2 hits]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p3", "p3_40277_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑暗神圣 #1（一运分摊多段伤害交野战治疗阵）", "P3 Unholy Darkness (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40277_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑暗神圣 #3（连续魔法AOE交异想的幻光）", "P3 Unholy Darkness (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 炽天召唤", "[H2] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40277_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 黑暗神圣（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P3 Dark Unholy (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 脉冲星震波（Magical/Raidwide/Lethal）· 异想的幻光", "[H1] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 脉冲星震波 #1（致命全屏AOE交野战治疗阵）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑色光环（致命死刑交深谋远虑之策）", "P3 Black Halo (Physical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p3", "p3_40271_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 启示录黑暗狂水（跑位分摊开疾风怒涛之计）", "P3 Dark Water III (Magical Raidwide / Medium) - Expedient (party mitigation & sprint) [2 hits]")
+
+        plan.OnMechanic("p3_40282_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 脉冲星震波（Magical/Raidwide/Lethal）· 疾风怒涛之计", "[H1] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Expedient")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40182_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 暗夜舞蹈（引导死刑交深谋远虑之策）", "P3 Darkest Dance (Physical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p3", "p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 脉冲星震波 #2（致命全屏AOE交野战治疗阵）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 脉冲星震波（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_40335_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 记忆终结（狂暴读条前召唤炽天铺慰藉盾）", "P3 Memory's End (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields)")
-            .UseCommand("mit.party.seraph")
+
+        plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 黑色光环（Physical/TankBuster/Lethal）· 深谋远虑之策(MT)", "[H1] P3 Black Halo (Physical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 黑色光环（Physical/TankBuster/Lethal）· 生命回生法(MT)", "[H1] P3 Black Halo (Physical TankBuster / Lethal) - Protraction [target=mt]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 黑色光环（Physical/TankBuster/Lethal）· 深谋远虑之策(ST)", "[H2] P3 Black Halo (Physical TankBuster / Lethal) - Excogitation [target=st]")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 黑色光环（Physical/TankBuster/Lethal）· 生命回生法(ST)", "[H2] P3 Black Halo (Physical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 脉冲星震波（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 脉冲星震波（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
     }
 
-    private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.JobGauge?.Scholar is { Aetherflow: > 0 }
             && FrameQuery.Action(in frame, ExcogitationKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsUsable: true } state
             && (state.CooldownRemainingMs ?? 0) <= 0)
         {
-            ctx.InvokeCommand("mit.ally.excogitation");
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+        }
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 }
+            && FrameQuery.Action(in frame, ExcogitationKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsUsable: true } state
+            && (state.CooldownRemainingMs ?? 0) <= 0)
+        {
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
         }
     }
 }

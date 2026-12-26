@@ -348,7 +348,8 @@ internal static class AnalyticRefiner
             ? domain.Arena.SignedDistanceInside(a, applyPlayerInset: false)
             : 0f;
         var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
-        if (floorGrid is not null && !floorGrid.IsSegmentClearOfWalls(a, b))
+        var isEffectiveUnbounded = domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded;
+        if (floorGrid is not null && !floorGrid.IsSegmentClearOfTerrain(a, b, isEffectiveUnbounded, allowExitStartBlocked: !startWalkable))
             return false;
         var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
@@ -523,6 +524,175 @@ internal static class AnalyticRefiner
             }
         }
 
+        return true;
+    }
+
+    /// <summary>仅校验线段在物理地形、场地边界与动态可行走域上是否直线畅通（不检验危险区 SDF，供紧急逃生点防跨崖校验）。</summary>
+    public static bool IsWalkableSegmentClear(
+        in WalkableDomain domain,
+        Vector2 a,
+        Vector2 b,
+        float startTimeSec,
+        float endTimeSec)
+    {
+        var dist = Vector2.Distance(a, b);
+        if (!float.IsFinite(dist))
+            return false;
+
+        var startWalkable = domain.ContainsWalkable(a, startTimeSec);
+        var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
+        var isEffectiveUnbounded = domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded;
+        if (floorGrid is not null && !floorGrid.IsSegmentClearOfTerrain(a, b, isEffectiveUnbounded, allowExitStartBlocked: !startWalkable))
+            return false;
+
+        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
+        var enteredWalkable = startWalkable;
+        var hasBoundedArena = !domain.Arena.IsUnbounded;
+        var prevOutsideSigned = hasBoundedArena
+            ? domain.Arena.SignedDistanceInside(a, applyPlayerInset: false)
+            : 0f;
+        var hasBoundedLearned = !domain.LearnedDeathwall.IsUnbounded;
+        var prevLearnedOutsideSigned = hasBoundedLearned
+            ? domain.LearnedDeathwall.SignedDistanceInside(a, applyPlayerInset: false)
+            : 0f;
+        var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
+
+        for (var s = 0; s <= steps; s++)
+        {
+            var t = s / (float)steps;
+            var p = Vector2.Lerp(a, b, t);
+            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            if (enteredWalkable)
+            {
+                if (!domain.ContainsWalkable(p, evalSec))
+                    return false;
+            }
+            else if (domain.ContainsWalkable(p, evalSec))
+            {
+                enteredWalkable = true;
+                leftBlockedFloor = true;
+            }
+            else
+            {
+                if (s == steps)
+                    return false;
+                if (s > 0)
+                {
+                    if (hasBoundedArena)
+                    {
+                        var curOutsideSigned = domain.Arena.SignedDistanceInside(p, applyPlayerInset: false);
+                        if (curOutsideSigned < prevOutsideSigned - 0.05f)
+                            return false;
+                        prevOutsideSigned = curOutsideSigned;
+                    }
+                    if (hasBoundedLearned)
+                    {
+                        var curLearnedSigned = domain.LearnedDeathwall.SignedDistanceInside(p, applyPlayerInset: false);
+                        if (curLearnedSigned < prevLearnedOutsideSigned - 0.05f)
+                            return false;
+                        prevLearnedOutsideSigned = curLearnedSigned;
+                    }
+                    if (floorGrid is not null)
+                    {
+                        var cellState = floorGrid.GetCellState(p);
+                        if (cellState == DynamicFloorCellState.Blocked)
+                        {
+                            if (leftBlockedFloor)
+                                return false;
+                        }
+                        else
+                        {
+                            leftBlockedFloor = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>沿 <paramref name="a"/> 指向 <paramref name="b"/> 的直线裁剪至首个物理悬崖/阻断格前的最远畅通可行走点。</summary>
+    public static bool TryClampSegmentToWalkable(
+        in WalkableDomain domain,
+        Vector2 a,
+        Vector2 b,
+        float startTimeSec,
+        float endTimeSec,
+        out Vector2 clamped)
+    {
+        if (!float.IsFinite(a.X) || !float.IsFinite(a.Y) || !float.IsFinite(b.X) || !float.IsFinite(b.Y))
+        {
+            clamped = a;
+            return false;
+        }
+
+        var startWalkable = domain.ContainsWalkable(a, startTimeSec);
+        if (!startWalkable)
+        {
+            var cand = domain.ClampWalkable(b, endTimeSec);
+            if (domain.ContainsWalkable(cand, endTimeSec)
+                && IsWalkableSegmentClear(in domain, a, cand, startTimeSec, endTimeSec))
+            {
+                clamped = cand;
+                return true;
+            }
+
+            clamped = a;
+            return false;
+        }
+
+        var dist = Vector2.Distance(a, b);
+        if (dist <= 1e-4f)
+        {
+            clamped = a;
+            return true;
+        }
+
+        var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
+        var isEffectiveUnbounded = domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded;
+        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
+        var lastGoodT = 0f;
+        var lastGoodPt = a;
+
+        for (var s = 1; s <= steps; s++)
+        {
+            var t = s / (float)steps;
+            var p = Vector2.Lerp(a, b, t);
+            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var stepOk = domain.ContainsWalkable(p, evalSec)
+                && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, p, isEffectiveUnbounded, allowExitStartBlocked: false));
+            if (stepOk)
+            {
+                lastGoodT = t;
+                lastGoodPt = p;
+                continue;
+            }
+
+            // 在最后一个可行走点与首个失败采样点间二分精修 4 次，贴近有效台面内缘而不越界。
+            var lo = lastGoodT;
+            var hi = t;
+            for (var iter = 0; iter < 4; iter++)
+            {
+                var mid = (lo + hi) * 0.5f;
+                var midPt = Vector2.Lerp(a, b, mid);
+                var midSec = startTimeSec + ((endTimeSec - startTimeSec) * mid);
+                var midOk = domain.ContainsWalkable(midPt, midSec)
+                    && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, midPt, isEffectiveUnbounded, allowExitStartBlocked: false));
+                if (midOk)
+                {
+                    lo = mid;
+                    lastGoodPt = midPt;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+            break;
+        }
+
+        clamped = lastGoodPt;
         return true;
     }
 

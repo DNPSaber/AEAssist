@@ -25,12 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "UWU Sage timeline covering P1-P9 with 30s Kerachole / 45s Taurochole / 120s Haima / 120s Panhaima / 120s Holos / 180s Philosophia / 120s Surecast and P8 unordered primal roulette flag guard.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.sge (healer) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/sage.json"
-      ]
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

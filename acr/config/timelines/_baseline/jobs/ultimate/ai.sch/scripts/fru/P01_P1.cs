@@ -15,50 +15,112 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
-        plan.OnMechanic("p1", "p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪雷（起手高伤分摊交野战治疗阵）", "P1 Sinsmite (Magical Multi-Hit / High) - Sacred Soil (party 10% mitigation & regen) [opener, 8 hits]")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd()
-            .Confirm("sacred-soil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1", "p1_40149_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 罪雷（召唤炽天铺慰藉盾）", "P1 Sinsmite (Magical Multi-Hit / High) - Summon Seraph (party Consolation shields) [8 hits]")
-            .UseCommand("mit.party.seraph")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻 #1（致命死刑交深谋远虑之策）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [tank swap]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p1", "p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光 #1（致命全屏AOE交野战治疗阵）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 罪雷（Magical/MultiHit/High）· 野战治疗阵", "[H1] P1 Sinsmite (Magical MultiHit / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40156_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪烈焰（多段魔法分摊交异想的幻光）", "P1 Sinblaze (Magical Multi-Hit / High) - Fey Illumination (party magic mitigation & heal boost) [2 hits]")
+
+        plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 罪雷（Magical/MultiHit/High）· 野战治疗阵", "[H2] P1 Sinsmite (Magical MultiHit / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 深谋远虑之策(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 生命回生法(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Protraction [target=mt]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 深谋远虑之策(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Excogitation [target=st]")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 生命回生法(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 异想的幻光", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40142_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪雷连击（死刑交生命回生法）", "P1 Sinsmite (Magical Tankbuster / High) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光 #2（致命全屏AOE交野战治疗阵）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40170_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 光焰圆光 #2（转火跑位开疾风怒涛之计）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 疾风怒涛之计", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Expedient")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_40168_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻 #2（致命死刑交深谋远虑之策）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [tank swap]")
-            .Run(TryExcogitation);
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 炽天附体", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Seraphism")
+            .UseCommand("mit.party.seraphism")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 炽天附体", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Seraphism")
+            .UseCommand("mit.party.seraphism")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 炽天召唤", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
     }
 
-    private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.JobGauge?.Scholar is { Aetherflow: > 0 }
             && FrameQuery.Action(in frame, ExcogitationKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsUsable: true } state
             && (state.CooldownRemainingMs ?? 0) <= 0)
         {
-            ctx.InvokeCommand("mit.ally.excogitation");
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+        }
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 }
+            && FrameQuery.Action(in frame, ExcogitationKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsUsable: true } state
+            && (state.CooldownRemainingMs ?? 0) <= 0)
+        {
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
         }
     }
 }

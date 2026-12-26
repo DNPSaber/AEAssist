@@ -19,70 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 AllowBurstWindow segments across p1-p4 (120s/60s cycles) avoiding p1/p2 untargetable downtime.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.pct) to full Pos-based schedule covering [D4] (7 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/pictomancer.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 7,
+        "positions": [
+          "D4"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 6 party mitigation watches (3x mit.party.addle on Lethal Magical Raidwides, 3x mit.party.tempera_grassa on High Magical MultiHit/Raidwides) with verified CD margins.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts (TimelineScripts.Ex75.Pictomancer) covering p1-p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.pct.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle reserved for Lethal p1_50044_1 and Tempera Grassa on CD for High Raidwide '集束波动' (p1@123269ms).",
-      "currentDefault": "Left uncovered; rely on co-caster/melee/healer mitigation."
-    },
-    {
-      "id": "uncovered-p1_50049_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle from p1_50044_1 (15s duration) overlaps Lethal Raidwide '流星雨' (p1@136673ms) in practice, though watch targets p1_50044_1.",
-      "currentDefault": "Covered in practice by p1_50044_1 Addle window; no separate watch needed."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Tempera Grassa on CD from p3_49972_1 and Addle reserved for Lethal p3_49984_1 during High Raidwide '暗影神圣' (p3@66467ms).",
-      "currentDefault": "Left uncovered; rely on co-caster/melee/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle on CD from p3_49984_1 and Tempera Grassa on CD from p3_49972_1 during High MultiHit '零次元' (p3@99527ms).",
-      "currentDefault": "Left uncovered; rely on co-caster/melee/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle on CD from p3_49984_1 and Tempera Grassa on CD from p3_49972_1 during High MultiHit '核心熔毁' (p3@119157ms).",
-      "currentDefault": "Left uncovered; rely on co-caster/melee/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle on CD from p3_49984_1 and Tempera Grassa reserved for syncPoint '至高无上' p3_49972_2 during High MultiHit '爆炸' (p3@147760ms).",
-      "currentDefault": "Left uncovered; rely on co-caster/melee/healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

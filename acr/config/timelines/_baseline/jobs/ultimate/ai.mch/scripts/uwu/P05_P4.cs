@@ -10,8 +10,9 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p4", 25_384, 45_521);
 
-        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 究极（转场致命AOE交策动）", "P4 Ultima (Magical Raidwide / Lethal) - Tactician (party mitigation) [intermission]")
+        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 究极 · 策动", "[D3] Ultima - mit.party.tactician")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd();
     }

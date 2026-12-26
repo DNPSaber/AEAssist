@@ -20,45 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to ex74 encounter schedule (territoryId=1308, 5 phases p1..p5, 515000ms).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 57 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
+        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 9 burst windows (4 minor) and 1 downtime hold aligned with Paladin 60s/120s FoF cycle.",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Refined phase-scoped mitigation watches with Physical/Magical checks, Reprisal on P3 Shockwave and P5 Fall, Passage of Arms on P4 Derailment Smash, and verified actionKey confirmations.",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.pld.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 57,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-medium-knockback",
-      "detail": "Arm's Length (120s CD) is still on cooldown from p1_45670_1 (19s earlier) for Medium Knockback '超增压抽雾' (p1@33999ms).",
-      "currentDefault": "Resolve via positioning/knockback angle or co-tank/healer rescue."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-medium-knockback",
-      "detail": "Arm's Length (120s CD) is still on cooldown from p1_45670_1 (~86.6s elapsed) for Medium Knockback '雷转质射线' (p3@7293ms).",
-      "currentDefault": "Resolve via knockback direction/positioning."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

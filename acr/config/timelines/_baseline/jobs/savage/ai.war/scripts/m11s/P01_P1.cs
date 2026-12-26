@@ -12,12 +12,26 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (致死物理全屏AOE) · 雪仇团减", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 天顶的主宰 · 雪仇团减", "[MT] P1 Crown of Arcadia - Reprisal (party mit)")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("重打击与重斩波 (高伤物理连击AOE) · 摆脱团队护盾", "P1 Heavy Weight (Physical Raidwide / High) - Shake It Off (party shield)")
+        plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 天顶的主宰 · 摆脱群盾", "[MT] P1 Crown of Arcadia - Shake It Off (party shield)")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 重打击 · 雪仇团减", "[ST] P1 Heavy Weight - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 重打击 · 摆脱群盾", "[ST] P1 Heavy Weight - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);

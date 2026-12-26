@@ -18,39 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows (8 minor across branches) in P1-P3 aligned to 120s/60s Reaper cycle with zero downtime overlap.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/reaper.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Covered Lethal/High Magical Raidwides across P1/P2/P3 with Arcane Crest (30s CD, respecting both p1->p2 and p1->p3 shortest-path transitions), P2 Knockback with Arm's Length (120s CD), and P3 Physical TankBusters with Feint (90s CD), all with single-cast Confirm.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D1+D2 staggered Feint, zero personal mit on TankBusters); 26 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/reaper.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rpr.json"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts (P01_P1..P03_P3) in TimelineScripts.M12S.Reaper.",
-      "sources": [
-        "acr/config/timelines/_baseline/jobs/savage/ai.rpr/m12s.job.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 26,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-magical-mechanics",
-      "kind": "job-kit-limit",
-      "detail": "P1/P2 have exclusively Magical Raidwides/TankBusters (except P2 knockback) and Feint only covers Physical damage in reaper.json; tightly spaced Magical Raidwides fall within Arcane Crest 30s CD.",
-      "currentDefault": "Prioritized Lethal Raidwides and phase-entry readiness across p1->p2 and p1->p3 branches; remaining hits rely on party mitigation."
-    }
-  ]
+  "unresolved": []
 }

@@ -506,6 +506,9 @@ internal static class WorldHintsAndEdgeLogSystem
         (result.PlanNeedsMove || result.NeedsMove || result.Regime != CasterMovementRegime.TurretHold)
         && Vector2.Distance(result.TargetPoint, stationCenterXZ) > effectiveRadiusYalms;
 
+    internal static bool IsLandingWalkable(in WalkableDomain domain, Vector2 point, float timeSec, bool isBlink) =>
+        isBlink ? domain.ContainsWalkable(point, timeSec) : domain.ContainsConfirmedSlideLanding(point, timeSec);
+
     /// <summary>
     /// 评估位移/瞬移线段安全性（修复 P1 #5）：
     /// 严格分离「穿越路径时间窗（短）」与「落点驻留时间窗（<paramref name="landingToSec"/>）」，
@@ -523,7 +526,7 @@ internal static class WorldHintsAndEdgeLogSystem
         float snapshotCushionSec = 0f,
         bool isBlink = false)
     {
-        if (!domain.ContainsWalkable(endXZ, fromSec) || !domain.ContainsWalkable(endXZ, landingToSec))
+        if (!IsLandingWalkable(in domain, endXZ, fromSec, isBlink) || !IsLandingWalkable(in domain, endXZ, landingToSec, isBlink))
             return false;
 
         // 1. 落点在完整驻留窗 [fromSec, landingToSec] 内校验未来塌陷与危险覆盖。
@@ -531,7 +534,7 @@ internal static class WorldHintsAndEdgeLogSystem
         for (var ti = 1; ti <= timeSteps; ti++)
         {
             var tCheck = fromSec + ((landingToSec - fromSec) * (ti / (float)timeSteps));
-            if (!domain.ContainsWalkable(endXZ, tCheck))
+            if (!IsLandingWalkable(in domain, endXZ, tCheck, isBlink))
                 return false;
         }
         if (EvaluateMinHazardSdfOverWindow(hazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) < 0f)

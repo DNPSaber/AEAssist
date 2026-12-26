@@ -4,8 +4,6 @@ namespace TimelineScripts.Tea.Dragoon;
 
 public sealed class P04_P4Script : ITimelineJobScript
 {
-    private static readonly ActionCatalogKey FeintKey = new("feint");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -13,15 +11,14 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 8833, 68430);
         plan.AllowBurstWindow("p4", 68430, 88430);
 
-    }
+        plan.OnMechanic("p4_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 阿尔法之剑（Physical/Knockback/High）· 防击退 · 运动会防击退（按数字号时机微调）", "[D1] P4 Alpha Sword (Physical Knockback / High) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
 
-    private static void TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.HasAttackableTarget(in frame)
-            && FrameQuery.Action(in frame, FeintKey) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsOffCooldown: true } state
-            && (state.CooldownRemainingMs ?? 0) <= 0)
-        {
-            ctx.InvokeCommand("mit.party.feint");
-        }
+        plan.OnMechanic("p4_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 阿尔法之剑（Physical/Knockback/High）· 防击退 · 运动会防击退（按数字号时机微调）", "[D2] P4 Alpha Sword (Physical Knockback / High) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
     }
 }

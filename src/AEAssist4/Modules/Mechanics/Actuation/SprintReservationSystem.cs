@@ -292,7 +292,7 @@ internal static class SprintReservationSystem
             return false;
 
         var role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
-        var hasAttackableTarget = FrameQuery.HasAttackableTarget(in frame);
+        var hasAttackableTarget = FrameQuery.HasAttackableTarget(in frame, includeInvincible: true);
         var meleeUptimeBenefit = (role is JobRole.MeleeDps or JobRole.Tank
                 || goal.Kind is GoalKind.MeleeTargetRing or GoalKind.PositionalSector)
             && hasAttackableTarget;

@@ -45,7 +45,7 @@
 
 ## 验证
 
-- `NoWarn`：`AEAS0001`、`RS1033`、`RS2008`、`RS1036`；规则变更须 `-t:Rebuild`。
+- `NoWarn`：`AEAS0001`、`RS1033`、`RS2008`、`RS1036`；`AEAS0001`–`0015` 均为 `Error` 级别且 3 个源生成器均为 `IIncrementalGenerator`，源码变更与分析器 DLL 变更都会触发增量 `CoreCompile` 重跑（仅核查非 Error 警告基线或排查 `VBCSCompiler` 缓存异常时才需 `-t:Rebuild` / `dotnet build-server shutdown`）。
 - 测试目录：`test/AEAssist4.CombatRoutine.Tests/Analyzers/`（含 `NoFirstSlotStatusQueryAnalyzerTests` 与 `IncrementalGeneratorsTests`）。
 
 ```powershell

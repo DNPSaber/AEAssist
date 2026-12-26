@@ -455,8 +455,7 @@ public sealed class AcrStructureRefactorTests
         Assert.Null(timelineActive.ExpectedInMs);
     }
 
-    [Fact]
-    public void TankDungeonEnmityHandlesPullProvokeDebounceAndPaladinPassageHold()
+    private static (TankEnmitySpec Spec, ResolverContext Context, CombatFrame Frame) WarriorPullScenario()
     {
         var warSpec = new TankEnmitySpec(
             JobId.Warrior,
@@ -498,6 +497,55 @@ public sealed class AcrStructureRefactorTests
                 ReadyState(WarriorActions.Provoke, WarriorActions.Provoke.CanonicalId),
             },
         };
+        return (warSpec, context, pullFrame);
+    }
+
+    [Fact]
+    public void TankDungeonEnmitySkipsInvincibleAttackTargetsButStillProvokes()
+    {
+        var (spec, context, frame) = WarriorPullScenario();
+        var far = frame.Entities.Span[0];
+        var near = HostileEntity(21, new(0, 0, 2)) with { IsBoss = false, IsDummy = false, IsInvincible = true };
+        var invinciblePack = frame with
+        {
+            Entities = new[] { near, far with { IsInvincible = true } },
+            EnemyList = new(Availability.Available, new[] { new EnemyListEntry(near.ObjectId, 50) { HasTopEnmity = false } }),
+        };
+
+        Assert.Equal(ResolverOutcome.NoDecision, TankDungeonEnmity.Gcd(new CountingCombatFrame(invinciblePack), context, in spec).Outcome);
+        var meleeOnly = invinciblePack with { ActionStates = new[] { ReadyState(WarriorActions.HeavySwing, WarriorActions.HeavySwing.CanonicalId) } };
+        Assert.Equal(ResolverOutcome.NoDecision, TankDungeonEnmity.Gcd(new CountingCombatFrame(meleeOnly), context, in spec).Outcome);
+
+        var provoke = TankDungeonEnmity.Pull(new CountingCombatFrame(invinciblePack), context, in spec);
+        Assert.Equal(ResolverOutcome.Execute, provoke.Outcome);
+        Assert.Equal(WarriorActions.Provoke.Key, provoke.Intent.ActionKey);
+        Assert.Equal(ActionTarget.ForObjectId(near.ObjectId), provoke.Intent.Target);
+        Assert.True(provoke.Intent.AllowInvincibleTarget);
+
+        var mixed = invinciblePack with { Entities = new[] { near, far } };
+        var attack = TankDungeonEnmity.Pull(new CountingCombatFrame(mixed), context, in spec);
+        Assert.Equal(ResolverOutcome.Execute, attack.Outcome);
+        Assert.Equal(WarriorActions.Tomahawk.Key, attack.Intent.ActionKey);
+        Assert.Equal(ActionTarget.ForObjectId(far.ObjectId), attack.Intent.Target);
+        Assert.False(attack.Intent.AllowInvincibleTarget);
+
+        var owned = mixed with
+        {
+            CurrentTarget = new(null),
+            Entities = new[] { near, far with { InCombat = true } },
+            EnemyList = new(Availability.Available, new[]
+            {
+                new EnemyListEntry(near.ObjectId, 100) { HasTopEnmity = true },
+                new EnemyListEntry(far.ObjectId, 100) { HasTopEnmity = true },
+            }),
+        };
+        Assert.Equal(far.ObjectId, TankDungeonEnmity.OwnedTarget(new CountingCombatFrame(owned), context, in spec)?.ObjectId);
+    }
+
+    [Fact]
+    public void TankDungeonEnmityHandlesPullProvokeDebounceAndPaladinPassageHold()
+    {
+        var (warSpec, context, pullFrame) = WarriorPullScenario();
         var pullCounter = new CountingCombatFrame(pullFrame);
         var pullResult = TankDungeonEnmity.Pull(pullCounter, context, in warSpec);
         Assert.Equal(ResolverOutcome.Execute, pullResult.Outcome);

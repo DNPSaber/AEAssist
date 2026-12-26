@@ -12,8 +12,10 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.AllowBurstWindow("p5-end", 77913, 81430);
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5-End 神圣审判（过场致命全屏AOE开神圣幕帘）", "P5-End Divine Judgment (Magical Raidwide / Lethal) - Divine Veil (party shield)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-END 神圣审判（Magical/Raidwide/Lethal）· 圣光幕帘 · 错峰90s团减", "[MT] P5-END Divine Judgment (Magical Raidwide / Lethal) - Divine Veil - staggered 90s party mit")
             .UseCommand("mit.party.divine_veil")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
     }
 }

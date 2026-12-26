@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/PictomancerAI/PictomancerAI.dll。 -->
     <AssemblyName>PictomancerAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)PictomancerAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 绘灵法师不装载规划内核；宿主对象与职业事实都不复制进包目录。 -->

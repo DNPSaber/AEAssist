@@ -4,6 +4,9 @@ namespace TimelineScripts.Ucob.Ninja;
 
 public sealed class P07_P5Script : ITimelineJobScript
 {
+    private const uint MudraStatusId = 496;
+    private const uint TenChiJinStatusId = 1186;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p5");
@@ -14,10 +17,23 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 190_606, 205_606);
         plan.AllowBurstWindow("p5", 250_606, 258_606);
 
-        plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 无尽顿悟（二轮致命全屏分摊交残影）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P5 无尽顿悟（AOE避开结印）· 残影", "[D1] P5 Morn Afah (AoE, avoid Mudra) - Shade Shift")
+            .Poll(TryUseShadeShift);
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P5 无尽顿悟（AOE避开结印）· 残影", "[D2] P5 Morn Afah (AoE, avoid Mudra) - Shade Shift")
+            .Poll(TryUseShadeShift);
+    }
+
+    private static bool TryUseShadeShift(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.HasPlayerStatus(MudraStatusId) || frame.HasPlayerStatus(TenChiJinStatusId))
+            return false;
+
+        ctx.InvokeCommand("mit.self.shade_shift");
+        return true;
     }
 }

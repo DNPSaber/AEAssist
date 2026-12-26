@@ -20,64 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按武士 60s 小爆发 / 120s 大爆发与 0/6 分钟药水节奏排布 11 个允许爆发窗口与 1 个上天停手禁用窗口，零停手重叠。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 8 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "牵制仅绑定物理 Lethal 机制（P1 无控急行、P3 无尽狂奔、P5 脱轨捶打），亲疏自行绑定 P1 超增压急行击退，天眼通优先覆盖致命/高危全屏、多段及死刑事件，所有直接指令均配置单次施法确认。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "5 个分阶段 C# 脚本（TimelineScripts.Ex74.Samurai）覆盖 p1-p5 全阶段。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 超增压抽雾 (p1_45677_1, Medium Physical Knockback @ 33999ms) 时亲疏自行仍在 120s 冷却中。",
-      "currentDefault": "依赖搭档或防击退外走位处理。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 雷转质射线 (p3_45681_1, Medium Magical Knockback @ 7293ms) 时亲疏自行仍在 120s 冷却中。",
-      "currentDefault": "走位或由队友辅助处理击退。"
-    },
-    {
-      "id": "uncovered-p3_45715_3",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 雷电爆发 (p3_45715_3, Lethal Magical TankBuster @ 162025ms) 距离 P3 冲击波 (152528ms) 仅约 10s，天眼通在冷却中且牵制不作用于魔法伤害。",
-      "currentDefault": "由坦克与治疗减伤处理死刑。"
-    },
-    {
-      "id": "uncovered-p5_45715_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 雷电爆发 (p5_45715_1, Lethal Magical TankBuster @ 56730ms) 距离 P5 第二次掉落 (45655ms/impact 50655ms) 约 6.6s，天眼通在冷却中。",
-      "currentDefault": "优先天眼通覆盖全团多段掉落，死刑交由坦克处理。"
-    },
-    {
-      "id": "uncovered-p5_45706_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 脱轨捶打第一段 (p5_45706_2, High Physical TankBuster @ 83985ms) 与第二段 Lethal (87905ms) 间隔 3.9s，牵制尚在冷却，天眼通优先覆盖第二段 Lethal。",
-      "currentDefault": "由坦克减伤覆盖第一段。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

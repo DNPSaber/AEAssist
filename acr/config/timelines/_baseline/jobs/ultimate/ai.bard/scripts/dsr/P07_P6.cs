@@ -12,25 +12,24 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回 #1（双龙第一轮全屏分摊交大地神增疗）", "P6 Akh Afah (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")
-            .UseCommand("mit.party.natures_minne")
-            .RetryUntilWindowEnd()
-            .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回 #2（双龙第二轮全屏分摊交行吟）", "P6 Akh Afah (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 无尽轮回（Magical/Raidwide/Lethal）· 行吟 · 远敏90s团减", "[D3] P6 Akh Afah (Magical Raidwide / Lethal) - Troubadour - ranged 90s party mit")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_28903_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 空降（俯冲后转场AOE交大地神增疗）", "P6 Touchdown (Physical Raidwide / High) - Nature's Minne (party healing boost) [intermission, 2 hits]")
+        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 无尽轮回（Magical/Raidwide/Lethal）· 大地神的抒情恋歌", "[D3] P6 Akh Afah (Magical Raidwide / Lethal) - Nature's Minne")
             .UseCommand("mit.party.natures_minne")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 异史终结（进P7前致命AOE交行吟）", "P6 Alternative End (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 圣力俯冲（Magical/Raidwide/Lethal）· 行吟 · 远敏90s团减", "[D3] P6 Cauterize (Magical Raidwide / Lethal) - Troubadour - ranged 90s party mit")
             .UseCommand("mit.party.troubadour")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

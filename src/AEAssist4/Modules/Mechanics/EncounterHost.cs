@@ -85,6 +85,7 @@ public sealed class EncounterHost : IDisposable
     private string _lastScriptError = string.Empty;
     private int _lastScriptState;
     private float _lastEncounterTimeOffsetSec;
+    private uint _lastLoggedMissTerritoryId;
     private PendingCompileLog? _pendingCompileLog;
     private bool _disposed;
 
@@ -180,7 +181,10 @@ public sealed class EncounterHost : IDisposable
         var hasBundled = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory) && Directory.Exists(_bundledDutiesDirectory);
         var hasUser = !string.IsNullOrWhiteSpace(_dutiesDirectory) && Directory.Exists(_dutiesDirectory);
         if (!hasBundled && !hasUser)
+        {
+            CoreLogger.Warning($"Duties catalog directory not found: dir='{_dutiesDirectory ?? "-"}', bundled='{_bundledDutiesDirectory ?? "-"}'.");
             return;
+        }
 
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         var report = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
@@ -195,8 +199,10 @@ public sealed class EncounterHost : IDisposable
             kind: "catalog",
             error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
             src: nameof(EncounterHost));
-        if (!report.IsSuccess)
-            CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) from {_dutiesDirectory ?? _bundledDutiesDirectory}.");
+        if (report.IsSuccess)
+            CoreLogger.Info($"Duties catalog loaded: count={report.LoadedDutyCount}, dir='{_dutiesDirectory ?? _bundledDutiesDirectory}', bundled='{_bundledDutiesDirectory ?? "-"}'.");
+        else
+            CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) (count={report.LoadedDutyCount}) from {_dutiesDirectory ?? _bundledDutiesDirectory}.");
     }
 
     /// <summary>Reloads the duty catalog explicitly (e.g. from UI button).</summary>
@@ -221,6 +227,7 @@ public sealed class EncounterHost : IDisposable
             error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
             src: nameof(EncounterHost));
         _activeTerritoryId = 0u;
+        _lastLoggedMissTerritoryId = 0u;
         _prewarmedSessionUnbound = false;
         DisposeActiveScript();
         _lastActiveModule = null;
@@ -376,6 +383,7 @@ public sealed class EncounterHost : IDisposable
         _prewarmedSessionUnbound = false;
         Interlocked.Exchange(ref _pendingCompileLog, null);
         _activeTerritoryId = 0u;
+        _lastLoggedMissTerritoryId = 0u;
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
         _lastActiveModule = null;
@@ -427,7 +435,16 @@ public sealed class EncounterHost : IDisposable
         _runState.ResetRun();
 
         if (territoryId == 0u || !_catalog.TryGetByTerritoryId(territoryId, out var bundle))
+        {
+            if (territoryId != 0u && _lastLoggedMissTerritoryId != territoryId)
+            {
+                _lastLoggedMissTerritoryId = territoryId;
+                CoreLogger.Info($"No encounter script registered for TerritoryId={territoryId} (catalogCount={_catalog.Count}, dutiesDir='{_dutiesDirectory ?? _bundledDutiesDirectory ?? "-"}').");
+            }
             return;
+        }
+
+        _lastLoggedMissTerritoryId = 0u;
 
         bundle.EnsureAssetsLoaded();
         _activeDutyKey = bundle.DutyKey;
@@ -504,7 +521,13 @@ public sealed class EncounterHost : IDisposable
         if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledDutiesDir))
             scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey, effectiveScriptDir);
         if (scriptPaths.Length == 0)
+        {
+            var missingMsg = $"Encounter script files missing for dutyKey='{dutyKey}' (TerritoryId={territoryId}, scriptDir='{effectiveScriptDir}', dutiesDir='{writableDutiesDir ?? bundledDutiesDir ?? "-"}').";
+            CoreLogger.Warning(missingMsg);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
+            Volatile.Write(ref _lastScriptError, missingMsg);
             return;
+        }
 
         long generation;
         lock (_scriptSwapLock)

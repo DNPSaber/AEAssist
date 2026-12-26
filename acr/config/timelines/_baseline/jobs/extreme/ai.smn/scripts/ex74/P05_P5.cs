@@ -12,10 +12,15 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 74333, 82333);
         plan.AllowBurstWindow("p5", 136718, 154718);
 
-        plan.OnMechanic("p5_45707_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("脱轨捶打 (死刑/致命物理) - 爆发前开启守护之光(持续覆盖掉落)", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Radiant Aegis (personal shield)")
+        plan.OnMechanic("p5", "p5_45669_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 掉落 (物理2连全屏/高伤) · 守护之光AoE护盾", "[D4] P5 Plummet (Physical Raidwide/High, 2 hits) - Radiant Aegis (AoE)")
             .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd()
-            .Confirm("radiant-aegis", timeoutMs: 4000, phaseBound: true);
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p5", "p5_45669_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 掉落 (物理多段/轻伤) · 守护之光AoE护盾", "[D4] P5 Plummet (Physical MultiHit/Low) - Radiant Aegis (AoE)")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

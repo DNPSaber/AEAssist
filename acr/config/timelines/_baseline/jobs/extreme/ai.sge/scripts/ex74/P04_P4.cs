@@ -10,18 +10,25 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p4", 0, 10088);
 
-        plan.OnMechanic("p4_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打前两段（MultiHit/Medium）：提前开启智慧之爱加强后续团血恢复", "P4 Derailment Siege (Physical Multi-Hit / Medium) - Philosophia (party healing boost & HoT) [2 hits]")
-            .UseCommand("mit.party.philosophia")
-            .RetryUntilWindowEnd()
-            .Confirm("philosophia", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打尾段（Raidwide/High）：开启坚角清汁覆盖高伤全屏AOE", "P4 Derailment Siege (Physical Raidwide / High) - Kerachole (party 10% mitigation & regen) [finale]")
+        plan.OnMechanic("p4", "p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 脱轨捶打 (物理全屏/高伤) · 坚角清汁10%团减", "[H1] P4 Derailment Siege (Physical Raidwide/High) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 末段雷电爆发（TankBuster/Lethal）：白牛清汁单减应对致死死刑", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole")
+        plan.OnMechanic("p4", "p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 脱轨捶打 (物理全屏/高伤) · 坚角清汁10%团减", "[H2] P4 Derailment Siege (Physical Raidwide/High) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(MT)", "[H1] P4 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷电爆发 (魔法2连死刑/致命) · 白牛清汁(ST)", "[H2] P4 Lightning Burst (Magical TB/Lethal, 2 hits) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

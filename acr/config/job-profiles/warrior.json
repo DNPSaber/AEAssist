@@ -110,6 +110,26 @@
       "effectiveAgainst": ["Knockback"],
       "priority": 10,
       "exclusivityGroup": null
+    },
+    {
+      "command": "util.provoke",
+      "actionKey": "provoke",
+      "cooldownMs": 30000,
+      "durationMs": 0,
+      "leadMs": 1500,
+      "scope": "utility",
+      "effectiveAgainst": [],
+      "priority": 10
+    },
+    {
+      "command": "ShirkOtherTank",
+      "actionKey": "shirk",
+      "cooldownMs": 120000,
+      "durationMs": 0,
+      "leadMs": 500,
+      "scope": "utility",
+      "effectiveAgainst": [],
+      "priority": 10
     }
   ]
 }

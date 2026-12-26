@@ -22,19 +22,27 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to tea.encounter.json (territoryId=887, encounterHash=41fe8ae2b97a0747) across 7 phase scripts.",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D4 (11 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 11,
+        "positions": [
+          "D4"
+        ],
+        "swapWatchCount": 0
+      }
     },
     {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s + Surecast 120s).",
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Pictomancer covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
       "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
       ],
       "metrics": null
     }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Mechanics;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
@@ -372,6 +373,30 @@ public sealed class Ex73EncounterScriptRegressionTests
             Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
             Assert.Equal(18f, sink.ArenaBounds.Param1);
             Assert.Equal(15f, sink.ArenaBounds.Param2);
+
+            var grid = new DynamicFloorGrid();
+            var collision = new MockMemApiCollision { IsAvailable = true };
+            collision.SetArenaFloor(ArenaBounds.CreateRect(Vector2.Zero, 40f, 40f));
+            var validator = new ArenaPhysicsValidator();
+            var pipeline = new EncounterPerceptionPipeline(
+                config, host, new AutoHazardSensor(new MockMemApiData()),
+                dynamicFloorSampler: new DynamicFloorSampler(collision, grid),
+                arenaPhysicsValidator: validator);
+            for (var i = 0; i < 100; i++)
+            {
+                var otherRoom = frame with
+                {
+                    Header = new CombatFrameHeader(2_000L + i * 100L, 7777u, 1UL),
+                    Encounter = frame.Encounter with { InBossBattle = true, InCombat = true },
+                    Player = frame.Player with { PositionYalms = Vector3.Zero }
+                };
+                pipeline.EnsurePerceivedForFrame(in otherRoom);
+            }
+            Assert.True(grid.HasCompletedInitialScan);
+            Assert.Equal(DynamicFloorCellState.Walkable, grid.GetCellState(Vector2.Zero));
+            Assert.True(pipeline.ArenaGate.IsBossEngaged);
+            Assert.False(pipeline.LastArenaGateAllows);
+            Assert.Equal(0, validator.MismatchCount);
         }
         finally
         {

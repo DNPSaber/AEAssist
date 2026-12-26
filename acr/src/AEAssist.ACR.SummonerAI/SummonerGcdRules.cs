@@ -327,7 +327,6 @@ internal static class SummonerGcdRules
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
             && ctx.Level >= SearingLightLevel
-            && !ctx.WaitForAllySearing
             && ctx.SearingCd is > 0 && ctx.SearingCd <= demiWaitSearingMs
             && raidBuffLeft > ctx.SearingCd + 2_500;
         if (waitForSearing && !ctx.CannotHardcast)

@@ -15,49 +15,202 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 317913, 332913);
         plan.AllowBurstWindow("p6", 374579, 382579);
 
-
-
-
-        plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 污名神判（α收尾高伤死刑开复仇）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Damnation (major personal mitigation) [finale]")
-            .UseCommand("mit.self.vengeance")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚（首轮致命死刑开铁壁）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 诛罚（首轮致命死刑补原初的勇猛）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 加重诛罚（二轮致命死刑开铁壁）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 加重诛罚（二轮致命死刑补原初的勇猛）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连（圣魂致命分摊AOE交雪仇）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 群体断罪（Magical/MultiHit/Low）· 雪仇 · 错峰雪仇", "[MT] P6 Collective Reprobation (Magical MultiHit / Low) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 加重诛罚（三轮致命死刑开原初的勇猛）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连（狂暴前二轮致命分摊AOE交摆脱护盾）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Shake It Off (party shield)")
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 群体断罪（Magical/MultiHit/Low）· 摆脱 · 错峰90s团减", "[MT] P6 Collective Reprobation (Magical MultiHit / Low) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 连带神判（Magical/Raidwide/High）· 摆脱 · 错峰90s团减", "[ST] P6 Plaint of Solidarity (Magical Raidwide / High) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/High）· 铁壁", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / High) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/High）· 原初的血气 · Lv80为原初的直觉", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / High) - Bloodwhetting - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/High）· 原初的血气 · Lv80为原初的直觉", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / High) - Bloodwhetting - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 复仇/戮罪", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Vengeance/Damnation")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给ST（受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to ST (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 铁壁", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 复仇/戮罪", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Vengeance/Damnation")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 连带神判（Magical/Raidwide/High）· 摆脱 · 错峰90s团减", "[MT] P6 Plaint of Solidarity (Magical Raidwide / High) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌逃课 #2", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Rampart - optional invuln #2")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌逃课 #2 · Lv80为原初的直觉", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln #2 - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌逃课 #2 · Lv80为原初的直觉", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln #2 - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 2900, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 1300, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给MT（受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to MT (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 株连（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 株连（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P6 Irresistible Grace (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 复仇/戮罪 · 可选无敌逃课 #3", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Vengeance/Damnation - optional invuln #3")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌逃课 #3 · Lv80为原初的直觉", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln #3 - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌逃课 #3", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Rampart - optional invuln #3")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 复仇/戮罪 · 可选无敌逃课 #3", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Vengeance/Damnation - optional invuln #3")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌逃课 #3 · Lv80为原初的直觉", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln #3 - Lv80: Raw Intuition")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给ST（受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to ST (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 株连（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P6 Irresistible Grace (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 株连（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
+    }
+
+    private static void TrySwapShirk(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("ShirkOtherTank");
     }
 }

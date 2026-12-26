@@ -13,19 +13,8 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 52656, 60656);
 
         plan.OnMechanic("p2_11095_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 火神爆裂（击退前开亲疏自行）", "P2 Vulcan Burst (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .Note("[D1/D2] 火神爆裂 · 亲疏自行防击退", "[D1/D2] Vulcan Burst - Arm's Length (anti-KB)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_11096_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 火狱之炎（中段连续分摊开金刚极意自保）", "P2 Infernal Surge (Magical Multi-Hit / Medium) - Riddle of Earth (personal mitigation) [6 hits]")
-            .UseCommand("mit.self.riddle_of_earth")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 地狱之火炎 #2（楔子后致命AOE交真言增疗）", "P2 Hellfire (Magical Raidwide / Lethal) - Mantra (party healing boost)")
-            .UseCommand("mit.party.mantra")
-            .RetryUntilWindowEnd()
-            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

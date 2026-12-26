@@ -25,13 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "UWU Ninja job timeline covering P1-P9 with 120s/60s burst holds across downtime, Physical-only 90s Feint, 120s Shade Shift, Arm's Length knockbacks, and P8 unordered primal roulette flag guard.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.nin (melee) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ]
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

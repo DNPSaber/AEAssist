@@ -22,6 +22,33 @@ namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 /// <summary>DutyFlow 审计缺陷、T1208 转场修复、首领回退、团灭恢复与宿主集成行为测试。</summary>
 public sealed class DutyFlowAuditFixesTests
 {
+    [Fact]
+    public void DutySupport_OnlyRecoversOnceForUnacknowledgedSubmission()
+    {
+        var retry = new MemApiDutyControl.StoryQueueRetry();
+        Assert.False(retry.TryRecover(42));
+        retry.Submitted(42);
+        retry.Observe(AEAssist4.Framework.MemApi.DutyQueueState.Idle);
+        Assert.False(retry.TryRecover(43));
+        Assert.True(retry.TryRecover(42));
+        retry.Submitted(42);
+        Assert.False(retry.TryRecover(42));
+        retry.Observe(AEAssist4.Framework.MemApi.DutyQueueState.Entering);
+        Assert.False(retry.TryRecover(42));
+        retry.Submitted(42);
+        Assert.True(retry.TryRecover(42));
+    }
+
+    [Fact]
+    public void DutySupport_AcceptedQueueDoesNotReopenOnNextRun()
+    {
+        var retry = new MemApiDutyControl.StoryQueueRetry();
+        retry.Submitted(42);
+        retry.Observe(AEAssist4.Framework.MemApi.DutyQueueState.Queued);
+        retry.Observe(AEAssist4.Framework.MemApi.DutyQueueState.Idle);
+        Assert.False(retry.TryRecover(42));
+    }
+
     private sealed class StubFlowPort : IDutyFlowPort
     {
         public List<(ulong ObjectId, uint DataId, DutyInteractableKind Kind)> InteractCalls { get; } = [];
@@ -68,6 +95,8 @@ public sealed class DutyFlowAuditFixesTests
 
     private sealed class StubCyclePort : IDutyCyclePort
     {
+        public HashSet<uint> LevelingDungeons { get; } = [];
+        public bool IsLevelingDungeon(uint contentFinderConditionId) => LevelingDungeons.Contains(contentFinderConditionId);
         public int ConfirmCalls { get; private set; }
         public int QueueCalls { get; private set; }
         public FlowQueueState QueueState { get; set; } = FlowQueueState.Idle;
@@ -777,39 +806,140 @@ public sealed class DutyFlowAuditFixesTests
         Assert.Equal(DutyPrepFailureReason.MateriaExtractFailed, materiaTimeout.FailureReason);
     }
 
-    [Fact]
-    public void AutoByLevelSkipsDutiesAbovePlayerItemLevel()
+    private static DutyFlowCatalog LoadDutySubset(params int[] territories)
     {
-        var tempDir = Directory.CreateTempSubdirectory("ae4-df-ilvl-").FullName;
+        var source = FindRepoFlowsDirectory();
+        var dir = Directory.CreateTempSubdirectory("ae4-leveling-");
         try
         {
-            var doc90 = new DutyFlowDocument { TerritoryId = 900u, ContentFinderConditionId = 900u, DutyKey = "d900", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
-            var doc100 = new DutyFlowDocument { TerritoryId = 1000u, ContentFinderConditionId = 1000u, DutyKey = "d1000", MinLevel = 100, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
-            File.WriteAllText(Path.Combine(tempDir, "900.flow.json"), JsonSerializer.Serialize(doc90, DutyFlowJsonContext.Default.DutyFlowDocument));
-            File.WriteAllText(Path.Combine(tempDir, "1000.flow.json"), JsonSerializer.Serialize(doc100, DutyFlowJsonContext.Default.DutyFlowDocument));
+            foreach (var territory in territories)
+            {
+                var file = $"{territory}.flow.json";
+                File.Copy(Path.Combine(source, file), Path.Combine(dir.FullName, file));
+            }
 
             var catalog = new DutyFlowCatalog();
-            Assert.Equal(2, catalog.LoadFromDirectory(tempDir));
-            var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort(), new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
-            var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport };
-
-            // 等级 100 但装等只有 600，100 级本需求 690：应退而选 90 级本。
-            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 600, cfc => cfc == 1000u ? 690 : 0, out var selected, out _));
-            Assert.Equal(900u, selected.TerritoryId);
-
-            // 装等足够时仍选最高等；装等未知（0）时不做过滤，保持原行为。
-            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 700, cfc => cfc == 1000u ? 690 : 0, out selected, out _));
-            Assert.Equal(1000u, selected.TerritoryId);
-            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 0, cfc => 999, out selected, out _));
-            Assert.Equal(1000u, selected.TerritoryId);
-
-            // 所有符合等级的副本装等都超过玩家时无本可选，返回 false。
-            Assert.False(orch.TrySelectDutyForLevel(plan, 100, 600, _ => 690, out _, out _));
+            Assert.Equal(territories.Length, catalog.LoadFromDirectory(dir.FullName));
+            return catalog;
         }
         finally
         {
-            Directory.Delete(tempDir, recursive: true);
+            dir.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void AutoByLevelAllowsHalataliAtLevelTwenty()
+    {
+        // 日影地尚无随包流程，仅用真实副本信息和一个占位节点验证选本。
+        var dir = Directory.CreateTempSubdirectory("ae4-halatali-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "1245.flow.json"), """
+                {
+                  "schemaVersion": 1, "territoryId": 1245, "contentFinderConditionId": 7,
+                  "dutyKey": "d_w1d2_1245", "minLevel": 20, "supportsDutyFinder": true,
+                  "nodes": [{ "id": "start", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 } }]
+                }
+                """);
+            var catalog = new DutyFlowCatalog();
+            Assert.Equal(1, catalog.LoadFromDirectory(dir.FullName));
+            var port = new StubCyclePort();
+            var orch = new DutyCycleOrchestrator(catalog, port,
+                new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+            var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutyFinder };
+            Assert.False(orch.TrySelectDutyForLevel(plan, 20, out _, out _));
+            port.LevelingDungeons.Add(7);
+            Assert.True(orch.TrySelectDutyForLevel(plan, 20, out _, out var conditionId));
+            Assert.Equal(7u, conditionId);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AutoByLevelFiltersLevelingDutiesButKeepsPortaDecumanaAndManualSelection()
+    {
+        var catalog = LoadDutySubset(1042, 1047, 1048, 1062, 1367, 1144, 822, 884, 1193, 1195);
+        var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort { LevelingDungeons = { 11, 235, 241, 659, 824 } },
+            new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+        var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport };
+        uint Select(byte level)
+        {
+            Assert.True(orch.TrySelectDutyForLevel(plan, level, out var doc, out _));
+            return doc.TerritoryId;
+        }
+
+        Assert.Equal(1042u, Select(44)); // 跳过迦楼罗讨伐战。
+        Assert.Equal(1048u, Select(50)); // 保留究极神兵，跳过披雪大冰壁。
+        Assert.Equal(1048u, Select(66)); // 跳过紫水宫。
+        Assert.Equal(1144u, Select(67)); // 多玛王城恢复可选。
+        Assert.Equal(822u, Select(80)); // 跳过宇宙宫。
+        // 等级段指定艳翼蛇鸟歼灭战时，自动模式仍回退到同级沃刻佐莫山。
+        plan.LevelBandRules.Add(new DutyLevelBandRule { MinLevel = 93, MaxLevel = 100, TerritoryId = 1195 });
+        Assert.Equal(1193u, Select(93));
+        Assert.False(orch.TrySelectDutyForLevel(plan, 100, 0, null, out _, out _, out var detail));
+        Assert.NotEmpty(detail);
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = 1195;
+        Assert.Equal(1195u, Select(100));
+    }
+
+    [Fact]
+    public void AutoByLevelFinishesAtCapWithoutQueueing()
+    {
+        var port = new StubCyclePort();
+        var orch = new DutyCycleOrchestrator(new DutyFlowCatalog(), port,
+            new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+        var plan = new DutyCyclePlan { TargetRunCount = 0 };
+        orch.Start(plan, 0f);
+        var capped = new DutyCycleContext { PlayerLevel = 100, FlowContext = new DutyFlowContext { NowSec = 1f } };
+        Assert.Equal(DutyCycleState.Finished, orch.Tick(capped).State);
+        Assert.Equal(0, orch.CompletedRuns);
+        Assert.Equal(0, port.QueueCalls);
+    }
+
+    [Fact]
+    public void ReachingCapInsideDutyFinishesUnlimitedCycleAfterExit()
+    {
+        var catalog = LoadDutySubset(1208);
+        Assert.True(catalog.TryGetByTerritory(1208u, out var doc));
+        var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort(),
+            new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+        var inside = new DutyFlowContext { TerritoryId = 1208u, InDuty = true, IsDutyStarted = true };
+        orch.Start(new DutyCyclePlan { TargetRunCount = 0 }, 0f);
+        Assert.True(orch.StartInDutyAtNode(doc, 0, in inside).IsValid);
+        var capped = new DutyCycleContext { PlayerLevel = 100, FlowContext = inside with { NowSec = 1f } };
+        Assert.Equal(DutyCycleState.RunningDuty, orch.Tick(capped).State);
+        Assert.Equal(DutyCycleState.PostDutyLooting, orch.Tick(capped with
+        {
+            FlowContext = inside with { NowSec = 2f, IsDutyOver = true }
+        }).State);
+        var exited = orch.Tick(capped with { FlowContext = new DutyFlowContext { NowSec = 3f } });
+        Assert.Equal(1, exited.CompletedRuns);
+        Assert.Equal(0, exited.TargetRuns);
+        Assert.Equal(DutyCycleState.Finished, exited.State);
+    }
+
+    [Fact]
+    public void AutoByLevelSkipsDutiesAbovePlayerItemLevel()
+    {
+        var catalog = LoadDutySubset(978, 1208);
+        var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort { LevelingDungeons = { 786, 825 } },
+            new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+        var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport };
+        // ContentFinderCondition.ItemLevelRequired：寻因星晶镜 520，创生设施 650。
+        static int Required(uint cfc) => cfc switch { 786 => 520, 825 => 650, _ => throw new ArgumentOutOfRangeException(nameof(cfc)) };
+
+        Assert.True(orch.TrySelectDutyForLevel(plan, 99, 649, Required, out var selected, out _));
+        Assert.Equal(978u, selected.TerritoryId);
+        Assert.True(orch.TrySelectDutyForLevel(plan, 99, 650, Required, out selected, out _));
+        Assert.Equal(1208u, selected.TerritoryId);
+        Assert.True(orch.TrySelectDutyForLevel(plan, 99, 0, Required, out selected, out _));
+        Assert.Equal(1208u, selected.TerritoryId);
+        Assert.False(orch.TrySelectDutyForLevel(plan, 99, 519, Required, out _, out _));
     }
 
     [Fact]
@@ -818,22 +948,27 @@ public sealed class DutyFlowAuditFixesTests
         var tempDir = Directory.CreateTempSubdirectory("ae4-df-orch-").FullName;
         try
         {
-            // 文件名 "995.flow.json" 字典序排在 "1367.flow.json" 之后，同 MinLevel=90 应按 TerritoryId 确定性选 1367。
-            var doc995 = new DutyFlowDocument { TerritoryId = 995u, ContentFinderConditionId = 995u, DutyKey = "d995", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
-            var doc1367 = new DutyFlowDocument { TerritoryId = 1367u, ContentFinderConditionId = 1367u, DutyKey = "d1367", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
-            File.WriteAllText(Path.Combine(tempDir, "995.flow.json"), JsonSerializer.Serialize(doc995, DutyFlowJsonContext.Default.DutyFlowDocument));
-            File.WriteAllText(Path.Combine(tempDir, "1367.flow.json"), JsonSerializer.Serialize(doc1367, DutyFlowJsonContext.Default.DutyFlowDocument));
+            // 仅用合成编号验证同级排序：文件名字典序与区域编号大小相反。
+            foreach (var id in new[] { 90001u, 100001u })
+            {
+                var doc = new DutyFlowDocument
+                {
+                    TerritoryId = id, ContentFinderConditionId = id, DutyKey = $"sort_{id}", MinLevel = 89,
+                    Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }]
+                };
+                File.WriteAllText(Path.Combine(tempDir, $"{id}.flow.json"), JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument));
+            }
 
             var catalog = new DutyFlowCatalog();
             Assert.Equal(2, catalog.LoadFromDirectory(tempDir));
 
-            var cyclePort = new StubCyclePort { QueueState = FlowQueueState.ConfirmOpen };
+            var cyclePort = new StubCyclePort { QueueState = FlowQueueState.ConfirmOpen, LevelingDungeons = { 90001, 100001 } };
             var prepPlanner = new PrepAndRecoveryPlanner(new StubPrepPort { Durability = new DutyDurabilitySnapshot(12, 100, 0, false) });
             var orch = new DutyCycleOrchestrator(catalog, cyclePort, prepPlanner, new DutyFlowEngine(new StubFlowPort()));
 
             var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport, TargetRunCount = 2, PrepOptions = new DutyPrepOptions { RepairMode = DutyRepairMode.Disabled } };
             Assert.True(orch.TrySelectDutyForLevel(plan, playerLevel: 90, out var selected, out _));
-            Assert.Equal(1367u, selected.TerritoryId);
+            Assert.Equal(100001u, selected.TerritoryId);
 
             // ConfirmDutyEntry 0.5s 节流：连续多帧在 0.1s 内只调用 1 次。
             orch.Start(plan, nowSec: 0f);
@@ -1179,7 +1314,7 @@ public sealed class DutyFlowAuditFixesTests
         Assert.NotNull(flowsDir);
 
         var files = Directory.GetFiles(flowsDir!, "*.flow.json");
-        Assert.Equal(49, files.Length);
+        Assert.Equal(76, files.Length);
 
         var docs = new Dictionary<uint, DutyFlowDocument>();
         var populatedBossCount = 0;
@@ -1200,8 +1335,8 @@ public sealed class DutyFlowAuditFixesTests
             }
         }
 
-        // 131 BossArenas total: 128 populated (only 1039 b1/b2 & 1200 multi-phase remain 0).
-        Assert.True(populatedBossCount >= 128, $"Expected >=128 populated BossArena primaryBossDataIds, got {populatedBossCount}.");
+        // 214 BossArenas total across all 76 DawnContent flows: 211 populated (only 1039 b1/b2 & 1200 multi-phase remain 0).
+        Assert.True(populatedBossCount >= 211, $"Expected >=211 populated BossArena primaryBossDataIds, got {populatedBossCount}.");
 
         // 关键回归点核验：T1208 全部 3 个 Boss 与高差修复、T884 3 Boss 重建、T1038 升降梯与 2001531、T1167 3 段梯子、T1292 路线1->2传送。
         var d1208 = docs[1208u];

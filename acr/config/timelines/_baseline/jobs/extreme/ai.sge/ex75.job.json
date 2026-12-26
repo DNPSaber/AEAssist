@@ -19,39 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 ex75 副本轴与 sage.json 120s 爆发周期编排 6 段阶段内主爆发窗口（0/6 分优先爆发药），避开 P1 末段与 P2 开场不可选中时段。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.sge) to full Pos-based schedule covering [H1, H2] (39 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/sage.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 39,
+        "positions": [
+          "H1",
+          "H2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "依据 SageAI 技能集与最短路径冷却校验在 P1–P4 编排 31 条减伤监控（含 P3 零次元补全智慧之爱及单段施法 Confirm 校验）。",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "Output/Release/ACR/SageAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sge.json",
-        "acr/config/job-profiles/sage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "生成并精修 4 个阶段脚本（P01_P1 至 P04_P4），覆盖全部 4 个阶段且保持零静态/动态冲突。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 154.5s 爆炸（High 多段魔法）：前序 147.8s 爆炸已开启泛输血（持续 15s，覆盖至 159.8s），坚角清汁预留给 165.5s 至高无上。",
-      "currentDefault": "由前序泛输血剩余盾量持续覆盖。"
-    }
-  ]
+  "unresolved": []
 }

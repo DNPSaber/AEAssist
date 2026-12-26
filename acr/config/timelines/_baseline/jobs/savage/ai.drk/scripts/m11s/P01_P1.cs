@@ -12,7 +12,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (Raidwide/Physical/Lethal) - 雪仇", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 天顶的主宰 · 雪仇团减", "[MT] P1 Crown of Arcadia - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 重打击 · 雪仇团减", "[ST] P1 Heavy Weight - Reprisal (party mit)")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

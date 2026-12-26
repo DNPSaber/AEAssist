@@ -19,63 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows across p1-p4 aligned to Dancer 120s/60s cycle and p2 opening untargetable gap.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.dnc) to full Pos-based schedule covering [D3] (12 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/dancer.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 12,
+        "positions": [
+          "D3"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 8 confirmed direct mitigation watches (shield-samba, curing-waltz) across p1 and p3 including p3_49972_2 with 0 L3 CD conflicts; excluded improvisation due to L5 ACR rejection.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.dnc.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase-scoped ITimelineJobScript classes in TimelineScripts.Ex75.Dancer covering p1..p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-cooldown",
-      "detail": "集束波动 (p1@123269ms, High Raidwide): 防守之桑巴与治疗之华尔兹需预留给随后致死的深度冻结与流星雨；即兴表演在 L5 模拟中会被 ACR 拒绝。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-cooldown",
-      "detail": "暗影神圣 (p3@66467ms, High Raidwide): 防守之桑巴 (90s CD) 已用于 p3_49972_1，治疗之华尔兹 (60s CD) 预留给致死的回归重波动。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-cooldown",
-      "detail": "零次元 (p3@99527ms, High MultiHit): 治疗之华尔兹刚用于回归重波动，防守之桑巴留给 8 段核心熔毁。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-cooldown",
-      "detail": "爆炸 (p3@147760ms, High MultiHit): 防守之桑巴与治疗之华尔兹分别刚用于核心熔毁与回归重波动。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-cooldown",
-      "detail": "爆炸 (p3@154482ms, High MultiHit): 防守之桑巴仍在冷却，治疗之华尔兹留给终盘至高无上。",
-      "currentDefault": "留由治疗及队友减伤覆盖。"
-    }
-  ]
+  "unresolved": []
 }

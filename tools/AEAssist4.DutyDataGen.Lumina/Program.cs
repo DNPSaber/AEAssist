@@ -42,11 +42,13 @@ public static partial class Program
             return cmd switch
             {
                 "sync-metadata" => RunSyncMetadata(ParseStrictOptions(args, ["game", "data"], [])),
+                "sync-cfc" => RunSyncCfc(ParseStrictOptions(args, ["game", "data", "inventory", "tiers", "exclude-cfcs", "extra-special-cfcs"], [])),
                 "sync-localized-names" => RunSyncLocalizedNames(ParseStrictOptions(args, ["data", "game-cn", "game-global", "csv-dir"], ["allow-mismatch"])),
                 "extract-flows" => RunExtractFlows(ParseStrictOptions(args, ["game", "data", "skip-territories", "report"], [])),
                 "extract-terrain" => TerrainExtractor.Run(ParseStrictOptions(args, ["game", "territory", "out", "data"], [])),
                 "extract-deathwall-prior" => DeathwallPriorExtractor.Run(ParseStrictOptions(args, ["game", "territory", "out", "data", "max-sgb-depth"], [])),
                 "import-trust" => TrustImporter.Run(ParseStrictOptions(args, ["game", "data", "trust-dir", "audit", "report"], [])),
+                "import-autoduty" => AutoDutyImporter.Run(ParseStrictOptions(args, ["game", "data", "autoduty-dir", "territories", "report"], [])),
                 _ => UnknownCommand(cmd)
             };
         }
@@ -198,6 +200,352 @@ public static partial class Program
 
         Console.WriteLine($"[sync-metadata] Done: Updated={updated}, Added={added}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
         return 0;
+    }
+
+    private static int RunSyncCfc(Dictionary<string, string> opts)
+    {
+        var gameDir = RequireOption(opts, "game");
+        var dataDir = RequireOption(opts, "data");
+        var inventoryPath = RequireOption(opts, "inventory");
+
+        var allowedTiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var includeAllTiers = false;
+        if (opts.TryGetValue("tiers", out var tiersRaw) && !string.IsNullOrWhiteSpace(tiersRaw))
+        {
+            foreach (var part in tiersRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (string.Equals(part, "all", StringComparison.OrdinalIgnoreCase))
+                    includeAllTiers = true;
+                else
+                    allowedTiers.Add(part);
+            }
+        }
+        else
+        {
+            allowedTiers.Add("normal_pve");
+            allowedTiers.Add("Normal PVE");
+        }
+
+        var excludedCfcs = new HashSet<uint>();
+        if (opts.TryGetValue("exclude-cfcs", out var exclRaw) && !string.IsNullOrWhiteSpace(exclRaw))
+        {
+            foreach (var part in exclRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!uint.TryParse(part, out var id))
+                    throw new ArgumentException($"Invalid CFC ID in --exclude-cfcs: '{part}'.");
+                excludedCfcs.Add(id);
+            }
+        }
+
+        opts.TryGetValue("extra-special-cfcs", out var extraSpecialRaw);
+        var targets = LoadTargetsFromInventory(inventoryPath, allowedTiers, includeAllTiers, excludedCfcs, extraSpecialRaw);
+        Console.WriteLine($"[sync-cfc] Loaded {targets.Count} targets (tiers={(includeAllTiers ? "all" : string.Join(",", allowedTiers))}, excluded={excludedCfcs.Count}).");
+
+        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
+        var manifestPath = Path.Combine(dataDir, "manifest.json");
+
+        var dutiesRoot = JsonNode.Parse(File.ReadAllText(dutiesPath))!.AsObject();
+        var manifestRoot = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
+        var dutiesArr = dutiesRoot["duties"]!.AsArray();
+        var manifestArr = manifestRoot["entries"]!.AsArray();
+
+        var existingCfc = new HashSet<uint>();
+        var existingTerr = new HashSet<uint>();
+        var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var node in dutiesArr)
+        {
+            var obj = node!.AsObject();
+            existingCfc.Add(obj["contentFinderConditionId"]!.GetValue<uint>());
+            existingTerr.Add(obj["territoryId"]!.GetValue<uint>());
+            usedKeys.Add(obj["dutyKey"]!.GetValue<string>());
+        }
+
+        foreach (var node in manifestArr)
+        {
+            var obj = node!.AsObject();
+            existingCfc.Add(obj["contentFinderConditionId"]!.GetValue<uint>());
+            existingTerr.Add(obj["territoryId"]!.GetValue<uint>());
+            usedKeys.Add(obj["dutyKey"]!.GetValue<string>());
+        }
+
+        var existingDutiesCount = dutiesArr.Count;
+        var existingManifestCount = manifestArr.Count;
+        var addedKeys = new List<string>();
+        var addedCfcs = new List<uint>();
+        var skipped = new List<(uint CfcId, string Category, string Reason)>();
+        var highEndFlagged = new List<(string DutyKey, uint CfcId, uint TerritoryId, string Category, string ZhName)>();
+        var partySizeNotes = new List<string>();
+
+        using (var gameData = OpenGameData(gameDir, Language.ChineseSimplified))
+        {
+            var cfcSheet = gameData.GetExcelSheet<ContentFinderCondition>(Language.ChineseSimplified)
+                           ?? throw new InvalidOperationException("Failed to load ContentFinderCondition sheet from CN Lumina.");
+
+            foreach (var target in targets)
+            {
+                if (existingCfc.Contains(target.CfcId))
+                {
+                    skipped.Add((target.CfcId, target.Category, "cfc_already_exists_in_duties_json"));
+                    continue;
+                }
+
+                if (!cfcSheet.TryGetRow(target.CfcId, out var cfc))
+                {
+                    skipped.Add((target.CfcId, target.Category, "not_found_in_cn_lumina"));
+                    continue;
+                }
+
+                var territoryId = cfc.TerritoryType.IsValid ? cfc.TerritoryType.RowId : 0u;
+                if (territoryId == 0u)
+                {
+                    skipped.Add((target.CfcId, target.Category, "territory_id_is_zero"));
+                    continue;
+                }
+
+                if (territoryId == target.CfcId)
+                {
+                    skipped.Add((target.CfcId, target.Category, $"territory_id_equals_cfc_id({territoryId})"));
+                    continue;
+                }
+
+                if (existingTerr.Contains(territoryId))
+                {
+                    skipped.Add((target.CfcId, target.Category, $"territory_id_collision({territoryId})"));
+                    continue;
+                }
+
+                var contentType = MapInventoryCategoryToContentType(target.Category);
+                var cmt = cfc.ContentMemberType.IsValid ? cfc.ContentMemberType.Value : default;
+                var rawMemberSize = cmt.HealersPerParty + cmt.TanksPerParty + cmt.MeleesPerParty + cmt.RangedPerParty;
+                var partySize = ResolvePartySize(target.Category, rawMemberSize);
+                var isHighEnd = cfc.HighEndDuty
+                    || target.Category is "Extreme" or "Savage" or "CriterionSavage" or "CriterionAdvanced" or "ForaySavage";
+
+                var expectedDefault = target.Category switch
+                {
+                    "AllianceRaid" or "ForayNormal" or "PVP" => 24,
+                    "ForaySavage" => 48,
+                    "NormalTrial" or "NormalRaid" or "Extreme" or "Savage" or "TreasureHunt" or "SpecialForay" => 8,
+                    "Quest" => 1,
+                    _ => 4
+                };
+                if (!string.Equals(target.Category, "AllianceRaid", StringComparison.OrdinalIgnoreCase) && partySize != expectedDefault)
+                    partySizeNotes.Add($"CFC={target.CfcId} cat={target.Category} partySize={partySize} (rawMember={rawMemberSize})");
+
+                var (dutyKey, displaySeed) = BuildInventoryDutyKey(target, territoryId, usedKeys);
+                usedKeys.Add(dutyKey);
+                existingCfc.Add(target.CfcId);
+                existingTerr.Add(territoryId);
+
+                var zhName = NormalizeLocalizedName("zh", cfc.Name.ToString());
+                var newDuty = new JsonObject
+                {
+                    ["dutyKey"] = dutyKey,
+                    ["territoryId"] = territoryId,
+                    ["contentFinderConditionId"] = target.CfcId,
+                    ["name"] = displaySeed
+                };
+                if (!string.IsNullOrWhiteSpace(zhName))
+                {
+                    newDuty["localizedNames"] = new JsonObject
+                    {
+                        ["zh"] = zhName
+                    };
+                }
+                newDuty["contentType"] = contentType;
+                newDuty["partySize"] = partySize;
+                newDuty["isHighEnd"] = isHighEnd;
+                dutiesArr.Add(newDuty);
+
+                var newManifest = new JsonObject
+                {
+                    ["dutyKey"] = dutyKey,
+                    ["territoryId"] = territoryId,
+                    ["contentFinderConditionId"] = target.CfcId,
+                    ["strategiesFile"] = null,
+                    ["waymarksFile"] = null,
+                    ["hasCustomScript"] = false,
+                    ["scriptDirectory"] = null
+                };
+                manifestArr.Add(newManifest);
+
+                addedKeys.Add(dutyKey);
+                addedCfcs.Add(target.CfcId);
+                if (isHighEnd)
+                    highEndFlagged.Add((dutyKey, target.CfcId, territoryId, target.Category, zhName));
+
+                Console.WriteLine($"  ADDED   {dutyKey,-32} CFC={target.CfcId,4} Terr={territoryId,4} Type={contentType,-7} Size={partySize,2} HighEnd={isHighEnd} Cat={target.Category}");
+            }
+        }
+
+        FlowJsonOptions.WriteTextAtomic(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write));
+        FlowJsonOptions.WriteTextAtomic(manifestPath, manifestRoot.ToJsonString(FlowJsonOptions.Write));
+
+        Console.WriteLine($"[sync-cfc] Summary: Added={addedKeys.Count}, Skipped={skipped.Count}, ExistingPreserved={existingDutiesCount}/{existingManifestCount}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
+        Console.WriteLine($"[sync-cfc] AddedKeys: {string.Join(",", addedKeys)}");
+        Console.WriteLine($"[sync-cfc] AddedCfcs: {string.Join(",", addedCfcs)}");
+        if (skipped.Count > 0)
+        {
+            Console.WriteLine("[sync-cfc] Skipped entries:");
+            foreach (var (cfcId, cat, reason) in skipped)
+                Console.WriteLine($"  SKIP    CFC={cfcId,4} Cat={cat,-16} Reason={reason}");
+        }
+        if (highEndFlagged.Count > 0)
+        {
+            Console.WriteLine("[sync-cfc] HighEndDuty=true entries:");
+            foreach (var (key, cfcId, terr, cat, zh) in highEndFlagged)
+                Console.WriteLine($"  HIGHEND {key,-32} CFC={cfcId,4} Terr={terr,4} Cat={cat,-16} Zh={zh}");
+        }
+        if (partySizeNotes.Count > 0)
+        {
+            Console.WriteLine("[sync-cfc] Non-default partySize notes:");
+            foreach (var note in partySizeNotes)
+                Console.WriteLine($"  PARTY   {note}");
+        }
+
+        return 0;
+    }
+
+    private static List<InventoryDutyTarget> LoadTargetsFromInventory(
+        string inventoryPath,
+        HashSet<string> allowedTiers,
+        bool includeAllTiers,
+        HashSet<uint> excludedCfcs,
+        string? extraSpecialRaw)
+    {
+        if (!File.Exists(inventoryPath))
+            throw new FileNotFoundException($"Inventory JSON not found: {inventoryPath}");
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(inventoryPath));
+        if (!doc.RootElement.TryGetProperty("missingDuties", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Inventory JSON missing 'missingDuties' array.");
+
+        var list = new List<InventoryDutyTarget>();
+        var seenCfcs = new HashSet<uint>();
+        foreach (var el in arr.EnumerateArray())
+        {
+            var tier = el.TryGetProperty("tier", out var tp) && tp.ValueKind == JsonValueKind.String ? tp.GetString() ?? string.Empty : string.Empty;
+            var tierMatched = includeAllTiers
+                || allowedTiers.Contains(tier)
+                || (string.Equals(tier, "normal_pve", StringComparison.OrdinalIgnoreCase) && allowedTiers.Contains("Normal PVE"));
+            if (!tierMatched)
+                continue;
+
+            if (!el.TryGetProperty("cfcId", out var cp) || !cp.TryGetUInt32(out var cfcId) || cfcId == 0u)
+                continue;
+
+            if (excludedCfcs.Contains(cfcId))
+                continue;
+
+            var category = el.TryGetProperty("category", out var catP) && catP.ValueKind == JsonValueKind.String ? catP.GetString() ?? string.Empty : string.Empty;
+            if (category is not (
+                "Dungeon" or "CriterionNormal" or "CriterionSavage" or "CriterionAdvanced"
+                or "NormalTrial" or "NormalRaid" or "AllianceRaid"
+                or "Extreme" or "Savage" or "ForaySavage" or "ForayNormal"
+                or "Quest" or "TreasureHunt" or "HallOfTheNovice" or "PVP"))
+            {
+                continue;
+            }
+
+            var bmrFolder = el.TryGetProperty("bmrFolder", out var fp) && fp.ValueKind == JsonValueKind.String ? fp.GetString() ?? string.Empty : string.Empty;
+            var sampleClass = el.TryGetProperty("sampleClassName", out var sp) && sp.ValueKind == JsonValueKind.String ? sp.GetString() ?? string.Empty : string.Empty;
+            if (seenCfcs.Add(cfcId))
+                list.Add(new InventoryDutyTarget(cfcId, category, bmrFolder, sampleClass));
+        }
+
+        if (!string.IsNullOrWhiteSpace(extraSpecialRaw))
+        {
+            foreach (var entry in extraSpecialRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var sep = entry.IndexOf(':');
+                if (sep <= 0 || sep >= entry.Length - 1)
+                    throw new ArgumentException($"Invalid --extra-special-cfcs entry '{entry}'; expected '<cfcId>:<keySeed>'.");
+                if (!uint.TryParse(entry[..sep], out var cfcId) || cfcId == 0u)
+                    throw new ArgumentException($"Invalid CFC ID in --extra-special-cfcs entry '{entry}'.");
+                if (excludedCfcs.Contains(cfcId))
+                    continue;
+                var seed = entry[(sep + 1)..].Trim();
+                if (seenCfcs.Add(cfcId))
+                    list.Add(new InventoryDutyTarget(cfcId, "SpecialForay", seed, seed));
+            }
+        }
+
+        return list.OrderBy(t => t.CfcId).ToList();
+    }
+
+    private static string MapInventoryCategoryToContentType(string category) => category switch
+    {
+        "Dungeon" or "CriterionNormal" or "CriterionSavage" or "CriterionAdvanced" => "Dungeon",
+        "NormalTrial" or "Extreme" => "Trial",
+        "NormalRaid" or "Savage" or "AllianceRaid" or "ForayNormal" or "ForaySavage" => "Raid",
+        "TreasureHunt" or "Quest" or "HallOfTheNovice" or "PVP" => "Unknown",
+        "SpecialForay" => "Special",
+        _ => throw new InvalidOperationException($"Unsupported inventory category '{category}'.")
+    };
+
+    private static int ResolvePartySize(string category, int rawMemberSize) => category switch
+    {
+        "AllianceRaid" => 24,
+        "ForaySavage" => rawMemberSize > 0 ? rawMemberSize : 48,
+        "ForayNormal" => rawMemberSize > 0 ? rawMemberSize : 24,
+        "PVP" => rawMemberSize > 0 ? rawMemberSize : 24,
+        "NormalTrial" or "NormalRaid" or "Extreme" or "Savage" or "TreasureHunt" or "SpecialForay" => rawMemberSize > 0 ? rawMemberSize : 8,
+        "Quest" => rawMemberSize > 0 ? rawMemberSize : 1,
+        "Dungeon" or "CriterionNormal" or "CriterionSavage" or "CriterionAdvanced" or "HallOfTheNovice" => rawMemberSize > 0 ? rawMemberSize : 4,
+        _ => 4
+    };
+
+    private static (string DutyKey, string DisplaySeed) BuildInventoryDutyKey(
+        InventoryDutyTarget target,
+        uint territoryId,
+        HashSet<string> usedKeys)
+    {
+        var parts = target.BmrFolder.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var leaf = parts.Length > 0 ? parts[^1] : string.Empty;
+        var isGenericLeaf = leaf is "Alliance" or "Raid" or "Dungeon" or "Trial" or "Criterion"
+            or "Savage" or "Extreme" or "Quest" or "MSQ" or "Hildibrand"
+            or "HallOfTheNovice" or "TreasureHunt" or "PVP" or "Foray" or "Advanced"
+            or "Role" or "Job";
+        var source = (!isGenericLeaf && !string.IsNullOrWhiteSpace(leaf))
+            ? leaf
+            : (!string.IsNullOrWhiteSpace(target.SampleClassName) ? target.SampleClassName : $"cfc_{target.CfcId}");
+
+        var displaySeed = SanitizeAsciiPrintable(source);
+        var key = SanitizeDutyKey(source);
+        if (string.Equals(target.Category, "CriterionSavage", StringComparison.OrdinalIgnoreCase)
+            && !key.EndsWith("_savage", StringComparison.Ordinal))
+        {
+            key += "_savage";
+        }
+        if (usedKeys.Contains(key))
+            key = $"{key}_{territoryId}";
+        if (usedKeys.Contains(key))
+            key = $"{key}_{target.CfcId}";
+        return (key, string.IsNullOrEmpty(displaySeed) ? key : displaySeed);
+    }
+
+    private static string SanitizeDutyKey(string raw)
+    {
+        var s = NonIdChars().Replace(raw.ToLowerInvariant(), "_").Trim('_');
+        while (s.Contains("__", StringComparison.Ordinal))
+            s = s.Replace("__", "_", StringComparison.Ordinal);
+        if (string.IsNullOrEmpty(s))
+            return "d_unknown";
+        if (!char.IsAsciiLetterLower(s[0]))
+            s = "d_" + s;
+        return s;
+    }
+
+    private static string SanitizeAsciiPrintable(string raw)
+    {
+        var sb = new System.Text.StringBuilder(raw.Length);
+        foreach (var ch in raw)
+        {
+            if (ch >= 32 && ch <= 126)
+                sb.Append(ch);
+        }
+        return sb.ToString().Trim();
     }
 
     private static int RunSyncLocalizedNames(Dictionary<string, string> opts)
@@ -1694,14 +2042,17 @@ public static partial class Program
         Console.WriteLine("AEAssist4.DutyDataGen.Lumina - Standalone DawnContent & LGB 3D Flow extractor");
         Console.WriteLine("Usage:");
         Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/duties>");
+        Console.WriteLine("  sync-cfc --game <ffxiv-game-dir> --data <data/duties> --inventory <json> [--tiers <normal_pve,high_end,other|all>] [--exclude-cfcs <id1,id2>] [--extra-special-cfcs <id:key,...>]");
         Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
         Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
         Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/duties>]");
         Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/duties>] [--max-sgb-depth <0..8>]");
         Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
+        Console.WriteLine("  import-autoduty --game <ffxiv-game-dir> --data <data/duties> --autoduty-dir <dir> [--territories 838,898,...] [--report <json>]");
     }
 
     private sealed record CfcNameRow(string Name, uint TerritoryId);
+    private sealed record InventoryDutyTarget(uint CfcId, string Category, string BmrFolder, string SampleClassName);
 
     internal sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
     internal sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);

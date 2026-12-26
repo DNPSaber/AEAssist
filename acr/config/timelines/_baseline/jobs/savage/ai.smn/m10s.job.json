@@ -19,147 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 9 burst windows (4 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/summoner.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 13 mitigation watch(es) across 4 phase(s) with shortest-path CD & exclusivity verification.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/summoner.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Generated 4 phase script(s) covering 4 phase(s).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/summoner.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_48639_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@3913ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_48639_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@17955ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_46523_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '浪顶炽火' (p1@30866ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_46525_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '浪顶炽火' (p1@37466ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p1_48639_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@44995ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p2_48640_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p2@50430ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_46585_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '立式火浪' (p3@16262ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_47390_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '腾火踏浪' (p3@101875ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_47391_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '腾火踏浪' (p3@103968ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '腾火踏浪' (p3@108106ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@126099ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p4_46585_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '立式火浪' (p4@145585ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p2_47050_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '极限炫技' (p2@79789ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火蛇夺浪' (p3@51399ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '水蛇夺浪' (p3@51399ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_46538_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火浪回切' (p3@119265ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    }
-  ]
+  "unresolved": []
 }

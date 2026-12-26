@@ -22,21 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 13 burst windows across P1-P6 (cycle=120000ms) with P5 opening hold.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.bard to 8-position (MT..D4) Pos-based timeline with 12 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/bard.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
         "acr/config/job-profiles/bard.json"
-      ]
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 mitigation watches across P1-P6 (90s Troubadour and 120s Nature's Minne) covering P1 Kefka, P2 God Kefka, P4 Chaos/Exdeath, P5 Neo Exdeath, and P6 Final Kefka multi-hit/raidwide waves with shortest-path CD & exclusivity verification.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+      ],
+      "metrics": null
     }
   ]
 }

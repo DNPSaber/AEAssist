@@ -18,39 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows across p1-p3 with 0 downtime overlaps (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/dragoon.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 5 Physical-matched mit.party.feint watches in p3 (including both Lethal Physical tankbusters 双重飞踢 and 攻击#40) and 1 util.anti_kb in p2 with .Confirm(...) and zero DamageType/CD conflicts.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D1+D2 staggered Feint, zero personal mit on TankBusters); 11 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/dragoon.json",
-        "Output/Release/ACR/DragoonAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts (TimelineScripts.M12S.Dragoon) covering p1-p3.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drg.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 11,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-magical-mechanics",
-      "kind": "uncovered-high-severity",
-      "detail": "p1/p2 and p3 Magical Lethal/High mechanics (e.g. 补天之手/致命灾变/细胞轰炸/境中奇焰/魔力连击/境中奇梦/林德布鲁姆陨石) are Magical and left to Addle/Reprisal/healer mitigation.",
-      "currentDefault": "Left uncovered; use caster Addle / Reprisal / healer shields."
-    }
-  ]
+  "unresolved": []
 }

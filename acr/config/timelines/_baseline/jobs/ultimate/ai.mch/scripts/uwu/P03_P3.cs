@@ -11,15 +11,15 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.HoldBurstWindow("p3", 31_699, 44_024);
         plan.AllowBurstWindow("p3", 44_024, 59_024);
 
-        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩（高伤死刑交武装解除）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
-            .UseCommand("mit.party.dismantle")
-            .RetryUntilWindowEnd()
-            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地粉碎（石牢后全屏AOE交策动）", "P3 Geocrush (Magical Raidwide / Medium) - Tactician (party mitigation)")
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 怒震 · 策动", "[D3] Tumult - mit.party.tactician")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 大地之怒 · 拆卸", "[D3] Earthen Fury - mit.party.dismantle")
+            .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd();
     }
 }

@@ -35,10 +35,10 @@ internal static class SummonerOgcdRules
     public static ResolverResult Evaluate(in SummonerContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<SummonerContext>(Phases, in ctx, out matchedRuleId);
 
-    // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗、停手与双召唤避让；高难/有团辅队友时先开亚灵神并对齐 5s 团辅窗；副本残血小怪及极残血 Boss 保留。
+    // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗与停手约束；高难/有团辅队友时先开亚灵神并对齐 5s 团辅窗；副本残血小怪及极残血 Boss 保留。
     private static ResolverResult SearingLightRule(in SummonerContext ctx)
     {
-        if (!ctx.SearingReady || ctx.SearingPending || ctx.HoldLongBurst || ctx.WaitForAllySearing
+        if (!ctx.SearingReady || ctx.SearingPending || ctx.HoldLongBurst
             || ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.FightRemainingMs <= 8_000)
             return ResolverResult.NoDecision;
 
@@ -105,7 +105,6 @@ internal static class SummonerOgcdRules
             && !ctx.DowntimeImminent
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
-            && !ctx.WaitForAllySearing
             && ctx.FightRemainingMs > 8_000
             && ctx.Level >= SearingLightLevel
             && Remaining(ctx.Frame, SearingLightStatus) == 0
@@ -159,7 +158,7 @@ internal static class SummonerOgcdRules
         if (!ctx.Pack.IsDungeonTrash && !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
             && ctx.FightRemainingMs > 15_000
             && (ShouldHoldForPartySupport(in ctx, maxHoldMs: partyHoldMaxMs)
-                || (ctx.Level >= SearingLightLevel && ctx.SearingCd > 0 && ctx.SearingCd <= partyHoldMaxMs && !ctx.WaitForAllySearing)))
+                || (ctx.Level >= SearingLightLevel && ctx.SearingCd > 0 && ctx.SearingCd <= partyHoldMaxMs)))
             return ResolverResult.NoDecision;
 
         if (ctx.Hits5 >= 3 && Ready(ctx.Frame, EnergySiphon, ctx.NativeTarget))
@@ -194,7 +193,6 @@ internal static class SummonerOgcdRules
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
             && ctx.Level >= SearingLightLevel
-            && !ctx.WaitForAllySearing
             && ctx.SearingCd > 0
             && ctx.SearingCd <= demiWaitSearingMs
             && raidBuffLeft > ctx.SearingCd + 2_500
@@ -213,7 +211,7 @@ internal static class SummonerOgcdRules
             && !ctx.DowntimeBurstHold
             && ctx.Level >= SearingLightLevel
             && canReachNextBurst
-            && ((ctx.SearingReady && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold)
+            && ((ctx.SearingReady && !ctx.TimelineBurstHold)
                 || (ctx.SearingCd > 0 && ctx.SearingCd <= poolMaxCdMs && (edCd > edCapGuardMs || ctx.SearingCd <= 5_000)));
         var shouldPool = !ctx.Frame.BurstDisabled
             && !ctx.FightEnding

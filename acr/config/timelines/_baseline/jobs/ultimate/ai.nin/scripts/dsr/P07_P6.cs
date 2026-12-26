@@ -4,10 +4,6 @@ namespace TimelineScripts.Dsr.Ninja;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
-    private const uint MudraStatusId = 496;
-    private const uint TenChiJinStatusId = 1186;
-    private static readonly ActionCatalogKey FeintKey = new("feint");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
@@ -16,24 +12,11 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 116_852, 124_852);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 无尽轮回（一轮致命分摊AOE交残影）", "P6 Akh Afah (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
+        plan.OnMechanic("p6_27974_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P6 死亡轮回（Magical/Raidwide/High）· 残影", "[D1] P6 Akh Morn (Magical Raidwide / High) - Shade Shift")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-    }
-
-    private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.HasPlayerStatus(MudraStatusId)
-            || frame.HasPlayerStatus(TenChiJinStatusId)
-            || !FrameQuery.HasAttackableTarget(in frame)
-            || FrameQuery.ActionOffCooldown(in frame, FeintKey) != true)
-        {
-            return false;
-        }
-
-        ctx.InvokeCommand("mit.party.feint");
-        return true;
     }
 }

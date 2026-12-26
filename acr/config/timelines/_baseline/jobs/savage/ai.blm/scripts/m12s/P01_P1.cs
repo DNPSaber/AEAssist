@@ -12,16 +12,26 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 145000);
 
         plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手：P1 首轮致命魔法全屏 AOE，起手爆发段内挂昏乱稳团血", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 补天之手 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] The Fixer (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46232_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命灾变：连续魔法高伤尾段，开启魔罩吸收 30% 最大生命伤害", "P1 Mortal Slayer (Magical Tankbuster / Lethal) - Manaward (personal shield) [finale, 2 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 补天之手 (Raidwide/Magical/Lethal) · 魔罩个人护盾", "[D4] The Fixer (Magical Raidwide / Lethal) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手：P1 二轮致命魔法全屏 AOE，昏乱转好即交覆盖 15s 减伤", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 补天之手 (Raidwide/Magical/Lethal) · 昏乱（魔法团减）", "[D4] The Fixer (Magical Raidwide / Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_47558_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 溅血 (Raidwide/Magical/High) · 魔罩个人护盾", "[D4] Splattershed (Magical Raidwide / High) - Manaward (personal shield)")
+            .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }
 }

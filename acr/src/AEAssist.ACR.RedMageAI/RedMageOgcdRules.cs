@@ -85,7 +85,7 @@ internal static class RedMageOgcdRules
                 || FrameQuery.RecentlyUsedAction(ctx.Frame, Potion.Key, 2_000));
 
         if ((!ctx.IsRepeatBurstWindow || ctx.ThirdBlade || lateSecond || rangedBurst)
-            && !waitForBlade && !waitForOpenerManafication && ctx.EmboldenReady && !ctx.HoldDungeonBurst && !ctx.WaitForAllyEmbolden
+            && !waitForBlade && !waitForOpenerManafication && ctx.EmboldenReady && !ctx.HoldDungeonBurst
             && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold && ctx.FightRemainingMs > 8_000)
         {
             return SelfAbility(Embolden, allowIdle: true);

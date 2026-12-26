@@ -13,48 +13,98 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
 
-        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P4 真夜舞蹈第一段物理死刑（铁壁减伤）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[MT] P4 Somber Dance (Physical TankBuster / Lethal) - Rampart - optional invuln")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 伪装", "[MT] P4 Somber Dance (Physical TankBuster / Lethal) - Camouflage")
+            .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 真夜舞蹈第一段（刚玉之心补强）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 刚玉之心 · 可选无敌处理", "[MT] P4 Somber Dance (Physical TankBuster / Lethal) - Heart of Corundum - optional invuln")
             .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P4 真夜舞蹈第二段物理死刑（星云高额减伤）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Great Nebula (major personal mitigation)")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 大星云 · 可选无敌处理", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Great Nebula - optional invuln")
             .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 刚玉之心(COTANK) · 支援主T", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Heart of Corundum [target=cotank] - support MT")
+            .UseCommand("mit.ally.heart_of_corundum", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 真夜舞蹈第二段（极光自回续航）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Aurora (regen)")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 伪装", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Camouflage")
+            .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟AOE（雪仇群体减伤）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 无尽顿悟（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 时间结晶AOE（光之心全队魔法减伤）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 时间结晶（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P4 Crystallize Time (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 黑暗暴风（Magical/Raidwide/Lethal）· 光之心 · 错峰90s魔减", "[MT] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Heart of Light - staggered 90s magic party mit")
             .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 圣龙气息第二段魔法死刑（不可选中期刚玉之心减伤）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 碎灵一击物理伤害（不可选中期极光持续恢复）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Aurora (regen)")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[MT] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[ST] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 神圣之翼（Magical/Raidwide/Lethal）· 光之心 · 错峰90s魔减", "[ST] P4 Hallowed Wings (Magical Raidwide / Lethal) - Heart of Light - staggered 90s magic party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 收尾无尽顿悟AOE（雪仇覆盖全队伤害）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation) [finale]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 无尽顿悟（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

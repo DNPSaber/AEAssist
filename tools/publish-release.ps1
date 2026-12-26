@@ -5,7 +5,7 @@
 .DESCRIPTION
   通过 GitHub CLI (`gh`) 将 AEAssist4 发布为标准 Dalamud 自定义插件仓库资产：
     0. 预检 git / dotnet / gh 登录状态、工作区干净性及待发布提交日志，导出 Output\Release\ReleaseNotes-<ver>.md
-    1. build-release.bat                          宿主 + 23 ACR + TimelineSkills + Timelines + Duties + 扁平 AEAssist4.zip + pluginmaster.json
+    1. build-release.bat release                  宿主 + 24 ACR + Timeline.Validator + Studio + TimelineSkills + Timelines + Duties + 扁平 AEAssist4.zip + AEAssist4-Tools.zip + pluginmaster.json（默认跳过测试/基准/Simulator；加 -FullBuild 走 full）
     2. 写入 version.json，提交并创建 tag v<ver>，推送到 origin
     3. gh release create v<ver> 上传 Output\Release\AEAssist4.zip 与 Output\Release\pluginmaster.json
   默认使用 -Bump minor（常规发布：y+1，z 归 0）；小改动发布见 publish-small.bat（-Bump patch：仅 z+1）。
@@ -33,6 +33,8 @@ param(
     [switch]$DryRun,
     # 允许工作区存在未提交改动时继续发布（默认拒绝脏工作区）。
     [switch]$AllowDirty,
+    # 强制使用 build-release.bat full 构建完整解决方案（含测试/基准/Simulator）；默认使用 release 模式。
+    [switch]$FullBuild,
     # 不弹结束提示框（CI / agent 调用）；也可用环境变量 AEASSIST4_RELEASE_NOPROMPT=1。
     [switch]$NoPrompt,
     # 兼容旧的 `publish-release.bat pause` 之类的多余参数：忽略。
@@ -325,7 +327,8 @@ try {
             $env:AEAssistReleaseVersion = $targetVersion
             $env:AEAssistReleaseBump = $Bump
             $env:AEAssistRepoSlug = $effectiveRepoSlug
-            $code = Invoke-Logged -Title '构建与打包 (build-release.bat full)' -LogPath $buildLog -Action { cmd.exe /c build-release.bat full }
+            $buildMode = if ($FullBuild) { 'full' } else { 'release' }
+            $code = Invoke-Logged -Title "构建与打包 (build-release.bat $buildMode)" -LogPath $buildLog -Action { cmd.exe /c build-release.bat $buildMode }
         } finally {
             $env:AEAssistNotesMode = $previousNotesMode
             $env:AEAssistVersionFile = $previousVersionFile

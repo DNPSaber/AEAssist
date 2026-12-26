@@ -19,80 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to m9s encounter schedule (territoryId=1321, encounterHash=ac125c548cd074db, 4 phases).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 55 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json"
+        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 8 burst windows (3 minor) and 0 downtime holds aligned to Gunbreaker 120s/60s No Mercy cycles.",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 39 mitigation watches across P1-P4 with damage-type alignment, L5 weave-safe CD margins, and single-cast Confirm bindings.",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 55,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p2@75310ms) while saving Reprisal for Lethal '致命的闭幕曲' (p3@25000ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_45970_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '以太流失' (p3@46994ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p4_45956_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@11015ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p4_45956_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@29152ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p4@67190ms) while saving Reprisal for Lethal '致命的闭幕曲' (p4@100600ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p4_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '全场杀伤' (p4@81626ms) while Heart of Light finishes cooldown 3.1s later.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '音速集聚' (p4@126600ms) occurs inside Heart of Light duration from '音速流散' (p4@119500ms).",
-      "currentDefault": "Covered indirectly by Heart of Light 15s aura."
-    },
-    {
-      "id": "uncovered-p4_45983_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@142024ms) while saving Reprisal for '血锁牢狱' (p4@159460ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    }
-  ]
+  "unresolved": []
 }

@@ -23,12 +23,20 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "DSR Sage timeline covering P1-P7 with 30s Kerachole / 45s Taurochole / 120s Haima / 120s Panhaima / 120s Holos / 180s Philosophia / 120s Surecast.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full H1/H2 Pos-based branches with targeted mit.ally.* (mt/st) and staggered AoE mitigation across P1-P7 (Lv100 caveats noted for seraphism/philosophia). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
         "acr/config/job-profiles/sage.json"
-      ]
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

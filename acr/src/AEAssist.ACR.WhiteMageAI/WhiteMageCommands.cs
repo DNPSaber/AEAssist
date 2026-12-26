@@ -20,13 +20,15 @@ internal static class WhiteMageCommands
         "Activate Plenary Indulgence to grant Confession stacks for bonus AoE healing.",
         "mit.party.plenary");
 
-    public static readonly CommandSpec SpecBenison = AcrCommonCommands.MitigationSpec(
-        "Apply Divine Benison shield to the explicit party target or lowest-HP tank/ally in reach.",
-        "mit.ally.benison");
+    public static readonly CommandSpec SpecBenison = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Divine Benison shield to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.benison",
+        tankDefaultCoTank: false);
 
-    public static readonly CommandSpec SpecAquaveil = AcrCommonCommands.MitigationSpec(
-        "Apply Aquaveil 15% damage reduction to the explicit party target or lowest-HP tank/ally in reach.",
-        "mit.ally.aquaveil");
+    public static readonly CommandSpec SpecAquaveil = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Aquaveil 15% damage reduction to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.aquaveil",
+        tankDefaultCoTank: false);
 
     public static readonly CommandSpec SpecAntiKb = AcrCommonCommands.UtilitySpec(
         "Activate Surecast for knockback immunity and uninterruptible casting.",
@@ -63,10 +65,10 @@ internal static class WhiteMageCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, Plenary, JobId.WhiteMage);
 
     public static NamedCommandResult MitAllyBenison(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Benison, HealRange, JobId.WhiteMage, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Benison, HealRange, JobId.WhiteMage, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult MitAllyAquaveil(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Aquaveil, HealRange, JobId.WhiteMage, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Aquaveil, HealRange, JobId.WhiteMage, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, Surecast, JobId.WhiteMage);

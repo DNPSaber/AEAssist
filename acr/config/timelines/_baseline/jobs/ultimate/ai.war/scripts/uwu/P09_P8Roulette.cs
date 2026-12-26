@@ -8,32 +8,27 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
     {
         plan.Phases("p8-wind", "p8-fire", "p8-earth");
 
-        plan.DeclareFlag("rouletteMitUsed", false);
-
         plan.AllowBurstWindow("p8-wind", 0, 1782);
         plan.AllowBurstWindow("p8-fire", 0, 1782);
         plan.AllowBurstWindow("p8-earth", 0, 1782);
 
         plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序风神·大气爆发（首轮交雪仇）", "P8 Aerial Blast (Magical Raidwide / Lethal) - First P8 Primal Roulette: Reprisal")
-            .Run(UseReprisalOnFirstRoulettePrimal);
-
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 大气爆发 · 雪仇", "[MT] Aerial Blast - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大气爆发 · 摆脱", "[ST] Aerial Blast - mit.party.shake_it_off")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序火神·地狱之火炎（首轮交雪仇）", "P8 Hellfire (Magical Raidwide / Lethal) - First P8 Primal Roulette: Reprisal")
-            .Run(UseReprisalOnFirstRoulettePrimal);
-
-        plan.OnMechanic("p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（首轮交雪仇）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Primal Roulette: Reprisal")
-            .Run(UseReprisalOnFirstRoulettePrimal);
-    }
-
-    private static void UseReprisalOnFirstRoulettePrimal(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (ctx.GetFlag("rouletteMitUsed"))
-            return;
-
-        ctx.SetFlag("rouletteMitUsed", true);
-        ctx.InvokeCommand("mit.party.reprisal");
-        ctx.LogInfo("P8 Primal Roulette (round 1): using Reprisal");
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 地狱之火炎 · 雪仇", "[ST] Hellfire - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

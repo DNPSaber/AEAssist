@@ -10,5 +10,6 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 65000, 73000);
+
     }
 }

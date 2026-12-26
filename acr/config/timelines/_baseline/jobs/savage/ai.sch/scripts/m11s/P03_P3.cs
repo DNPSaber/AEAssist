@@ -4,6 +4,11 @@ namespace TimelineScripts.M11S.Scholar;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
+    private const string CmdExcog = "mit.ally.excogitation";
+    private const string ArgTarget = "target";
+    private const string TargetSt = "st";
+    private const string TargetMt = "mt";
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3");
@@ -14,96 +19,146 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 379312, 394312);
 
         plan.OnMechanic("p3_46122_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("举世无双的霸王 (全场AOE/致命物理) - 预铺野战治疗阵", "P3 One and Only (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 举世无双的霸王 · 副位野战治疗阵", "[H1] P3 One and Only - Alt Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46122_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 举世无双的霸王 · 野战治疗阵", "[H2] P3 One and Only - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46124_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流 (死刑/致命魔法) - 生命回生法 (+10%HP上限与受疗)", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.protraction")
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 火焰流 #1 · 生命回生法给 ST", "[H1/H2] P3 Great Wall of Fire #1 - Protraction on ST")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46138_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火第1波 (全场AOE/高伤魔法) - 召唤炽天准备慰藉双群盾", "P3 Fearsome Fireball (Magical Raidwide / High) - Summon Seraph (party Consolation shields)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 大火 #1 · 召唤炽天", "[H2] P3 Fearsome Fireball #1 - Summon Seraph")
             .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火第2波 (全场AOE/致命魔法) - 预铺野战治疗阵", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 大火 #2 · 副位召唤炽天", "[H1] P3 Fearsome Fireball #2 - Alt Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 大火 #2 · 野战治疗阵", "[H2] P3 Fearsome Fireball #2 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46134_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("夺命链第1击 (死刑/致命魔法) - 豆子就绪时挂深谋远虑之策", "P3 Foregone Fatality (Magical Tankbuster / Lethal) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
-        plan.OnMechanic("p3_46138_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火第3波 (全场AOE/高伤魔法) - 异想的幻光 (-5%魔法减伤/+10%治疗)", "P3 Fearsome Fireball (Magical Raidwide / High) - Fey Illumination (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.fey_illumination")
-            .RetryUntilWindowEnd();
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 夺命链 #1 · 豆子就绪给 ST 深谋远虑之策", "[H1/H2] P3 Foregone Fatality #1 - Excogitation on ST if Aetherflow")
+            .Run(TryExcogStIfAetherflow);
         plan.OnMechanic("p3_46134_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("夺命链第2击 (死刑/致命魔法) - 生命回生法 (+10%HP上限与受疗)", "P3 Foregone Fatality (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 夺命链 #2 · 生命回生法给 ST", "[H1/H2] P3 Foregone Fatality #2 - Protraction on ST")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46138_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火第4波 (全场AOE/高伤魔法) - 炽天附体 (20s全队HoT+瞬发盾)", "P3 Fearsome Fireball (Magical Raidwide / High) - Seraphism (party instant shields & HoT)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 大火 #4 · 炽天附体", "[H2] P3 Fearsome Fireball #4 - Seraphism")
             .UseCommand("mit.party.seraphism")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_47760_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("绝命分断击 (全场AOE/致命物理) - 预铺野战治疗阵", "P3 Flatliner (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 绝命分断击 · 野战治疗阵", "[H2] P3 Flatliner - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震第1轮 (多段AOE/高伤魔法) - 预铺野战治疗阵", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Sacred Soil (party 10% mitigation & regen) [4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 王者陨石震 #1 · 野战治疗阵", "[H2] P3 Majestic Meteowrath #1 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46148_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("爆炸 (多段AOE/魔法) - 召唤炽天准备慰藉双群盾", "P3 Explosion (Magical Multi-Hit / Medium) - Summon Seraph (party Consolation shields) [4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 爆炸 #2 · 召唤炽天", "[H2] P3 Explosion #2 - Summon Seraph")
             .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46147_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震第2轮 (多段AOE/高伤魔法) - 预铺野战治疗阵", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Sacred Soil (party 10% mitigation & regen) [4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 王者陨石震 #2 · 野战治疗阵", "[H2] P3 Majestic Meteowrath #2 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石 (多段AOE/致命魔法) - 异想的幻光 (-5%魔法减伤/+10%治疗)", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Fey Illumination (party magic mitigation & heal boost) [8 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 重陨石 · 副位野战治疗阵", "[H1] P3 Massive Meteor - Alt Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 重陨石 · 异想的幻光（魔法）", "[H2] P3 Massive Meteor - Fey Illumination (magic)")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE/致命物理) - 预铺野战治疗阵", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 天顶的主宰 #1 · 副位疾风怒涛", "[H1] P3 Crown of Arcadia #1 - Alt Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 天顶的主宰 #1 · 野战治疗阵", "[H2] P3 Crown of Arcadia #1 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46124_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流 (死刑/致命魔法) - 豆子就绪时挂深谋远虑之策", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 火焰流 #2 · 豆子就绪给 MT 深谋远虑之策", "[H1/H2] P3 Great Wall of Fire #2 - Excogitation on MT if Aetherflow")
+            .Run(TryExcogMtIfAetherflow);
         plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE/致命物理) - 预铺野战治疗阵", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 天顶的主宰 #2 · 野战治疗阵", "[H2] P3 Crown of Arcadia #2 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46163_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("遮天陨石 (全场AOE/高伤魔法) - 召唤炽天准备慰藉双群盾", "P3 Mammoth Meteor (Magical Raidwide / High) - Summon Seraph (party Consolation shields) [2 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 遮天陨石 · 召唤炽天", "[H2] P3 Mammoth Meteor - Summon Seraph")
             .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46164_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("融解轰击 (死刑/中等魔法) - 生命回生法 (+10%HP上限与受疗)", "P3 Atomic Impact (Magical Tankbuster / Medium) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 融解轰击 #2 · 生命回生法给 MT", "[H1/H2] P3 Atomic Impact #2 - Protraction on MT")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46166_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("轰击 (死刑/致命魔法) - 豆子就绪时挂深谋远虑之策", "P3 Cosmic Kiss (Magical Tankbuster / Lethal) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 轰击 · 豆子就绪给 MT 深谋远虑之策", "[H1/H2] P3 Cosmic Kiss - Excogitation on MT if Aetherflow")
+            .Run(TryExcogMtIfAetherflow);
         plan.OnMechanic("p3_46169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震终盘 (多段AOE/高伤魔法) - 疾风怒涛 (-10%减伤20s+移速)", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Expedient (party mitigation & sprint) [finale, 4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 王者陨石震 #3 · 疾风怒涛", "[H2] P3 Majestic Meteowrath #3 - Expedient")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE/致命物理) - 预铺野战治疗阵", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 天顶的主宰 #3 · 副位野战治疗阵", "[H1] P3 Crown of Arcadia #3 - Alt Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 天顶的主宰 #3 · 野战治疗阵", "[H2] P3 Crown of Arcadia #3 - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46174_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("碎心踢 (死刑/高伤魔法) - 豆子就绪时挂深谋远虑之策", "P3 Heartbreak Kick (Magical Tankbuster / High) - Excogitation if Aetherflow ready")
-            .Run(TryExcogitationIfAetherflow);
+            .ForPositions(PartyPosition.H1, PartyPosition.H2)
+            .Note("[H1/H2] P3 碎心踢 #2 · 豆子就绪给 ST 深谋远虑之策", "[H1/H2] P3 Heartbreak Kick #2 - Excogitation on ST if Aetherflow")
+            .Run(TryExcogStIfAetherflow);
     }
 
-    private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogStIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
         {
-            ctx.InvokeCommand("mit.ally.excogitation");
+            ctx.InvokeCommand(CmdExcog, ArgTarget, TimelineValue.FromUtf8String(TargetSt));
+        }
+    }
+
+    private static void TryExcogMtIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+        {
+            ctx.InvokeCommand(CmdExcog, ArgTarget, TimelineValue.FromUtf8String(TargetMt));
         }
     }
 }

@@ -12,45 +12,171 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.HoldBurstWindow("p6", 241126, 245884);
 
         plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 代码：＊能＊（西格玛致命AOE交雪仇）", "P6 Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 代码：＊能＊（西格玛）（Magical/Raidwide/Lethal） · 雪仇 · 错峰雪仇", "[MT] P5-S/O Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 代码：＊能＊（西格玛）（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[ST] P5-S/O Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.AtPhaseTime("p6", 33393, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S 能量放出 · 防击退踩塔", "[MT] P5 Sigma Discharger - Anti-KB for towers")
+            .UseCommand("util.anti_kb");
+
+        plan.AtPhaseTime("p6", 33393, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S 能量放出 · 防击退踩塔", "[ST] P5 Sigma Discharger - Anti-KB for towers")
+            .UseCommand("util.anti_kb");
+
         plan.OnMechanic("p6_31602_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 超能脉冲（西格玛分摊死刑开原初的血气）", "P6 Hyper Pulse (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [2 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 超能脉冲（Magical/TankBuster/High） · 原初的血气", "[MT] P5-S/O Hyper Pulse (Magical TankBuster / High) - Bloodwhetting")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_31602_1", TimelineAnchor.Impact, leadMs: 2200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 超能脉冲（Magical/TankBuster/High） · 原初的勇猛(cotank) · 支援搭档坦克", "[ST] P5-S/O Hyper Pulse (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_31625_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 你好，近处世界（西格玛传毒开战栗抬血线）", "P6 Hello, Near World (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost)")
-            .UseCommand("mit.self.thrill")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 太阳射线（西格玛后致命死刑开铁壁）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
+
+        plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 铁壁 · 首段承伤 · 可选死斗", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Rampart - hit 1 - optional Holmgang")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 太阳射线（西格玛后致命死刑补原初的血气）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 原初的血气 · 首段承伤 · 可选死斗", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Bloodwhetting - hit 1 - optional Holmgang")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_31490_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 换T挑衅(受 tank_swap 控制)", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - tank swap Provoke (gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_31490_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 换T退避(受 tank_swap 控制)", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - tank swap Shirk (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_31490_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 铁壁 · 二段承伤 · 可选死斗", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Rampart - hit 2 - optional Holmgang")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_31490_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 原初的血气 · 二段承伤 · 可选死斗", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Bloodwhetting - hit 2 - optional Holmgang")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 代码：＊能＊（欧米茄致命AOE交雪仇）", "P6 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 代码：＊能＊（欧米茄）（Magical/Raidwide/Lethal） · 雪仇 · 错峰雪仇", "[MT] P5-S/O Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_33040_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 你好，远处世界（欧米茄运动会开原初的血气）", "P6 Hello, Distant World (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
+
+        plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 代码：＊能＊（欧米茄）（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P5-S/O Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_33040_2", TimelineAnchor.Impact, leadMs: 2200, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 你好，远处世界（Magical/TankBuster/High） · 原初的勇猛(cotank) · 支援搭档坦克", "[MT] P5-S/O Hello, Distant World (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_33040_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 你好，远处世界（Magical/TankBuster/High） · 战栗", "[ST] P5-S/O Hello, Distant World (Magical TankBuster / High) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_33197_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 复仇(Lv100为戮罪) · 首段承伤 · 可选死斗", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Vengeance (Lv100: Damnation) - hit 1 - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_33197_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 太阳射线（欧米茄后致命死刑开原初的血气）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 原初的血气 · 首段承伤 · 可选死斗", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Bloodwhetting - hit 1 - optional Holmgang")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_31490_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 换T挑衅(受 tank_swap 控制)", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - tank swap Provoke (gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_31490_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 换T退避(受 tank_swap 控制)", "[ST] P5-S/O Solar Ray (Magical TankBuster / Lethal) - tank swap Shirk (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_31490_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 复仇(Lv100为戮罪) · 二段承伤 · 可选死斗", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Vengeance (Lv100: Damnation) - hit 2 - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_31490_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-S/O 太阳射线（Magical/TankBuster/Lethal） · 原初的血气 · 二段承伤 · 可选死斗", "[MT] P5-S/O Solar Ray (Magical TankBuster / Lethal) - Bloodwhetting - hit 2 - optional Holmgang")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 盲信（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[ST] P5-S/O Blind Faith (Magical Raidwide / High) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 盲信（P6转场高伤AOE交摆脱护盾，避开不可选中雪仇）", "P6 Blind Faith (Magical Raidwide / High) - Shake It Off (party shield) [intermission]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5-S/O 盲信（Magical/Raidwide/High） · 摆脱 · 错峰90s团减", "[ST] P5-S/O Blind Faith (Magical Raidwide / High) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
+    }
+
+    private static void TrySwapShirk(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("ShirkOtherTank");
     }
 }

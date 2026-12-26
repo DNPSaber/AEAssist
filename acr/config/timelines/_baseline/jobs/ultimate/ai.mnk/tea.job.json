@@ -22,12 +22,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-pilot",
-      "claim": "TEA Monk multi-script timeline covering P1-P6 with 90s physical Feint, 90s Mantra, 120s Riddle of Earth, 120s Arm's Length, and confirmed single-cast mitigation watches.",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D1,D2 (24 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/monk.json"
-      ]
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 24,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Monk covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

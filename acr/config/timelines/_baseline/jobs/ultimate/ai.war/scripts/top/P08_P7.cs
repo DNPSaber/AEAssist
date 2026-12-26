@@ -18,47 +18,141 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 298324, 313324);
 
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 宇宙记忆（终极阶段开场致命AOE交雪仇）", "P7 Cosmo Memory (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 宇宙记忆（Magical/Raidwide/Lethal） · 雪仇 · P6开场 · ST关盾姿远离诱导闪光风", "[MT] P6 Cosmo Memory (Magical Raidwide / Lethal) - Reprisal - P6 opener - OT drop stance and bait farthest Flash Gale")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 宇宙龙炎（首轮分摊死刑开铁壁）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 宇宙龙炎（首轮分摊死刑补原初的血气）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 波动炮（首轮地火分摊致命AOE交雪仇）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 宇宙龙炎（二轮致命全团AOE交雪仇）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31670_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 魔数（首轮狂暴致命AOE交摆脱护盾）", "P7 Magic Number (Magical Raidwide / Lethal) - Shake It Off (party shield)")
+
+        plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 宇宙记忆（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P6 Cosmo Memory (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 魔数（二轮狂暴致命AOE交雪仇）", "P7 Magic Number (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 代码：＊能＊（狂暴收尾死刑开铁壁）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [finale]")
+
+        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 宇宙龙炎（Magical/TankBuster/Lethal） · 铁壁 · 双T最近吃龙炎", "[MT] P6 Cosmo Dive (Magical TankBuster / Lethal) - Rampart - closest tankbuster")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 宇宙龙炎（Magical/TankBuster/Lethal） · 原初的血气 · 双T最近吃龙炎", "[MT] P6 Cosmo Dive (Magical TankBuster / Lethal) - Bloodwhetting - closest tankbuster")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙龙炎（Magical/TankBuster/Lethal） · 铁壁 · 双T最近吃龙炎", "[ST] P6 Cosmo Dive (Magical TankBuster / Lethal) - Rampart - closest tankbuster")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙龙炎（Magical/TankBuster/Lethal） · 原初的血气 · 双T最近吃龙炎", "[ST] P6 Cosmo Dive (Magical TankBuster / Lethal) - Bloodwhetting - closest tankbuster")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 雪仇 · 宇宙龙炎#1分摊", "[ST] P6 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal - Cosmo Dive #1 stack")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[ST] P6 Cosmo Dive (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 波动炮（Magical/Raidwide/Lethal） · 雪仇 · 波动炮#1 · 可选死斗", "[MT] P6 Wave Cannon (Magical Raidwide / Lethal) - Reprisal - Wave Cannon #1 - optional Holmgang")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 波动炮（Magical/Raidwide/Lethal） · 雪仇 · 波动炮#2 · 可选死斗", "[ST] P6 Wave Cannon (Magical Raidwide / Lethal) - Reprisal - Wave Cannon #2 - optional Holmgang")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 波动炮（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P6 Wave Cannon (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 雪仇 · 错峰雪仇", "[MT] P6 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[ST] P6 Cosmo Dive (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31667_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 宇宙流星（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[ST] P6 Cosmo Meteor (Magical Raidwide / High) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 魔数（Magical/Raidwide/Lethal） · 雪仇 · 错峰雪仇", "[MT] P6 Magic Number (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 魔数（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P6 Magic Number (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 代码：＊能＊（Magical/TankBuster/Lethal） · 复仇(Lv100为戮罪)", "[MT] P6 Run: ****mi* (Magical TankBuster / Lethal) - Vengeance (Lv100: Damnation)")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 代码：＊能＊（狂暴收尾死刑补原初的血气）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [finale]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 代码：＊能＊（Magical/TankBuster/Lethal） · 原初的血气", "[MT] P6 Run: ****mi* (Magical TankBuster / Lethal) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 代码：＊能＊（Magical/TankBuster/Lethal） · 复仇(Lv100为戮罪)", "[ST] P6 Run: ****mi* (Magical TankBuster / Lethal) - Vengeance (Lv100: Damnation)")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 代码：＊能＊（Magical/TankBuster/Lethal） · 原初的血气", "[ST] P6 Run: ****mi* (Magical TankBuster / Lethal) - Bloodwhetting")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);

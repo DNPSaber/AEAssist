@@ -13,16 +13,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 70830, 78830);
         plan.AllowBurstWindow("p3", 130830, 138492);
 
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P3 大地之怒（转场致命AOE交治疗之华尔兹抬血）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Curing Waltz (party heal) [intermission]")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地粉碎（石牢后跳砸全屏交防守之桑巴）", "P3 Geocrush (Magical Raidwide / Medium) - Shield Samba (party mitigation)")
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 怒震 · 防守之桑巴", "[D3] Tumult - mit.party.shield_samba")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11288_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P3 尾段11连怒震（多人掉血时交治疗之华尔兹抬血）", "P3 Tumult (Magical Multi-Hit / Low) - Late P3 Tumults: trigger party heal boost if party injured [finale, 11 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 大地之怒 · 即兴表演 (Lv80+)", "[D3] Earthen Fury - mit.party.improvisation (Lv80+)")
+            .UseCommand("mit.party.improvisation")
+            .RetryUntilWindowEnd()
+            .Confirm("improvisation", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 怒震 · 队伍半血补抬血", "[D3] Tumult - Conditional party heal boost if injured")
             .Run(MitigateLateTumultIfInjured);
     }
 

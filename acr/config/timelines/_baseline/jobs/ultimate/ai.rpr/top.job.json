@@ -23,12 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "欧米茄绝境验证战 (TOP) 钐镰客全阶段轴：对齐 120s/60s 爆发窗口及 P2/P4/P5/P6/P7 转场停手；牵制仅覆目标可选中的物理死刑，神秘纹重点覆盖 P1/P3/P4/P5/P6/P7 高危与致死全屏（波动炮/蓝屏/宇宙记忆/宇宙龙炎/魔数/代码能）。",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.rpr to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (44 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
         "acr/config/job-profiles/reaper.json"
-      ]
+      ],
+      "metrics": {
+        "watchCount": 44
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

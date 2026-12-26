@@ -61,13 +61,16 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 尾段爆发释放限制", "P1 final burn: release holds")
             .Run(FinalBurnP1);
 
-        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻（分摊前开魔罩自保）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 首次光焰圆光（群体致命魔法AOE交昏乱）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 昏乱", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 光焰圆光（Magical/Raidwide/Lethal）· 魔罩", "[D4] P1 Burnished Glory (Magical Raidwide / Lethal) - Manaward")
+            .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }
 

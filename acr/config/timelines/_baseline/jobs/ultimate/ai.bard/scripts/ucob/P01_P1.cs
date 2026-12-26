@@ -11,14 +11,16 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5_000, 25_000);
         plan.AllowBurstWindow("p1", 125_000, 135_645);
 
-        plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #1（开场致命AOE交行吟）", "P1 Fireball (Magical Raidwide / Lethal) - Troubadour (party mitigation) [opener]")
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 火球（Magical/Raidwide/Lethal）· 行吟团减（Lv56）", "[D3] P1 Fireball (Magical Raidwide / Lethal) - Troubadour (party mit, Lv56)")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #2（魔力炼成后致命AOE交大地神增疗）", "P1 Fireball (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 火球 · 大地神增疗（Lv66）", "[D3] P1 Fireball - Nature's Minne (Lv66)")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);

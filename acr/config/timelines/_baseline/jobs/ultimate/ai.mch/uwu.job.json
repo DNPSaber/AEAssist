@@ -25,22 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 7 burst windows and 4 downtime holds across P1-P9 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.mch (ranged) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ]
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 90s Tactician (including P1 late Shriek), 120s Dismantle (including P6 Magitek Ray and P8 unordered primal roulette flag guard), and 120s Arm's Length across P1-P9.",
-      "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

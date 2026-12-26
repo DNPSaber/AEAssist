@@ -13,13 +13,15 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1-end", 3_384, 4_586);
 
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 大功率波动炮P（全屏全塔前高伤AOE交行吟）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Troubadour (party mitigation) [2 hits]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 大功率波动炮P（Magical/Raidwide/High） · 行吟 · 远敏90s团减", "[D3] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Troubadour - ranged 90s party mit")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_31505_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 波动炮P #2（尾段连续分摊掉血交大地神增疗）", "P1 Wave Cannon Kyrios (Magical Multi-Hit / Medium) - Nature's Minne (party healing boost) [finale, 3 hits]")
+        plan.OnMechanic("p1_31503_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 大功率波动炮P（Magical/Raidwide/High） · 大地神的抒情恋歌 · 额外团减/抬血", "[D3] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Nature's Minne - extra utility")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);

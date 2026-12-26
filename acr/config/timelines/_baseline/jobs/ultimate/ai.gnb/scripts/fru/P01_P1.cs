@@ -8,47 +8,134 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         plan.Phases("p1");
 
+        plan.DeclareOption("tank_swap", "自动换T (挑衅/退避)", "on", "on", "off");
+
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪雷多段AOE（雪仇覆盖群体魔法伤害）", "P1 Sinsmite (Magical Multi-Hit / High) - Reprisal (party mitigation) [8 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 罪雷（Magical/MultiHit/High）· 雪仇 · 错峰雪仇", "[MT] P1 Sinsmite (Magical MultiHit / High) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻魔法死刑（铁壁延展覆盖后续物理死刑）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[MT] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Rampart - optional invuln")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻魔法死刑（刚玉之心减伤与回血）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌处理", "[MT] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln")
             .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 爆印死刑（上天前极光自回）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 1000)
-            .Note("P1 第一次光焰圆光AOE（落地可选目标后雪仇）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal (party mitigation) [post-retarget]")
-            .UseCommand("mit.party.reprisal")
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 退避 · 换T退避（受 tank_swap 控制）", "[MT] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Shirk - tank swap Shirk (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（受 tank_swap 控制）", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 罪雷魔法死刑（极光持续恢复）", "P1 Sinsmite (Magical Tankbuster / High) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 第二次光焰圆光AOE（光之心全队魔法减伤）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 极光(COTANK) · 支援主T", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Aurora [target=cotank] - support MT")
+            .UseCommand("mit.ally.aurora", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 刚玉之心(COTANK) · 支援主T", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Heart of Corundum [target=cotank] - support MT")
+            .UseCommand("mit.ally.heart_of_corundum", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 爆印（Magical/TankBuster/Lethal）· 大星云", "[MT] P1 Burn Mark (Magical TankBuster / Lethal) - Great Nebula")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 爆印（Magical/TankBuster/Lethal）· 大星云", "[ST] P1 Burn Mark (Magical TankBuster / Lethal) - Great Nebula")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 光焰圆光（Magical/Raidwide/Lethal）· 光之心 · 错峰90s魔减", "[MT] P1 Burnished Glory (Magical Raidwide / Lethal) - Heart of Light - staggered 90s magic party mit")
             .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 二次连锁爆印铭刻死刑（刚玉之心减伤）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.heart_of_corundum")
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 光焰圆光（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 光焰圆光（Magical/Raidwide/Lethal）· 光之心 · 错峰90s魔减", "[ST] P1 Burnished Glory (Magical Raidwide / Lethal) - Heart of Light - staggered 90s magic party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 光焰圆光（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（shirkOptional，无敌轴可关 tank_swap）", "[MT] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (shirkOptional; set tank_swap=off for invuln)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 刚玉之心(COTANK) · 支援副T", "[MT] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Heart of Corundum [target=cotank] - support ST")
+            .UseCommand("mit.ally.heart_of_corundum", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌处理", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 退避 · 换T退避（shirkOptional，无敌轴可关 tank_swap）", "[ST] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Shirk - tank swap Shirk (shirkOptional; set tank_swap=off for invuln)")
+            .Run(TrySwapShirk);
+    }
+
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
+    }
+
+    private static void TrySwapShirk(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("ShirkOtherTank");
     }
 }

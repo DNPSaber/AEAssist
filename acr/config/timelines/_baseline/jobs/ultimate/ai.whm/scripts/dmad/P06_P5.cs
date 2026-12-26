@@ -11,18 +11,46 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.HoldBurstWindow("p5", 7974, 17605);
         plan.AllowBurstWindow("p5", 17605, 32605);
 
-        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 双体连发全屏AOE（致命伤害交全大赦）", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+        plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 究极连击 #1（Magical/Raidwide/Lethal）· 全大赦", "[H2] P5 Ultima Raidwide #1 (47892) (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极1（致命AOE交节制）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_47904_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 机制AOE #1（Magical/Raidwide/Lethal）· 全大赦", "[H1] P5 Mech Raidwide #1 (47904) (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_47892_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 究极连击 #2（Magical/Raidwide/Lethal）· 节制", "[H1] P5 Ultima Raidwide #2 (47892) (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 扑腾腾究极2（转P6致命AOE交全大赦）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+
+        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 机制AOE #2（Magical/Raidwide/Lethal）· 节制", "[H2] P5 Mech Raidwide #2 (47905) (Magical Raidwide / Lethal) - Temperance")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 全大赦", "[H1] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 全大赦", "[H2] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
     }
 }

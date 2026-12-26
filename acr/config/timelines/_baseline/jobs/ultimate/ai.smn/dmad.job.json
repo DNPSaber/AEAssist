@@ -22,13 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "DMAD Summoner (ai.smn) covering P1-P6 with 90s Addle, 60s 2-charge Radiant Aegis, and Chinese mechanic descriptions across Kefka/Chaos/Exdeath phases.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.smn to 8-position (MT..D4) Pos-based timeline with 13 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/summoner.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/job-profiles/summoner.json"
+      ],
+      "metrics": null
     }
   ]
 }

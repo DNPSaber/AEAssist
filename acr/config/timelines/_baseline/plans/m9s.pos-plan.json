@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "m9s",
+  "tier": "savage",
+  "title": "阿卡狄亚零式登天斗技场 重量级1",
+  "titleEn": "AAC Heavyweight M1 (Savage)",
+  "boss": "Vamp Fatale",
+  "encounterHash": "368c71e41a82cf33",
+  "sources": {
+    "fflogsV2SampleCount": 9,
+    "fflogsEvidence": "artifacts/pos-evidence/m9s.evidence.md",
+    "guides": [
+      "https://consolegameswiki.com/wiki/AAC_Heavyweight_M1_(Savage)",
+      "https://www.icy-veins.com/ffxiv/aac-heavyweight-m1-savage-guide",
+      "https://kitten-erp-guides.moe/ (Game8/Nukemaru EN/JP PF adaptation)",
+      "NGA M9S-M12S 零式时间轴+团减参考 / 职业小抄"
+    ]
+  },
+  "damageProfile": {
+    "default": "Magical",
+    "physicalEvents": [
+      "p4_45963_1",
+      "p4_45963_2",
+      "p4_45963_3"
+    ],
+    "notes": "除 P4 三次 Plummet(掉落, 物理坦克塔死刑) 外，其余全部 Raidwide/MultiHit/TankBuster 均为 Magical。暗黑布道/光之心/弃明投暗/昏乱/抗死/异想幻光仅覆盖 Magical 事件；壁垒(Bulwark)/伪装(Camouflage)仅覆盖 Physical 事件(p4_45963_*)。"
+  },
+  "tankSwaps": [],
+  "tankSwapAnalysis": {
+    "mandatorySwaps": false,
+    "summary": "M9S 无强制 debuff 换T机制：Hardcore(硬核之声) 同时点名仇恨前 2 名（双T同步减伤+互给单体支援）；Plummet(掉落) 为南北双T塔（MT 北塔、ST 南塔，生成 Fatal Flail 小怪）；Blood Lash(血棘鞭打) 攻击狱内玩家；Ultrasonic Spread(47235) 为职能扇形死刑。FFLogs v2 (n=9) 最高成对换T率仅为 11% (1/9)。",
+    "optionalEvidence": [
+      {
+        "phaseId": "p1",
+        "eventId": "p1_45951_1",
+        "name": "硬核之声 (Hardcore)",
+        "fflogsSwapPairRate": "0%/22%/0%",
+        "note": "开场 22% ST 退避仅用于稳固开场仇恨，无须强制换T；可选无敌单吃仅写于 Note。"
+      },
+      {
+        "phaseId": "p4",
+        "eventId": "p4_45963_1",
+        "name": "掉落 (Plummet)",
+        "fflogsSwapPairRate": "11%/11%/11%",
+        "medianProvokeCastMs": -2583.0,
+        "medianShirkCastMs": 6717.0,
+        "note": "仅 1/9 场在小怪双塔期间出现可选换T，默认不自动挑衅/退避以避免无谓转头。"
+      },
+      {
+        "phaseId": "p4",
+        "eventId": "p4_45956_2",
+        "name": "魅亡之音 (Killer Voice)",
+        "fflogsSwapPairRate": "11%/11%/11%",
+        "medianProvokeCastMs": -4492.0,
+        "medianShirkCastMs": 6555.0,
+        "note": "仅 1/9 场在掉落 2/3 之间交换仇恨，默认不强制执行。"
+      }
+    ]
+  },
+  "knockbackWindows": [],
+  "knockbackAnalysis": "M9S 核心时间轴无强制击退免疫机制（FFLogs v2 n=9 仅 p3_45970_2 有 1/9=11% 可选防击退），因此不自动派发 util.anti_kb。",
+  "invulnNotes": [
+    {
+      "phaseId": "p1",
+      "eventId": "p1_45951_1",
+      "note": "Hardcore (2 hits Magical Lethal): 可选坦克无敌（Hallowed Ground/Holmgang/Superbolide/Living Dead），脚本严禁无条件 UseCommand 调用无敌。"
+    },
+    {
+      "phaseId": "p1",
+      "eventId": "p1_45942_1",
+      "note": "Blast Beat (12 hits): FFLogs 67% 队伍选择无敌逃课，默认走常规团减与治疗，无敌仅作可选说明。"
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_45951_1",
+      "note": "Hardcore (2 hits Magical Lethal): 可选坦克无敌，脚本走常规大减/小减 + 治疗单体。"
+    }
+  ],
+  "staggeredCooldowns": {
+    "reprisal": {
+      "cooldownMs": 60000,
+      "MT": ["p1_45956_1", "p2_45926_1", "p3_45955_1", "p4_45926_1", "p4_45983_2", "p4_45955_1"],
+      "ST": ["p1_45955_1", "p3_45935_1", "p3_45938_1", "p4_45933_1", "p4_45985_1"]
+    },
+    "tankParty90s": {
+      "cooldownMs": 90000,
+      "MT": ["p1_45926_1", "p3_45935_1", "p3_45938_1", "p4_45936_1", "p4_45955_1"],
+      "ST": ["p1_45955_1", "p3_45933_1", "p3_45955_1", "p4_45926_1", "p4_45985_1"]
+    },
+    "feint": {
+      "cooldownMs": 90000,
+      "D1": ["p4_45963_1"],
+      "D2": ["p4_45963_2"],
+      "note": "job-profiles 标注 feint 为 effectiveDamageTypes=[Physical]，因此自动基线将 D1/D2 错峰绑定至物理死刑塔 p4_45963_1/2（无重叠）；全屏魔法 AOE 牵制减伤为可选手动操作。"
+    },
+    "ranged90s": {
+      "cooldownMs": 90000,
+      "D3": ["p1_45955_1", "p3_45935_1", "p3_45938_1", "p4_45936_1", "p4_45955_1"]
+    },
+    "addle": {
+      "cooldownMs": 90000,
+      "D4": ["p1_45956_1", "p3_45935_1", "p3_45938_1", "p4_45936_1", "p4_45955_1"]
+    }
+  },
+  "phaseMatrix": {
+    "p1": {
+      "anchorMs": 0,
+      "burst": "All: AllowBurstWindow opener (5s..20/25s per job profile)",
+      "events": {
+        "p1_45956_1": {"absImpactS": 11.1, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "reprisal", "H1": "temperance/neutral_sect", "H2": "sacred_soil/kerachole", "D3": "dismantle(MCH)", "D4": "addle"},
+        "p1_45951_1": {"absImpactS": 21.3, "damageType": "Magical", "kind": "TankBuster", "severity": "Lethal", "MT": "self major+short (opt invuln note)", "ST": "self major+short (opt invuln note)", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p1_45942_1": {"absImpactS": 33.6, "damageType": "Magical", "kind": "MultiHit", "severity": "Medium", "H1": "plenary", "H2": "holos(SGE)", "D3": "curing_waltz(DNC)", "D4": "manaward(BLM)"},
+        "p1_45955_1": {"absImpactS": 47.6, "damageType": "Magical", "kind": "MultiHit", "severity": "Medium", "MT": "cotank ally support", "ST": "reprisal+party90s+cotank ally support", "D3": "ranged90s"},
+        "p1_45926_1": {"absImpactS": 61.9, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "party90s", "H1": "liturgy/collective_unconscious", "H2": "kerachole(SGE)", "D3": "natures_minne/improvisation", "D4": "magick_barrier/tempera_grassa/radiant_aegis"}
+      }
+    },
+    "p2": {
+      "anchorMs": 64134,
+      "burst": "All: AllowBurstWindow Coffinmaker (~60.4..80.9s per job profile)",
+      "events": {
+        "p2_45926_1": {"absImpactS": 139.4, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "reprisal", "H1": "plenary/neutral_sect", "H2": "sacred_soil/kerachole", "D3": "dismantle/curing_waltz", "D4": "radiant_aegis(SMN)"}
+      }
+    },
+    "p3": {
+      "anchorMs": 147917,
+      "burst": "All: AllowBurstWindow (~37..45s minor / ~96.6..117.1s 2m per job profile)",
+      "events": {
+        "p3_45933_1": {"absImpactS": 153.9, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "passage_of_arms(PLD)", "ST": "party90s", "H2": "seraph/panhaima", "D4": "manaward(BLM)"},
+        "p3_45935_1": {"absImpactS": 172.9, "damageType": "Magical", "kind": "Raidwide", "severity": "Lethal", "MT": "party90s", "ST": "reprisal", "H1": "temperance/collective_unconscious", "H2": "sacred_soil/kerachole", "D3": "ranged90s", "D4": "addle"},
+        "p3_45970_1": {"absImpactS": 193.9, "damageType": "Magical", "kind": "TankBuster", "severity": "High", "MT": "self mit", "ST": "self mit", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p3_45970_2": {"absImpactS": 195.9, "damageType": "Magical", "kind": "MultiHit", "severity": "High", "ST": "passage_of_arms(PLD)", "H2": "fey_illumination/holos", "D3": "natures_minne/improvisation", "D4": "magick_barrier/tempera_grassa"},
+        "p3_45951_1": {"absImpactS": 221.3, "damageType": "Magical", "kind": "TankBuster", "severity": "Lethal", "MT": "self major+short (opt invuln note)", "ST": "self major+short (opt invuln note)", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p3_45942_1": {"absImpactS": 233.6, "damageType": "Magical", "kind": "MultiHit", "severity": "Medium", "H1": "plenary", "H2": "sacred_soil/kerachole", "D3": "curing_waltz(DNC)", "D4": "radiant_aegis(SMN)"},
+        "p3_45955_1": {"absImpactS": 257.8, "damageType": "Magical", "kind": "MultiHit", "severity": "Medium", "MT": "reprisal+cotank ally", "ST": "party90s+cotank ally"},
+        "p3_45938_1": {"absImpactS": 272.0, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "party90s", "ST": "reprisal", "H1": "liturgy/neutral_sect", "H2": "sacred_soil/kerachole", "D3": "ranged90s", "D4": "addle"},
+        "p3_45926_1": {"absImpactS": 285.1, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "H1": "collective_unconscious(AST)", "H2": "expedient/panhaima", "D3": "dismantle(MCH)", "D4": "manaward(BLM)"}
+      }
+    },
+    "p4": {
+      "anchorMs": 290371,
+      "burst": "All: AllowBurstWindow (~14.6..22.6s / ~74.1..94.6s / ~134.6..142.6s / ~194.1..214.6s per job profile)",
+      "events": {
+        "p4_45963_1": {"absImpactS": 297.4, "damageType": "Physical", "kind": "TankBuster", "severity": "Medium", "MT": "self mit (bulwark/camouflage Phys)", "ST": "self mit (bulwark/camouflage Phys)", "H1": "ally(mt)", "H2": "ally(st)", "D1": "feint"},
+        "p4_45956_1": {"absImpactS": 306.4, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "H1": "plenary", "H2": "sacred_soil/kerachole", "D3": "curing_waltz(DNC)", "D4": "tempera_grassa/radiant_aegis"},
+        "p4_45963_2": {"absImpactS": 315.5, "damageType": "Physical", "kind": "TankBuster", "severity": "Medium", "MT": "self mit", "ST": "self mit", "H1": "ally(mt)", "H2": "ally(st)", "D2": "feint"},
+        "p4_45956_2": {"absImpactS": 324.5, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "H2": "fey_illumination/holos", "D3": "natures_minne/improvisation", "D4": "magick_barrier(RDM)"},
+        "p4_45963_3": {"absImpactS": 333.6, "damageType": "Physical", "kind": "TankBuster", "severity": "Medium", "MT": "self mit", "ST": "self mit"},
+        "p4_45926_1": {"absImpactS": 357.6, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "reprisal", "ST": "party90s", "H1": "collective_unconscious(AST)", "H2": "sacred_soil/kerachole"},
+        "p4_45933_1": {"absImpactS": 372.0, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "passage_of_arms(PLD)", "ST": "reprisal", "H1": "plenary", "H2": "seraphism/philosophia", "D3": "curing_waltz(DNC)", "D4": "radiant_aegis(SMN)"},
+        "p4_45936_1": {"absImpactS": 391.0, "damageType": "Magical", "kind": "Raidwide", "severity": "Lethal", "MT": "party90s", "H1": "temperance/neutral_sect", "H2": "seraph/kerachole", "D3": "ranged90s", "D4": "addle"},
+        "p4_45982_1": {"absImpactS": 409.9, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "ST": "passage_of_arms(PLD)", "H2": "expedient/panhaima", "D3": "dismantle(MCH)", "D4": "manaward(BLM)"},
+        "p4_47235_1": {"absImpactS": 409.9, "damageType": "Magical", "kind": "TankBuster", "severity": "Lethal", "MT": "self major+short", "ST": "self major+short", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p4_45983_1": {"absImpactS": 417.0, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "D4": "tempera_grassa(PCT)"},
+        "p4_45983_2": {"absImpactS": 432.4, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "MT": "reprisal", "H1": "plenary/collective_unconscious", "H2": "sacred_soil/kerachole"},
+        "p4_47235_2": {"absImpactS": 439.3, "damageType": "Magical", "kind": "TankBuster", "severity": "Lethal", "MT": "self mit", "ST": "self mit", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p4_45985_1": {"absImpactS": 454.8, "damageType": "Magical", "kind": "Raidwide", "severity": "High", "ST": "reprisal+party90s", "H1": "liturgy(WHM)", "H2": "fey_illumination/holos", "D3": "natures_minne/curing_waltz/improvisation", "D4": "magick_barrier/radiant_aegis"},
+        "p4_45987_1": {"absImpactS": 490.7, "damageType": "Magical", "kind": "TankBuster", "severity": "High", "MT": "self mit", "ST": "self mit", "H1": "ally(mt)", "H2": "ally(st)"},
+        "p4_45955_1": {"absImpactS": 499.7, "damageType": "Magical", "kind": "Raidwide", "severity": "Medium", "MT": "reprisal+party90s", "H1": "plenary/collective_unconscious", "H2": "sacred_soil/kerachole", "D3": "ranged90s", "D4": "addle"}
+      }
+    }
+  }
+}

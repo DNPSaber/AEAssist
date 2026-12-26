@@ -19,20 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 allowed burst windows (120s major / 60s minor cycle) and 2 untargetable downtime holds across P1-P4 with zero downtime overlap.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.vpr) to full Pos-based schedule covering [D1, D2] (8 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
-        "acr/config/job-profiles/viper.json",
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "All ex75 Raidwide/MultiHit/TankBuster mechanics are Magical and there are no Knockback mechanics, so Physical-only Feint and Arm's Length are omitted under L3 damage-type rules.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/job-profiles/viper.json",
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
-      ]
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

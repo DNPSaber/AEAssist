@@ -1453,15 +1453,19 @@ public sealed class DancerCombatRunTests
         });
     }
 
-    [Fact]
-    public void DowntimeStartsStandardStepWithoutTargetableEnemyAndFinishesWhenTargetReturns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DowntimeStartsStandardStepWithoutAttackableEnemyAndFinishesWhenTargetReturns(bool invincible)
     {
         var world = World(100);
         world.PutOnRecast(TechnicalStepId, 60_000);
         world.PutOnRecast(FlourishId, 30_000);
         world.PutOnRecast(DevilmentId, 60_000);
-        // Boss 上天（战斗中暂时不可选中）：仍应自动起舞，不必等玩家手按小舞。
-        world.SetEntities([Self(), UntargetableEnemy()]);
+        var enemy = Hostile(Enemy, 3, dummy: true);
+        world.SetEntities([Self(), invincible
+            ? enemy with { Snapshot = enemy.Snapshot with { IsInvincible = true } }
+            : UntargetableEnemy()]);
 
         InRotation(world, mitigate: false, (host, combat, _) =>
         {
@@ -1475,10 +1479,10 @@ public sealed class DancerCombatRunTests
 
             Assert.Contains(world.UseLog, x => x.ActionId == StandardStepId);
             Assert.DoesNotContain(world.UseLog, x => x.ActionId == TechnicalStepId);
+            Assert.DoesNotContain(world.UseLog, x => x.ActionId == DoubleStandardFinishId);
             Assert.True(world.TryGetStatus(DancerJobFacts.StandardStepStatus, (uint)world.Player.ObjectId, out long _));
 
-            // 首领回到可选中后立即收尾，标准舞步结束增益正常落地。
-            world.SetEntities([Self(), Hostile(Enemy, 3, dummy: true)]);
+            world.SetEntities([Self(), enemy]);
             for (var elapsed = 0; elapsed < 3_000; elapsed += 100)
             {
                 world.Advance(100);
@@ -2955,7 +2959,7 @@ public sealed class DancerCombatRunTests
 
     [Theory]
     [InlineData(2_500, 0, 1_000, SilkenSymmetryStatus, "reverse-cascade")]
-    [InlineData(2_500, 0, 1_000, TechnicalFinishStatus, "cascade")]
+    [InlineData(2_500, 0, 1_000, TechnicalFinishStatus, null)]
     [InlineData(2_500, 400, 1_900, 0, null)]
     [InlineData(2_500, 400, 1_901, 0, "cascade")]
     [InlineData(2_000, 400, 1_600, 0, null)]

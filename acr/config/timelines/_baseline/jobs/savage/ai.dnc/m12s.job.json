@@ -18,99 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 16 burst windows (8 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/dancer.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 mitigation watch(es) across 3 phase(s) with shortest-path CD & exclusivity verification.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D3 ranged party mits, zero personal mit on TankBusters); 24 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/dancer.json"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Generated 3 phase script(s) covering 3 phase(s).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/dancer.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 24,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46254_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '细胞轰炸' (p1@89019ms); mit.party.improvisation omitted due to ACR auto-improvisation cooldown overlap.",
-      "currentDefault": "Handled by DancerAI auto-improvisation or co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_44489_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '喋血' (p2@162200ms); mit.party.improvisation omitted due to ACR auto-improvisation cooldown overlap.",
-      "currentDefault": "Handled by DancerAI auto-improvisation or co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46311_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '魔力爆发' (p3@119600ms); mit.party.improvisation omitted due to ACR auto-improvisation cooldown overlap.",
-      "currentDefault": "Handled by DancerAI auto-improvisation or co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46328_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '林德布鲁姆闪耀' (p3@399200ms); mit.party.improvisation omitted due to ACR auto-improvisation cooldown overlap.",
-      "currentDefault": "Handled by DancerAI auto-improvisation or co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p1@189136ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p2@80567ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '强力魔法' (p3@30257ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_48733_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@154522ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_48733_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@162591ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_46334_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔力扩散' (p3@190596ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴界波' (p3@219316ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    }
-  ]
+  "unresolved": []
 }

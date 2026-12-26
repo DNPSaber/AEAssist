@@ -280,6 +280,9 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
         var plan = config.DutyFlow.GetActiveRunPlan();
+        // 满级角色指定副本，确保进入战备修理流程。
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = Territory;
         plan.RepairMode = DutyRepairMode.NpcRepair;
         plan.RepairThresholdPercent = 50;
         plan.NpcRepairSearchRangeYalms = 30f;
@@ -295,6 +298,8 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         // 装备损坏且 OnPaid 不修复（模拟金币不足）→ NPC 修理打开窗口并确认后耐久仍未改善 → DutyCycleOrchestrator 转入 Error。
         control.Durability = new EquipmentDurabilitySummary(10, 10, 1, HasBrokenItem: true);
         repair.RepairNpcDataIds.Add(1001234u);
+        var costConfirmed = false;
+        repair.OnPaid = () => costConfirmed = true;
 
         world.SetHeader(OutsideTerritory, 1);
         world.SetPlayer(world.Player with { PositionYalms = Vector3.Zero, Level = 100 });
@@ -308,6 +313,7 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
             StepAll(provider, world, routine, duty, movement, advanceMs: 500);
 
         Assert.Equal(DutyCycleState.Error, duty.CycleState);
+        Assert.True(costConfirmed);
         Assert.False(config.DutyFlow.Enabled);
 
         if (repair.IsWindowOpen)

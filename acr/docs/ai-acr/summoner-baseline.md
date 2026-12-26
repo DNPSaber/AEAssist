@@ -34,7 +34,6 @@
 
 - **纯优先级规则链与调试面板**：`SummonerPackageEntry` 注册 `ResolverLane.Pull`、`ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`SummonerPolicy` 通过只读栈上下文 `SummonerContext` 驱动 `SummonerGcdRules`（`PrecombatRules` + `Rules`）与 `SummonerOgcdRules`（`Rules`）经 `PriorityChain` 零堆分配求值。独立调试面板 `SummonerDebugPanel`（`smn.debug`）基于 `AcrDebugMonitor<SummonerDebugMetrics>` 展示以太超流、属性以太、亚灵神冷却/剩余时间、灼热之光、三蛮神就绪状态、宝石兽状态及最近 24 条决策轨迹。
 - **时间轴前瞻与团辅感知**：通过 `ICombatRoutinePackageHost` 接入 `ICombatTimeline` 与 `AcrTimelineView` 零分配刷新。遵守副本 `BurstWindows`（`DemiSummon` 基于 `EffectiveNowMs = NowMs + GcdRemainingMs` 对齐 GCD 预输入窗，防止临近开窗前多打一发 `RuinIII` 产生 +2.5s 飘移；临近允许爆发窗时顺延「灼热之光」与亚灵神）；高难/有团辅队友时先开亚灵神、起手对齐 5s 团队支援窗后再在首插位施放「灼热之光」（确保后续「烈日龙神迸发 / 烈日核爆 / 灼热之闪 / 能量吸收」吃满团辅与 5% 增伤）；临近停手（`NextDowntimeInMs <= 10s`）不开启「灼热之光」，`NextDowntimeInMs <= 8.5s` 不浪费亚灵神；适配国服 7.58 真实 60 秒「毁绝预备」（`FurtherRuinDurationMs = 60_000`），`UrgentRuinIV` 结合 `SummonerPolicy.NoTargetBeforeProcExpires`（同时覆盖全局 `Segments` 与多目标 `Targets[].Targetable` 区间，如 M2S 53s 双 Boss 离场窗）在无法再出手前提前倾泻即将过期的「毁绝预备」，保证 `ExpiredProcs == 0`。同步接入 `RaidBuffQuery.ActiveRemainingMs(..., excludePlayerSource: true)` 与 `PartyBurstWindow`，在非小怪道中场景下将 1 分钟「能量吸收」产出的以太超流保留至 2 分钟「灼热之光」/团辅窗集中打出 4 发「坏死爆发」，并按「能量吸收」冷却近上限（`<= 2.5s`）防溢出。
-- **双召唤灼热之光错峰**：检查小队其他召唤师施加在自身或队友身上的「灼热之光（2703）」剩余时间，避免互相覆盖 20 秒 +5% 团辅。
 - **精确 AoE 阈值**：3+ 目标启用「灵极核爆 / 星极核爆 / 炼狱之炎」、「能量抽取」、「痛苦核爆（Lv92+，Lv40–91 为 2+）」及蛮神灾祸/灾变；基础填充「三重灾祸（120p）」在 4+ 目标下优于「毁荡（400p）」。
 
 ## 无头基准快照（`eval-acr --job smn --seeds 1,2,3`，Release x64）

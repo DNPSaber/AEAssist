@@ -10,14 +10,16 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82_362, 92_170);
 
-        plan.OnMechanic("p5", "p5_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 天踵（风枪后高伤死刑交武装解除）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap]")
+        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 纯洁心灵（Magical/Raidwide/Lethal）· 武装解除", "[D3] P5 Pure of Heart (Magical Raidwide / Lethal) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5", "p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 古代爆震 #2（死刻后致命全屏AOE交策动）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 古代爆震（Magical/Raidwide/Lethal）· 策动 · 远敏90s团减", "[D3] P5 Ancient Quaga (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);

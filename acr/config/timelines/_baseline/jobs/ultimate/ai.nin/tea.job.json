@@ -22,13 +22,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "TEA Ninja job timeline covering P1-P6 with downtime burst holds, Physical-only 90s Feint, 120s Shade Shift on Lethal/High raidwides and tankbusters, and Arm's Length knockback immunity.",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D1,D2 (16 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 16,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Ninja covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

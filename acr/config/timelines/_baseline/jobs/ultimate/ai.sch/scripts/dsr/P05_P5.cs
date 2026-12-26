@@ -10,37 +10,58 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82362, 92170);
 
-        plan.OnMechanic("p5", "p5_27530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 风枪螺旋枪（分摊死刑交深谋远虑之策）", "P5 Spiral Pierce (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [2 hits]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 古代爆震 #1（落地致命AOE交野战治疗阵）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [post-retarget]")
+        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 纯洁心灵（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P5 Pure of Heart (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25542_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 古代爆震 #1（召唤炽天铺慰藉盾）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields)")
+
+        plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 古代爆震（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P5 Ancient Quaga (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 古代爆震（Magical/Raidwide/Lethal）· 炽天召唤", "[H2] P5 Ancient Quaga (Magical Raidwide / Lethal) - Summon Seraph")
             .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25542_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
-            .Note("P5 古代爆震 #1（叠加异想的幻光减魔伤+增疗）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 天踵（Physical/TankBuster/Lethal）· 生命回生法(MT)", "[H1] P5 Heavenly Heel (Physical TankBuster / Lethal) - Protraction [target=mt]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 天踵（Physical/TankBuster/Lethal）· 生命回生法(ST)", "[H2] P5 Heavenly Heel (Physical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 古代爆震（Magical/Raidwide/Lethal）· 异想的幻光", "[H1] P5 Ancient Quaga (Magical Raidwide / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 天踵 #1（换T致命死刑交生命回生法）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 古代爆震 #2（死刻落地致命AOE交野战治疗阵）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [post-retarget]")
+
+        plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 古代爆震（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P5 Ancient Quaga (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25542_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 古代爆震 #2（叠加疾风怒涛之计）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
-            .UseCommand("mit.party.expedient")
+
+        plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 天踵（Physical/TankBuster/High）· 深谋远虑之策(MT)", "[H1] P5 Heavenly Heel (Physical TankBuster / High) - Excogitation [target=mt]")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5", "p5_25543_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 天踵 #2（死刑交生命回生法）", "P5 Heavenly Heel (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
+
+        plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 天踵（Physical/TankBuster/High）· 深谋远虑之策(ST)", "[H2] P5 Heavenly Heel (Physical TankBuster / High) - Excogitation [target=st]")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

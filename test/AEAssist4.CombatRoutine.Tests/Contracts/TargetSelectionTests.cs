@@ -109,6 +109,22 @@ public sealed class TargetSelectionTests
         Assert.Equal(new ulong[] { Current, 3, 4, 5 }, collected[..count].ToArray());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvincibleTargetsRemainAvailableForUtilityButNotDamage(bool listed)
+    {
+        var frame = Frame(
+            Entities(Entity(Current) with { IsInvincible = true }, Entity(Listed) with { IsInvincible = true }, Entity(Unlisted)),
+            current: Current,
+            enemyList: listed ? EnemyList((Current, 30), (Listed, 20), (Unlisted, 10)) : null);
+
+        Assert.Equal(TargetAdmission.Admitted, TargetSelection.Admit(frame, Current));
+        Span<ulong> collected = stackalloc ulong[1];
+        Assert.Equal(1, TargetSelection.Collect(frame, collected));
+        Assert.Equal(Unlisted, collected[0]);
+    }
+
     // 列表顺序被打乱不改变结果：裁决由显式排序决定。
     [Fact]
     public void CollectIsIndependentOfEnemyListStorageOrder()

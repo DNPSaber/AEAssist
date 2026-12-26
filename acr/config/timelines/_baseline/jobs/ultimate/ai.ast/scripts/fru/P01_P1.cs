@@ -4,6 +4,9 @@ namespace TimelineScripts.Fru.Astrologian;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
+    private const uint MacrocosmosStatusId = 2718u;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p1");
@@ -16,52 +19,98 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 124500, 144500);
 
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 破坏者·罪雷（开场连续分摊AOE交命运之轮）", "P1 Sinsmite (Magical Multi-Hit / High) - Collective Unconscious (party mitigation & regen) [opener, 8 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 罪雷（Magical/MultiHit/High）· 命运之轮", "[H1] P1 Sinsmite (Magical MultiHit / High) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻（第一轮爆印死刑交擢升）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 擢升(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Exaltation [target=mt]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 擢升(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Exaltation [target=st]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆印（雾龙分摊前死刑引爆交天星交错第二层）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 爆印（Magical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P1 Burn Mark (Magical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光（雾龙落地全屏致命AOE交命运之轮）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")
-            .UseCommand("mit.party.collective_unconscious")
+        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 爆印（Magical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P1 Burn Mark (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p1_40156_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P1 罪烈焰（抓人踩塔分摊阶段交中间学派）", "P1 Sinblaze (Magical Multi-Hit / High) - Neutral Sect (party shield & healing boost) [2 hits]")
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 中间学派", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Neutral Sect")
             .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪雷（踩塔后点名死刑交天星交错）", "P1 Sinsmite (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
-            .Note("P1 光焰圆光（狂暴前全屏致命AOE交大宇宙）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 大宇宙", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Macrocosmos")
             .Poll(TryMacrocosmos);
 
-        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻（第二轮死刑交擢升）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-    }
+        plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 罪雷（Magical/TankBuster/High）· 天星交错(MT)", "[H1] P1 Sinsmite (Magical TankBuster / High) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
 
-    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
-    private const uint MacrocosmosStatusId = 2718u;
+        plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 罪雷（Magical/TankBuster/High）· 天星交错(ST)", "[H2] P1 Sinsmite (Magical TankBuster / High) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 大宇宙", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Macrocosmos")
+            .Poll(TryMacrocosmos);
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 中间学派", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 命运之轮", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+    }
 
     private static bool TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
     {

@@ -480,6 +480,27 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         // M-06: 死亡、读图、过场占用或坐标缺失时立即释放通道并早退，绝不回退 Vector3.Zero 原点求解。
         if (isDead || isBetweenAreas || isOccupied || frame.Player.PositionYalms is not { } playerPos3D)
         {
+            // 本地玩家在首领战中踩边摔死或阵亡时（含坠崖瞬间的 BetweenAreas / Occupied 状态，排除切图/团灭/脱战重置），
+            // 早退前仍向即死边界自学习器上报本帧死亡边沿，避免对自身摔落完全失明。
+            if (!didResetRun && isDead && inCombat && _arenaGate.IsBossEngaged && _deathwallLearner is not null)
+            {
+                var deadPosXZ = frame.Player.PositionYalms is { } deadPos3D
+                    ? new Vector2(deadPos3D.X, deadPos3D.Z)
+                    : new Vector2(float.NaN, float.NaN);
+                var activeFloor = _dynamicFloorSampler is { Grid.HasData: true }
+                    ? _dynamicFloorSampler.Grid
+                    : null;
+                _deathwallLearner.Observe(
+                    in frame,
+                    in _lastArenaBounds,
+                    activeFloor,
+                    _baseHazards.AsSpan(0, _baseHazardCount),
+                    deadPosXZ,
+                    nowSec,
+                    inCombat,
+                    _arenaGate.IsBossEngaged);
+            }
+
             _wasInCombat = inCombat;
             _lastSampledSec = nowSec;
             _baseHazardCount = 0;
@@ -488,6 +509,9 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             _smoothedVelocityXZ = Vector2.Zero;
             _exposePriorityTargetSource = false;
             _sink.BeginFrame(nowSec);
+            var earlyLearnedDeathwall = _deathwallLearner is { HasLearnedBounds: true }
+                ? _deathwallLearner.LearnedBounds
+                : ArenaBounds.CreateUnbounded();
             return new PerceptionFrameSnapshot
             {
                 IsActive = true,
@@ -500,6 +524,7 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
                 SafetyMarginYalms = settings.Coop.SafetyMarginYalms,
                 CurrentStageId = string.Empty,
                 Arena = ArenaBounds.CreateUnbounded(),
+                LearnedDeathwall = earlyLearnedDeathwall,
                 Domain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded())
             };
         }
@@ -700,8 +725,10 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
 
         if (activeFloorGrid is not null)
         {
+            // 脚本预热时，未生效的默认场地可能属于另一位首领。
+            ref readonly var validationArena = ref (hasEncounterEngine ? ref rawArena : ref arena);
             _arenaPhysicsValidator?.Observe(
-                in rawArena,
+                in validationArena,
                 activeFloorGrid,
                 playerXZ,
                 nowSec,
@@ -767,8 +794,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         };
     }
 
-    internal const float UnboundedAutoRaidwideMinRadiusYalms = 35f;
-    internal const float UnboundedAutoRaidwideEdgeEscapeReachYalms = 15f;
+    internal const float UnboundedAutoRaidwideMinRadiusYalms = 24f;
+    internal const float UnboundedAutoRaidwideEdgeEscapeReachYalms = 8f;
 
     /// <summary>判定是否为覆盖整张有限场地的不可规避自动传感圆形全屏 AoE（绝不过滤脚本声明危险）。</summary>
     internal static bool IsUnavoidableFullArenaAutoCircle(

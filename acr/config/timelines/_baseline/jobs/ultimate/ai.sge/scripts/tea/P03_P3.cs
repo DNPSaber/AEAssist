@@ -8,14 +8,16 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.OnMechanic("p3_18539_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 阿尔法之剑（时停后高伤连击交坚角清汁）", "P3 Alpha Sword (Physical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [3 hits]")
-            .UseCommand("mit.party.kerachole")
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 神罚射线（Magical/TankBuster/Lethal）· 白牛清汁(MT)", "[H1] P3 Chastening Heat (Magical TankBuster / Lethal) - Taurochole [target=mt]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 神罚射线（至尊致命死刑交输血）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [tank swap]")
-            .UseCommand("mit.ally.haima")
-            .RetryUntilWindowEnd()
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 神罚射线（Magical/TankBuster/Lethal）· 白牛清汁(ST)", "[H2] P3 Chastening Heat (Magical TankBuster / Lethal) - Taurochole [target=st]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
     }
 }

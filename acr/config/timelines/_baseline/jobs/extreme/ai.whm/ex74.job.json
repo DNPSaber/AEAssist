@@ -20,53 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 1 downtime hold (cycle=120000ms, potionPreferredMin=[0,6]) aligned with 2-minute raid buffs.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 32 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 25 mitigation/utility watches across 5 phases with verified actionKey confirmations and shortest-path CD validation.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 5 phase-scoped C# scripts covering p1-p5 with zero lambdas/closures/LINQ.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/whitemage.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 32,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '超增压抽雾' (p1@33999ms) occurs 19s after '超增压急行' while util.anti_kb (120s CD) is on cooldown.",
-      "currentDefault": "Left uncovered; handle knockback via positioning or tank/party support."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '雷转质射线' (p3@7293ms) occurs while util.anti_kb (120s CD) is still on cooldown from p1.",
-      "currentDefault": "Left uncovered; resolve knockback via positioning."
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '脱轨捶打' (p4@9047ms) occurs 20.5s after p3_45699_1 '冲击波' while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; rely on co-healer/tank mitigation and post-impact healing."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

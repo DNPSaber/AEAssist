@@ -8,10 +8,11 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-
-        plan.OnMechanic("p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1-end 天崩地裂（转场高伤AOE兼顾陨石流交行吟）", "P1-end Heavensfall (Magical Raidwide / High) - Troubadour (party mitigation) [intermission]")
+        plan.OnMechanic("p1-end", "p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1-END 天崩地裂（Magical/Raidwide/High）· 行吟团减（Lv56）", "[D3] P1-END Heavensfall (Magical Raidwide / High) - Troubadour (party mit, Lv56)")
             .UseCommand("mit.party.troubadour")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

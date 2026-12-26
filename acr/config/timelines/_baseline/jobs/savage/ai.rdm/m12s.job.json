@@ -18,87 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 大爆发与 60s 小爆发周期在 P1–P3 编排 19 个允许爆发窗口（无停手冲突）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "跨 P1–P3 编排 15 个魔法减伤与防击退监听（昏乱/抗死/沉稳咏唱），关键稳定节点附带单技能确认，通过跨阶段转场最短路径 CD 与 L5 多轨迹校验。",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D4 Magical Addle + extras, zero personal mit on TankBusters); 15 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按阶段拆分为 3 个静态可分析 C# 脚本（P01_P1–P03_P3），无闭包含 lambda。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 15,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 细胞轰炸 (p1@98160ms) 期间抗死刚刚施放且昏乱保留给紧随其后的补天之手 (Lethal)。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 溅血 (p1@189136ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P2 溅血 (p2@80567ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p2_46293_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P2 细胞轰炸 (p2@141842ms) 与 喋血/细胞爆炸 (p2@162076ms, 170787ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 强力魔法 #1 (p3@30257ms) 时昏乱仍因 P2 喋血冷却未转好。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46311_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 魔力爆发 (p3@119626ms) 比抗死转好早 5s，抗死延后至紧随的重猛击 (p3@125136ms)。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46384_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 阴怒波/重猛击/魔力扩散/阴界波 (p3@150240ms–219316ms) 为保随后致命境中奇焰的昏乱而处于窗口外。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46361_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 重猛击 (p3@374801ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 林德布鲁姆震雷 (p3@399214ms) 与林德布鲁姆闪耀同帧判定，抗死已绑定闪耀。",
-      "currentDefault": "同帧林德布鲁姆闪耀的抗死可同步覆盖本次判定。"
-    }
-  ]
+  "unresolved": []
 }

@@ -8,57 +8,58 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.AllowBurstWindow("p3", 34_849, 54_849);
-        plan.AllowBurstWindow("p3", 154_849, 174_849);
-        plan.AllowBurstWindow("p3", 274_849, 294_849);
-        plan.AllowBurstWindow("p3", 394_849, 414_849);
-        plan.AllowBurstWindow("p3", 514_849, 534_849);
-        plan.AllowBurstWindow("p3", 634_849, 654_849);
+        plan.AllowBurstWindow("p3", 34849, 54849);
+        plan.AllowBurstWindow("p3", 154849, 174849);
+        plan.AllowBurstWindow("p3", 274849, 294849);
+        plan.AllowBurstWindow("p3", 394849, 414849);
+        plan.AllowBurstWindow("p3", 514849, 534849);
+        plan.AllowBurstWindow("p3", 634849, 654849);
 
-        plan.OnMechanic("p3", "p3_46376_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
-            .Note("P3 境中奇焰（后半开场高危全屏AOE交大地神增疗）", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Nature's Minne (party healing boost) [opener]")
+        plan.OnMechanic("p3_46376_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇焰 (Raidwide/Magical/Lethal) · 大地神团队辅助", "[D3] Arcadia Aflame (Magical Raidwide / Lethal) - Nature's Minne (party utility)")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 强力魔法（连续多段魔法伤害交行吟）", "P3 Mighty Magic (Magical Multi-Hit / High) - Troubadour (party mitigation) [4 hits]")
+        plan.OnMechanic("p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 强力魔法 (MultiHit/Magical/High) · 行吟团减", "[D3] Mighty Magic (Magical MultiHit / High) - Troubadour (party mit)")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46312_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 重猛击（高伤全屏AOE交大地神增疗）", "P3 Heavy Slam (Magical Raidwide / High) - Nature's Minne (party healing boost) [2 hits]")
+        plan.OnMechanic("p3_46312_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 重猛击 (Raidwide/Magical/High) · 大地神团队辅助", "[D3] Heavy Slam (Magical Raidwide / High) - Nature's Minne (party utility)")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 境中奇焰（中段高危全屏AOE交行吟）", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+        plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇焰 (Raidwide/Magical/Lethal) · 行吟团减", "[D3] Arcadia Aflame (Magical Raidwide / Lethal) - Troubadour (party mit)")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46345_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 境中奇梦（第1次高危全屏AOE交大地神增疗）", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")
+        plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇梦 (Raidwide/Magical/Lethal) · 大地神团队辅助", "[D3] Idyllic Dream (Magical Raidwide / Lethal) - Nature's Minne (party utility)")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 林德布鲁姆陨石（高危全屏AOE交行吟）", "P3 Lindwurm's Meteor (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+        plan.OnMechanic("p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 林德布鲁姆陨石 (Raidwide/Magical/Lethal) · 行吟团减", "[D3] Lindwurm's Meteor (Magical Raidwide / Lethal) - Troubadour (party mit)")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46328_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 林德布鲁姆闪耀（连续多段魔法伤害交大地神增疗）", "P3 Lindwurm's Glare (Magical Multi-Hit / High) - Nature's Minne (party healing boost) [4 hits]")
+        plan.OnMechanic("p3_46328_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 林德布鲁姆闪耀 (MultiHit/Magical/High) · 大地神团队辅助", "[D3] Lindwurm's Glare (Magical MultiHit / High) - Nature's Minne (party utility)")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3", "p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 境中奇梦（第2次高危全屏AOE交行吟）", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
+        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 境中奇梦 (Raidwide/Magical/Lethal) · 行吟团减", "[D3] Idyllic Dream (Magical Raidwide / Lethal) - Troubadour (party mit)")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);

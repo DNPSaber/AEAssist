@@ -13,51 +13,161 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 91778, 99778);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45715_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 1500)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖奉献", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
-            .UseCommand("mit.self.oblation")
-            .RetryUntilWindowEnd()
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖至黑夜", "P3 Lightning Burst (Magical Tankbuster / Lethal) - The Blackest Night (personal shield) [2 hits]")
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
             .UseCommand("mit.self.blackest_night")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无控急行 (Raidwide/Physical/Lethal) · 覆盖雪仇", "P3 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖弃暗投明", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [2 hits]")
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 弃明投暗魔法减伤", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Dark Mind (magic)")
             .UseCommand("mit.self.dark_mind")
             .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖至黑夜", "P3 Lightning Burst (Magical Tankbuster / Lethal) - The Blackest Night (personal shield) [2 hits]")
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 暗影卫大减", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Shadowed Vigil")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
             .UseCommand("mit.self.blackest_night")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45693_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("以太射线 (TankBuster/Magical/Low) · 覆盖至黑夜", "P3 Aetherial Ray (Magical Tankbuster / Low) - The Blackest Night (personal shield)")
-            .UseCommand("mit.self.blackest_night")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔 (Raidwide/Physical/Lethal) · 覆盖雪仇", "P3 Runaway Train (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 弃明投暗魔法减伤", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Dark Mind (magic)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 暗影卫大减", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Shadowed Vigil")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 无控急行 (物理全屏/致命) · 雪仇团减", "[MT] P3 Unlimited Express (Physical Raidwide/Lethal) - Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("冲击波 (Raidwide/Magical/High) · 覆盖暗黑布道", "P3 Shockwave (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
-            .UseCommand("mit.party.dark_missionary")
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
+            .UseCommand("mit.self.blackest_night")
             .RetryUntilWindowEnd()
-            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖奉献", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 献奉", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Oblation")
             .UseCommand("mit.self.oblation")
             .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Magical/Lethal) · 覆盖至黑夜", "P3 Lightning Burst (Magical Tankbuster / Lethal) - The Blackest Night (personal shield) [2 hits]")
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 铁壁20%减伤", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
             .UseCommand("mit.self.blackest_night")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 献奉", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Oblation")
+            .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
+            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 铁壁20%减伤", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 以太射线 (魔法死刑/轻伤) · 至黑之夜", "[MT] P3 Aetherial Ray (Magical TB/Low) - The Blackest Night")
+            .UseCommand("mit.self.blackest_night")
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 以太射线 (魔法死刑/轻伤) · 弃明投暗魔法减伤", "[MT] P3 Aetherial Ray (Magical TB/Low) - Dark Mind (magic)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 以太射线 (魔法死刑/轻伤) · 至黑之夜", "[ST] P3 Aetherial Ray (Magical TB/Low) - The Blackest Night")
+            .UseCommand("mit.self.blackest_night")
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45693_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 以太射线 (魔法死刑/轻伤) · 弃明投暗魔法减伤", "[ST] P3 Aetherial Ray (Magical TB/Low) - Dark Mind (magic)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 无尽狂奔 (物理全屏/致命) · 雪仇团减", "[ST] P3 Runaway Train (Physical Raidwide/Lethal) - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 冲击波 (魔法全屏/高伤) · 暗黑布道魔法团减", "[MT] P3 Shockwave (Magical Raidwide/High) - Dark Missionary (magic)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 冲击波 (魔法全屏/高伤) · 雪仇团减", "[MT] P3 Shockwave (Magical Raidwide/High) - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
+            .UseCommand("mit.self.blackest_night")
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 弃明投暗魔法减伤", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Dark Mind (magic)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 雷电爆发 (魔法2连死刑/致命) · 暗影卫大减", "[MT] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Shadowed Vigil")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 至黑之夜", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - The Blackest Night")
+            .UseCommand("mit.self.blackest_night")
+            .RetryUntilWindowEnd()
+            .Confirm("the-blackest-night", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 弃明投暗魔法减伤", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Dark Mind (magic)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45715_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 雷电爆发 (魔法2连死刑/致命) · 暗影卫大减", "[ST] P3 Lightning Burst (Magical TB/Lethal, 2 hits) - Shadowed Vigil")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
     }
 }

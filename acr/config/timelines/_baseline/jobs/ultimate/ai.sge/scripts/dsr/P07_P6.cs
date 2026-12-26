@@ -4,6 +4,8 @@ namespace TimelineScripts.Dsr.Sage;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey KrasisKey = new("krasis");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
@@ -11,52 +13,106 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 31927, 51927);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回（第1次冰火吐息致命AOE交坚角清汁）", "P6 Akh Afah (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 无尽轮回（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P6 Akh Afah (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27972_1", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
-            .Note("P6 无尽轮回（第1次冰火吐息交泛输血）", "P6 Akh Afah (Magical Raidwide / Lethal) - Panhaima (party multi-stack shield)")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27972_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 无尽轮回（Magical/Raidwide/Lethal）· 泛输血", "[H2] P6 Akh Afah (Magical Raidwide / Lethal) - Panhaima")
             .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd()
             .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_27974_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 死亡轮回（大圈踩塔连续AOE交坚角清汁）", "P6 Akh Morn (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
+
+        plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 神圣之羽（Magical/TankBuster/Low）· 白牛清汁(MT)", "[H1] P6 Hallowed Plume (Magical TankBuster / Low) - Taurochole [target=mt]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 神圣之羽（Magical/TankBuster/Low）· 白牛清汁(ST)", "[H2] P6 Hallowed Plume (Magical TankBuster / Low) - Taurochole [target=st]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_27974_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 死亡轮回（Magical/Raidwide/High）· 坚角清汁", "[H1] P6 Akh Morn (Magical Raidwide / High) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 交错吐息（双龙死刑交白牛清汁）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回（第2次冰火吐息致命AOE交坚角清汁）", "P6 Akh Afah (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 交错吐息（Magical/TankBuster/Lethal）· 智慧神佑(MT)", "[H1] P6 Staggering Breath (Magical TankBuster / Lethal) - Krasis [target=mt]")
+            .Run(TryKrasisMt);
+
+        plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 交错吐息（Magical/TankBuster/Lethal）· 智慧神佑(ST)", "[H2] P6 Staggering Breath (Magical TankBuster / Lethal) - Krasis [target=st]")
+            .Run(TryKrasisSt);
+
+        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 无尽轮回（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P6 Akh Afah (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
-            .Note("P6 无尽轮回（第2次冰火吐息交整体论）", "P6 Akh Afah (Magical Raidwide / Lethal) - Holos (party heal, shield & 10% mitigation)")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 无尽轮回（Magical/Raidwide/Lethal）· 整体论", "[H2] P6 Akh Afah (Magical Raidwide / Lethal) - Holos")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd()
             .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 神圣之羽（圣龙死刑交输血）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [2 hits]")
-            .UseCommand("mit.ally.haima")
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 神圣之羽（Magical/TankBuster/Lethal）· 白牛清汁(MT)", "[H1] P6 Hallowed Plume (Magical TankBuster / Lethal) - Taurochole [target=mt]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 神圣之羽（Magical/TankBuster/Lethal）· 白牛清汁(ST)", "[H2] P6 Hallowed Plume (Magical TankBuster / Lethal) - Taurochole [target=st]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 圣力俯冲（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P6 Cauterize (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd()
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_27953_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 灭杀的誓言（传毒死刑交白牛清汁）", "P6 Mortal Vow (Magical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 圣力俯冲（双龙俯冲致命AOE交坚角清汁）", "P6 Cauterize (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_26810_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 苦闷怒嚎（Magical/Raidwide/High）· 坚角清汁", "[H2] P6 Resentment (Magical Raidwide / High) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 苦闷怒嚎（邪眼上天AOE交智慧之爱覆盖冲击波）", "P6 Resentment (Magical Raidwide / High) - Philosophia (party healing boost & HoT)")
-            .UseCommand("mit.party.philosophia")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 异史终结（进P7转场致命AOE交坚角清汁）", "P6 Alternative End (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen) [intermission]")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 异史终结（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P6 Alternative End (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryKrasisMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryKrasisSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("st"));
     }
 }

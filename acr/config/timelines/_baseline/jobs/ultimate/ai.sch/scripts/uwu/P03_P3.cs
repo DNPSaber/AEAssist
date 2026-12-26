@@ -11,44 +11,96 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.HoldBurstWindow("p3", 31699, 44024);
         plan.AllowBurstWindow("p3", 44024, 59024);
 
-        plan.OnMechanic("p3", "p3_11517_1", TimelineAnchor.Impact, leadMs: 2994, windowMs: 2000)
-            .Note("P3 大地粉碎（开场落地AOE交异想的幻光）", "P3 Geocrush (Magical Raidwide / Medium) - Fey Illumination (party magic mitigation & heal boost) [opener, 2 hits]")
-            .UseCommand("mit.party.fey_illumination")
+        plan.OnMechanic("p3", "p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 大怒震 · 野战治疗阵", "[H2] Upheaval - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 野战治疗阵", "[H2] Tumult - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地之怒（致命全屏AOE交野战治疗阵）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_11106_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 碎岩 #1（死刑交生命回生法）", "P3 Rock Buster (Physical Tankbuster / Medium) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 大地之怒 · 炽天 (Lv80+)", "[H2] Earthen Fury - Summon Seraph (Lv80+)")
+            .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩 #1（致命死刑交深谋远虑之策）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Excogitation (single-target heal)")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大怒震（石牢后全屏AOE交野战治疗阵）", "P3 Upheaval (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd();
+            .Confirm("summon-seraph", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 怒震连击（跑位+连续AOE开疾风怒涛之计）", "P3 Tumult (Magical Multi-Hit / Medium) - Expedient (party mitigation & sprint) [15 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 疾风怒涛之计 (Lv90+)", "[H2] Tumult - Expedient (Lv90+)")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd()
             .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3", "p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地粉碎 #2（落点AOE交野战治疗阵）", "P3 Geocrush (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 异想的幻光（魔法）", "[H2] Tumult - Fey Illumination (Magical)")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd()
+            .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 深谋远虑之策 (MT)", "[H2] Mountain Buster - Excogitation (mt)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 深谋远虑之策 (MT)", "[H2] Mountain Buster - Excogitation (mt)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 生命回生法 (MT) (Lv86+)", "[H2] Mountain Buster - Protraction (mt) (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 生命回生法 (MT) (Lv86+)", "[H2] Mountain Buster - Protraction (mt) (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 大地之怒 · 野战治疗阵", "[H1] Earthen Fury - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩 #2（致命死刑交深谋远虑之策）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Excogitation (single-target heal)")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_11106_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 碎岩 #3（高伤死刑交生命回生法）", "P3 Rock Buster (Physical Tankbuster / High) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p3", "p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 大地之怒 · 炽天 (Lv80+)", "[H1] Earthen Fury - Summon Seraph (Lv80+)")
+            .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
+            .Confirm("summon-seraph", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 疾风怒涛之计 (Lv90+)", "[H1] Tumult - Expedient (Lv90+)")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 异想的幻光（魔法）", "[H1] Tumult - Fey Illumination (Magical)")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd()
+            .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 深谋远虑之策 (MT)", "[H1] Mountain Buster - Excogitation (mt)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 深谋远虑之策 (MT)", "[H1] Mountain Buster - Excogitation (mt)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 生命回生法 (MT) (Lv86+)", "[H1] Mountain Buster - Protraction (mt) (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 生命回生法 (MT) (Lv86+)", "[H1] Mountain Buster - Protraction (mt) (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
     }
 }

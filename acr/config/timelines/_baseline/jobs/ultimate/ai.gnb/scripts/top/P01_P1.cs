@@ -13,52 +13,67 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3_384);
         plan.AllowBurstWindow("p1-end", 3_384, 4_586);
 
-        plan.OnMechanic("p1", "p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 冲击波 #1（连线致命魔法死刑交极光抬血）", "P1 Blaster (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31498_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 冲击波 #1（连线致命魔法死刑叠石之心）", "P1 Blaster (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31498_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P1 冲击波 #2（双连线致命死刑交星云）", "P1 Blaster (Magical Tankbuster / Lethal) - Great Nebula (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.nebula")
-            .RetryUntilWindowEnd()
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31498_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 冲击波 #2（双连线致命死刑叠铁壁）", "P1 Blaster (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
+        plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 冲击波（Magical/TankBuster/Lethal） · 铁壁", "[MT] P1 Blaster (Magical TankBuster / Lethal) - Rampart")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 大功率波动炮P（全屏点名激光交雪仇）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Reprisal (party mitigation) [2 hits]")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31504_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 扩散波动炮P（尾段死刑交极光抬血）", "P1 Diffuse Wave Cannon Kyrios (Magical Tankbuster / Lethal) - Aurora (regen) [finale, 2 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31504_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 扩散波动炮P（尾段死刑叠石之心）", "P1 Diffuse Wave Cannon Kyrios (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [finale, 2 hits]")
+        plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 冲击波（Magical/TankBuster/Lethal） · 刚玉之心", "[MT] P1 Blaster (Magical TankBuster / Lethal) - Heart of Corundum")
             .UseCommand("mit.self.heart_of_corundum")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_31505_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 波动炮P（尾段魔法分摊交光之心）", "P1 Wave Cannon Kyrios (Magical Multi-Hit / Medium) - Heart of Light (party magic mitigation) [finale, 3 hits]")
+        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 冲击波（Magical/TankBuster/Lethal） · 极光", "[MT] P1 Blaster (Magical TankBuster / Lethal) - Aurora")
+            .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
+            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 冲击波（Magical/TankBuster/Lethal） · 铁壁", "[ST] P1 Blaster (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 冲击波（Magical/TankBuster/Lethal） · 刚玉之心", "[ST] P1 Blaster (Magical TankBuster / Lethal) - Heart of Corundum")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 大功率波动炮P（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[MT] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 大功率波动炮P（Magical/Raidwide/High） · 光之心 · 错峰90s团减", "[ST] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Heart of Light - staggered 90s party mit")
             .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 大功率波动炮P（Magical/Raidwide/High） · 光之心 · 错峰90s团减", "[MT] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 大功率波动炮P（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[ST] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

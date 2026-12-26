@@ -10,13 +10,27 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
 
-        plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音 (全屏AOE/高伤 · 真言)", "P1 Killer Voice (Magical Raidwide / High) - Mantra (party healing boost)")
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 粗暴之雨 (魔法多段/中伤) · 真言团队增疗", "[D1] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Mantra (party heal boost)")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("硬核之声 (魔法死刑/致命 · 金刚极意)", "P1 Hardcore (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [2 hits]")
+        plan.OnMechanic("p1", "p1_45942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 共振波 (魔法多段/中伤) · 金刚极意个人减伤", "[D1] P1 Blast Beat (Magical MultiHit/Med, 12 hits) - Riddle of Earth")
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 粗暴之雨 (魔法多段/中伤) · 真言团队增疗", "[D2] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Mantra (party heal boost)")
+            .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
+            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 共振波 (魔法多段/中伤) · 金刚极意个人减伤", "[D2] P1 Blast Beat (Magical MultiHit/Med, 12 hits) - Riddle of Earth")
             .UseCommand("mit.self.riddle_of_earth")
             .RetryUntilWindowEnd()
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);

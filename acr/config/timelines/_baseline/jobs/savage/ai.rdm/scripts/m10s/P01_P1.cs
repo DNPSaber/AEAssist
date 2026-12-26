@@ -11,16 +11,16 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 65000, 73000);
 
-        plan.OnMechanic("p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("空中旋火 (魔法多段/中伤) · 抗死", "P1 Alley-oop Inferno (Magical Multi-Hit / Medium) - Magick Barrier (party magic mitigation & heal boost) [8 hits]")
-            .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd()
-            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火浪回切 (魔法AOE/高伤) · 昏乱", "P1 Cutback Blaze (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p1", "p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 火浪回切（Magical/Raidwide/High）· 昏乱魔法团减", "[D4] P1 Cutback Blaze (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd()
-            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 空中旋火（Magical/MultiHit/Medium）· 抗死魔法团减+增疗", "[D4] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Magick Barrier (party magic mitigation & heal boost)")
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
     }
 }

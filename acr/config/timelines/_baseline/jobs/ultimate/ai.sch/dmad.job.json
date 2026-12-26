@@ -22,22 +22,22 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled phase-scoped burst windows and downtime holds across P1-P6 (cycle=120000ms, potionPreferredMin=[0,6]), plus mut.heal.off on P1 entry.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.sch to 8-position (MT..D4) Pos-based timeline with 73 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
       "sources": [
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/job-profiles/scholar.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined P1-P6 mitigations including P1 Seraph/Expedient, P2 Sacred Soil/Expedient, P4 Expedient, and P5-P6 multi-layered raidwide coverage.",
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/job-profiles/scholar.json"
       ],
       "metrics": null
     }

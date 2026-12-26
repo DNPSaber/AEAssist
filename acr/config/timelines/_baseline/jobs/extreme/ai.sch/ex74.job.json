@@ -20,65 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows and 1 downtime hold aligned to 120s Chain Stratagem cycle without untargetable downtime overlap.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 34 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 20 mitigation watches across p1-p5 (adding sacred_soil + expedient for P5 physical raidwide/multihit Drops, direct .Confirm on single-cast skills, and cooldown/aetherflow-guarded TryExcogitation/TrySacredSoil).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sch.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 5 phase-scoped ITimelineJobScript classes under TimelineScripts.Ex74.Scholar.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 34,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '超增压抽雾' (p1@33999ms); util.anti_kb (120s CD) used on p1_45670_1.",
-      "currentDefault": "Left uncovered; handle knockback positioning mechanically."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '雷转质射线' (p3@7293ms); util.anti_kb (120s CD) still on cooldown from p1_45670_1.",
-      "currentDefault": "Left uncovered; handle knockback positioning mechanically."
-    },
-    {
-      "id": "uncovered-p5_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '脱轨捶打' (p5@10027ms) when slow-kill p4_45715_1 consumes excogitation.",
-      "currentDefault": "Left uncovered; co-healer/tank mitigation covers second hit."
-    },
-    {
-      "id": "uncovered-p5_45706_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '脱轨捶打' (p5@83985ms); protraction reserved for Lethal p5_45707_2 (87905ms).",
-      "currentDefault": "Left uncovered; tank cooldowns/co-healer cover."
-    },
-    {
-      "id": "uncovered-p5_45666_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '雷光一闪' (p5@144934ms); protraction and excogitation on cooldown.",
-      "currentDefault": "Left uncovered; tank cooldowns/co-healer cover."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

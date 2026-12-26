@@ -23,47 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 15 phase-local burst windows and downtime holds across p1..p7 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.whm to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (60 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/whitemage.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 60
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 48 mitigation watches across 10 phases using Temperance, Plenary Indulgence, Aquaveil, and Divine Benison with L3 cooldown verification.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 8 phase scripts under TimelineScripts.Top.WhiteMage covering all 10 encounter phases.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_32363_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '太阳射线' (p2@6171ms); simultaneous with p2_32362_1.",
-      "currentDefault": "Left uncovered; rely on second Benison charge or co-healer/tank mitigation."
-    },
-    {
-      "id": "uncovered-p7_31658_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '波动炮' (p7@82900ms); Plenary shifted to p7_31656_1 and p7_31658_2.",
-      "currentDefault": "Left uncovered; coordinate with party/co-healer mitigation."
-    }
-  ]
-}
+  "unresolved": []
+}

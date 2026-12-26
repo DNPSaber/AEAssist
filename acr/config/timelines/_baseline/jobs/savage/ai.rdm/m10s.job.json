@@ -19,69 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 大爆发与 60s 小爆发周期在 P1–P4 编排 10 个允许爆发窗口（避开不可选中窗口）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "跨 4 个阶段编排 10 个减伤/防击退监听（昏乱/抗死/沉稳咏唱），避开不可选中期施放昏乱并在稳定节点附带单技能确认。",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按阶段拆分为 4 个静态可分析 C# 脚本（P01_P1–P04_P4），无闭包含 lambda。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P2 深海冲击击退 (p2@37601ms) 期间沉稳咏唱因用于惊涛骇浪而冷却中。",
-      "currentDefault": "按击退角度处理站位或依赖队友防击退。"
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 火蛇夺浪 (p3@51399ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 水蛇夺浪 (p3@51399ms) 与火蛇夺浪同时判定，昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 击退攻击 (p3@121703ms) 距离上次沉稳咏唱仅 9.5s，冷却中。",
-      "currentDefault": "按击退位置处理站位。"
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 击退攻击 (p3@135489ms) 期间沉稳咏唱冷却中。",
-      "currentDefault": "按击退位置处理站位。"
-    },
-    {
-      "id": "uncovered-p4_46511_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 极限水蛇夺浪 (p4@122676ms) 与极限火蛇夺浪同帧，昏乱已绑定后者；抗死用于前续斗志昂扬。",
-      "currentDefault": "极限火蛇夺浪的昏乱可同步覆盖同一目标判定。"
-    }
-  ]
+  "unresolved": []
 }

@@ -17,45 +17,52 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 379312, 394312);
 
         plan.OnMechanic("p3_46122_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("举世无双的霸王 (全场AOE · 物理/致命) — 牵制", "P3 One and Only (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 举世无双的霸王 · 牵制（物理团减）", "[D1] P3 One and Only - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 13000, windowMs: 2000)
-            .Note("大火 (全场AOE · 魔法/致命) — 提前残影自保", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
+        plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 大火 #2 · 残影护盾", "[D1/D2] P3 Fearsome Fireball #2 - Shade Shift")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_47760_1", TimelineAnchor.Impact, leadMs: 6500, windowMs: 2000)
-            .Note("绝命分断击 (全场AOE · 物理/致命) — 提前牵制", "P3 Flatliner (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p3_47760_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 绝命分断击 · 牵制（物理团减）", "[D1] P3 Flatliner - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石 (多段AOE · 魔法/致命) — 残影自保", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Shade Shift (personal shield) [8 hits]")
+        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 重陨石 · 残影护盾", "[D1/D2] P3 Massive Meteor - Shade Shift")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE · 物理/致命) — 提前牵制", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 天顶的主宰 #1 · 牵制（物理团减）", "[D1] P3 Crown of Arcadia #1 - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46169_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("王者陨石震 (多段AOE · 魔法/高伤) — 残影自保", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Shade Shift (personal shield) [4 hits]")
-            .UseCommand("mit.self.shade_shift")
+        plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P3 天顶的主宰 #2 · 牵制（物理团减）", "[D2] P3 Crown of Arcadia #2 - Feint (physical mit)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE · 物理/致命) — 牵制", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P3 天顶的主宰 #3 · 牵制（物理团减）", "[D1] P3 Crown of Arcadia #3 - Feint (physical mit)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_46086_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] P3 天顶的主宰 #3 · 残影护盾", "[D1/D2] P3 Crown of Arcadia #3 - Shade Shift")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 }

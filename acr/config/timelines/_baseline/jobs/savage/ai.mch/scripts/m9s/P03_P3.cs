@@ -10,22 +10,23 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 97_091, 112_091);
 
-        plan.OnMechanic("p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 致命的闭幕曲 — 致命魔法全团，提前 3s 策动减伤", "P3 Finale Fatale (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p3", "p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 致命的闭幕曲 (魔法全屏/致命) · 策动90s团减", "[D3] P3 Finale Fatale (Magical Raidwide/Lethal) - Tactician")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 硬核之声 — 致命魔法死刑，提前 3s 武装解除降伤", "P3 Hardcore (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [2 hits]")
+        plan.OnMechanic("p3", "p3_45938_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 贪欲无厌 (魔法全屏/高伤) · 策动90s团减", "[D3] P3 Insatiable Thirst (Magical Raidwide/High) - Tactician")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 施虐的尖啸 (魔法全屏/高伤) · 武装解除团减", "[D3] P3 Sadistic Screech (Magical Raidwide/High) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_45938_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 贪欲无厌 — 全团魔法高伤，提前 3s 策动减伤", "P3 Insatiable Thirst (Magical Raidwide / High) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

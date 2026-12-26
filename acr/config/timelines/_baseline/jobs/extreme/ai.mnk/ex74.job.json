@@ -20,63 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 allowed burst windows (including minor 60s windows) and 1 downtime hold aligned with ex74 untargetable phases (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 21 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/monk.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 11 verified single-cast mitigation/anti-knockback watches across P1-P5 (feint on Physical mechanics only, mantra, riddle-of-earth, arms-length) with .Confirm() and 0 CD/damage-type conflicts.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/monk.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mnk.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 5 phase-scoped ITimelineJobScript classes under TimelineScripts.Ex74.Monk covering phases p1-p5.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 21,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Arm's Length on 120s CD from p1_45670_1 for Medium Knockback '超增压抽雾' (p1@33999ms).",
-      "currentDefault": "Left uncovered; handle knockback positioning manually."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Arm's Length on 120s CD from p1_45670_1 for Medium Knockback '雷转质射线' (p3@7293ms).",
-      "currentDefault": "Left uncovered; handle knockback positioning manually."
-    },
-    {
-      "id": "uncovered-p5_45706_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal TankBuster '脱轨捶打' (p5@7086ms) precedes p5_45707_1 covered by Feint (CD margin from p4_45707_1).",
-      "currentDefault": "Covered via tank mitigations; Feint placed on p5_45707_1."
-    },
-    {
-      "id": "uncovered-p5_45715_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Magical TankBuster '雷电爆发' (p5@56730ms); Feint restricted to Physical in monk profile and Riddle of Earth used on p5_45669_2.",
-      "currentDefault": "Left uncovered; handle via tank/healer mitigations."
-    },
-    {
-      "id": "uncovered-p5_45706_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High/Lethal Physical TankBusters '脱轨捶打' (p5@83985ms/87905ms); Feint on 90s CD from p5_45707_1.",
-      "currentDefault": "Left uncovered; handle via tank/co-DPS mitigations."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

@@ -18,76 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows across p1-p3 (0 minor) and 0 downtime holds (cycle=120000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/sage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 50 mitigation/utility watches across 3 phases; added philosophia watches on p1_47545_1, p2_46293_1, and p3_48733_1 (High Raidwides) and removed p2_46230_2/p3 krasis watches that conflicted with SageAI auto-heal in L5.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/sage.json",
-        "Output/Release/ACR/SageAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sge.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts covering p1-p3 under TimelineScripts.M12S.Sage.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (H1+H2 branches with targeted mt/st/boss_target ally mits); 52 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 52,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46292_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No off-CD party mitigation for High MultiHit/Raidwide '细胞爆炸/细胞轰炸' (p2@170800ms); kerachole/panhaima/holos/philosophia on CD.",
-      "currentDefault": "Left uncovered; consider co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available tank mitigation for High TankBuster '攻击' (p3@6990ms); covered in-game by taurochole from p3_46367_1 (15s duration).",
-      "currentDefault": "Covered in-game by active taurochole duration from p3_46367_1."
-    },
-    {
-      "id": "uncovered-p3_46302_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available tank mitigation for High TankBuster '天顶猛击' (p3@29229ms); taurochole/haima/krasis on CD along shortest path.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46312_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重猛击' (p3@125100ms) hits 5.5s after p3_46311_1 (kerachole); holos reserved for p3_46381_1 + p3_46376_2.",
-      "currentDefault": "Covered in-game by active kerachole duration from p3_46311_1."
-    },
-    {
-      "id": "uncovered-p3_46367_13",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@196642ms..227882ms, p3_46367_13..16); taurochole reserved for Lethal p3_46369_1.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '林德布鲁姆震雷' (p3@399200ms) is simultaneous with p3_46328_1 (covered by panhaima).",
-      "currentDefault": "Covered in-game by panhaima cast at p3_46328_1."
-    },
-    {
-      "id": "uncovered-p3_46367_37",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBusters '攻击' (p3@462807ms..491168ms, p3_46367_37..39/41); taurochole/haima reserved for Lethal p3_46374_2/p3_46367_40.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

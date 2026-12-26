@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1070,
+  "contentFinderConditionId": 869,
+  "dutyKey": "d10fell_court_of_troia",
+  "displayName": "d10fell_court_of_troia",
+  "minLevel": 90,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d101evildreamers",
+      "kind": "BossArena",
+      "label": "Evil Dreamers",
+      "position": {
+        "x": 168.15,
+        "y": -700,
+        "z": 84.49
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d10fell_court_of_troia_b1",
+      "primaryBossDataId": 14728,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 168,
+          "y": -700,
+          "z": 90
+        },
+        "radius": 19.59
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_1",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 264.92,
+        "y": -707.99,
+        "z": 89.88
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 183.97,
+          "y": -700,
+          "z": 90.12
+        },
+        {
+          "x": 256.4,
+          "y": -707.99,
+          "z": 90.03
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5,
+      "expectedDestination": {
+        "x": -165.85,
+        "y": -700.01,
+        "z": 5.29
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 11
+    },
+    {
+      "id": "wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -165.85,
+        "y": -700.01,
+        "z": 5.29
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -165.85,
+        "y": -700.01,
+        "z": 5.29
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 12.46,
+        "y": -698,
+        "z": -83.12
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_2_d102beatrice",
+      "kind": "BossArena",
+      "label": "Beatrice",
+      "position": {
+        "x": 0.14,
+        "y": -698.01,
+        "z": -149.65
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 12.46,
+          "y": -698,
+          "z": -83.12
+        }
+      ],
+      "bossKey": "d10fell_court_of_troia_b2",
+      "primaryBossDataId": 14701,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 0,
+          "y": -698.01,
+          "z": -148
+        },
+        "radius": 19.59
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_5",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -10,
+        "y": -683.26,
+        "z": -250.17
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -0.13,
+          "y": -698.01,
+          "z": -164.87
+        },
+        {
+          "x": -4.63,
+          "y": -695.98,
+          "z": -191.5
+        },
+        {
+          "x": -0.41,
+          "y": -686.01,
+          "z": -255.18
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 7,
+      "expectedDestination": {
+        "x": 0.02,
+        "y": 359.2,
+        "z": -108.36
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 13
+    },
+    {
+      "id": "wp_7",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 0.02,
+        "y": 359.2,
+        "z": -108.36
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_8",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 0.02,
+        "y": 359.2,
+        "z": -108.36
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -27.45,
+        "y": 385.2,
+        "z": -221.51
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "trans_automove_9",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -35.85,
+        "y": 386.45,
+        "z": -240.16
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -27.45,
+          "y": 385.2,
+          "z": -221.51
+        },
+        {
+          "x": -35.59,
+          "y": 385.3,
+          "z": -225.04
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
+      "expectedDestination": {
+        "x": -34.92,
+        "y": 385,
+        "z": -297.19
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "boss_3_d103scarmiglione",
+      "kind": "BossArena",
+      "label": "Scarmiglione",
+      "position": {
+        "x": -34.92,
+        "y": 385,
+        "z": -297.19
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d10fell_court_of_troia_b3",
+      "primaryBossDataId": 14789,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -35,
+          "y": 385,
+          "z": -298
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "end_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -35.24,
+        "y": 385,
+        "z": -307.21
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

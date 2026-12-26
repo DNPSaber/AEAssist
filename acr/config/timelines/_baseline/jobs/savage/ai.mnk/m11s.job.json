@@ -18,51 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor) across 3 phases and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/monk.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 physical/magic-compatible mitigation watches across 3 phases covering all 9 Lethal Raidwide/MultiHit mechanics with Confirm actionKeys and shortest-path CD verification.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/monk.json",
-        "Output/Release/ACR/MonkAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts under TimelineScripts.M11S.Monk covering phases p1-p3.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D1,D2 (19 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/monk.json"
+      ],
+      "metrics": {
+        "watchCount": 19
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_46124_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Magical TankBuster '火焰流' (p3@28560ms) is Magical and occurs while Riddle of Earth is on CD; Feint is Physical-only.",
-      "currentDefault": "Left for tank/healer cooldowns."
-    },
-    {
-      "id": "uncovered-p3_46134_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Magical TankBusters '夺命链' (p3@95095ms, 105068ms) overlap with Riddle of Earth saved for Lethal Raidwide '大火'.",
-      "currentDefault": "Left for tank/healer cooldowns."
-    },
-    {
-      "id": "uncovered-p3_46124_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Magical TankBuster '火焰流' (p3@267410ms) and '轰击' (p3@329142ms) are Magical while Riddle of Earth covers Lethal Raidwides.",
-      "currentDefault": "Left for tank/healer cooldowns."
-    }
-  ]
+  "unresolved": []
 }

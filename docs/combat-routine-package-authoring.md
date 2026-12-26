@@ -106,6 +106,7 @@ Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战
 - **玩家**：身份、职业、等级、`Role`（按职业消歧后的 1 坦克 / 2 近战 / 3 远程物理 / 4 治疗 / 5 法系；游戏 `ClassJob.Role` 把远程物理与法系都记为 3）、位置/朝向/hitbox、HP/MP、读条、移动、死亡、战斗状态、当前目标。
 - **小队**：槽位（1..8）、ObjectId、职业、`Role`、等级、HP/MP、位置/朝向/hitbox、读条、可选中、死亡。
 - **实体**：位置/朝向/hitbox、读条、可选中、敌对、死亡、HP/MP、目标、训练假人、Boss 标记、护盾百分比。
+- **无敌目标**仍可选中。`EntitySnapshot.IsInvincible` 为真时，`TargetSelection.Collect` 和默认范围命中统计会跳过该实体。自行遍历实体的输出规则也应检查此标记。需要敌方目标且效果不依赖伤害的自动动作可设置 `ActionIntent.AllowInvincibleTarget`，其余准入条件照常生效。
 - **状态**：挂载者、状态 ID、施加者、剩余毫秒、层数、可驱散；按 `(targetObjectId, statusId)` 查询使用 `FrameQuery.Status`。
 - **动作状态**：解析后 ID、解锁、可用、冷却、充能、复唱组、咏唱、射程、目标兼容性；需按游戏射程与视线实时判定时调用 `frame.IsActionTargetReachable(actionKey, targetObjectId)`（帧内缓存，返回 `null` 时回退距离筛选）。
 - **遭遇**：战斗状态、`CombatElapsedMs`、倒计时、区域/内容、副本状态、天气、PvP、高难、等级同步与同步等级、Boss 战/副本任务/深层迷宫、读图过渡。

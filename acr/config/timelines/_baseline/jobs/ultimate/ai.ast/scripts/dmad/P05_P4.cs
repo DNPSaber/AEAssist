@@ -4,6 +4,9 @@ namespace TimelineScripts.Dmad.Astrologian;
 
 public sealed class P05_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
+    private const uint MacrocosmosStatusId = 2718u;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -12,108 +15,131 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 193398, 213398);
 
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 开场全屏AOE（交命运之轮）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen) [opener]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 开场AOE（Magical/Raidwide/High）· 命运之轮", "[H1] P4 Opener Raidwide (47858) (Magical Raidwide / High) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 第一轮点名死刑（主目标交擢升）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 天星交错(MT) · 单减MT", "[H1] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_47884_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 第一轮点名死刑（副目标交天星交错）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 天星交错(ST) · 单减ST", "[H2] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=st] - spot mit ST")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 单独致命死刑（交天星交错第二层）", "P4 _rsv_47861_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 双体强死刑（Magical/TankBuster/Lethal）· 擢升(MT) · 单减MT", "[H1] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Exaltation [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P4 连续分摊致命伤害（交中间学派）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Neutral Sect (party shield & healing boost) [8 hits]")
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 双体强死刑（Magical/TankBuster/Lethal）· 擢升(ST) · 单减ST", "[H2] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Exaltation [target=st] - spot mit ST")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命八段连击（Magical/MultiHit/Lethal）· 中间学派", "[H1] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Neutral Sect")
             .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 第二轮点名死刑（主目标交天星交错）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命八段连击（Magical/MultiHit/Lethal）· 命运之轮", "[H2] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47884_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 第二轮点名死刑（副目标交擢升）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .Run(TryExaltation);
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 天星交错(MT) · 单减MT", "[H1] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 天星交错(ST) · 单减ST", "[H2] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=st] - spot mit ST")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 全屏致命AOE（交命运之轮）", "P4 _rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 第三轮点名死刑（主目标交天星交错）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 中间学派", "[H2] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47884_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 第三轮点名死刑（副目标交天星交错第二层）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 擢升(MT) · 单减MT", "[H1] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Exaltation [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 擢升(ST) · 单减ST", "[H2] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Exaltation [target=st] - spot mit ST")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
-            .Note("P4 分摊连续AOE（交大宇宙）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Macrocosmos (party damage-revert heal) [3 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 大宇宙", "[H1] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Macrocosmos")
             .Poll(TryMacrocosmos);
 
-        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 第四轮点名死刑（主目标交擢升）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .Run(TryExaltation);
-
-        plan.OnMechanic("p4_47884_10", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 第四轮点名死刑（副目标交天星交错）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 末尾单目标死刑（交天星交错）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 末尾全屏致命AOE（交命运之轮）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 命运之轮", "[H2] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47856_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 末尾双体死刑（第一段交擢升）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .Run(TryExaltation);
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 天星交错(MT) · 单减MT", "[H1] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_47856_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 末尾双体死刑（第二段交天星交错第二层）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 天星交错(ST) · 单减ST", "[H2] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Celestial Intersection [target=st] - spot mit ST")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 命运之轮", "[H1] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47856_3", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P4 末尾全屏致命AOE（交中间学派）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost) [2 hits]")
-            .Run(TryNeutralSect);
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 结尾死刑（Magical/TankBuster/Lethal）· 擢升(MT) · 单减MT", "[H1] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Exaltation [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 结尾死刑（Magical/TankBuster/Lethal）· 擢升(ST) · 单减ST", "[H2] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Exaltation [target=st] - spot mit ST")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
     }
-
-    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
-    private static readonly ActionCatalogKey ExaltationKey = new("exaltation");
-    private static readonly ActionCatalogKey NeutralSectKey = new("neutral-sect");
-    private const uint MacrocosmosStatusId = 2718u;
 
     private static bool TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
     {
@@ -126,17 +152,5 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         ctx.InvokeCommand("mit.party.macrocosmos");
         return true;
-    }
-
-    private static void TryExaltation(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, ExaltationKey))
-            ctx.InvokeCommand("mit.ally.exaltation");
-    }
-
-    private static void TryNeutralSect(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, NeutralSectKey))
-            ctx.InvokeCommand("mit.party.neutral_sect");
     }
 }

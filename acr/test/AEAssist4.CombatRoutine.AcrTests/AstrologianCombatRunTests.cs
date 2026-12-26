@@ -400,6 +400,8 @@ public sealed class AstrologianCombatRunTests
         var placed = place(frame, emptyCtx);
         Assert.Equal("earthly-star", placed.Intent.ActionKey.Value);
         Assert.Equal(ActionTarget.ForLocation(new Vector3(8, 0, 0)), placed.Intent.Target);
+        var invincible = frame with { Entities = new[] { frame.Entities.Span[0] with { IsInvincible = true } } };
+        Assert.Equal(placed.Intent.Target, place(invincible, emptyCtx).Intent.Target);
         var linked = new NamedCommandContext(0, default,
             new Dictionary<string, SettingValue> { ["divination_star"] = SettingValue.FromBool(true) });
         Assert.Equal(NamedCommandResult.Rejected, place(frame, linked));
@@ -416,6 +418,20 @@ public sealed class AstrologianCombatRunTests
         Assert.Equal("exaltation", frozen.CommandHandlers["mit.ally.exaltation"](frame, emptyCtx).Intent.ActionKey.Value);
         Assert.Equal("celestial-intersection", frozen.CommandHandlers["mit.ally.celestial_intersection"](frame, emptyCtx).Intent.ActionKey.Value);
         Assert.Equal("surecast", frozen.CommandHandlers["util.anti_kb"](frame, emptyCtx).Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DoesNotDelayDivinationWhenPartyAstrologianHasActiveDivination()
+    {
+        const int allyDivinationExpiresAt = 15_000;
+        var world = World();
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, AstrologianJobFacts.DivinationStatus, 23, allyDivinationExpiresAt, 1)]);
+
+        var run = Run(world, 20_000);
+
+        var div = Assert.Single(run, a => a.ActualId == DivinationId);
+        Assert.True(div.SubmittedAtMs < allyDivinationExpiresAt,
+            $"Divination should not wait for ally Divination; submitted at {div.SubmittedAtMs}ms.");
     }
 
     [Fact]

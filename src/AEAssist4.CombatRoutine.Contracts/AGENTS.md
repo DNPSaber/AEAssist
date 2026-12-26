@@ -25,6 +25,7 @@
 
 ## 作者面契约
 
+- `EntitySnapshot.IsInvincible` 只限制输出。`TargetSelection.Collect` 排除无敌目标，`Admit` 保留通用准入。机制和减伤需要计入无敌目标时，向 `FrameQuery.HasAttackableTarget` 或 `CountHostileHits` 传入 `includeInvincible: true`。
 - 每入口 DLL 暴露唯一 `IRoutinePackage` 并标 `[assembly: CombatRoutinePackage("...", ContractVersion = CombatRoutineContractVersion.Current)]`；`RotationUi` 扩展走具名 `init`。
 - `BindingKind`：`Command`/`Mutation`/`PriorityRequest`/`Preset`；mutation 写固定值，带时长动作走命令；标签走 i18n key，自绘页签走 `ICustomUiTab`。
 - 包内嵌 `loc/en.json` 与 `loc/zh-CN.json`（`LogicalName = <程序集>.loc.<lang>.json`），缺 `zh-CN` 回退 `en`，缺 key 原样显示并告警；禁跨帧缓存 `Resolve`。

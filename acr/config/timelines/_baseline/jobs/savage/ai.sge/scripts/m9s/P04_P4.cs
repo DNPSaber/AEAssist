@@ -11,61 +11,120 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 74607, 94607);
         plan.AllowBurstWindow("p4", 194607, 214607);
 
-        plan.OnMechanic("p4_45963_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("掉落 (TankBuster/Medium) · 白牛清汁单体减伤", "P4 Plummet (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音 (Raidwide/High) · 坚角清汁全团减伤", "P4 Killer Voice (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p4", "p4_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魅亡之音1 (魔法全屏/高伤) · 坚角清汁10%群减与HoT", "[H2] P4 Killer Voice 1 (Magical Raidwide/High) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45956_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魅亡之音 (Raidwide/High) · 整体论群盾+10%群减", "P4 Killer Voice (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation)")
+        plan.OnMechanic("p4", "p4_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 施虐的尖啸 (魔法全屏/高伤) · 坚角清汁10%群减与HoT", "[H2] P4 Sadistic Screech (Magical Raidwide/High) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命的闭幕曲 (魔法全屏/致命) · 坚角清汁10%群减与HoT", "[H2] P4 Finale Fatale (Magical Raidwide/Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45983_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 音速集聚2 (魔法全屏/高伤) · 坚角清汁10%群减与HoT", "[H2] P4 Ultrasonic Amp 2 (Magical Raidwide/High, 4 hits) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 粗暴之雨 (魔法收尾AOE/中伤) · 坚角清汁10%群减与HoT", "[H2] P4 Brutal Rain (Magical Raidwide/Med, finale) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45956_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魅亡之音2 (魔法全屏/高伤) · 整体论群盾与10%群减", "[H2] P4 Killer Voice 2 (Magical Raidwide/High) - Holos")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("施虐的尖啸 (Raidwide/High) · 坚角清汁全团减伤", "P4 Sadistic Screech (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
+        plan.OnMechanic("p4", "p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 血锁牢狱 (魔法全屏/高伤) · 整体论群盾与10%群减", "[H2] P4 Bloody Bondage (Magical Raidwide/High, 2 hits) - Holos")
+            .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45933_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("全场杀伤 (Raidwide/High) · 哲学增疗与全团HOT", "P4 Crowd Kill (Magical Raidwide / High) - Philosophia (party healing boost & HoT)")
-            .UseCommand("mit.party.philosophia")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命的闭幕曲 (Raidwide/Lethal) · 坚角清汁强力群减", "P4 Finale Fatale (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45978_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("血棘鞭打 (TankBuster/Low) · 混合强化受疗", "P4 Blood Lash (Magical Tankbuster / Low) - Krasis (single-target healing boost) [3 hits]")
-            .UseCommand("mit.ally.krasis")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45982_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("音速流散 (Raidwide/High) · 泛海马全团多层盾兼顾后续音速集聚", "P4 Ultrasonic Spread (Magical Raidwide / High) - Panhaima (party multi-stack shield) [2 hits]")
+        plan.OnMechanic("p4", "p4_45982_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 音速流散 (魔法全屏/高伤) · 泛海马全团多层盾", "[H2] P4 Ultrasonic Spread (Magical Raidwide/High, 2 hits) - Panhaima")
             .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("音速流散死刑 (TankBuster/Lethal) · 白牛清汁单减抬血", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
+        plan.OnMechanic("p4", "p4_45933_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 全场杀伤 (魔法全屏/高伤) · 哲学增疗与全团HoT", "[H2] P4 Crowd Kill (Magical Raidwide/High) - Philosophia")
+            .UseCommand("mit.party.philosophia")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45983_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("音速集聚 (Raidwide/High) · 坚角清汁全团减伤", "P4 Ultrasonic Amp (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p4", "p4_45956_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魅亡之音2 (魔法全屏/高伤) · 坚角清汁10%群减与HoT", "[H1] P4 Killer Voice 2 (Magical Raidwide/High) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47235_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("音速流散死刑 (TankBuster/Lethal) · 海马单体多层盾", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield)")
-            .UseCommand("mit.ally.haima")
+        plan.OnMechanic("p4", "p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命的闭幕曲 (魔法全屏/致命) · 坚角清汁10%群减与HoT", "[H1] P4 Finale Fatale (Magical Raidwide/Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("血锁牢狱 (Raidwide/High) · 整体论群盾+10%群减", "P4 Bloody Bondage (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation) [2 hits]")
+        plan.OnMechanic("p4", "p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 血锁牢狱 (魔法全屏/高伤) · 坚角清汁10%群减与HoT", "[H1] P4 Bloody Bondage (Magical Raidwide/High, 2 hits) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45933_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 全场杀伤 (魔法全屏/高伤) · 整体论群盾与10%群减", "[H1] P4 Crowd Kill (Magical Raidwide/High) - Holos")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45987_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("爆炸死刑 (TankBuster/High) · 白牛清汁单体减伤", "P4 Explosion (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
+        plan.OnMechanic("p4", "p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 粗暴之雨 (魔法收尾AOE/中伤) · 整体论群盾与10%群减", "[H1] P4 Brutal Rain (Magical Raidwide/Med, finale) - Holos")
+            .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("粗暴之雨 (Raidwide/Medium) · 坚角清汁收尾减伤", "P4 Brutal Rain (Magical Raidwide / Medium) - Kerachole (party 10% mitigation & regen) [finale]")
-            .UseCommand("mit.party.kerachole")
+        plan.OnMechanic("p4", "p4_45982_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 音速流散 (魔法全屏/高伤) · 泛海马全团多层盾", "[H1] P4 Ultrasonic Spread (Magical Raidwide/High, 2 hits) - Panhaima")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45963_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 掉落1 (物理坦克塔死刑/中伤) · 白牛清汁10%单减(MT)", "[H1] P4 Plummet 1 (Physical TB/Med, 2 hits) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_47235_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 音速流散1 (魔法死刑/致命) · 白牛清汁10%单减(MT)", "[H1] P4 Ultrasonic Spread 1 (Magical TB/Lethal) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45987_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 爆炸 (魔法死刑/高伤) · 白牛清汁10%单减(MT)", "[H1] P4 Explosion (Magical TB/High) - Taurochole (MT)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_47235_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 音速流散2 (魔法死刑/致命) · 海马多层单盾(MT)", "[H1] P4 Ultrasonic Spread 2 (Magical TB/Lethal) - Haima (MT)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45963_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 掉落1 (物理坦克塔死刑/中伤) · 白牛清汁10%单减(ST)", "[H2] P4 Plummet 1 (Physical TB/Med, 2 hits) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_47235_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 音速流散1 (魔法死刑/致命) · 白牛清汁10%单减(ST)", "[H2] P4 Ultrasonic Spread 1 (Magical TB/Lethal) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45987_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 爆炸 (魔法死刑/高伤) · 白牛清汁10%单减(ST)", "[H2] P4 Explosion (Magical TB/High) - Taurochole (ST)")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_47235_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 音速流散2 (魔法死刑/致命) · 海马多层单盾(ST)", "[H2] P4 Ultrasonic Spread 2 (Magical TB/Lethal) - Haima (ST)")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

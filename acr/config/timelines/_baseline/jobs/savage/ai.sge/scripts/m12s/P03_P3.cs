@@ -16,84 +16,139 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 634849, 654849);
 
         plan.OnMechanic("p3_46376_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇焰 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 境中奇焰 (Raidwide/Magical/Lethal) · 坚角清汁（H1轴）", "[H1] Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (H1 rotation)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46376_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 境中奇焰 (Raidwide/Magical/Lethal) · 坚角清汁（H2轴）", "[H2] Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46304_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("强力魔法第一波 (Raidwide/High) · 泛海马全团多层盾", "P3 Mighty Magic (Magical Raidwide / High) - Panhaima (party multi-stack shield) [2 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 强力魔法 (Raidwide/Magical/High) · 泛海马（H2轴）", "[H2] Mighty Magic (Magical Raidwide / High) - Panhaima (H2 rotation)")
             .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46304_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("强力魔法连击 (MultiHit/High) · 坚角清汁覆盖多段高伤", "P3 Mighty Magic (Magical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 强力魔法 (MultiHit/Magical/High) · 坚角清汁（H2轴）", "[H2] Mighty Magic (Magical MultiHit / High) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46308_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("落火飞溅死刑 (TankBuster/High) · 白牛清汁单体10%减伤", "P3 Firefall Splash (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 落火飞溅 (TankBuster/Magical/High) · 白牛清汁→boss_target", "[H1] Firefall Splash (Magical TankBuster / High) - Taurochole -> boss_target")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("boss_target"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46308_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 落火飞溅 (TankBuster/Magical/High) · 白牛清汁→boss_target", "[H2] Firefall Splash (Magical TankBuster / High) - Taurochole -> boss_target")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魔力爆发 (MultiHit/High) · 坚角清汁覆盖连击并兼顾重猛击", "P3 Mana Burst (Magical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [3 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魔力爆发 (MultiHit/Magical/High) · 坚角清汁（H1轴）", "[H1] Mana Burst (Magical MultiHit / High) - Kerachole (H1 rotation)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔力爆发 (MultiHit/Magical/High) · 坚角清汁（H2轴）", "[H2] Mana Burst (Magical MultiHit / High) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46384_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("阴怒波 (Raidwide/High) · 坚角清汁全团减伤", "P3 Timeless Spite (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen) [2 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 阴怒波 (Raidwide/Magical/High) · 坚角清汁（H2轴）", "[H2] Timeless Spite (Magical Raidwide / High) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_48733_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重猛击第一波 (Raidwide/High) · 哲学增疗与全团HOT稳血", "P3 Heavy Slam (Magical Raidwide / High) - Philosophia (party healing boost & HoT)")
-            .UseCommand("mit.party.philosophia")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_48733_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重猛击第二波 (Raidwide/High) · 泛海马全团多层盾", "P3 Heavy Slam (Magical Raidwide / High) - Panhaima (party multi-stack shield)")
-            .UseCommand("mit.party.panhaima")
-            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46334_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魔力扩散 (Raidwide/High) · 坚角清汁全团减伤", "P3 Bloody Burst (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔力扩散 (Raidwide/Magical/High) · 坚角清汁（H2轴）", "[H2] Bloody Burst (Magical Raidwide / High) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46381_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("阴界波 (Raidwide/High) · 整体论群盾+10%群减", "P3 Wailing Wave (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 阴界波 (Raidwide/Magical/High) · 整体论（H2轴）", "[H2] Wailing Wave (Magical Raidwide / High) - Holos (H2 rotation)")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇焰 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 境中奇焰 (Raidwide/Magical/Lethal) · 坚角清汁（H1轴）", "[H1] Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (H1 rotation)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 境中奇焰 (Raidwide/Magical/Lethal) · 坚角清汁（H2轴）", "[H2] Arcadia Aflame (Magical Raidwide / Lethal) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46369_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("双重飞踢死刑 (TankBuster/Lethal) · 白牛清汁单体10%减伤", "P3 Double Sobat (Physical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
-            .UseCommand("mit.ally.taurochole")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 双重飞踢 (TankBuster/Physical/Lethal) · 白牛清汁→mt", "[H1] Double Sobat (Physical TankBuster / Lethal) - Taurochole -> mt")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46374_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魔力连击死刑 (TankBuster/Lethal) · 海马单体多层盾", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.haima")
+        plan.OnMechanic("p3_46369_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 双重飞踢 (TankBuster/Physical/Lethal) · 白牛清汁→st", "[H2] Double Sobat (Physical TankBuster / Lethal) - Taurochole -> st")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46374_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魔力连击 (TankBuster/Magical/Lethal) · 海马→mt", "[H1] Esoteric Finisher (Magical TankBuster / Lethal) - Haima -> mt")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46374_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔力连击 (TankBuster/Magical/Lethal) · 海马→st", "[H2] Esoteric Finisher (Magical TankBuster / Lethal) - Haima -> st")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("境中奇梦 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 境中奇梦 (Raidwide/Magical/Lethal) · 坚角清汁（H2轴）", "[H2] Idyllic Dream (Magical Raidwide / Lethal) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("林德布鲁姆陨石 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Lindwurm's Meteor (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 林德布鲁姆陨石 (Raidwide/Magical/Lethal) · 哲学（H1轴）", "[H1] Lindwurm's Meteor (Magical Raidwide / Lethal) - Philosophia (H1 rotation)")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46322_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 林德布鲁姆陨石 (Raidwide/Magical/Lethal) · 坚角清汁（H2轴）", "[H2] Lindwurm's Meteor (Magical Raidwide / Lethal) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46360_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("魔力爆发点T (TankBuster/High) · 白牛清汁单体10%减伤", "P3 Mana Burst (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魔力爆发 (TankBuster/Magical/High) · 白牛清汁→boss_target", "[H1] Mana Burst (Magical TankBuster / High) - Taurochole -> boss_target")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46361_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重猛击 (Raidwide/High) · 坚角清汁全团减伤", "P3 Heavy Slam (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen) [2 hits]")
-            .UseCommand("mit.party.kerachole")
+        plan.OnMechanic("p3_46360_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔力爆发 (TankBuster/Magical/High) · 白牛清汁→boss_target", "[H2] Mana Burst (Magical TankBuster / High) - Taurochole -> boss_target")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46328_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("林德布鲁姆闪耀与震雷 (MultiHit/High) · 泛海马全团多层盾", "P3 Lindwurm's Glare (Magical Multi-Hit / High) - Panhaima (party multi-stack shield) [4 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 林德布鲁姆闪耀 (MultiHit/Magical/High) · 泛海马（H2轴）", "[H2] Lindwurm's Glare (Magical MultiHit / High) - Panhaima (H2 rotation)")
             .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("第二次境中奇梦 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 境中奇梦 (Raidwide/Magical/Lethal) · 坚角清汁（H1轴）", "[H1] Idyllic Dream (Magical Raidwide / Lethal) - Kerachole (H1 rotation)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 境中奇梦 (Raidwide/Magical/Lethal) · 坚角清汁（H2轴）", "[H2] Idyllic Dream (Magical Raidwide / Lethal) - Kerachole (H2 rotation)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_46374_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("终盘魔力连击 (TankBuster/Lethal) · 白牛清汁单体10%减伤", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [finale, tank swap, 2 hits]")
-            .UseCommand("mit.ally.taurochole")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魔力连击 (TankBuster/Magical/Lethal) · 白牛清汁→mt", "[H1] Esoteric Finisher (Magical TankBuster / Lethal) - Taurochole -> mt")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_46374_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔力连击 (TankBuster/Magical/Lethal) · 白牛清汁→st", "[H2] Esoteric Finisher (Magical TankBuster / Lethal) - Taurochole -> st")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

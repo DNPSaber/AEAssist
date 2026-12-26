@@ -4,6 +4,8 @@ namespace TimelineScripts.Fru.WhiteMage;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey LiturgyKey = new("liturgy-of-the-bell");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -13,34 +15,92 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 204787, 219787);
 
         plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 希瓦开场四剑斩（致命死刑交神祝祷）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Divine Benison (single-target shield) [opener, tank swap]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 四剑斩（Physical/TankBuster/Lethal）· 水流幕(MT)", "[H1] P2 Quadruple Slap (Physical TankBuster / Lethal) - Aquaveil [target=mt]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 四剑斩（Physical/TankBuster/Lethal）· 神祝祷(MT)", "[H1] P2 Quadruple Slap (Physical TankBuster / Lethal) - Divine Benison [target=mt]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 四剑斩（Physical/TankBuster/Lethal）· 水流幕(ST)", "[H2] P2 Quadruple Slap (Physical TankBuster / Lethal) - Aquaveil [target=st]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 四剑斩（Physical/TankBuster/Lethal）· 神祝祷(ST)", "[H2] P2 Quadruple Slap (Physical TankBuster / Lethal) - Divine Benison [target=st]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p2_40197_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 钻石星尘（全屏致命AOE交全大赦）", "P2 Diamond Dust (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 钻石星尘（Magical/Raidwide/Lethal）· 全大赦", "[H1] P2 Diamond Dust (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40185_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 闪光护甲（运动会死刑保护交神祝祷）", "P2 Shining Armor (Magical Tankbuster / Low) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40211_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 神圣射线（镜之国前致命AOE交节制）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40211_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 神圣射线（Magical/Raidwide/Lethal）· 全大赦", "[H2] P2 Hallowed Ray (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 光之失控（Magical/Raidwide/Lethal）· 节制", "[H1] P2 Light Rampant (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 光之失控（致命AOE交全大赦）", "P2 Light Rampant (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 光之失控（Magical/Raidwide/Lethal）· 全大赦", "[H1] P2 Light Rampant (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40257_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 冰花期严冬射线（死刑交水流幕）", "P2 Hiemal Ray (Magical Tankbuster / Low) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 融合光波（P2.5收尾致命AOE交节制）", "P2 Junction (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost) [finale]")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 光之失控（Magical/Raidwide/Lethal）· 节制", "[H2] P2 Light Rampant (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 绝对零度（Magical/Raidwide/Lethal）· 礼仪之铃", "[H1] P2 Absolute Zero (Magical Raidwide / Lethal) - Liturgy of the Bell")
+            .Run(TryCastLiturgy);
+
+        plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 绝对零度（Magical/Raidwide/Lethal）· 全大赦", "[H2] P2 Absolute Zero (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 融合光波（Magical/Raidwide/Lethal）· 全大赦", "[H1] P2 Junction (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 融合光波（Magical/Raidwide/Lethal）· 礼仪之铃", "[H2] P2 Junction (Magical Raidwide / Lethal) - Liturgy of the Bell")
+            .Run(TryCastLiturgy);
+    }
+
+    private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, LiturgyKey))
+            ctx.InvokeCommand("mit.party.liturgy");
     }
 }

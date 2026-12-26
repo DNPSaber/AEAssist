@@ -13,29 +13,32 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 193898, 213898);
         plan.AllowBurstWindow("p4", 253898, 261898);
 
-        plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 开幕高压魔法AOE（交抗魔振奋）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Magick Barrier (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 致命八段连击（Magical/MultiHit/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Addle - Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 连续多段致命魔法AOE（交昏乱）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [8 hits]")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 中段全屏致命魔法AOE（交抗魔振奋）", "P4 _rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 致命八段连击（Magical/MultiHit/Lethal）· 抗死", "[D4] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 末段多段致命魔法AOE（交昏乱）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [3 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 转场前连续致命魔法AOE（交抗魔振奋覆盖）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost) [pre-intermission]")
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 抗死", "[D4] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -12,51 +12,45 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 17605, 37605);
 
         plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 群体AOE（第1次合体致命AOE交坚角清汁）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 究极连击 #1（Magical/Raidwide/Lethal）· 坚角清汁", "[H2] P5 Ultima Raidwide #1 (47892) (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_47904_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 群体AOE（合体连发致命AOE交整体论）", "P5 _rsv_47904_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Holos (party heal, shield & 10% mitigation)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 机制AOE #1（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P5 Mech Raidwide #1 (47904) (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_47892_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 究极连击 #2（Magical/Raidwide/Lethal）· 整体论", "[H1] P5 Ultima Raidwide #2 (47892) (Magical Raidwide / Lethal) - Holos")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd()
             .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_47892_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 群体AOE（第2次合体致命AOE交智慧之爱覆盖后续连击）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Philosophia (party healing boost & HoT)")
-            .UseCommand("mit.party.philosophia")
+
+        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 机制AOE #2（Magical/Raidwide/Lethal）· 泛输血", "[H2] P5 Mech Raidwide #2 (47905) (Magical Raidwide / Lethal) - Panhaima")
+            .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd()
-            .Confirm("philosophia", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_47892_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 群体AOE（第3次合体致命AOE交坚角清汁）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
+            .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极（第1次究极致命AOE交坚角清汁）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极（第2次究极致命AOE交坚角清汁）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 坚角清汁", "[H2] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-    }
-
-    private static readonly ActionCatalogKey ActionTaurochole = new("taurochole");
-    private static readonly ActionCatalogKey ActionKrasis = new("krasis");
-
-    private static void TryMitigateP5Opener(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.Action(in frame, ActionTaurochole) is
-            {
-                Availability: Availability.Available,
-                IsUnlocked: true,
-                IsOffCooldown: true,
-                IsResourceSufficient: not false,
-            })
-        {
-            ctx.InvokeCommand("mit.ally.taurochole");
-            return;
-        }
-
-        if (FrameQuery.Action(in frame, ActionKrasis) is { Availability: Availability.Available, IsUnlocked: true, IsOffCooldown: true })
-            ctx.InvokeCommand("mit.ally.krasis");
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
     }
 }

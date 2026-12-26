@@ -28,13 +28,15 @@ internal static class AstrologianCommands
         "Detonate an existing Earthly Star in either phase. Never places a new star.",
         "ast.detonate_star");
 
-    public static readonly CommandSpec SpecExaltation = AcrCommonCommands.MitigationSpec(
-        "Apply Exaltation single-target mitigation and delayed heal to the current ally or lowest tank.",
-        "mit.ally.exaltation");
+    public static readonly CommandSpec SpecExaltation = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Exaltation single-target mitigation and delayed heal to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.exaltation",
+        tankDefaultCoTank: false);
 
-    public static readonly CommandSpec SpecCelestialIntersection = AcrCommonCommands.MitigationSpec(
-        "Apply Celestial Intersection heal and barrier to the current ally or lowest tank.",
-        "mit.ally.celestial_intersection");
+    public static readonly CommandSpec SpecCelestialIntersection = AcrCommonCommands.AllyMitigationSpec(
+        "Apply Celestial Intersection heal and barrier to the explicit party target, boss target, or specified target mode.",
+        "mit.ally.celestial_intersection",
+        tankDefaultCoTank: false);
 
     public static readonly CommandSpec SpecSurecast = AcrCommonCommands.UtilitySpec(
         "Request Surecast knockback immunity.",
@@ -71,7 +73,7 @@ internal static class AstrologianCommands
 
         if (!ActionReadyQuery.IsOffCooldownForCommand(frame, EarthlyStar)
             || FrameQuery.Action(frame, EarthlyStar.Key)?.ResolvedId != EarthlyStar.CanonicalId
-            || AstrologianStar.TargetPosition(frame, waitOnTrash) is not { } pos)
+            || AstrologianStar.TargetPosition(frame, waitOnTrash, forHealing: true) is not { } pos)
             return NamedCommandResult.Rejected;
 
         return NamedCommandResult.Execute(IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(pos)).Intent with { AllowIdleOgcd = true });
@@ -91,10 +93,10 @@ internal static class AstrologianCommands
     }
 
     public static NamedCommandResult MitAllyExaltation(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Exaltation, HealRange, JobId.Astrologian, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Exaltation, HealRange, JobId.Astrologian, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult MitAllyCelestialIntersection(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, CelestialIntersection, HealRange, JobId.Astrologian, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, CelestialIntersection, HealRange, JobId.Astrologian, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, Surecast, JobId.Astrologian);

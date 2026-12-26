@@ -8,14 +8,26 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.OnMechanic("p3", "p3_18539_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 时停阿尔法之剑（跑位多段AOE交野战治疗阵）", "P3 Alpha Sword (Physical Multi-Hit / High) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
-            .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3", "p3_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 神罚射线（落地致命死刑交生命回生法）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [post-retarget, tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P3 神罚射线（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 豆子就绪时深谋远虑(MT)", "[H1] P3 Chastening Heat (Magical TankBuster / Lethal) - Excogitation [target=mt] - Excogitation if Aetherflow ready (MT)")
+            .Run(TryExcogitationMt);
 
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P3 神罚射线（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 豆子就绪时深谋远虑(ST)", "[H2] P3 Chastening Heat (Magical TankBuster / Lethal) - Excogitation [target=st] - Excogitation if Aetherflow ready (ST)")
+            .Run(TryExcogitationSt);
+    }
+
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
     }
 }

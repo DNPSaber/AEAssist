@@ -16,7 +16,7 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
     private const uint RaisePendingSpecial = 1140;
     private const uint CannotBeRaised = 4263;
     private const int StarfallMinimumHp = 99;
-    private static readonly uint[] PredictionActions = [41637, 41638, 41639, 41640];
+    private static readonly uint[] OffensivePredictions = [41637, 41638, 41640];
 
     public static bool InOccultCrescent(uint territoryId) => territoryId is 1252 or 1346;
 
@@ -85,6 +85,8 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
         var inCombat = player.InCombat == true;
         var target = CurrentEnemy(frame);
         var current = target ?? default;
+        if (current.IsInvincible && RequiresDamageableEnemy(frame, rule, settings))
+            return null;
         var engaged = inCombat && current.InCombat == true;
         var hp = FrameQuery.HpPercent(player);
         var hpThreshold = policy[HpAtMost];
@@ -146,6 +148,28 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
         };
     }
 
+    internal static bool RequiresDamageableEnemy(in CombatFrame frame, PhantomAction rule, DutyActionSettings settings)
+    {
+        // Counterattacks and defensive buffs can protect against an invincible caster.
+        if (rule.Mitigation != PhantomMitigation.None)
+            return false;
+
+        return rule.Trigger switch
+        {
+            PhantomTrigger.Attack or PhantomTrigger.HpCostAttack or PhantomTrigger.Missile
+                or PhantomTrigger.ExposeWeakness or PhantomTrigger.PointBlankDamage or PhantomTrigger.Starfall
+                or PhantomTrigger.Dance or PhantomTrigger.PreEngage => true,
+            // Mage Masher, Pilfer Weapon and Mesmerize reduce incoming damage without a damaging hit.
+            PhantomTrigger.EnemyDebuff => rule.Id is not (41624 or 41649 or 46605),
+            PhantomTrigger.CombatBuff => rule.Id != 41610, // Hero's Rime also grants mitigation and stronger healing.
+            PhantomTrigger.Predict => !TargetSelection.TryFindEntity(frame, frame.Player.ObjectId, out var self)
+                || !NeedsHealingPrediction(frame, self, settings),
+            // Drain Touch prevents lethal damage independently of HP absorption. Its trigger requires low HP and a threat.
+            PhantomTrigger.Vampire => false,
+            _ => false
+        };
+    }
+
     private static bool AttackCondition(uint id, in EntitySnapshot target, float gap, PhantomActionPolicy policy)
     {
         // 限制踢击位移距离，避免对远处敌人突进。偷盗留到敌人低血量时使用。
@@ -158,16 +182,24 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
         };
     }
 
+    private static bool NeedsHealingPrediction(in CombatFrame frame, in EntitySnapshot self, DutyActionSettings settings)
+    {
+        var blessing = OccultCrescentCatalog.Actions[41639];
+        return settings.IsActionEnabled(blessing.Id)
+            && PartyNeedsRecovery(frame, self, blessing.Parameter, blessing.Policy(settings)[HpAtMost]);
+    }
+
     private static bool CanStartPrediction(in CombatFrame frame, in EntitySnapshot self, DutyActionSettings settings,
         float gap, int? hp)
     {
-        foreach (var id in PredictionActions)
+        if (NeedsHealingPrediction(frame, self, settings))
+            return true;
+        foreach (var id in OffensivePredictions)
         {
             if (!settings.IsActionEnabled(id))
                 continue;
             var card = OccultCrescentCatalog.Actions[id];
-            if (id == 41639 ? PartyNeedsRecovery(frame, self, card.Parameter, card.Policy(settings)[HpAtMost])
-                : gap <= card.Parameter && (id != 41640 || hp >= StarfallMinimumHp && !IsThreatened(frame, self)))
+            if (gap <= card.Parameter && (id != 41640 || hp >= StarfallMinimumHp && !IsThreatened(frame, self)))
                 return true;
         }
         return false;

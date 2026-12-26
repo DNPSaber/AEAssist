@@ -12,22 +12,19 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 17_605, 37_605);
         plan.AllowBurstWindow("p5", 72_470, 80_470);
 
-        plan.OnMechanic("p5", "p5_47892_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 致命全屏AOE #1（双神起手开神秘纹）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [opener]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P5 究极连击 #1（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D1] P5 Ultima Raidwide #1 (47892) (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
 
-        plan.OnMechanic("p5", "p5_50069_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 中段全屏AOE（开神秘纹自保）", "P5 _rsv_50069_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Medium) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D2] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
+    }
 
-        plan.OnMechanic("p5", "p5_49738_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 扑腾腾究极 #2（尾段致命全屏AOE交神秘纹）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [finale]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

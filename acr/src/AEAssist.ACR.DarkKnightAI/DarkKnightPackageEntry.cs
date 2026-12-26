@@ -65,6 +65,7 @@ public sealed class DarkKnightPackageEntry : IRoutinePackage, ICombatRoutinePack
             .Command("mit.ally.oblation", DarkKnightCommands.MitAllyOblation, DarkKnightCommands.SpecMitAllyOblation)
             .Command("util.anti_kb", DarkKnightCommands.UtilAntiKb, DarkKnightCommands.SpecUtilAntiKb)
             .Command("util.interrupt", DarkKnightCommands.UtilInterrupt, DarkKnightCommands.SpecUtilInterrupt)
+            .Command("util.provoke", DarkKnightCommands.UtilProvoke, DarkKnightCommands.SpecUtilProvoke)
             .Mitigation(DarkKnightDefense.Mitigation)
             .TankBusterMitigation(
                 (frame, context, request) => DarkKnightDefense.TankBusterMitigation(frame, context, request, _timeline),

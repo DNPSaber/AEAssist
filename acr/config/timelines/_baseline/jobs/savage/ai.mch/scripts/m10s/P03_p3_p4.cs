@@ -21,18 +21,21 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 142_397, 157_397);
 
         plan.OnMechanic("p3", "p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "[D3] P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 火浪回切 — 全团魔法高伤，提前 3s 策动减伤", "P3 Cutback Blaze (Magical Raidwide / High) - Tactician (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 火浪回切 — 全团魔法高伤，提前 3s 策动减伤", "[D3] P3 Cutback Blaze (Magical Raidwide / High) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 深海冲击 — 致命物理死刑，提前 3s 武装解除降伤", "P3 Deep Impact (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 深海冲击 — 致命物理死刑，提前 3s 武装解除降伤", "[D3] P3 Deep Impact (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
@@ -50,18 +53,21 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
             .Poll(ReleaseBurstWhenPrisonGone);
 
         plan.OnMechanic("p4_46510_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 极限火蛇夺浪 — 致命双蛇全团高伤，提前 3s 策动减伤", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 极限火蛇夺浪 — 致命双蛇全团高伤，提前 3s 策动减伤", "[D3] P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 立式水浪 — 终盘致命死刑，提前 3s 武装解除降伤", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [finale]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 立式水浪 — 终盘致命死刑，提前 3s 武装解除降伤", "[D3] P4 Vertical Plunge (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [finale]")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "[D3] P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }

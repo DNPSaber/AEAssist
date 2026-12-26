@@ -32,13 +32,29 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Scheduled P1-P6 mitigation watches (Shield Samba, Curing Waltz, Arm's Length) covering P1 Cascade #2, P2 Tornado #1, and P6 Shared Sentence #2 with zero L3/L5 conflicts.",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D3 (22 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/ACR/DancerAI/timeline-api.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 22,
+        "positions": [
+          "D3"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Dancer covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

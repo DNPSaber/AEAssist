@@ -8,8 +8,6 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         plan.Phases("p1");
 
-        // 00:05..00:25 开场爆发窗口
         plan.AllowBurstWindow("p1", 5000, 25000);
-
     }
 }

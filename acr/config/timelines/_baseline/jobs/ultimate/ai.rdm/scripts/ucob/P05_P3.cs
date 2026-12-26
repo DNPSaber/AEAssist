@@ -14,15 +14,30 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 212347, 218923);
         plan.AllowBurstWindow("p3", 238260, 245585);
 
-        plan.OnMechanic("p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑炎十亿核爆（致命全屏AOE交抗魔振奋）", "P3 Gigaflare (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 群龙十亿核爆（致命全屏AOE交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation) [2 hits]")
+        plan.OnMechanic("p3", "p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 昏乱（Lv8）", "[D4] P3 Gigaflare (Magical AoE) - Addle (Lv8)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 昏乱（Lv8）", "[D4] P3 Gigaflare (Magical AoE) - Addle (Lv8)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 抗死（Lv86+，70级同步不可用）", "[D4] P3 Gigaflare (Magical AoE) - Magick Barrier (Lv86+)")
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3", "p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 抗死（Lv86+，70级同步不可用）", "[D4] P3 Gigaflare (Magical AoE) - Magick Barrier (Lv86+)")
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
     }
 }

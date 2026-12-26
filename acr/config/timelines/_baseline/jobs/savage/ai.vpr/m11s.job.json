@@ -18,39 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/viper.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 6 Physical Lethal Raidwide mit.party.feint watches across p1/p2/p3 with feint confirmation and >=10.3s shortest-path CD margin.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/viper.json",
-        "Output/Release/ACR/ViperAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase script(s) under TimelineScripts.M11S.Viper covering 3 phase(s).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D1,D2 (9 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/viper.json"
+      ],
+      "metrics": {
+        "watchCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-magical-and-on-cd",
-      "kind": "kit-limitation",
-      "detail": "Remaining uncovered Lethal/High events are either Magical (flame/meteor/chain) or Physical hits occurring during mit.party.feint 90s cooldown.",
-      "currentDefault": "Left for caster Addle, tank Reprisal, and healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

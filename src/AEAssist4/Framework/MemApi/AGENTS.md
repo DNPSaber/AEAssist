@@ -40,7 +40,7 @@
 
 ## 充能、复唱组、事件与 `ITargetFacts`
 
-- `Elapsed` 为已积攒时间，消耗一层扣单次复唱（`Total` 等级同步下可能按满层记账）；多充能取 `GetAdjustedRecastTime` 与有效等级层数，普通/公共 GCD 读组时长；剩余时间 = `max(0, 单次复唱 − Elapsed)`，附加复唱组取较大者。
+- `Elapsed` 为已积攒时间，消耗一层扣单次复唱（`Total` 等级同步下可能按满层记账）；多充能取 `GetAdjustedRecastTime` 与有效等级层数，单充能优先读组时长，组时长为 0 时取动作的调整后复唱，公共 GCD 始终读组时长；剩余时间 = `max(0, 单次复唱 − Elapsed)`，附加复唱组取较大者。
 - `CheckActionRange` 仅按 `ActionManager.GetActionInRangeOrLoS` 返回码分流（566 → `OutOfRange`，562 → `LineOfSightBlocked`），不自建射线。
 - `CastRemainingMs` 非玩家加 `0.3s`（`NpcCastFinishDelaySeconds`）。`NativeBattleCast`/`NativeBattleStatuses` 判空有界复制，不阻断帧发布；`NativeCaptureMemory` 仅 Windows 调 `kernel32.dll`（非 Windows `IsExecutable=false`，判空后直接拷贝）。
 - `CopyEvents` 合并 `RequestAccepted`（序号 `1`）、`IMemApiCombatEventCapture` 环形缓冲（`2`，未 `OnPublished()` 不推进，溢出报 `Partial`/`"RingBufferOverflow"`）与读条/状态边沿差分（`3`），按 `(ObservedAtMs, SourceOrdinal, SourceSequence)` 排序；`ActionManager` 不可用报 `Unavailable`；`RecastAdvanceDetector` 按 `ActionId` 变更或 `Elapsed` 回退判定并每帧刷新基线。

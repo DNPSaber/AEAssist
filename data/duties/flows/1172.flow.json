@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1172,
+  "contentFinderConditionId": 279,
+  "dutyKey": "d09drowned_city_of_skalla",
+  "displayName": "d09drowned_city_of_skalla",
+  "minLevel": 70,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d091kelpie",
+      "kind": "BossArena",
+      "label": "d091kelpie",
+      "position": {
+        "x": -222.53,
+        "y": -1.9,
+        "z": 4.18
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d09drowned_city_of_skalla_b1",
+      "primaryBossDataId": 8107,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -220,
+          "y": -1.9,
+          "z": 4
+        },
+        "halfWidth": 14.5,
+        "halfDepth": 14.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -208.39,
+        "y": -1.9,
+        "z": 4.04
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_2",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -208.39,
+        "y": -1.9,
+        "z": 4.04
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -82.55,
+        "y": 3.93,
+        "z": -68.32
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -82.55,
+        "y": 3.93,
+        "z": -68.32
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -82.55,
+        "y": 3.93,
+        "z": -68.32
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -13.14,
+        "y": 4,
+        "z": 20.39
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -13.14,
+        "y": 4,
+        "z": 20.39
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -13.14,
+        "y": 4,
+        "z": 20.39
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 112.08,
+        "y": 9,
+        "z": 3.67
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_2_d092theoldone",
+      "kind": "BossArena",
+      "label": "d092theoldone",
+      "position": {
+        "x": 112.08,
+        "y": 9,
+        "z": 3.67
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d09drowned_city_of_skalla_b2",
+      "primaryBossDataId": 8108,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 115,
+          "y": 9,
+          "z": 4
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_7",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 128.6,
+        "y": 9,
+        "z": 3.94
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_8",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 128.6,
+        "y": 9,
+        "z": 3.94
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 252.57,
+        "y": -7.93,
+        "z": 7.59
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_9a",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 275.07,
+        "y": -12,
+        "z": 43.58
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 252.57,
+          "y": -7.93,
+          "z": 7.59
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_9b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 276.04,
+        "y": -12,
+        "z": -24.83
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 362.93,
+        "y": -12,
+        "z": -37.77
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_10",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 362.93,
+        "y": -12,
+        "z": -37.77
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 475.12,
+        "y": -13.93,
+        "z": 4.43
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d093hrodricpoisontongue",
+      "kind": "BossArena",
+      "label": "d093hrodricpoisontongue",
+      "position": {
+        "x": 475.12,
+        "y": -13.93,
+        "z": 4.43
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d09drowned_city_of_skalla_b3",
+      "primaryBossDataId": 8110,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 475.12,
+          "y": -13.93,
+          "z": 4.43
+        },
+        "halfWidth": 14.5,
+        "halfDepth": 14.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "end_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 485.59,
+        "y": -13.95,
+        "z": 4.03
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

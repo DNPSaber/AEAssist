@@ -14,74 +14,196 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 253898, 261898);
 
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 全团AOE（高伤全团伤害交雪仇）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 开场AOE（Magical/Raidwide/High）· 雪仇 · 错峰雪仇", "[ST] P4 Opener Raidwide (47858) (Magical Raidwide / High) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命死刑（首轮死刑开铁壁）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌或换T · 可选死斗单吃", "[MT] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Rampart - optional invuln or swap - optional Holmgang")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌或换T · 可选死斗单吃", "[ST] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Rampart - optional invuln or swap - optional Holmgang")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（首轮死刑补原初的血气）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌或换T", "[MT] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln or swap")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命死刑（换T死刑开复仇）", "P4 _rsv_47861_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [tank swap, 2 hits]")
-            .UseCommand("mit.self.vengeance")
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 双体强死刑（Magical/TankBuster/Lethal）· 战栗", "[MT] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
             .RetryUntilWindowEnd()
-            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 双体强死刑（Magical/TankBuster/Lethal）· 战栗", "[ST] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命多段AOE（全团连击交雪仇）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [8 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 致命八段连击（Magical/MultiHit/Lethal）· 雪仇 · 错峰雪仇", "[MT] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（二轮死刑开原初的血气）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 致命八段连击（Magical/MultiHit/Lethal）· 摆脱 · 错峰90s团减", "[MT] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命死刑（三轮死刑开铁壁）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（三轮死刑补原初的血气）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命多段AOE（后段多段分摊交雪仇）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [3 hits]")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（四轮死刑开原初的血气）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命死刑（收尾强袭开铁壁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [finale]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（收尾强袭补原初的血气）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [finale]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命全团AOE（狂暴前AOE交雪仇）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47856_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 致命死刑（转场前双T死刑开复仇）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [pre-intermission]")
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 戮罪 · 可选无敌(FFLogs 56%) · 可选死斗单吃", "[MT] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Damnation - optional invuln (FFLogs 56%) - optional Holmgang")
             .UseCommand("mit.self.vengeance")
             .RetryUntilWindowEnd()
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 戮罪 · 可选无敌(FFLogs 56%) · 可选死斗单吃", "[ST] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Damnation - optional invuln (FFLogs 56%) - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌(FFLogs 56%)", "[MT] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln (FFLogs 56%)")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 铁壁 · 推荐无敌(FFLogs 100%) · 可选死斗单吃", "[MT] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Rampart - invuln recommended (FFLogs 100%) - optional Holmgang")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 铁壁 · 推荐无敌(FFLogs 100%) · 可选死斗单吃", "[ST] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Rampart - invuln recommended (FFLogs 100%) - optional Holmgang")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 原初的血气 · 推荐无敌(FFLogs 100%)", "[MT] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Bloodwhetting - invuln recommended (FFLogs 100%)")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 雪仇 · 错峰雪仇", "[MT] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 摆脱 · 错峰90s团减", "[MT] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 原初的血气", "[MT] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 结尾死刑（Magical/TankBuster/Lethal）· 铁壁", "[MT] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 结尾死刑（Magical/TankBuster/Lethal）· 铁壁", "[ST] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 结尾死刑（Magical/TankBuster/Lethal）· 原初的血气", "[MT] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 狂暴前致命AOE（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P4 Finale Raidwide (47875) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47856_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 转场前致命AOE（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P4 Pre-Exit Raidwide (47856) (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

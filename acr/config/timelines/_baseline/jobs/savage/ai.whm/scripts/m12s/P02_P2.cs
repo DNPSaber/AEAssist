@@ -12,35 +12,58 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 154849, 169849);
 
         plan.OnMechanic("p2_46251_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("分裂灾变 (死刑/魔法·致命) · 水流幕 15% 单体减伤", "P2 Split Scourge (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 分裂灾变 (TankBuster/Magical/Lethal) · 水流幕→mt", "[H1] Split Scourge (Magical TankBuster / Lethal) - Aquaveil -> mt")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_46251_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 分裂灾变 (TankBuster/Magical/Lethal) · 水流幕→st", "[H2] Split Scourge (Magical TankBuster / Lethal) - Aquaveil -> st")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手 (全场AOE/魔法·致命) · 节制 10% 团减+20% 增疗保命", "P2 The Fixer (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 补天之手 (Raidwide/Magical/Lethal) · 节制（H1轴）", "[H1] The Fixer (Magical Raidwide / Lethal) - Temperance (H1 rotation)")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_46237_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("极饿伸展 (全场AOE/魔法·致命) · 全大赦 10% 减伤并联动群疗", "P2 Ravenous Reach (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+        plan.OnMechanic("p2_46237_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 极饿伸展 (Raidwide/Magical/Lethal) · 全大赦（H2轴）", "[H2] Ravenous Reach (Magical Raidwide / Lethal) - Plenary Indulgence (H2 rotation)")
             .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46230_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("致命灾变 #1 (死刑/魔法·高伤) · 神祝祷预铺 15s 单体护盾", "P2 Mortal Slayer (Magical Tankbuster / High) - Divine Benison (single-target shield) [4 hits]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命灾变 (TankBuster/Magical/High) · 神祝祷→mt", "[H1] Mortal Slayer (Magical TankBuster / High) - Divine Benison -> mt")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_46230_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命灾变 (TankBuster/Magical/High) · 神祝祷→st", "[H2] Mortal Slayer (Magical TankBuster / High) - Divine Benison -> st")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46232_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("致命灾变 #2 (死刑/魔法·致命) · 水流幕 15% 单体减伤", "P2 Mortal Slayer (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命灾变 (TankBuster/Magical/Lethal) · 水流幕→mt", "[H1] Mortal Slayer (Magical TankBuster / Lethal) - Aquaveil -> mt")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_46232_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命灾变 (TankBuster/Magical/Lethal) · 水流幕→st", "[H2] Mortal Slayer (Magical TankBuster / Lethal) - Aquaveil -> st")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("喋血 #1 (全场AOE/魔法·致命) · 若礼仪之铃就绪则离体群抬保命", "P2 Slaughtershed (Magical Raidwide / Lethal) - Liturgy of the Bell fallback if ready")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 喋血 (Raidwide/Magical/Lethal) · 礼仪之铃（H1轴）", "[H1] Slaughtershed (Magical Raidwide / Lethal) - Liturgy of the Bell (H1 rotation)")
             .Run(TryCastLiturgy);
         plan.OnMechanic("p2_44489_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("喋血 #2 (全场AOE/魔法·致命) · 节制 10% 团减覆盖后续细胞轰炸", "P2 Slaughtershed (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 喋血 (Raidwide/Magical/Lethal) · 节制（H2轴）", "[H2] Slaughtershed (Magical Raidwide / Lethal) - Temperance (H2 rotation)")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p2_47559_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("追猎重击 (击退/物理·中伤) · 沉稳咏唱 6s 防击退", "P2 Raptor Knuckles (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+            .Note("追猎重击 (P2末尾击退) · 沉稳咏唱防击退", "P2 Raptor Knuckles (Physical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
     }
 
     private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)

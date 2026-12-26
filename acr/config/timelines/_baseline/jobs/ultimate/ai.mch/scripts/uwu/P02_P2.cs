@@ -11,15 +11,15 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.HoldBurstWindow("p2", 0, 13_525);
         plan.AllowBurstWindow("p2", 13_525, 28_525);
 
+        plan.OnMechanic("p2", "p2_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 地狱之火炎 · 策动", "[D3] Hellfire - mit.party.tactician")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2", "p2_11095_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 火神爆裂（击退前开亲疏自行）", "P2 Vulcan Burst (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 火神爆裂 · 亲疏自行防击退", "[D3] Vulcan Burst - Arm's Length (anti-KB)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_11102_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 地狱之火炎 #2（楔子后致命AOE交策动）", "P2 Hellfire (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

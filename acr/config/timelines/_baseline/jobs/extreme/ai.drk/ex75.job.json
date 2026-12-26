@@ -19,51 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 主爆发 / 60s 小爆发与转场节奏编排 10 个允许爆发窗口，避开 P1 末尾与 P2 开场不可选中时段。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.drk) to full Pos-based schedule covering [MT, ST] (48 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 48,
+        "positions": [
+          "MT",
+          "ST"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "按暗黑骑士全魔法伤害特征编排 35 条机制减伤监听（将 P1 集束波动纳入弃暗投明，P3 改用铁壁/暗影墙覆盖重击与强爆炸），非 MP 竞争单发技能均绑定 Confirm 并通过 L5 模拟。",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按 P1-P4 阶段拆分为 4 个零闭包静态可分析 ITimelineJobScript 脚本。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 01:39.5 零次元 (MultiHit/Magical/High): 雪仇 (P3 01:28.7 回归重波动) 与暗黑布道 (P3 01:06.5 暗影神圣) 均在冷却中，且回归重波动雪仇 15s 持续时间可在实战中顺延覆盖。",
-      "currentDefault": "留由搭档坦克雪仇或治疗团减覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 01:59.2 核心熔毁 (MultiHit/Magical/High): 雪仇与暗黑布道均在冷却中。",
-      "currentDefault": "留由搭档坦克雪仇或治疗团减覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 02:27.8 爆炸 (MultiHit/Magical/High): 雪仇冷却于 02:25.7 就绪但余量不足 1s，为保证 L5 扰动下稳定触发而将雪仇延后至 02:34.5 第二段爆炸（+5.8s 余量）。",
-      "currentDefault": "留由搭档坦克雪仇或治疗团减覆盖第一段。"
-    }
-  ]
+  "unresolved": []
 }

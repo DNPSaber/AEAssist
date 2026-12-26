@@ -10,24 +10,57 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("炽焰冲击 (死刑/物理·致命) · 水流幕 15% 单体减伤", "P1 Hot Impact (Physical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46525_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("浪顶炽火 (死刑/魔法·高伤) · 神祝祷单体护盾", "P1 Flame Floater (Magical Tankbuster / High) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46529_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("空中旋火 (多段AOE/魔法·中伤) · 节制 10% 团减+20% 增疗覆盖多段", "P1 Alley-oop Inferno (Magical Multi-Hit / Medium) - Temperance (party mitigation & healing boost) [8 hits]")
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 空中旋火（Magical/MultiHit/Medium）· 节制10%团减+20%增疗", "[H1] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Temperance (party mitigation & healing boost)")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火浪回切 (全场AOE/魔法·高伤) · 若礼仪之铃就绪则离体群抬兜底", "P1 Cutback Blaze (Magical Raidwide / High) - Liturgy of the Bell fallback if ready")
+
+        plan.OnMechanic("p1", "p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火浪回切（Magical/Raidwide/High）· 礼仪之铃离体群抬兜底", "[H1] P1 Cutback Blaze (Magical Raidwide / High) - Liturgy of the Bell (if ready)")
             .Run(TryCastLiturgy);
-        plan.OnMechanic("p1_46520_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("斗志昂扬 (全场AOE/魔法·中伤) · 全大赦 10% 减伤并联动群疗", "P1 Divers' Dare (Magical Raidwide / Medium) - Plenary Indulgence (party AoE heal boost)")
+
+        plan.OnMechanic("p1", "p1_46520_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 斗志昂扬（Magical/Raidwide/Medium）· 全大赦10%减伤联动群疗", "[H1] P1 Divers' Dare (Magical Raidwide / Medium) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 空中旋火（Magical/MultiHit/Medium）· 节制10%团减+20%增疗", "[H2] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Temperance (party mitigation & healing boost)")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46520_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 斗志昂扬（Magical/Raidwide/Medium）· 全大赦10%减伤联动群疗", "[H2] P1 Divers' Dare (Magical Raidwide / Medium) - Plenary Indulgence (party AoE heal boost)")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46518_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 炽焰冲击（Physical/TankBuster/Lethal）· 水流幕15%减伤", "[H1] P1 Hot Impact (Physical TankBuster / Lethal) - Aquaveil [target=mt]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46518_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 炽焰冲击（Physical/TankBuster/Lethal）· 水流幕15%减伤", "[H2] P1 Hot Impact (Physical TankBuster / Lethal) - Aquaveil [target=st]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46525_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 浪顶炽火（Magical/TankBuster/High）· 神祝祷单体护盾", "[H1] P1 Flame Floater (Magical TankBuster / High) - Divine Benison [target=mt]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46525_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 浪顶炽火（Magical/TankBuster/High）· 神祝祷单体护盾", "[H2] P1 Flame Floater (Magical TankBuster / High) - Divine Benison [target=st]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 

@@ -10,8 +10,9 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p4", 25384, 45521);
 
-        plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 究极（转场全屏致命AOE开守护之光）", "P4 Ultima (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [intermission]")
+        plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 究极 · 守护之光（AOE自保）", "[D4] Ultima - Radiant Aegis (AoE only)")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

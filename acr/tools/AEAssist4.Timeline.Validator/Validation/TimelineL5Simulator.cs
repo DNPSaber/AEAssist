@@ -101,13 +101,12 @@ public static class TimelineL5Simulator
         }
 
         CompiledTimelineScript? standaloneCompiled = null;
-        string? standaloneCacheDir = null;
         var effectiveContext = context;
         try
         {
             if (publication?.JobPlan is null && !context.ScriptCompileAttempted && context.ResolvedScriptSources.Count > 0)
             {
-                standaloneCacheDir = Path.Combine(Path.GetTempPath(), "ae-l5-cache-" + Guid.NewGuid().ToString("N"));
+                var standaloneCacheDir = TimelineValidatorRunner.ResolvePersistentScriptCacheDirectory("job");
                 effectiveContext = TimelineValidatorRunner.CompileAndExtractContext(context, standaloneCacheDir, compiledOverride: null);
                 standaloneCompiled = effectiveContext.CompiledScript;
             }
@@ -315,11 +314,6 @@ public static class TimelineL5Simulator
         finally
         {
             standaloneCompiled?.Dispose();
-            if (standaloneCacheDir is not null && Directory.Exists(standaloneCacheDir))
-            {
-                try { Directory.Delete(standaloneCacheDir, recursive: true); }
-                catch { }
-            }
         }
     }
 
@@ -450,9 +444,21 @@ public static class TimelineL5Simulator
                 world.SetGauge(jobDefinition.World.CreateGaugeModel().GetPayload());
             }
 
+            var effectivePlayerPosition = partyPositionOverride is { } posOv && posOv != PartyPosition.None
+                ? posOv
+                : PartyPositionDefaults.For(pkg.PrimaryJob, role);
             var driver = new PhaseTrajectoryDriver(schedule, traj);
-            var initialBoss = CreateBossSimEntity(driver, 0, BossMaxHp, 0, null, 0);
-            var initialParty = BuildParty(pkg.PrimaryJob, role);
+            var initialParty = BuildParty(pkg.PrimaryJob, role, effectivePlayerPosition);
+            var bossTargetObjectId = PlayerObjectId;
+            for (var pi = 0; pi < initialParty.Length; pi++)
+            {
+                if (initialParty[pi].ResolvedPartyPosition == PartyPosition.MT)
+                {
+                    bossTargetObjectId = initialParty[pi].ObjectId;
+                    break;
+                }
+            }
+            var initialBoss = CreateBossSimEntity(driver, 0, BossMaxHp, 0, null, 0, bossTargetObjectId);
             world.SetParty(initialParty);
             world.SetEntities(BuildWorldEntities(world.Player, initialBoss, initialParty, driver, 0, null, 0));
             world.SetCurrentTarget(BossObjectId);
@@ -485,7 +491,11 @@ public static class TimelineL5Simulator
 
             var manager = App.Resolve<RotationManager>();
             manager.SetAcrRootDirectory(acrDir);
-            manager.ReloadAll();
+            // 仅装载目标 ACR 包目录，避免每条轨迹把全部 24 个 ACR 包都重载一遍；若目录无法唯一解析则回退全量重载。
+            if (!string.IsNullOrWhiteSpace(pkg.FolderPath) && Directory.Exists(pkg.FolderPath))
+                manager.ReloadAll([pkg.FolderPath]);
+            else
+                manager.ReloadAll();
 
             var rotationKey = $"{pkg.Identity.PackageId.Value}::{pkg.Identity.RotationId.Value}";
             if (!manager.SelectRotationByKey(rotationKey))
@@ -556,7 +566,7 @@ public static class TimelineL5Simulator
                     lastWeatherId = weatherId;
                 }
                 var bossHp = driver.ComputeBossHp(elapsed);
-                var bossEntity = CreateBossSimEntity(driver, elapsed, bossHp, driver.GetActiveCast(elapsed, currentPhaseId, currentPhaseElapsed), currentPhaseId, currentPhaseElapsed);
+                var bossEntity = CreateBossSimEntity(driver, elapsed, bossHp, driver.GetActiveCast(elapsed, currentPhaseId, currentPhaseElapsed), currentPhaseId, currentPhaseElapsed, bossTargetObjectId);
                 var baseEntities = BuildWorldEntities(world.Player, bossEntity, initialParty, driver, elapsed, currentPhaseId, currentPhaseElapsed);
                 // SetEntities 是整表覆盖：把 SetSchedule 创建、当前仍在实体表里的时间轴目标实体合并保留，
                 // 否则 EnsureCurrentTarget 仍会从时间轴目标表选出已被清掉的 ObjectId（0x40000000+）。
@@ -1173,7 +1183,8 @@ public static class TimelineL5Simulator
         uint bossHp,
         uint castId,
         string? phaseId,
-        long phaseElapsed)
+        long phaseElapsed,
+        ulong currentTargetObjectId = PlayerObjectId)
     {
         var targetable = driver.IsBossTargetable(elapsed, phaseId, phaseElapsed);
         return new SimEntity(new EntitySnapshot(
@@ -1195,34 +1206,60 @@ public static class TimelineL5Simulator
             MaxHp: BossMaxHp,
             CurrentMp: null,
             MaxMp: null,
-            CurrentTargetObjectId: PlayerObjectId,
+            CurrentTargetObjectId: currentTargetObjectId,
             IsDummy: true)
         {
             IsBoss = true,
         }, "Encounter Boss");
     }
 
-    private static PartyMemberSnapshot[] BuildParty(JobId playerJob, JobRole playerRole) =>
-    [
-        new(1, PlayerObjectId, playerJob, 100, 100_000, 100_000, 10_000, 10_000, false)
+    private static PartyMemberSnapshot[] BuildParty(JobId playerJob, JobRole playerRole, PartyPosition playerPosition)
+    {
+        var members = new List<PartyMemberSnapshot>(8)
         {
-            Role = playerRole,
-            PositionYalms = Vector3.Zero,
-            IsTargetable = true,
-        },
-        new(2, 2, JobId.Warrior, 100, 85_000, 100_000, 10_000, 10_000, false)
+            new(1, PlayerObjectId, playerJob, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = playerRole,
+                PositionYalms = Vector3.Zero,
+                IsTargetable = true,
+                ResolvedPartyPosition = playerPosition,
+            },
+        };
+
+        (PartyPosition Pos, JobId Job, JobRole Role, uint Hp, Vector3 PosYalms)[] defaults =
+        [
+            (PartyPosition.MT, playerJob == JobId.Warrior ? JobId.Paladin : JobId.Warrior, JobRole.Tank, 85_000, new Vector3(2f, 0, 0)),
+            (PartyPosition.ST, playerJob == JobId.Paladin ? JobId.Warrior : JobId.Paladin, JobRole.Tank, 92_000, new Vector3(2.5f, 0, 1f)),
+            (PartyPosition.H1, JobId.WhiteMage, JobRole.Healer, 95_000, new Vector3(-2f, 0, 0)),
+            (PartyPosition.H2, JobId.Scholar, JobRole.Healer, 96_000, new Vector3(-2f, 0, 1f)),
+            (PartyPosition.D1, JobId.Samurai, JobRole.MeleeDps, 97_000, new Vector3(1f, 0, -1f)),
+            (PartyPosition.D2, JobId.Dragoon, JobRole.MeleeDps, 98_000, new Vector3(-1f, 0, -1f)),
+            (PartyPosition.D3, JobId.Bard, JobRole.RangedDps, 99_000, new Vector3(3f, 0, -2f)),
+            (PartyPosition.D4, JobId.BlackMage, JobRole.MagicDps, 99_000, new Vector3(-3f, 0, -2f)),
+        ];
+
+        byte nextSlot = 2;
+        ulong nextObjectId = 2;
+        foreach (var entry in defaults)
         {
-            Role = JobRole.Tank,
-            PositionYalms = new Vector3(2f, 0, 0),
-            IsTargetable = true,
-        },
-        new(3, 3, JobId.WhiteMage, 100, 95_000, 100_000, 10_000, 10_000, false)
-        {
-            Role = JobRole.Healer,
-            PositionYalms = new Vector3(-2f, 0, 0),
-            IsTargetable = true,
-        },
-    ];
+            if (entry.Pos == playerPosition)
+                continue;
+            if (members.Count >= 8)
+                break;
+
+            members.Add(new PartyMemberSnapshot(nextSlot, nextObjectId, entry.Job, 100, entry.Hp, 100_000, 10_000, 10_000, false)
+            {
+                Role = entry.Role,
+                PositionYalms = entry.PosYalms,
+                IsTargetable = true,
+                ResolvedPartyPosition = entry.Pos,
+            });
+            nextSlot++;
+            nextObjectId++;
+        }
+
+        return [.. members];
+    }
 
     private static SimEntity[] BuildWorldEntities(
         SimulatedPlayer player,

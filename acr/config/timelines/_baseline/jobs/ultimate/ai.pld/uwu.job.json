@@ -25,59 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Bound to uwu encounter schedule (f1b00b5d159c3f2b) across 14 phases (p1..p9-enrage).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.pld (tank) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled burst windows, Physical-only Bulwark, P7 Hallowed Ground/Veil/Reprisal, and P8 unordered primal roulette flag-guarded Passage of Arms.",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_11080_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '烈风刃' (p1@55503ms); Passage of Arms (p1@39000ms) lingers through burst.",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_11189_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '超级气旋' (p1@60906ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_11102_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '地狱之火炎' (p2@7282ms); Reprisal reserved for slow-kill p1_11189_3 or P2 transition.",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p7_11083_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '寒风之歌' (p7@17917ms); Passage of Arms saved for P8 primal roulette.",
-      "currentDefault": "Left uncovered; Passage of Arms reserved for P8 roulette."
-    },
-    {
-      "id": "uncovered-p7_11101_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '烈焰碎击' (p7@36087ms); Passage of Arms saved for P8 primal roulette.",
-      "currentDefault": "Left uncovered; Passage of Arms reserved for P8 roulette."
-    },
-    {
-      "id": "uncovered-p7_11143_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔导核爆' (p7@37407ms); Passage of Arms saved for P8 primal roulette.",
-      "currentDefault": "Left uncovered; Passage of Arms reserved for P8 roulette."
-    }
-  ]
+  "unresolved": []
 }

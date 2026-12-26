@@ -20,12 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "FRU Sage timeline covering P1-P5 with 30s Kerachole / 45s Taurochole / 120s Haima / 120s Panhaima / 120s Holos / 180s Philosophia / 120s Surecast.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['H1', 'H2']: 90 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
         "acr/config/job-profiles/sage.json"
-      ]
+      ],
+      "metrics": {
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "watchCount": 90,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

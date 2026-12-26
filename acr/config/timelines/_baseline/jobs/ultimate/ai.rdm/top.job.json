@@ -23,20 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 22 allowed burst windows and 3 downtime holds across P1-P6 (120s/60s Red Mage cycle, holding through P1-end, P2 opener, and P6 Cosmo Memory transition).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.rdm to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (15 watches across 8 scripts, Lv90-safe).",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/redmage.json"
+      ],
+      "metrics": {
+        "watchCount": 15
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 14 mitigation watches across P1-P6 (90s Addle, 120s Magick Barrier) with confirm gates and untargetable-safe Addle placement.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

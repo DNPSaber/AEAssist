@@ -11,17 +11,18 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 125000, 145000);
 
-        plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 首次恶狠狠毁荡（致命死刑分摊开魔罩自保）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 连续爆炸（群体致命魔法多段伤害交昏乱）", "P1 Explosion (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [4 hits]")
+        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 制裁之光（Magical/Raidwide/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P1 Light of Judgment (Magical Raidwide / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 第二次超驱动（致命点名开魔罩自保）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap, 3 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 制裁之光（Magical/Raidwide/Lethal）· 魔罩", "[D4] P1 Light of Judgment (Magical Raidwide / Lethal) - Manaward")
             .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("manaward", timeoutMs: 4000, phaseBound: true);
     }
 }

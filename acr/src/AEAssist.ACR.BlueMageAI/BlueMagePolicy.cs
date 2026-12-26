@@ -552,7 +552,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         var circle = new AoeCircle(origin, UltravibrationRadius);
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsHostile != true || entity.IsDead == true || entity.IsTargetable != true || entity.IsDummy == true)
+            if (entity.IsHostile != true || entity.IsInvincible || entity.IsDead == true || entity.IsTargetable != true || entity.IsDummy == true)
                 continue;
             if (!circle.Contains(entity))
                 continue;

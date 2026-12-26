@@ -11,24 +11,24 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (全场AOE/致命物理) - 预铺野战治疗阵 (-10%减伤+HoT)", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 天顶的主宰 · 副位野战治疗阵", "[H1] P1 Crown of Arcadia - Alt Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 天顶的主宰 · 野战治疗阵", "[H2] P1 Crown of Arcadia - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重打击 (全场AOE/高伤物理) - 预铺野战治疗阵", "P1 Heavy Weight (Physical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 重打击 · 野战治疗阵", "[H2] P1 Heavy Weight - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46109_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重斩波 (全场AOE/高伤物理) - 疾风怒涛 (-10%减伤20s+移速)", "P1 Sharp Taste (Physical Raidwide / High) - Expedient (party mitigation & sprint) [2 hits]")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 重斩波 · 疾风怒涛", "[H2] P1 Sharp Taste - Expedient")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd();
-    }
-
-    private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
-        {
-            ctx.InvokeCommand("mit.ally.excogitation");
-        }
     }
 }

@@ -8,15 +8,28 @@ public sealed class P04_P2EndScript : ITimelineJobScript
     {
         plan.Phases("p2-end");
 
-        plan.OnMechanic("p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 退场·灵灾之焰（巴哈降临致命AOE交命运之轮）", "P2 Calamitous Blaze (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2-END 灵灾之焰 · 命运之轮10%减伤（Lv58）", "[H1] P2-END Calamitous Blaze - Collective Unconscious (Lv58)")
             .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p2-end_9940_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 退场·核爆吐息（转场后死刑吐息交擢升）", "P2 Flare Breath (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [post-retarget, tank swap]")
-            .UseCommand("mit.ally.exaltation")
             .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2-END 灵灾之焰 · 中间学派（Lv80+，70级同步不可用）", "[H2] P2-END Calamitous Blaze - Neutral Sect (Lv80+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2-END 灵灾之焰 · 大宇宙（Lv90+，70级同步不可用）", "[H1] P2-END Calamitous Blaze - Macrocosmos (Lv90+, unavailable at Lv70 sync)")
+            .Run(TryCastMacrocosmos);
+    }
+
+    private static void TryCastMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.macrocosmos");
     }
 }

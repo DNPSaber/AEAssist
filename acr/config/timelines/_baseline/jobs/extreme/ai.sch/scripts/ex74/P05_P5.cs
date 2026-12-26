@@ -4,9 +4,6 @@ namespace TimelineScripts.Ex74.Scholar;
 
 public sealed class P05_P5Script : ITimelineJobScript
 {
-    private static readonly ActionCatalogKey ExcogitationKey = new("excogitation");
-    private static readonly ActionCatalogKey SacredSoilKey = new("sacred-soil");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p5");
@@ -14,37 +11,75 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 16718, 31718);
         plan.AllowBurstWindow("p5", 136718, 151718);
 
-        plan.OnMechanic("p5_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打 · 致命物理死刑（3段），生命回生法抬高最大HP并强化受疗", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Protraction (max HP & healing boost) [3 hits]")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p5", "p5_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 脱轨捶打 (物理3连死刑/致命) · 生命回生法(MT)", "[H1] P5 Derailment Siege (Physical TB/Lethal, 3 hits) - Protraction (MT)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45669_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("掉落 · 高压物理全屏AOE（2段），视豆子余量放野战治疗阵-10%减伤并覆HoT", "P5 Plummet (Physical Raidwide / High) - Sacred Soil if Aetherflow ready (10% party mitigation & regen) [2 hits]")
+        plan.OnMechanic("p5", "p5_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 脱轨捶打 (物理3连死刑/致命) · 生命回生法(ST)", "[H2] P5 Derailment Siege (Physical TB/Lethal, 3 hits) - Protraction (ST)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5", "p5_45669_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 掉落 (物理2连全屏/高伤) · 豆子就绪时野战治疗阵", "[H1] P5 Plummet (Physical Raidwide/High, 2 hits) - Sacred Soil if Aetherflow ready")
             .Run(TrySacredSoil);
-        plan.OnMechanic("p5_45669_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("掉落 · 高压物理多段AOE（3段），疾风怒涛之计-10%全伤害减伤并提速", "P5 Plummet (Physical Multi-Hit / High) - Expedient (party mitigation & sprint) [3 hits]")
+        plan.OnMechanic("p5", "p5_45669_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 掉落 (物理2连全屏/高伤) · 豆子就绪时野战治疗阵", "[H2] P5 Plummet (Physical Raidwide/High, 2 hits) - Sacred Soil if Aetherflow ready")
+            .Run(TrySacredSoil);
+        plan.OnMechanic("p5", "p5_45669_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 掉落 (物理3连多段/高伤) · 疾风怒涛之计", "[H1] P5 Plummet (Physical MultiHit/High, 3 hits) - Expedient")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd()
             .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发 · 致命魔法死刑（2段），视资源挂深谋远虑之策兜底", "P5 Lightning Burst (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [2 hits]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p5_45707_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打 · 致命物理死刑，生命回生法抬高最大HP并强化受疗", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p5", "p5_45669_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 掉落 (物理3连多段/高伤) · 疾风怒涛之计", "[H2] P5 Plummet (Physical MultiHit/High, 3 hits) - Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5", "p5_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 雷电爆发 (魔法2连死刑/致命) · 豆子就绪时深谋远虑(MT)", "[H1] P5 Lightning Burst (Magical TB/Lethal, 2 hits) - Excogitation if ready (MT)")
+            .Run(TryExcogitationMt);
+        plan.OnMechanic("p5", "p5_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 雷电爆发 (魔法2连死刑/致命) · 豆子就绪时深谋远虑(ST)", "[H2] P5 Lightning Burst (Magical TB/Lethal, 2 hits) - Excogitation if ready (ST)")
+            .Run(TryExcogitationSt);
+        plan.OnMechanic("p5", "p5_45707_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 脱轨捶打 (物理死刑/致命) · 生命回生法(MT)", "[H1] P5 Derailment Siege (Physical TB/Lethal) - Protraction (MT)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45681_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷转质射线 · 高压魔法死刑，视资源挂深谋远虑之策兜底", "P5 Electray (Magical Tankbuster / High) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
+        plan.OnMechanic("p5", "p5_45707_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 脱轨捶打 (物理死刑/致命) · 生命回生法(ST)", "[H2] P5 Derailment Siege (Physical TB/Lethal) - Protraction (ST)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5", "p5_45681_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 雷转质射线 (魔法死刑/高伤) · 豆子就绪时深谋远虑(MT)", "[H1] P5 Electray (Magical TB/High) - Excogitation if ready (MT)")
+            .Run(TryExcogitationMt);
+        plan.OnMechanic("p5", "p5_45681_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 雷转质射线 (魔法死刑/高伤) · 豆子就绪时深谋远虑(ST)", "[H2] P5 Electray (Magical TB/High) - Excogitation if ready (ST)")
+            .Run(TryExcogitationSt);
     }
 
-    private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 } && IsActionReady(in frame, ExcogitationKey))
-            ctx.InvokeCommand("mit.ally.excogitation");
-    }
+    private static readonly ActionCatalogKey ExcogitationKey = new("excogitation");
+    private static readonly ActionCatalogKey SacredSoilKey = new("sacred-soil");
+
+    private static bool IsActionReady(in CombatFrame frame, ActionCatalogKey key) =>
+        FrameQuery.Action(in frame, key) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0 } state
+        && (state.IsUsable == true || (state.IsOffCooldown == true && state.IsResourceSufficient != false))
+        && (state.CooldownRemainingMs ?? 0) <= 0;
 
     private static void TrySacredSoil(in CombatFrame frame, ITimelineJobContext ctx)
     {
@@ -52,8 +87,15 @@ public sealed class P05_P5Script : ITimelineJobScript
             ctx.InvokeCommand("mit.party.sacred_soil");
     }
 
-    private static bool IsActionReady(in CombatFrame frame, ActionCatalogKey key) =>
-        FrameQuery.Action(in frame, key) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0 } state
-        && (state.IsUsable == true || (state.IsOffCooldown == true && state.IsResourceSufficient != false))
-        && (state.CooldownRemainingMs ?? 0) <= 0;
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 } && IsActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 } && IsActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
+    }
 }

@@ -49,11 +49,12 @@
   </PropertyGroup>
 
   <!-- 编译期生成 timeline-api.md 与 timeline-api.json 到 ACR 输出目录（供时间轴 AI 扫描）。
+       默认关闭（各 ACR 工程设为 false），按需传 -p:GenerateTimelineApiDocs=true 或由发布脚本批量调用 export-api。
        对 Timeline.Validator 的构建顺序依赖由 acr/Directory.Build.targets 中的 ProjectReference 显式声明。 -->
   <Target Name="GenerateAcrTimelineApiDocs" AfterTargets="Build"
-          Inputs="$(TargetPath)"
+          Inputs="$(TargetPath);$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll"
           Outputs="$(TargetDir)timeline-api.json;$(TargetDir)timeline-api.md"
-          Condition="'$(GenerateTimelineApiDocs)' == 'true' And '$(MSBuildProjectName)' != 'AEAssist4.Timeline.Validator'">
+          Condition="'$(GenerateTimelineApiDocs)' == 'true' And $(MSBuildProjectName.StartsWith('AEAssist.ACR.')) And '$(MSBuildProjectName)' != 'AEAssist.ACR.BaseClassAI'">
     <Exec Command="dotnet exec &quot;$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(TargetDir.TrimEnd('\').TrimEnd('/'))&quot; --acr &quot;$(AssemblyName)&quot;"
           Condition="Exists('$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll')" />
     <!-- export-api 用 WriteIfChanged 写入，内容未变时不更新时间戳；同步触碰输出以便 MSBuild 增量跳过后续构建。 -->

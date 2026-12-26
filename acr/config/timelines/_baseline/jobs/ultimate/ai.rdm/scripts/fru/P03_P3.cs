@@ -11,13 +11,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 53172, 73172);
         plan.AllowBurstWindow("p3", 105432, 113432);
 
-        plan.OnMechanic("p3_40277_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 时间压缩·末段黑暗神圣（分摊致命AOE交抗魔振奋）", "P3 Unholy Darkness (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 昏乱", "[D4] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Addle")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 抗死", "[D4] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
             .RetryUntilWindowEnd();
 
         plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 二运后·脉冲星震波（连续AOE交昏乱）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 脉冲星震波（Magical/Raidwide/Lethal）· 昏乱", "[D4] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }

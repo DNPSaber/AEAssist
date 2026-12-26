@@ -12,14 +12,17 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 17605, 37605);
         plan.AllowBurstWindow("p5", 72470, 80470);
 
-        plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 开场连发致命魔法AOE#1（交昏乱）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
+        plan.OnMechanic("p5_47892_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 究极连击 #3（Magical/Raidwide/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P5 Ultima Raidwide #3 (47892) (Magical Raidwide / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极#2（全团致命魔法AOE，交昏乱）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle")
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 绒绒盾", "[D4] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Tempera Grassa")
+            .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }
 }

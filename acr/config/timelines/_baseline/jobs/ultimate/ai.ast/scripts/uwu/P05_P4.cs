@@ -10,9 +10,29 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p4", 25384, 45521);
 
-        plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 转场·究极（LB3转场致命全屏AOE交命运之轮）", "P4 Ultima (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [intermission]")
+        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 究极 · 命运之轮", "[H1] Ultima - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 究极 · 中间学派 (Lv80+)", "[H1] Ultima - Neutral Sect (Lv80+)")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 究极 · 命运之轮", "[H2] Ultima - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 究极 · 中间学派 (Lv80+)", "[H2] Ultima - Neutral Sect (Lv80+)")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
     }
 }

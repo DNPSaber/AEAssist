@@ -11,37 +11,22 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 8833, 68430);
         plan.AllowBurstWindow("p4", 68430, 88430);
 
-        plan.OnMechanic("p4_18539_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 时空潜行 阿尔法之剑（不可选中高伤连击，交坦培拉扩散团盾）", "P4 Alpha Sword (Physical Multi-Hit / High) - Tempera Grassa (party shield) [3 hits]")
-            .UseCommand("mit.party.tempera_grassa")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 阿尔法之剑（Physical/Knockback/High）· 防击退 · 运动会防击退（按数字号时机微调）", "[D4] P4 Alpha Sword (Physical Knockback / High) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 百万神圣#1（全团致命魔法AOE，目标可选中且就绪时交昏乱）", "P4 Mega Holy (Magical Raidwide / Lethal) - Addle if targetable & ready")
-            .Poll(TryCastAddle);
-    }
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 百万神圣（Magical/Raidwide/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P4 Mega Holy (Magical Raidwide / Lethal) - Addle - Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-    private static bool TryCastAddle(in CombatFrame frame, ITimelineJobContext context)
-    {
-        if (!FrameQuery.TryCurrentEntity(in frame, out var target)
-            || target.IsTargetable != true
-            || target.IsHostile != true
-            || target.IsDead == true)
-        {
-            return false;
-        }
-
-        if (FrameQuery.Action(in frame, new ActionCatalogKey("addle")) is not
-            {
-                Availability: Availability.Available,
-                IsUnlocked: true,
-                IsOffCooldown: true
-            })
-        {
-            return false;
-        }
-
-        context.InvokeCommand("mit.party.addle");
-        return true;
+        plan.OnMechanic("p4_19075_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 百万神圣（Magical/Raidwide/Lethal）· 绒绒盾 · Lv88技能，Lv80同步不可用", "[D4] P4 Mega Holy (Magical Raidwide / Lethal) - Tempera Grassa - Lv88 skill, N/A synced Lv80")
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

@@ -209,7 +209,7 @@ public static class TankMitigationQuery
         if (casterObjectId != 0)
             return TargetSelection.TryFindEntity(frame, casterObjectId, out var caster) && circle.Contains(caster);
 
-        return FrameQuery.CountHostileHits(frame, circle) > 0;
+        return FrameQuery.CountHostileHits(frame, circle, includeInvincible: true) > 0;
     }
 
     /// <summary>检查本地玩家周围指定半径内是否已有可命中的敌对单位携带覆盖到预计命中时刻之后的雪仇状态。</summary>
@@ -242,7 +242,7 @@ public static class TankMitigationQuery
         if (frame.Player.PositionYalms is not { } position)
             return false;
 
-        return FrameQuery.CountHostileHits(frame, new AoeCircle(position, radiusYalms)) > 0;
+        return FrameQuery.CountHostileHits(frame, new AoeCircle(position, radiusYalms), includeInvincible: true) > 0;
     }
 
     /// <summary>检查近期是否已经提交或确认过任意一项个人保命技能，避免常规血量兜底在连续帧内倾泻多个大减。</summary>

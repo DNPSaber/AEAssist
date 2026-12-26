@@ -31,11 +31,29 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Scheduled 12 mitigation watches across P1-P6 (90s Addle, 120s Magick Barrier, 120s Surecast) with confirm gates and untargetable-safe Addle placement.",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D4 (11 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 11,
+        "positions": [
+          "D4"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.RedMage covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

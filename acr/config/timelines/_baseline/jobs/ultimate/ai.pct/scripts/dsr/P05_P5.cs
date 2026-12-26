@@ -11,36 +11,16 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 82362, 92170);
 
         plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 至天风枪后 古代爆震#1（全团致命AOE，交坦培拉扩散团盾）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 古代爆震（Magical/Raidwide/Lethal）· 昏乱 · 法系昏乱(魔法)", "[D4] P5 Ancient Quaga (Magical Raidwide / Lethal) - Addle - caster Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 古代爆震（Magical/Raidwide/Lethal）· 油性坦培拉涂层", "[D4] P5 Ancient Quaga (Magical Raidwide / Lethal) - Tempera Grassa")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 至天死刻后 古代爆震#2（全团致命魔法AOE，目标可选中且就绪时交昏乱）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Addle if targetable & ready")
-            .Poll(TryCastAddle);
-    }
-
-    private static bool TryCastAddle(in CombatFrame frame, ITimelineJobContext context)
-    {
-        if (!FrameQuery.TryCurrentEntity(in frame, out var target)
-            || target.IsTargetable != true
-            || target.IsHostile != true
-            || target.IsDead == true)
-        {
-            return false;
-        }
-
-        if (FrameQuery.Action(in frame, new ActionCatalogKey("addle")) is not
-            {
-                Availability: Availability.Available,
-                IsUnlocked: true,
-                IsOffCooldown: true
-            })
-        {
-            return false;
-        }
-
-        context.InvokeCommand("mit.party.addle");
-        return true;
     }
 }

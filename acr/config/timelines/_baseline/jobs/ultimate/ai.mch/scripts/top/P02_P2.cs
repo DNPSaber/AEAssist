@@ -4,8 +4,6 @@ namespace TimelineScripts.Top.Machinist;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
-    private static readonly ActionCatalogKey DismantleKey = new("dismantle");
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -14,20 +12,18 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 3_384, 18_384);
         plan.AllowBurstWindow("p2", 123_384, 138_384);
 
-        plan.OnMechanic("p2", "p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 欧米茄陨石流星（尾段多段机制交策动覆盖宇宙记忆）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Tactician (party mitigation) [finale, 3 hits]")
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 策动 · 远敏90s团减", "[D3] P2 Optimized Meteor (Magical MultiHit / Lethal) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-    }
 
-    private static void TryUseDismantle(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.HasAttackableTarget(in frame)
-            && FrameQuery.Action(in frame, DismantleKey) is
-                { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0, IsOffCooldown: true })
-        {
-            ctx.InvokeCommand("mit.party.dismantle");
-        }
+        plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 宇宙记忆（Magical/Raidwide/Lethal） · 拆卸 · 额外团减/抬血", "[D3] P2 Cosmo Memory (Magical Raidwide / Lethal) - Dismantle - extra utility")
+            .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
     }
 }

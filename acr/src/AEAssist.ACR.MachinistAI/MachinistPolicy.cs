@@ -346,7 +346,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         long? total = 0;
         foreach (ref readonly var other in frame.Entities.Span)
         {
-            if (other.ObjectId == targetId || other.IsHostile != true || other.IsDead == true
+            if (other.ObjectId == targetId || other.IsInvincible || other.IsHostile != true || other.IsDead == true
                 || other.IsTargetable != true || TargetSelection.Admit(frame, other.ObjectId) != TargetAdmission.Admitted
                 || !TargetQuery.CanReach(frame, MachinistActions.Split.Key, in other, MachinistJobFacts.WeaponRangeYalms))
                 continue;
@@ -1108,7 +1108,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     {
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.ObjectId == currentTargetObjectId || entity.IsHostile != true)
+            if (entity.ObjectId == currentTargetObjectId || entity.IsInvincible || entity.IsHostile != true)
                 continue;
             if (!TargetQuery.CanReach(frame, MachinistActions.Split.Key, in entity, MachinistJobFacts.WeaponRangeYalms)
                 || TargetSelection.Admit(frame, entity.ObjectId) != TargetAdmission.Admitted)

@@ -20,6 +20,7 @@ internal readonly record struct AttemptSequenceBoundaries(
     ulong FallbackBoundary)
 {
     internal bool IsHostileTarget { get; init; }
+    internal bool IsResolverAttempt { get; init; }
 
     public static AttemptSequenceBoundaries FromFallback(long boundary)
         => new(false, 0, 0, 0, 0, 0, boundary > 0 ? (ulong)boundary : 0UL);
@@ -81,6 +82,19 @@ internal sealed class AttemptLedger
 
     public int Capacity { get; }
     public IReadOnlyList<ActionAttempt> Attempts => _attempts;
+    internal bool IsResolverAttempt(int index) => _boundaries[index].IsResolverAttempt;
+
+    internal (AttemptId Id, bool IsHostileTarget)? FindSubmittedCast(long epoch, uint actionId, ulong targetId)
+    {
+        for (var i = _attempts.Count - 1; i >= 0; i--)
+        {
+            var attempt = _attempts[i];
+            if (attempt.State == ActionAttemptState.Submitted && attempt.Id.Epoch == epoch
+                && attempt.ActualId == actionId && attempt.TargetObjectId == targetId)
+                return (attempt.Id, _boundaries[i].IsHostileTarget);
+        }
+        return null;
+    }
 
     public bool HasSubmittedAction(uint actualId)
     {
@@ -270,11 +284,11 @@ internal sealed class AttemptLedger
                 Transition(index, ActionAttemptState.TimedOut, ContractErrorCode.None, nowMs, ExecutionHistoryEntry.UnknownEffectiveAtMs, onTransitioned);
     }
 
-    // 取消全部进行中的 attempt（stop/reload/scope 变更/玩家死亡或跨区读图）。
-    public void CancelSubmitted(AttemptTransitioned onTransitioned, long? occurredAtMs = null)
+    // Combat exit may spare a single cast awaiting its effect.
+    public void CancelSubmitted(AttemptTransitioned onTransitioned, long? occurredAtMs = null, AttemptId? except = null)
     {
         for (var index = 0; index < _attempts.Count; index++)
-            if (_attempts[index].State == ActionAttemptState.Submitted)
+            if (_attempts[index].State == ActionAttemptState.Submitted && _attempts[index].Id != except)
                 Transition(index, ActionAttemptState.Cancelled, ContractErrorCode.None, occurredAtMs ?? _attempts[index].SubmittedAtMs, ExecutionHistoryEntry.UnknownEffectiveAtMs, onTransitioned);
     }
 

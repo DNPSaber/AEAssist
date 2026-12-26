@@ -32,14 +32,20 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled P1-P7 mitigation watches (Shield Samba, Curing Waltz, Arm's Length) including P3 Geirskogul/Drachenbane MultiHit coverage with zero L3/L5 conflicts.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D3 Pos-based branch with staggered 90s party mitigation and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/ACR/DancerAI/timeline-api.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/dancer.json"
       ],
-      "metrics": null
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

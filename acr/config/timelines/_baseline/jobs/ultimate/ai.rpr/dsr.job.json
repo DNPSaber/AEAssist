@@ -23,12 +23,20 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "幻想龙诗绝境战 (DSR) 钐镰客全阶段轴：对齐 120s/60s 爆发窗口与 P1/P3/P4/P7 不可选中停手；牵制仅覆目标可选中的物理死刑（天踵/黑暗破碎冲/幻象冲/三剑一体物理段），神秘纹覆盖全阶段古代爆震/暴君之瞳/纯洁心灵/无尽轮回/十亿核爆剑等高危全屏，圣杖期间仅在场边检测到坚定信仰读条时使用亲疏自行。",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full D1/D2 Pos-based branches with staggered Feint on targetable Physical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
         "acr/config/job-profiles/reaper.json"
-      ]
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

@@ -5,7 +5,9 @@ param(
     [string]$OutZip = "",
     [string]$Version = "",
     [switch]$IncludePdb,
-    [switch]$SkipSmoke
+    [switch]$SkipSmoke,
+    [switch]$SkipTimelineStudioSmoke,
+    [switch]$Force
 )
 
 Set-StrictMode -Version Latest
@@ -69,15 +71,40 @@ $EffectiveOutZip = if ([string]::IsNullOrWhiteSpace($OutZip)) {
     [System.IO.Path]::GetFullPath($OutZip)
 }
 
+function Copy-IfChanged {
+    param(
+        [Parameter(Mandatory)][System.IO.FileInfo]$Source,
+        [Parameter(Mandatory)][string]$DestinationPath
+    )
+    if (Test-Path -LiteralPath $DestinationPath) {
+        $dstInfo = [System.IO.FileInfo]::new($DestinationPath)
+        if ($dstInfo.Length -eq $Source.Length -and $dstInfo.LastWriteTimeUtc -eq $Source.LastWriteTimeUtc) {
+            return
+        }
+    } else {
+        $targetDir = Split-Path -Parent $DestinationPath
+        if (-not (Test-Path -LiteralPath $targetDir)) {
+            [void][System.IO.Directory]::CreateDirectory($targetDir)
+        }
+    }
+    [System.IO.File]::Copy($Source.FullName, $DestinationPath, $true)
+}
+
 $StageRoot = Join-Path $ConfigurationDir "ToolsPackage"
-if (Test-Path -LiteralPath $StageRoot) {
+if ($Force -and (Test-Path -LiteralPath $StageRoot)) {
     Remove-Item -LiteralPath $StageRoot -Recurse -Force
 }
-[void][System.IO.Directory]::CreateDirectory($StageRoot)
+if (-not (Test-Path -LiteralPath $StageRoot)) {
+    [void][System.IO.Directory]::CreateDirectory($StageRoot)
+}
+$StageRootFull = (Resolve-Path -LiteralPath $StageRoot).Path.TrimEnd('\', '/')
+$ExpectedRelPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
 # Shared assemblies carried once for both TimelineSkills/cli and Studio (runs standalone outside plugin dir).
 $SharedDir = Join-Path $StageRoot "shared"
-[void][System.IO.Directory]::CreateDirectory($SharedDir)
+if (-not (Test-Path -LiteralPath $SharedDir)) {
+    [void][System.IO.Directory]::CreateDirectory($SharedDir)
+}
 $SharedAssemblies = @(
     "Microsoft.CodeAnalysis.dll",
     "Microsoft.CodeAnalysis.CSharp.dll"
@@ -87,7 +114,9 @@ foreach ($asm in $SharedAssemblies) {
     if (-not (Test-Path -LiteralPath $srcAsm)) {
         $srcAsm = Join-Path $StudioToolsDir $asm
     }
-    Copy-Item -LiteralPath $srcAsm -Destination (Join-Path $SharedDir $asm) -Force
+    $targetPath = Join-Path $SharedDir $asm
+    [void]$ExpectedRelPaths.Add("shared/$asm")
+    Copy-IfChanged -Source (Get-Item -LiteralPath $srcAsm) -DestinationPath $targetPath
 }
 
 # Copy TimelineSkills bundle.
@@ -99,14 +128,12 @@ Get-ChildItem -LiteralPath $SkillsSrcFull -Recurse -File | ForEach-Object {
     for ($i = 0; $i -lt $segments.Length - 1; $i++) {
         if ($segments[$i] -ieq "Log" -or $segments[$i] -ieq ".cache") { return }
     }
-    if ($_.Name -like "*.tmp-*" -or $_.Extension -ieq ".log" -or $_.Extension -ieq ".xml") { return }
+    if ($_.Name -like "*.tmp-*" -or $_.Extension -ieq ".log" -or $_.Extension -ieq ".xml" -or $_.Name -ieq ".stamp") { return }
     if (-not $IncludePdb -and $_.Extension -ieq ".pdb") { return }
     $target = Join-Path $SkillsDest $rel
-    $targetParent = Split-Path -Parent $target
-    if (-not (Test-Path -LiteralPath $targetParent)) {
-        [void][System.IO.Directory]::CreateDirectory($targetParent)
-    }
-    Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+    $stageRel = $target.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+    [void]$ExpectedRelPaths.Add($stageRel)
+    Copy-IfChanged -Source $_ -DestinationPath $target
 }
 
 # Copy AEAssist4.Studio with the same runtime-only trim list as package-timeline-skills.ps1.
@@ -128,12 +155,16 @@ $StudioDroppedAssemblies = @(
     "Microsoft.CodeAnalysis.CSharp.dll"
 )
 $StudioDest = Join-Path $StageRoot "Studio"
-[void][System.IO.Directory]::CreateDirectory($StudioDest)
+if (-not (Test-Path -LiteralPath $StudioDest)) {
+    [void][System.IO.Directory]::CreateDirectory($StudioDest)
+}
 Get-ChildItem -LiteralPath $StudioToolsDir -File | ForEach-Object {
     if ($_.Name -like "*.tmp-*" -or $_.Extension -ieq ".log" -or $_.Extension -ieq ".xml") { return }
     if (-not $IncludePdb -and $_.Extension -ieq ".pdb") { return }
     if ($StudioDroppedAssemblies -contains $_.Name) { return }
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $StudioDest $_.Name) -Force
+    $targetPath = Join-Path $StudioDest $_.Name
+    [void]$ExpectedRelPaths.Add("Studio/$($_.Name)")
+    Copy-IfChanged -Source $_ -DestinationPath $targetPath
 }
 
 # Write tools-manifest.json.
@@ -145,7 +176,60 @@ $ManifestObj = [ordered]@{
 }
 $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $ManifestJson = (($ManifestObj | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n"
-[System.IO.File]::WriteAllText((Join-Path $StageRoot "tools-manifest.json"), $ManifestJson, $Utf8NoBom)
+$ManifestPath = Join-Path $StageRoot "tools-manifest.json"
+[void]$ExpectedRelPaths.Add("tools-manifest.json")
+$ExistingManifest = if (Test-Path -LiteralPath $ManifestPath) { [System.IO.File]::ReadAllText($ManifestPath, $Utf8NoBom) } else { "" }
+if ($ExistingManifest -ne $ManifestJson) {
+    [System.IO.File]::WriteAllText($ManifestPath, $ManifestJson, $Utf8NoBom)
+}
+
+# Prune stale files before stamping/smoke/zipping.
+Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    $stageRel = $_.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+    if ($stageRel -eq ".zip-stamp") { return }
+    if (-not $ExpectedRelPaths.Contains($stageRel) -or $_.Extension -ieq ".log" -or $_.Name -like "*.tmp-*") {
+        Remove-Item -LiteralPath $_.FullName -Force
+    }
+}
+
+# Compute content stamp to skip redundant smoke & zip creation when nothing changed.
+$StagedFiles = @(Get-ChildItem -LiteralPath $StageRootFull -Recurse -File | Where-Object { $_.Name -ne ".zip-stamp" } | Sort-Object FullName)
+$StampPath = Join-Path $StageRootFull ".zip-stamp"
+$Sha256 = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $StampBuilder = New-Object System.Text.StringBuilder
+    [void]$StampBuilder.AppendLine("version=$ResolvedVersion")
+    [void]$StampBuilder.AppendLine("includePdb=$IncludePdb")
+    foreach ($file in $StagedFiles) {
+        $entryPath = $file.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void]$StampBuilder.AppendLine("$entryPath|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)")
+    }
+    $StampHash = ([System.BitConverter]::ToString($Sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($StampBuilder.ToString()))) -replace '-', '').ToLowerInvariant()
+} finally {
+    $Sha256.Dispose()
+}
+
+$ExistingHash = ""
+$PrevStudioSmoked = $false
+$PrevTimelineSmoked = $false
+if (Test-Path -LiteralPath $StampPath) {
+    foreach ($line in (Get-Content -LiteralPath $StampPath -Encoding UTF8)) {
+        if ($line -match '^hash=(.+)$') { $ExistingHash = $Matches[1].Trim() }
+        elseif ($line -match '^studioSmoked=(.+)$') { $PrevStudioSmoked = ($Matches[1].Trim() -eq 'true') }
+        elseif ($line -match '^timelineSmoked=(.+)$') { $PrevTimelineSmoked = ($Matches[1].Trim() -eq 'true') }
+    }
+}
+$HashMatched = (-not $Force -and $ExistingHash -eq $StampHash -and (Test-Path -LiteralPath $EffectiveOutZip))
+$NeedStudioSmoke = (-not $SkipSmoke) -and (-not ($HashMatched -and $PrevStudioSmoked))
+$NeedTimelineSmoke = (-not $SkipSmoke) -and (-not $SkipTimelineStudioSmoke) -and (-not ($HashMatched -and $PrevTimelineSmoked))
+if ($HashMatched -and -not $NeedStudioSmoke -and -not $NeedTimelineSmoke) {
+    $CachedZipInfo = Get-Item -LiteralPath $EffectiveOutZip
+    Write-Host ("OK   studio tools unchanged (skipped re-zip) -> {0} ({1:N2} MB, {2} files, v{3})" -f `
+        $CachedZipInfo.FullName, ($CachedZipInfo.Length / 1MB), $StagedFiles.Count, $ResolvedVersion)
+    exit 0
+}
+$NewStudioSmoked = ($HashMatched -and $PrevStudioSmoked) -or (-not $SkipSmoke)
+$NewTimelineSmoked = ($HashMatched -and $PrevTimelineSmoked) -or (-not $SkipSmoke -and -not $SkipTimelineStudioSmoke)
 
 # Standalone smoke check for both Studios directly out of ToolsPackage/.
 if (-not $SkipSmoke) {
@@ -184,9 +268,11 @@ if (-not $SkipSmoke) {
         }
     }
 
-    $TimelineCli = Join-Path $SkillsDest "cli\AEAssist4.Timeline.Validator.dll"
-    $TimelinePort = Get-Random -Minimum 54100 -Maximum 54500
-    Test-HttpStudio -Name "Timeline Studio" -ArgList @("`"$TimelineCli`"", "studio", "--no-open", "--port", "$TimelinePort")
+    if (-not $SkipTimelineStudioSmoke) {
+        $TimelineCli = Join-Path $SkillsDest "cli\AEAssist4.Timeline.Validator.dll"
+        $TimelinePort = Get-Random -Minimum 54100 -Maximum 54500
+        Test-HttpStudio -Name "Timeline Studio" -ArgList @("`"$TimelineCli`"", "studio", "--no-open", "--port", "$TimelinePort")
+    }
 
     $StudioDll = Join-Path $StudioDest "AEAssist4.Studio.dll"
     $StudioPort = Get-Random -Minimum 54501 -Maximum 54900
@@ -196,7 +282,11 @@ if (-not $SkipSmoke) {
     }
     Test-HttpStudio -Name "AEAssist4.Studio" -ArgList $StudioArgs
 
-    Write-Host "OK   tools smoke: Timeline Studio + AEAssist4.Studio responded HTTP 200 standalone"
+    if ($SkipTimelineStudioSmoke) {
+        Write-Host "OK   tools smoke: AEAssist4.Studio responded HTTP 200 standalone (Timeline Studio already smoked)"
+    } else {
+        Write-Host "OK   tools smoke: Timeline Studio + AEAssist4.Studio responded HTTP 200 standalone"
+    }
 }
 
 # Cleanup any transient logs created during smoke.
@@ -213,7 +303,7 @@ if (Test-Path -LiteralPath $EffectiveOutZip) {
 }
 
 $StageRootFull = (Resolve-Path -LiteralPath $StageRoot).Path.TrimEnd('\', '/')
-$StagedFiles = @(Get-ChildItem -LiteralPath $StageRootFull -Recurse -File | Sort-Object FullName)
+$StagedFiles = @(Get-ChildItem -LiteralPath $StageRootFull -Recurse -File | Where-Object { $_.Name -ne ".zip-stamp" } | Sort-Object FullName)
 $Archive = [System.IO.Compression.ZipFile]::Open($EffectiveOutZip, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
     foreach ($file in $StagedFiles) {
@@ -257,6 +347,8 @@ try {
     $VerifyArchive.Dispose()
 }
 
+$StampContent = "hash=$StampHash`nstudioSmoked=$($NewStudioSmoked.ToString().ToLowerInvariant())`ntimelineSmoked=$($NewTimelineSmoked.ToString().ToLowerInvariant())`n"
+[System.IO.File]::WriteAllText($StampPath, $StampContent, $Utf8NoBom)
 $ZipInfo = Get-Item -LiteralPath $EffectiveOutZip
 Write-Host ("OK   packaged studio tools    -> {0} ({1:N2} MB, {2} files, v{3})" -f `
     $ZipInfo.FullName, ($ZipInfo.Length / 1MB), $StagedFiles.Count, $ResolvedVersion)

@@ -45,13 +45,15 @@ internal static class DarkKnightCommands
         "Use Living Dead to survive fatal damage.",
         "mit.self.living_dead");
 
-    public static readonly CommandSpec SpecMitAllyBlackestNight = AcrCommonCommands.MitigationSpec(
-        "Use The Blackest Night on the current friendly target or lowest-HP reachable ally.",
-        "mit.ally.blackest_night");
+    public static readonly CommandSpec SpecMitAllyBlackestNight = AcrCommonCommands.AllyMitigationSpec(
+        "Use The Blackest Night on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.blackest_night",
+        tankDefaultCoTank: true);
 
-    public static readonly CommandSpec SpecMitAllyOblation = AcrCommonCommands.MitigationSpec(
-        "Use Oblation on the current friendly target or lowest-HP reachable ally.",
-        "mit.ally.oblation");
+    public static readonly CommandSpec SpecMitAllyOblation = AcrCommonCommands.AllyMitigationSpec(
+        "Use Oblation on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.oblation",
+        tankDefaultCoTank: true);
 
     public static readonly CommandSpec SpecUtilAntiKb = AcrCommonCommands.UtilitySpec(
         "Use Arm's Length to prevent most knockback and draw-in effects.",
@@ -60,6 +62,10 @@ internal static class DarkKnightCommands
     public static readonly CommandSpec SpecUtilInterrupt = AcrCommonCommands.UtilitySpec(
         "Interrupt the current or nearest interruptible hostile cast with Interject within the next oGCD weave window.",
         "util.interrupt");
+
+    public static readonly CommandSpec SpecUtilProvoke = AcrCommonCommands.UtilitySpec(
+        "Provoke the current or nearest admitted hostile target within range within the next oGCD weave window.",
+        "util.provoke");
 
     public static NamedCommandResult ShirkOtherTank(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteShirkCoTank(frame, Shirk, ShirkRange, JobId.DarkKnight);
@@ -89,14 +95,17 @@ internal static class DarkKnightCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, LivingDead, JobId.DarkKnight);
 
     public static NamedCommandResult MitAllyBlackestNight(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, TheBlackestNight, SupportRange, JobId.DarkKnight, actionMinLevel: TheBlackestNightLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, TheBlackestNight, SupportRange, JobId.DarkKnight, actionMinLevel: TheBlackestNightLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult MitAllyOblation(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Oblation, SupportRange, JobId.DarkKnight, actionMinLevel: OblationLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Oblation, SupportRange, JobId.DarkKnight, actionMinLevel: OblationLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, ArmsLength, JobId.DarkKnight);
 
     public static NamedCommandResult UtilInterrupt(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteInterrupt(frame, Interject, MeleeRange, JobId.DarkKnight);
+
+    public static NamedCommandResult UtilProvoke(ICombatFrame frame, INamedCommandContext context) =>
+        AcrCommonCommands.ExecuteProvoke(frame, Provoke, ProvokeRange, JobId.DarkKnight, minLevel: ProvokeLevel);
 }

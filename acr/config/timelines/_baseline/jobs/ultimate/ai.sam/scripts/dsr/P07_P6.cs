@@ -4,6 +4,8 @@ namespace TimelineScripts.Dsr.Samurai;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey TengentsuKey = new("tengentsu");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
@@ -12,38 +14,15 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 116_852, 124_852);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 无尽轮回1（双龙息致命全团AOE交天眼通）", "P6 Akh Afah (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P6 无尽轮回（Magical/Raidwide/Lethal）· 心眼/天眼通", "[D1] P6 Akh Afah (Magical Raidwide / Lethal) - Tengentsu")
+            .Run(TryTengentsu);
+    }
 
-        plan.OnMechanic("p6_27974_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 死亡轮回（高伤全团分摊交天眼通）", "P6 Akh Morn (Magical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 无尽轮回2（双龙息致命全团AOE交天眼通）", "P6 Akh Afah (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 圣力俯冲（双俯冲致命全团AOE交天眼通）", "P6 Cauterize (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_26810_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 苦闷怒嚎（上天高伤全团AOE开天眼通自保）", "P6 Resentment (Magical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 异史终结（转P7致命全团AOE开天眼通自保）", "P6 Alternative End (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd();
+    private static void TryTengentsu(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, TengentsuKey))
+            ctx.InvokeCommand("mit.self.tengentsu");
     }
 }

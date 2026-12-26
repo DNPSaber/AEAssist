@@ -4,6 +4,11 @@ namespace TimelineScripts.Uwu.Warrior;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p3");
@@ -13,36 +18,99 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 70830, 78830);
         plan.AllowBurstWindow("p3", 130830, 138492);
 
-        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩（泰坦首轮死刑开铁壁）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 怒震 · 雪仇", "[MT] Tumult - Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 山崩（泰坦首轮死刑补原初的直觉）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大怒震（流沙后AOE交雪仇）", "P3 Upheaval (Magical Raidwide / Medium) - Reprisal (party mitigation)")
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大地之怒 · 雪仇", "[ST] Earthen Fury - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 怒震 · 雪仇", "[ST] Tumult - Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 怒震（多段全团AOE交摆脱护盾）", "P3 Tumult (Magical Multi-Hit / Medium) - Shake It Off (party shield) [15 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 怒震 · 摆脱", "[MT] Tumult - mit.party.shake_it_off")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩（二轮致命死刑开铁壁）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
+        plan.OnMechanic("p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大地粉碎 · 摆脱", "[ST] Geocrush - mit.party.shake_it_off")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 碎岩 · 换T挑衅（tank_swap=on）", "[MT] Rock Buster - Provoke swap in (tank_swap=on)")
+            .Run(TryProvokeForSwap);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 碎岩 · 换T退避给 MT（tank_swap=on）", "[ST] Rock Buster - Shirk to MT (tank_swap=on)")
+            .Run(TryShirkForSwap);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 铁壁", "[MT] Mountain Buster - Rampart")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 铁壁", "[MT] Mountain Buster - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 碎岩 · 戮罪/复仇", "[MT] Rock Buster - mit.self.vengeance")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 原初的血气/直觉 (Lv82+)", "[MT] Mountain Buster - mit.self.bloodwhetting (Lv82+)")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 山崩 · 原初的勇猛支援搭档 (Lv76+)", "[ST] Mountain Buster - mit.ally.nascent_flash on cotank (Lv76+)")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 山崩（二轮致命死刑补原初的直觉）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 原初的血气/直觉 (Lv82+)", "[MT] Mountain Buster - mit.self.bloodwhetting (Lv82+)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 山崩 · 原初的勇猛支援搭档 (Lv76+)", "[ST] Mountain Buster - mit.ally.nascent_flash on cotank (Lv76+)")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11106_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 碎岩（狂暴前高伤顺劈开复仇）", "P3 Rock Buster (Physical Tankbuster / High) - Damnation (major personal mitigation)")
-            .UseCommand("mit.self.vengeance")
-            .RetryUntilWindowEnd();
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdProvoke);
+    }
+
+    private static void TryShirkForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdShirk);
     }
 }

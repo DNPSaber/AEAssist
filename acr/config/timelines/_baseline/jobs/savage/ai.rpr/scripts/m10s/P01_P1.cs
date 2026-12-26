@@ -11,20 +11,29 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 65000, 73000);
 
-        plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("炽焰冲击 (致命物理死刑) → 牵制降伤", "P1 Hot Impact (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p1", "p1_46518_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 炽焰冲击（Physical/TankBuster/Lethal）· 牵制物理减伤", "[D1] P1 Hot Impact (Physical TankBuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46523_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("浪顶炽火 (魔法高伤死刑) → 神秘纹自保", "P1 Flame Floater (Magical Tankbuster / High) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46538_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("火浪回切 (全屏魔法高伤) → 神秘纹护盾与群体回血", "P1 Cutback Blaze (Magical Raidwide / High) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 空中旋火（Magical/MultiHit/Medium）· 神秘纹护盾（就绪时）", "[D1] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Arcane Crest if ready (personal shield & HoT)")
+            .Run(TryArcaneCrestIfReady);
+
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 空中旋火（Magical/MultiHit/Medium）· 神秘纹护盾（就绪时）", "[D2] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Arcane Crest if ready (personal shield & HoT)")
+            .Run(TryArcaneCrestIfReady);
     }
+
+    private static void TryArcaneCrestIfReady(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.Action(in frame, ArcaneCrestKey) is { Availability: Availability.Available, IsUnlocked: true, IsOffCooldown: true })
+            ctx.InvokeCommand("mit.self.arcane_crest");
+    }
+
+    private static readonly ActionCatalogKey ArcaneCrestKey = new("arcane-crest");
 }

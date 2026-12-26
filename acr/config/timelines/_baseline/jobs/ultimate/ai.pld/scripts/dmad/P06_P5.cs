@@ -2,7 +2,6 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Dmad.Paladin;
 
-/// <summary>妖星乱舞绝境战 P5 凯夫卡与新生艾克斯迪斯：开场停手窗与扑腾腾究极团减。</summary>
 public sealed class P06_P5Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
@@ -13,20 +12,53 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 17605, 32605);
         plan.AllowBurstWindow("p5", 72470, 80470);
 
-        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 全屏致命 AOE：雪仇覆盖", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+        plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 究极连击 #1（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P5 Ultima Raidwide #1 (47892) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 机制AOE #2（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P5 Mech Raidwide #2 (47905) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("扑腾腾究极：圣光幕帘提供团盾", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Divine Veil (party shield)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 圣光幕帘 · 错峰90s团减", "[MT] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Divine Veil - staggered 90s party mit")
             .UseCommand("mit.party.divine_veil")
             .RetryUntilWindowEnd()
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("扑腾腾究极：雪仇覆盖全屏致命 AOE", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 武装戍卫 · 武装戍卫", "[MT] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Passage of Arms - Passage of Arms")
+            .UseCommand("mit.party.passage_of_arms")
+            .RetryUntilWindowEnd()
+            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 圣光幕帘 · 错峰90s团减", "[ST] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Divine Veil - staggered 90s party mit")
+            .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
     }
 }

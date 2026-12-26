@@ -15,82 +15,202 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 317_913, 332_913);
         plan.AllowBurstWindow("p6", 374_579, 382_579);
 
-
-
-
-
-
-
-        plan.OnMechanic("p6", "p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 污名神判（未来观测α后死刑交铁壁）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6", "p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 连带神判 #1（未来观测α分摊魔法AOE交光之心）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Heart of Light (party magic mitigation)")
-            .UseCommand("mit.party.heart_of_light")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6", "p6_18579_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 加重诛罚 #1（双T连续死刑前开极光）", "P6 Ordained Capital Punishment (Magical Tankbuster / High) - Aurora (regen) [tank swap, 3 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18577_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P6 诛罚 #1（致命魔法死刑交星云）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Great Nebula (major personal mitigation) [tank swap]")
-            .UseCommand("mit.self.nebula")
-            .RetryUntilWindowEnd()
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18577_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 诛罚 #1（致命魔法死刑叠石之心）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18530_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 连带神判 #2（未来观测β分摊魔法AOE交光之心）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Heart of Light (party magic mitigation)")
-            .UseCommand("mit.party.heart_of_light")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6", "p6_18579_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P6 加重诛罚 #2（致命魔法死刑交铁壁）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 加重诛罚 #2（致命魔法死刑叠石之心）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18577_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 诛罚 #2（致命魔法死刑交极光抬血）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Aurora (regen) [tank swap]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd()
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连 #1（圣典期致命AOE交雪仇）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6", "p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 加重诛罚 #3（致命魔法死刑交石之心）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .RetryUntilWindowEnd()
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-
-        plan.OnMechanic("p6", "p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连 #2（终盘致命魔法AOE交光之心）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation) [finale]")
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 群体断罪（Magical/MultiHit/Low）· 光之心 · 错峰90s团减", "[MT] P6 Collective Reprobation (Magical MultiHit / Low) - Heart of Light - staggered 90s party mit")
             .UseCommand("mit.party.heart_of_light")
             .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 群体断罪（Magical/MultiHit/Low）· 雪仇 · 错峰雪仇", "[MT] P6 Collective Reprobation (Magical MultiHit / Low) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
+        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 连带神判（Magical/Raidwide/High）· 光之心 · 错峰90s团减", "[ST] P6 Plaint of Solidarity (Magical Raidwide / High) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/High）· 铁壁", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / High) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/High）· 刚玉之心 · Lv80为石之心", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / High) - Heart of Corundum - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/High）· 刚玉之心 · Lv80为石之心", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / High) - Heart of Corundum - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 星云/大星云", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Nebula")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给ST（受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to ST (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 星云/大星云", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Nebula")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 铁壁", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 连带神判（Magical/Raidwide/High）· 光之心 · 错峰90s团减", "[MT] P6 Plaint of Solidarity (Magical Raidwide / High) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌逃课 #2", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Rampart - optional invuln #2")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌逃课 #2 · Lv80为石之心", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln #2 - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌逃课 #2 · Lv80为石之心", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln #2 - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 2900, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 1300, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给MT（受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to MT (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 株连（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 株连（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[ST] P6 Irresistible Grace (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 星云/大星云 · 可选无敌逃课 #3", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Nebula - optional invuln #3")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 加重诛罚（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌逃课 #3 · Lv80为石之心", "[MT] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln #3 - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 星云/大星云 · 可选无敌逃课 #3", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Nebula - optional invuln #3")
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
+            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌逃课 #3", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Rampart - optional invuln #3")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 加重诛罚（Magical/TankBuster/Lethal）· 刚玉之心 · 可选无敌逃课 #3 · Lv80为石之心", "[ST] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Heart of Corundum - optional invuln #3 - Lv80: Heart of Stone")
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 诛罚（Magical/TankBuster/Lethal）· 退避 · 换T退避给ST（受 tank_swap 控制）", "[MT] P6 Ordained Punishment (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to ST (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 诛罚（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[ST] P6 Ordained Punishment (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P6 株连（Magical/Raidwide/Lethal）· 光之心 · 错峰90s团减", "[MT] P6 Irresistible Grace (Magical Raidwide / Lethal) - Heart of Light - staggered 90s party mit")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P6 株连（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
+    }
+
+    private static void TrySwapShirk(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("ShirkOtherTank");
     }
 }

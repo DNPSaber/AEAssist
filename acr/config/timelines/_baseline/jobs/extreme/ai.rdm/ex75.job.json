@@ -19,76 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 9 burst windows (4 minor) across 4 phases with zero downtime holds needed (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.rdm) to full Pos-based schedule covering [D4] (7 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 7,
+        "positions": [
+          "D4"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 6 confirmed mitigation watches across 4 phases with shortest-path CD & exclusivity verification (addle x3, magick-barrier x3).",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/redmage.json",
-        "Output/Release/ACR/RedMageAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase script(s) under TimelineScripts.Ex75.RedMage covering p1..p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rdm.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle on CD from p1_49984_1 and Magick Barrier reserved for Lethal '流星雨' (p1_50049_2) for High MultiHit '核心熔毁' (p1@45728ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle/Magick Barrier reserved for subsequent Lethal Raidwides '深度冻结'/'流星雨' for High Raidwide '集束波动' (p1@123269ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle reserved for Lethal '回归重波动' (p3_49984_1) and Magick Barrier on CD from p3_49972_1 for High Raidwide '暗影神圣' (p3@66467ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle/Magick Barrier on CD for High MultiHit '零次元' (p3@99527ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle/Magick Barrier on CD for High MultiHit '核心熔毁' (p3@119157ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Magick Barrier applied on p3_50006_1 (10s duration overlaps p3_50006_2 in combat) for High MultiHit '爆炸' (p3@154482ms).",
-      "currentDefault": "Covered in combat by p3_50006_1 Magick Barrier; no separate watch needed."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Addle/Magick Barrier on CD for High Raidwide '至高无上' (p3@165543ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

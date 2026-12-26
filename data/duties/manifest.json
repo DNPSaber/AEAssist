@@ -1534,6 +1534,15 @@
       "scriptDirectory": null
     },
     {
+      "dutyKey": "m11n",
+      "territoryId": 1324,
+      "contentFinderConditionId": 1072,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
       "dutyKey": "m11s",
       "territoryId": 1325,
       "contentFinderConditionId": 1073,
@@ -1618,6 +1627,2157 @@
       "dutyKey": "un5",
       "territoryId": 1372,
       "contentFinderConditionId": 1118,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t_enuo_1361",
+      "territoryId": 1361,
+      "contentFinderConditionId": 1115,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d15wandererspalace",
+      "territoryId": 159,
+      "contentFinderConditionId": 10,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d16amdapor",
+      "territoryId": 167,
+      "contentFinderConditionId": 14,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d17pharossirius",
+      "territoryId": 160,
+      "contentFinderConditionId": 17,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d19haukkemanorhard",
+      "territoryId": 350,
+      "contentFinderConditionId": 19,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d22brayfloxslongstophard",
+      "territoryId": 362,
+      "contentFinderConditionId": 20,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d21halatalihard",
+      "territoryId": 360,
+      "contentFinderConditionId": 21,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d20lostcityofamdapor",
+      "territoryId": 363,
+      "contentFinderConditionId": 22,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d23hullbreakerisle",
+      "territoryId": 361,
+      "contentFinderConditionId": 23,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d24tamtaradeepcrofthard",
+      "territoryId": 373,
+      "contentFinderConditionId": 24,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d25stonevigilhard",
+      "territoryId": 365,
+      "contentFinderConditionId": 25,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d28sunkentempleofqarnhard",
+      "territoryId": 367,
+      "contentFinderConditionId": 26,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d27sastashahard",
+      "territoryId": 387,
+      "contentFinderConditionId": 28,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d31amdaporkeephard",
+      "territoryId": 189,
+      "contentFinderConditionId": 29,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d30wandererspalacehard",
+      "territoryId": 188,
+      "contentFinderConditionId": 30,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d07neverreap",
+      "territoryId": 420,
+      "contentFinderConditionId": 33,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d08fractalcontinuum",
+      "territoryId": 430,
+      "contentFinderConditionId": 35,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d10pharossiriushard",
+      "territoryId": 510,
+      "contentFinderConditionId": 40,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d09saintmociannesarboretum",
+      "territoryId": 511,
+      "contentFinderConditionId": 41,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t05ifrith",
+      "territoryId": 292,
+      "contentFinderConditionId": 59,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07titanh",
+      "territoryId": 293,
+      "contentFinderConditionId": 60,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06garudah",
+      "territoryId": 294,
+      "contentFinderConditionId": 61,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t08thornmarchh",
+      "territoryId": 1067,
+      "contentFinderConditionId": 66,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t09whorleaterh",
+      "territoryId": 281,
+      "contentFinderConditionId": 72,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t14chimera",
+      "territoryId": 368,
+      "contentFinderConditionId": 74,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t15hydra",
+      "territoryId": 369,
+      "contentFinderConditionId": 75,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t16gilgamesh",
+      "territoryId": 366,
+      "contentFinderConditionId": 76,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t10ramuhh",
+      "territoryId": 374,
+      "contentFinderConditionId": 77,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t11shivah",
+      "territoryId": 377,
+      "contentFinderConditionId": 79,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t13ultrostyphon",
+      "territoryId": 142,
+      "contentFinderConditionId": 81,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t18urthsfount",
+      "territoryId": 394,
+      "contentFinderConditionId": 82,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t12nabriales",
+      "territoryId": 426,
+      "contentFinderConditionId": 84,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t17bigkeep",
+      "territoryId": 396,
+      "contentFinderConditionId": 85,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t01ravana",
+      "territoryId": 432,
+      "contentFinderConditionId": 86,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t03thordan",
+      "territoryId": 437,
+      "contentFinderConditionId": 90,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a10trash1",
+      "territoryId": 174,
+      "contentFinderConditionId": 92,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a20trash1",
+      "territoryId": 372,
+      "contentFinderConditionId": 102,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a1nfaust",
+      "territoryId": 442,
+      "contentFinderConditionId": 112,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a2ngobwalkers",
+      "territoryId": 443,
+      "contentFinderConditionId": 113,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a3nlivingliquid",
+      "territoryId": 444,
+      "contentFinderConditionId": 114,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a4nmanipulator",
+      "territoryId": 445,
+      "contentFinderConditionId": 115,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t04sephirot",
+      "territoryId": 517,
+      "contentFinderConditionId": 134,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a5nratfinxtwinkledinks",
+      "territoryId": 520,
+      "contentFinderConditionId": 136,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a6nblaster",
+      "territoryId": 521,
+      "contentFinderConditionId": 137,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a7nquickthinx",
+      "territoryId": 522,
+      "contentFinderConditionId": 138,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a8nbrutejustice",
+      "territoryId": 523,
+      "contentFinderConditionId": 139,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d12lostcityofamdaporhard",
+      "territoryId": 519,
+      "contentFinderConditionId": 140,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a21arachneeve",
+      "territoryId": 556,
+      "contentFinderConditionId": 168,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t05nidhogg",
+      "territoryId": 559,
+      "contentFinderConditionId": 169,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d14hullbreakerislehard",
+      "territoryId": 557,
+      "contentFinderConditionId": 172,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06sophia",
+      "territoryId": 576,
+      "contentFinderConditionId": 183,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a9nrefurbisher0",
+      "territoryId": 580,
+      "contentFinderConditionId": 186,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a10nlamebrix",
+      "territoryId": 581,
+      "contentFinderConditionId": 187,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a11ncruisechaser",
+      "territoryId": 582,
+      "contentFinderConditionId": 188,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a12nalexanderprime",
+      "territoryId": 583,
+      "contentFinderConditionId": 189,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a31deathgazehollow",
+      "territoryId": 627,
+      "contentFinderConditionId": 220,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d18sohmalhard",
+      "territoryId": 617,
+      "contentFinderConditionId": 221,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07zurvan",
+      "territoryId": 637,
+      "contentFinderConditionId": 223,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t03shinryu",
+      "territoryId": 679,
+      "contentFinderConditionId": 239,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t01susano",
+      "territoryId": 674,
+      "contentFinderConditionId": 243,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o1nalteroite",
+      "territoryId": 691,
+      "contentFinderConditionId": 252,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o2ncatastrophe",
+      "territoryId": 692,
+      "contentFinderConditionId": 253,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o3nhalicarnassus",
+      "territoryId": 693,
+      "contentFinderConditionId": 254,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o4nexdeath",
+      "territoryId": 694,
+      "contentFinderConditionId": 255,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d07kuganecastle",
+      "territoryId": 662,
+      "contentFinderConditionId": 262,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t02lakshmi",
+      "territoryId": 719,
+      "contentFinderConditionId": 263,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a11mateus",
+      "territoryId": 734,
+      "contentFinderConditionId": 281,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d10hellslid",
+      "territoryId": 742,
+      "contentFinderConditionId": 284,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d11fractalcontinuumhard",
+      "territoryId": 743,
+      "contentFinderConditionId": 285,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o5nphantomtrain",
+      "territoryId": 748,
+      "contentFinderConditionId": 286,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o6nchadarnook",
+      "territoryId": 749,
+      "contentFinderConditionId": 287,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o7nguardian",
+      "territoryId": 750,
+      "contentFinderConditionId": 288,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o8nkefka",
+      "territoryId": 751,
+      "contentFinderConditionId": 289,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07byakko",
+      "territoryId": 746,
+      "contentFinderConditionId": 290,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06rathalos",
+      "territoryId": 761,
+      "contentFinderConditionId": 474,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t04tsukuyomi",
+      "territoryId": 778,
+      "contentFinderConditionId": 537,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a21famfrit",
+      "territoryId": 776,
+      "contentFinderConditionId": 550,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o9nchaos",
+      "territoryId": 798,
+      "contentFinderConditionId": 587,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o10nmidgardsormr",
+      "territoryId": 799,
+      "contentFinderConditionId": 588,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o11nomega",
+      "territoryId": 800,
+      "contentFinderConditionId": 589,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o12nomegamf",
+      "territoryId": 801,
+      "contentFinderConditionId": 590,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t05yojimbo",
+      "territoryId": 806,
+      "contentFinderConditionId": 595,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t08suzaku",
+      "territoryId": 810,
+      "contentFinderConditionId": 596,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a31mustadio",
+      "territoryId": 826,
+      "contentFinderConditionId": 636,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t09seiryu",
+      "territoryId": 824,
+      "contentFinderConditionId": 637,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e01edenprime",
+      "territoryId": 849,
+      "contentFinderConditionId": 653,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d07twinning",
+      "territoryId": 840,
+      "contentFinderConditionId": 655,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t01titania",
+      "territoryId": 845,
+      "contentFinderConditionId": 657,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t02innocence",
+      "territoryId": 846,
+      "contentFinderConditionId": 666,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e03leviathan",
+      "territoryId": 851,
+      "contentFinderConditionId": 682,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e02voidwalker",
+      "territoryId": 850,
+      "contentFinderConditionId": 684,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t03hades",
+      "territoryId": 847,
+      "contentFinderConditionId": 687,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e04titan",
+      "territoryId": 852,
+      "contentFinderConditionId": 689,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a10multilegmediummodel",
+      "territoryId": 882,
+      "contentFinderConditionId": 700,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e05ramuh",
+      "territoryId": 902,
+      "contentFinderConditionId": 715,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t05rubyweapon",
+      "territoryId": 897,
+      "contentFinderConditionId": 717,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e06garuda",
+      "territoryId": 903,
+      "contentFinderConditionId": 719,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e07theidolofdarkness",
+      "territoryId": 904,
+      "contentFinderConditionId": 726,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e08shiva",
+      "territoryId": 905,
+      "contentFinderConditionId": 728,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a20heavyartilleryunit",
+      "territoryId": 917,
+      "contentFinderConditionId": 736,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t04warrioroflight",
+      "territoryId": 922,
+      "contentFinderConditionId": 738,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e10shadowkeeper",
+      "territoryId": 943,
+      "contentFinderConditionId": 747,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e09cloudofdarkness",
+      "territoryId": 942,
+      "contentFinderConditionId": 749,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e11fatebreaker",
+      "territoryId": 944,
+      "contentFinderConditionId": 751,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e12edenspromise",
+      "territoryId": 945,
+      "contentFinderConditionId": 758,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06emeraldweapon",
+      "territoryId": 934,
+      "contentFinderConditionId": 762,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a30trash",
+      "territoryId": 966,
+      "contentFinderConditionId": 779,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07diamondweapon",
+      "territoryId": 950,
+      "contentFinderConditionId": 781,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d08stigma",
+      "territoryId": 986,
+      "contentFinderConditionId": 784,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d07smileton",
+      "territoryId": 976,
+      "contentFinderConditionId": 794,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t03endsinger",
+      "territoryId": 997,
+      "contentFinderConditionId": 796,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p4nhesperos",
+      "territoryId": 1008,
+      "contentFinderConditionId": 800,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t01zodiark",
+      "territoryId": 992,
+      "contentFinderConditionId": 802,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p3nphoinix",
+      "territoryId": 1006,
+      "contentFinderConditionId": 806,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p1nerichthonios",
+      "territoryId": 1002,
+      "contentFinderConditionId": 808,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p2nhippokampos",
+      "territoryId": 1004,
+      "contentFinderConditionId": 810,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d07tendervalley",
+      "territoryId": 1203,
+      "contentFinderConditionId": 834,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a10lions",
+      "territoryId": 1054,
+      "contentFinderConditionId": 866,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t04barbariccia",
+      "territoryId": 1071,
+      "contentFinderConditionId": 870,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p5nprotocarbuncle",
+      "territoryId": 1081,
+      "contentFinderConditionId": 872,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p7nagdistis",
+      "territoryId": 1085,
+      "contentFinderConditionId": 876,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "c01ass",
+      "territoryId": 1075,
+      "contentFinderConditionId": 878,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p6nhegemone",
+      "territoryId": 1083,
+      "contentFinderConditionId": 880,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p8nhephaistos",
+      "territoryId": 1087,
+      "contentFinderConditionId": 883,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t05rubicante",
+      "territoryId": 1095,
+      "contentFinderConditionId": 886,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a21nophica",
+      "territoryId": 1118,
+      "contentFinderConditionId": 911,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p9nkokytos",
+      "territoryId": 1147,
+      "contentFinderConditionId": 936,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p10npandaemonium",
+      "territoryId": 1149,
+      "contentFinderConditionId": 938,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p11nthemis",
+      "territoryId": 1151,
+      "contentFinderConditionId": 940,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p12nathena",
+      "territoryId": 1153,
+      "contentFinderConditionId": 942,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t08asura",
+      "territoryId": 1136,
+      "contentFinderConditionId": 944,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "c02amr",
+      "territoryId": 1155,
+      "contentFinderConditionId": 946,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06golbez",
+      "territoryId": 1140,
+      "contentFinderConditionId": 949,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a30trash1",
+      "territoryId": 1178,
+      "contentFinderConditionId": 962,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07zeromus",
+      "territoryId": 1168,
+      "contentFinderConditionId": 964,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "c03aai",
+      "territoryId": 1179,
+      "contentFinderConditionId": 979,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "d08strayboroughdeadwalk",
+      "territoryId": 1204,
+      "contentFinderConditionId": 981,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t03queeneternal",
+      "territoryId": 1202,
+      "contentFinderConditionId": 984,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m01nbiackcat",
+      "territoryId": 1225,
+      "contentFinderConditionId": 985,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m02nhoneyblovely",
+      "territoryId": 1227,
+      "contentFinderConditionId": 987,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m03nbrutebomber",
+      "territoryId": 1229,
+      "contentFinderConditionId": 989,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m04nwickedthunder",
+      "territoryId": 1231,
+      "contentFinderConditionId": 991,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a10aquarius",
+      "territoryId": 1248,
+      "contentFinderConditionId": 1015,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m05ndancinggreen",
+      "territoryId": 1256,
+      "contentFinderConditionId": 1019,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m06nsugarriot",
+      "territoryId": 1258,
+      "contentFinderConditionId": 1021,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m07nbruteabombinator",
+      "territoryId": 1260,
+      "contentFinderConditionId": 1023,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m08nhowlingblade",
+      "territoryId": 1262,
+      "contentFinderConditionId": 1025,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t04zelenia",
+      "territoryId": 1270,
+      "contentFinderConditionId": 1030,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t06arkveld",
+      "territoryId": 1300,
+      "contentFinderConditionId": 1043,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a20detector",
+      "territoryId": 1304,
+      "contentFinderConditionId": 1058,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m09nvampfatale",
+      "territoryId": 1320,
+      "contentFinderConditionId": 1068,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m10ndaringdevils",
+      "territoryId": 1322,
+      "contentFinderConditionId": 1070,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "m12nlindwurm",
+      "territoryId": 1326,
+      "contentFinderConditionId": 1074,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07doomtrain",
+      "territoryId": 1307,
+      "contentFinderConditionId": 1076,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a30shantoto",
+      "territoryId": 1368,
+      "contentFinderConditionId": 1117,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex4ifrit",
+      "territoryId": 295,
+      "contentFinderConditionId": 63,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex3titan",
+      "territoryId": 296,
+      "contentFinderConditionId": 64,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2garuda",
+      "territoryId": 297,
+      "contentFinderConditionId": 65,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex1ultima",
+      "territoryId": 348,
+      "contentFinderConditionId": 68,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex5ramuh",
+      "territoryId": 375,
+      "contentFinderConditionId": 78,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex6shiva",
+      "territoryId": 378,
+      "contentFinderConditionId": 80,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2ravana",
+      "territoryId": 446,
+      "contentFinderConditionId": 87,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2bismarck",
+      "territoryId": 447,
+      "contentFinderConditionId": 89,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex3thordan",
+      "territoryId": 448,
+      "contentFinderConditionId": 91,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex4sephirot",
+      "territoryId": 524,
+      "contentFinderConditionId": 135,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "a8sburdenoftheson",
+      "territoryId": 532,
+      "contentFinderConditionId": 150,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "novicetank04",
+      "territoryId": 540,
+      "contentFinderConditionId": 154,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "novicedps03",
+      "territoryId": 545,
+      "contentFinderConditionId": 159,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "novicedps05",
+      "territoryId": 547,
+      "contentFinderConditionId": 161,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "novicebasicfinal",
+      "territoryId": 552,
+      "contentFinderConditionId": 166,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex5nidhogg",
+      "territoryId": 566,
+      "contentFinderConditionId": 170,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "thewarringtriad",
+      "territoryId": 560,
+      "contentFinderConditionId": 173,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex6sophia",
+      "territoryId": 577,
+      "contentFinderConditionId": 184,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex7zurvan",
+      "territoryId": 638,
+      "contentFinderConditionId": 224,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex1susano",
+      "territoryId": 677,
+      "contentFinderConditionId": 244,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2lakshmi",
+      "territoryId": 720,
+      "contentFinderConditionId": 264,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "scholar",
+      "territoryId": 722,
+      "contentFinderConditionId": 265,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "thelostcanalsofuznair",
+      "territoryId": 712,
+      "contentFinderConditionId": 268,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "paladin",
+      "territoryId": 706,
+      "contentFinderConditionId": 270,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "thehiddencanalsofuznair",
+      "territoryId": 725,
+      "contentFinderConditionId": 276,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex3shinryu",
+      "territoryId": 730,
+      "contentFinderConditionId": 278,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "eureka_anemos",
+      "territoryId": 732,
+      "contentFinderConditionId": 283,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex6byakko",
+      "territoryId": 758,
+      "contentFinderConditionId": 291,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "o5sphantomtrain",
+      "territoryId": 752,
+      "contentFinderConditionId": 292,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex5rathalos",
+      "territoryId": 762,
+      "contentFinderConditionId": 475,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex4tsukuyomi",
+      "territoryId": 779,
+      "contentFinderConditionId": 538,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "theshiftingaltarsofuznair",
+      "territoryId": 794,
+      "contentFinderConditionId": 586,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex7suzaku",
+      "territoryId": 811,
+      "contentFinderConditionId": 597,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "hiddengorge",
+      "territoryId": 791,
+      "contentFinderConditionId": 599,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex8seiryu",
+      "territoryId": 825,
+      "contentFinderConditionId": 638,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex1titania",
+      "territoryId": 858,
+      "contentFinderConditionId": 658,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2innocence",
+      "territoryId": 848,
+      "contentFinderConditionId": 667,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "thedungeonsoflyheghiah",
+      "territoryId": 879,
+      "contentFinderConditionId": 688,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex3hades",
+      "territoryId": 885,
+      "contentFinderConditionId": 693,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex4rubyweapon",
+      "territoryId": 912,
+      "contentFinderConditionId": 718,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex5varis",
+      "territoryId": 913,
+      "contentFinderConditionId": 725,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex6warrioroflight",
+      "territoryId": 923,
+      "contentFinderConditionId": 739,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "theshiftingoubliettesoflyheghiah",
+      "territoryId": 924,
+      "contentFinderConditionId": 745,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "e10sshadowkeeper",
+      "territoryId": 947,
+      "contentFinderConditionId": 748,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "delubrumreginaenormal",
+      "territoryId": 936,
+      "contentFinderConditionId": 760,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "delubrumreginaesavage",
+      "territoryId": 937,
+      "contentFinderConditionId": 761,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex7emeraldweapon",
+      "territoryId": 935,
+      "contentFinderConditionId": 763,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex8diamondweapon",
+      "territoryId": 951,
+      "contentFinderConditionId": 782,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex2hydaelyn",
+      "territoryId": 996,
+      "contentFinderConditionId": 791,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p4s1",
+      "territoryId": 1009,
+      "contentFinderConditionId": 801,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex1zodiark",
+      "territoryId": 993,
+      "contentFinderConditionId": 803,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "astheheavensburn",
+      "territoryId": 1012,
+      "contentFinderConditionId": 804,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p3sphoinix",
+      "territoryId": 1007,
+      "contentFinderConditionId": 807,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p1serichthonios",
+      "territoryId": 1003,
+      "contentFinderConditionId": 809,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p2shippokampos",
+      "territoryId": 1005,
+      "contentFinderConditionId": 811,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "theexcitatron6000",
+      "territoryId": 1000,
+      "contentFinderConditionId": 819,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "charlet",
+      "territoryId": 1019,
+      "contentFinderConditionId": 820,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex3endsinger",
+      "territoryId": 998,
+      "contentFinderConditionId": 846,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex4barbariccia",
+      "territoryId": 1072,
+      "contentFinderConditionId": 871,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p5sprotocarbuncle",
+      "territoryId": 1082,
+      "contentFinderConditionId": 873,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p7sagdistis",
+      "territoryId": 1086,
+      "contentFinderConditionId": 877,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p6shegemone",
+      "territoryId": 1084,
+      "contentFinderConditionId": 881,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p8s1",
+      "territoryId": 1088,
+      "contentFinderConditionId": 884,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "generationalbonding",
+      "territoryId": 1115,
+      "contentFinderConditionId": 907,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "theshiftinggymnasionagonon",
+      "territoryId": 1123,
+      "contentFinderConditionId": 909,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex5rubicante",
+      "territoryId": 1096,
+      "contentFinderConditionId": 924,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p9skokytos",
+      "territoryId": 1148,
+      "contentFinderConditionId": 937,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p10spandaemonium",
+      "territoryId": 1150,
+      "contentFinderConditionId": 939,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p11sthemis",
+      "territoryId": 1152,
+      "contentFinderConditionId": 941,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "p12s1athena",
+      "territoryId": 1154,
+      "contentFinderConditionId": 943,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "c02amr_savage",
+      "territoryId": 1156,
+      "contentFinderConditionId": 947,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex6golbez",
+      "territoryId": 1141,
+      "contentFinderConditionId": 950,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ex7zeromus",
+      "territoryId": 1169,
+      "contentFinderConditionId": 965,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "c03aai_savage",
+      "territoryId": 1180,
+      "contentFinderConditionId": 980,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "cenotejajagural",
+      "territoryId": 1209,
+      "contentFinderConditionId": 993,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "novicetactical",
+      "territoryId": 1127,
+      "contentFinderConditionId": 1012,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "barthepassage",
+      "territoryId": 1246,
+      "contentFinderConditionId": 1016,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "ad01themerchantstale",
+      "territoryId": 1316,
+      "contentFinderConditionId": 1084,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "crucible_board1",
+      "territoryId": 1339,
+      "contentFinderConditionId": 1088,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "crucible_board2",
+      "territoryId": 1340,
+      "contentFinderConditionId": 1089,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "crucible_board3",
+      "territoryId": 1341,
+      "contentFinderConditionId": 1090,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "crucible_master1",
+      "territoryId": 1342,
+      "contentFinderConditionId": 1091,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "crucible_master2",
+      "territoryId": 1343,
+      "contentFinderConditionId": 1092,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "masked_carnivale",
+      "territoryId": 796,
+      "contentFinderConditionId": 610,
       "strategiesFile": null,
       "waymarksFile": null,
       "hasCustomScript": true,

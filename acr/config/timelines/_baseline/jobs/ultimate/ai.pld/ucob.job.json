@@ -22,71 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Bound to ucob encounter schedule (bfe2c3375f3fd051) across 7 phases (p1..p5).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pld ucob timeline to 8-position Pos-based plan (153 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled burst windows and mitigation rotations per paladin profile (60s FoF / 120s potion alignment, Physical-only Bulwark, zero untargetable Reprisal).",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 153
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p4_9950_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Knockback '百万核爆' (p4@41412ms); covered by util.anti_kb (6s) triggered 2.8s earlier on p4_9906_1.",
-      "currentDefault": "Covered in practice by Arm's Length from p4_9906_1."
-    },
-    {
-      "id": "uncovered-p2-end_9937_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '第七灵灾' (p2-end@5304ms); Divine Veil reserved for Lethal '灵灾之焰' (p2-end@13339ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2-end_9938_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '灵灾之炎' (p2-end@8291ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_9950_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '百万核爆' (p3@27530ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_9917_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '热离子光束' (p3@59587ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_9950_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '百万核爆' (p3@68622ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_9920_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '陨石流' (p3@123162ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_9900_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火球' (p3@186490ms); covered by Reprisal from p3_9942_3 1s earlier.",
-      "currentDefault": "Covered in practice by Reprisal from p3_9942_3."
-    }
-  ]
+  "unresolved": []
 }

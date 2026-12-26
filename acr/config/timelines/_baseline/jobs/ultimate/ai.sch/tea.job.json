@@ -33,13 +33,30 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Refined P1-P6 mitigations including P2 Optical Sight/Shockwave Expedient, P4 J-Waves Expedient, P5 Sacrament Sacred Soil, and P6 Alpha/Almighty Judgment Seraph/Fey Illumination/Expedient/Seraphism.",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering H1,H2 (76 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 76,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Scholar covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

@@ -19,39 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows (5 minor) across p1-p4 with 0 downtime overlaps (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/dragoon.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 4 Physical-matched mit.party.feint watches and 2 util.anti_kb watches across p1-p4 with .Confirm(...) and zero DamageType/CD conflicts.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/dragoon.json",
-        "Output/Release/ACR/DragoonAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts (TimelineScripts.M10S.Dragoon) covering p1-p4.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drg.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-magical-and-oncd-mechanics",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical Lethal/High raidwides and tankbusters (e.g. 极限炫技/极限火蛇夺浪/立式水浪) and closely spaced knockbacks on 120s CD (p2_46519_1, p3_48639_9/10) remain uncovered by Physical-only Feint / single-charge Arm's Length.",
-      "currentDefault": "Left uncovered; use caster Addle / Reprisal / healer mitigation and positioning for back-to-back knockbacks."
-    }
-  ]
+  "unresolved": []
 }

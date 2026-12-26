@@ -48,7 +48,7 @@ node tools/combat-log-analyzer.mjs query $logDir --fight 1 --from <起始时间>
 
 | 责任层 | 核心代码位置 | 关键日志信号 | 定责核心问题 |
 |---|---|---|---|
-| **1. 脚本与感知层** | `data/duties/scripts/`、`AutoHazardSensor`、`EncounterPerceptionPipeline` | `enc.event`、`trust.context`、`trust.arena_mismatch`、`hazards` 计数 | 场地边界/空洞、危险几何/原点/时机是否真实？是否漏 `RegisterOwnedIds` 或 `actionId:`？ |
+| **1. 脚本与感知层** | `data/duties/scripts/`、`AutoHazardSensor`、`EncounterPerceptionPipeline` | `enc.event`、`trust.context`、`trust.arena_mismatch`、`hazards` 计数 | 副本是否已加载脚本（`scriptState=None`）？场地边界/空洞、危险几何/原点/时机是否真实？是否漏 `RegisterOwnedIds` 或 `actionId:`？ |
 | **2. 目标与能力构造层** | `CombatObjectiveBuilder` | 候选位移、安全队友、硬约束/价值场状态 | 是否正确构建了可用 `MobilityOptions`、安全队友、硬约束与战斗价值场？ |
 | **3. 纯库几何与多波求解层** | `HybridAvoidanceSolver`、`CoarseSippPlanner`、`AnalyticRefiner`、`MultiWaveLookahead`、`MobilityEdgePlanner` | `trust.move.plan`（`kind`/`x`/`z`/`dist`/`urgency`） | 多波联合视界、未来梯度、等待运动学可达性、晚到/危险内等待拒绝与离散位移候选是否正确？ |
 | **4. 轨迹封装与实时护栏层** | `TacticalPipelineKernel`、`SyncRealtimeGuard`、`MechanicsSolveDispatcher` | `trust.guard.fallback`、`takeover` 切换、计划过早消失 | 轨迹段生命周期是否足以支撑后续执行？护栏是否误熔断了仍在有效期的救援/逃生计划？ |

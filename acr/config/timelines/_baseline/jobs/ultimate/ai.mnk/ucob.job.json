@@ -22,12 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-pilot",
-      "claim": "UCOB Monk multi-script timeline covering P1-P5 with 90s physical Feint, 90s Mantra, 120s Riddle of Earth, 120s Arm's Length, and confirmed single-cast mitigation watches.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.mnk ucob timeline to 8-position Pos-based plan (36 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/monk.json"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 36
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

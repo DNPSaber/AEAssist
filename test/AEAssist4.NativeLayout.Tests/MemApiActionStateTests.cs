@@ -95,6 +95,45 @@ public sealed class MemApiActionStateTests
         });
     }
 
+    [Theory]
+    [InlineData(12, 0f, false, 15_000, 0)]
+    [InlineData(12, 12f, false, 12_000, 0)]
+    [InlineData(12, 12f, true, 12_000, 11_000)]
+    [InlineData(57, 0f, false, 0, 0)]
+    public void SingleChargeDurationFallsBackOnlyForAnEmptyNonGcdGroup(
+        int group, float groupSeconds, bool active, long durationMs, long remainingMs)
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            AdjustedByAction = { [100] = 3558 },
+            MaxChargesByAction = { [3558] = 1 },
+            RecastGroupByAction = { [3558] = group },
+            GroupDurationSeconds = { [group] = groupSeconds },
+            SingleChargeMsByAction = { [3558] = 15_000 },
+            OffCooldownByAction = { [3558] = !active },
+            GroupDetails =
+            {
+                [group] = new RecastDetail { IsActive = active, Elapsed = active ? 1f : 0f, Total = groupSeconds },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            var kind = group == 57 ? ContractActionKind.Gcd : ContractActionKind.Ogcd;
+            var entry = new ActionSamplerEntry(new("single"), 100, (byte)kind,
+                (byte)ActionTargetCompatibility.Hostile, RequiresReplacementResolution: true);
+            var sample = api.SampleActionState(entry, effectiveLevel: 100, animationLockMs: 0, out _, out _);
+            Assert.Equal(3558u, sample.ResolvedId);
+            Assert.Equal((byte)1, sample.MaximumCharges);
+            Assert.Equal(durationMs, sample.CooldownDurationMs);
+            Assert.Equal(remainingMs, sample.CooldownRemainingMs);
+            Assert.Equal(!active, sample.IsOffCooldown);
+            Assert.Equal(TimeSpan.FromMilliseconds(durationMs), api.GetRecastTime(100));
+            Assert.Equal((float)remainingMs, api.GetCooldownMs(100));
+        });
+    }
+
     [Fact]
     public void SampleActionStateResolvesReplacementMultiChargeProgressAndAdditionalGcdCooldown()
     {

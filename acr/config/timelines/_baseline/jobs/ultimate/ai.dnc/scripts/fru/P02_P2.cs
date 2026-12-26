@@ -4,6 +4,8 @@ namespace TimelineScripts.Fru.Dancer;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -15,24 +17,52 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 257047, 265047);
 
         plan.OnMechanic("p2_40197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 钻石星尘（开场致命AOE交防守之桑巴）", "P2 Diamond Dust (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [opener]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 钻石星尘（Magical/Raidwide/Lethal）· 防守之桑巴", "[D3] P2 Diamond Dust (Magical Raidwide / Lethal) - Shield Samba")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p2_40211_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 神圣射线（镜子阶段致命AOE交治疗之华尔兹抬血）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 神圣射线（Magical/Raidwide/Lethal）· 治疗之华尔兹", "[D3] P2 Hallowed Ray (Magical Raidwide / Lethal) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控（一运致命AOE交防守之桑巴）", "P2 Light Rampant (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 光之失控（Magical/Raidwide/Lethal）· 即兴表演", "[D3] P2 Light Rampant (Magical Raidwide / Lethal) - Improvisation")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 光之失控（Magical/Raidwide/Lethal）· 防守之桑巴", "[D3] P2 Light Rampant (Magical Raidwide / Lethal) - Shield Samba")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 绝对零度（转场狂暴致命AOE交治疗之华尔兹抬血）", "P2 Absolute Zero (Magical Raidwide / Lethal) - Curing Waltz (party heal) [intermission]")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 融合光波（Magical/Raidwide/Lethal）· 即兴表演", "[D3] P2 Junction (Magical Raidwide / Lethal) - Improvisation")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 融合光波（Magical/Raidwide/Lethal）· 防守之桑巴", "[D3] P2 Junction (Magical Raidwide / Lethal) - Shield Samba")
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 融合光波（Magical/Raidwide/Lethal）· 治疗之华尔兹", "[D3] P2 Junction (Magical Raidwide / Lethal) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 融合光波（光之泛滥结束致命AOE交防守之桑巴）", "P2 Junction (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
     }
 }

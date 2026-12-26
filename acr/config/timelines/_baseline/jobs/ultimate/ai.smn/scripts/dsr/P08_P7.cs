@@ -15,23 +15,23 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 263550, 271550);
 
         plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 十亿核爆剑（首轮致命全屏AOE交昏乱）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 昏乱 · 法系昏乱(魔法)", "[D4] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Addle - caster Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7_28063_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 三剑一体（高伤死刑交守护之光）", "P7 Trinity (Magical Tankbuster / High) - Radiant Aegis (personal shield) [tank swap]")
+        plan.OnMechanic("p7_28115_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 守护之光", "[D4] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Radiant Aegis")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p7_28115_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 十亿核爆剑（第二轮高伤全屏AOE交昏乱）", "P7 Gigaflare's Edge (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p7_29453_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P7 死亡轮回剑（Magical/Raidwide/Medium）· 昏乱 · 法系昏乱(魔法)", "[D4] P7 Akh Morn's Edge (Magical Raidwide / Medium) - Addle - caster Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 死亡轮回剑（最终致命连段交守护之光）", "P7 Akh Morn's Edge (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield) [tank swap, 6 hits]")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -977,9 +977,9 @@ public sealed class AuditRemediationRegressionTests
         Assert.True(AEAssist4.Jobs.Machinist.MachinistActions.Gauss.HasAreaDamageAt(AEAssist4.Jobs.Machinist.MachinistJobFacts.DoubleCheck));
     }
 
-    /// <summary>武僧义结金兰与钐镰客神秘环在队友已开启同职业团辅时不互相顶掉。</summary>
+    /// <summary>武僧义结金兰与钐镰客神秘环在队友已开启同职业团辅时不避让，照常施放自身团辅。</summary>
     [Fact]
-    public void MeleePartyBuffOverlap_MonkAndReaperHoldWhenAllyBuffActive()
+    public void MeleePartyBuffOverlap_MonkAndReaperDoNotHoldWhenAllyBuffActive()
     {
         var mnk = LoadFrozenRotation("MonkAI", "MonkAI.dll", out _);
         var mnkFrame = BuildFrame(
@@ -989,13 +989,13 @@ public sealed class AuditRemediationRegressionTests
             100,
             new JobGaugePayload(JobGaugeKind.Monk, 1, null)
             {
-                Monk = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+                Monk = new MonkGauge(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.Raptor, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
             },
             inCombat: true,
             statuses: [new StatusSnapshot(PlayerId, MonkJobFacts.BrotherhoodStatus, 2, 12_000, 1)]);
         var mnkOgcd = InvokeLane(mnk, ResolverLane.Ogcd, mnkFrame, new ResolverContext(1, default));
-        if (mnkOgcd.Outcome == ResolverOutcome.Execute)
-            Assert.NotEqual(MonkActions.Brotherhood.Key, mnkOgcd.Intent.ActionKey);
+        Assert.Equal(ResolverOutcome.Execute, mnkOgcd.Outcome);
+        Assert.Equal(MonkActions.Brotherhood.Key, mnkOgcd.Intent.ActionKey);
 
         var rpr = LoadFrozenRotation("ReaperAI", "ReaperAI.dll", out _);
         var rprFrame = BuildFrame(
@@ -1011,8 +1011,8 @@ public sealed class AuditRemediationRegressionTests
                 new StatusSnapshot(EnemyId, ReaperJobFacts.DeathsDesignStatus, PlayerId, 20_000, 1),
             ]);
         var rprOgcd = InvokeLane(rpr, ResolverLane.Ogcd, rprFrame, new ResolverContext(1, default));
-        if (rprOgcd.Outcome == ResolverOutcome.Execute)
-            Assert.NotEqual(ReaperActions.ArcaneCircle.Key, rprOgcd.Intent.ActionKey);
+        Assert.Equal(ResolverOutcome.Execute, rprOgcd.Outcome);
+        Assert.Equal(ReaperActions.ArcaneCircle.Key, rprOgcd.Intent.ActionKey);
     }
 
     /// <summary>青魔与驯兽师：同帧多条有效减伤保留最早命中时间，且 DutyState.None（野外/新月岛）下不清空已记录状态。</summary>

@@ -737,14 +737,9 @@ public sealed class TacticalActuationBridge
         var fromXZ = new Vector2(from.X, from.Z);
         var toXZ = new Vector2(to.X, to.Z);
         var landingToSec = _probeSampledSec + SafetyProbeHorizonSec;
-        if (_probeObjectiveBuilder is null)
-            return _probeDomain.ContainsWalkable(toXZ, _probeSampledSec)
-                && _probeDomain.ContainsWalkable(toXZ, landingToSec);
-
-        var raw = _probeObjectiveBuilder.MergedHazards;
+        var raw = _probeObjectiveBuilder is null ? ReadOnlySpan<HazardPrimitive>.Empty : _probeObjectiveBuilder.MergedHazards;
         if (raw.IsEmpty)
-            return _probeDomain.ContainsWalkable(toXZ, _probeSampledSec)
-                && _probeDomain.ContainsWalkable(toXZ, landingToSec);
+            return true; // ProbeDashCore 始终检查地形。
 
         return WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
             in _probeDomain,
@@ -770,16 +765,8 @@ public sealed class TacticalActuationBridge
         var fromXZ = new Vector2(from.X, from.Z);
         var toXZ = new Vector2(to.X, to.Z);
         var landingToSec = _probeSampledSec + SafetyProbeHorizonSec;
-        if (_probeObjectiveBuilder is null)
-            return _probeDomain.ContainsWalkable(toXZ, _probeSampledSec)
-                && _probeDomain.ContainsWalkable(toXZ, landingToSec);
-
-        var resolved = _probeObjectiveBuilder.ResolvedHazards;
+        var resolved = _probeObjectiveBuilder is null ? ReadOnlySpan<HazardPrimitive>.Empty : _probeObjectiveBuilder.ResolvedHazards;
         var future = _probePlannerRuntime is not null ? _probePlannerRuntime.LastFutureHazards : ReadOnlySpan<HazardPrimitive>.Empty;
-        if (resolved.IsEmpty && future.IsEmpty)
-            return _probeDomain.ContainsWalkable(toXZ, _probeSampledSec)
-                && _probeDomain.ContainsWalkable(toXZ, landingToSec);
-
         // 修复 P1 #5 与 Blink 豁免：直线滑行采用短穿越窗 + 1.5s 落点驻留窗，Blink 瞬移（缩地/回归）豁免中间段地面危险。
         return WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
             in _probeDomain,

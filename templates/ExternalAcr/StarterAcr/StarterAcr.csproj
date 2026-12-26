@@ -50,10 +50,16 @@
 
   <!-- Emit timeline-api.md & timeline-api.json when Timeline.Validator is built in AEAssistRepoRoot. -->
   <Target Name="GenerateTimelineApiDocs" AfterTargets="DeployToAEAssist"
+          Inputs="$(TargetPath);$(AEAssistRepoRoot)Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll"
+          Outputs="$([MSBuild]::EnsureTrailingSlash('$(AEAssistAcrRoot)'))$(AssemblyName)/timeline-api.json;$([MSBuild]::EnsureTrailingSlash('$(AEAssistAcrRoot)'))$(AssemblyName)/timeline-api.md"
           Condition="'$(AEAssistAcrRoot)' != '' And Exists('$(AEAssistRepoRoot)Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll')">
     <PropertyGroup>
       <_ApiAcrRoot>$([MSBuild]::EnsureTrailingSlash('$(AEAssistAcrRoot)').TrimEnd('\', '/'))</_ApiAcrRoot>
+      <_ApiOutDir>$(_ApiAcrRoot)\$(AssemblyName)\</_ApiOutDir>
     </PropertyGroup>
     <Exec Command="dotnet exec &quot;$(AEAssistRepoRoot)Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(_ApiAcrRoot)&quot; --acr &quot;$(AssemblyName)&quot;" />
+    <!-- Touch outputs so WriteIfChanged skips still satisfy MSBuild incremental up-to-date checks. -->
+    <Touch Files="$(_ApiOutDir)timeline-api.json;$(_ApiOutDir)timeline-api.md"
+           Condition="Exists('$(_ApiOutDir)timeline-api.json') And Exists('$(_ApiOutDir)timeline-api.md')" />
   </Target>
 </Project>

@@ -14,16 +14,21 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 185000, 193000);
 
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆炸（一运连环陷阱后致命多段交防守之桑巴）", "P1 Explosion (Magical Multi-Hit / Lethal) - Shield Samba (party mitigation) [4 hits]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 爆炸（Magical/MultiHit/Lethal）· 防守之桑巴 · 90s团减", "[D3] P1 Explosion (Magical MultiHit / Lethal) - Shield Samba - 90s party mit")
             .UseCommand("mit.party.shield_samba")
             .RetryUntilWindowEnd()
             .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P1 制裁之光 #1（致命全屏AOE交治疗之华尔兹抬血）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz")
+
+        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 制裁之光（Magical/Raidwide/Lethal）· 即兴表演", "[D3] P1 Light of Judgment (Magical Raidwide / Lethal) - Improvisation")
+            .UseCommand("mit.party.improvisation")
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P1 制裁之光 #2（二轮致命全屏交治疗之华尔兹抬血）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 制裁之光（Magical/Raidwide/Lethal）· 治疗之华尔兹", "[D3] P1 Light of Judgment (Magical Raidwide / Lethal) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
     }

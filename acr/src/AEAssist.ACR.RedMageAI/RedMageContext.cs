@@ -286,11 +286,6 @@ internal readonly ref struct RedMageContext
 
     public bool EmboldenReady => !IsPrecombatGcd && !Frame.BurstDisabled && Level >= EmboldenLevel && RedMagePolicy.Ready(Frame, Embolden);
 
-    public bool WaitForAllyEmbolden =>
-        !IsPrecombatGcd
-        && !Frame.BurstDisabled
-        && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, EmboldenPartyStatus, EmboldenReady ? 0 : EmboldenCdMs);
-
     public bool Sustained => !IsPrecombatGcd && TrackerSnapshot.IsSustained(Frame);
     public bool ThirdBlade => ManaStacks >= ManaStacksCap;
     public bool SecondBlade => ManaStacks == 2 && (Combo == Zwerchhau.CanonicalId || Combo == EnchantedZwerchhau.CanonicalId);
@@ -301,7 +296,6 @@ internal readonly ref struct RedMageContext
         && SecondBlade
         && EmboldenReady
         && !HoldDungeonBurst
-        && !WaitForAllyEmbolden
         && !TimelineBurstHold
         && !DowntimeBurstHold
         && FightRemainingMs > 8_000;
@@ -334,8 +328,7 @@ internal readonly ref struct RedMageContext
                 && Math.Max(WhiteMana, BlackMana) >= (int)Math.Round(RedMageTuning.Active.ManaficationHighManaMax);
             var recoverAfterFinisher = IsRepeatBurstWindow && !InCombo && EmboldenLeftMs > 0;
             var paired = PairedWindow;
-            return ((!IsRepeatBurstWindow && !InCombo && !manaHigh) || paired || recoverAfterFinisher)
-                && (!WaitForAllyEmbolden || paired || recoverAfterFinisher);
+            return (!IsRepeatBurstWindow && !InCombo && !manaHigh) || paired || recoverAfterFinisher;
         }
     }
 

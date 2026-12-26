@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/AEAssist4/Config/loc/**'
+      - 'src/AEAssist4/**/*.cs'
       - 'acr/src/**/loc/**'
       - 'templates/**/loc/**'
       - 'tools/check-ui-copy*.mjs'

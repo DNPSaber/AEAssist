@@ -12,22 +12,18 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 49_355, 57_355);
         plan.AllowBurstWindow("p2", 109_355, 129_355);
 
-        plan.OnMechanic("p2", "p2_9917_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 热离子光束（全屏分摊高伤交神秘纹）", "P2 Thermionic Beam (Magical Raidwide / High) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_9909_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 巴哈姆特之爪 #2（物理死刑交牵制）", "P2 Bahamut's Claw (Physical Tankbuster / Low) - Feint (party physical mitigation) [5 hits]")
+        plan.OnMechanic("p2", "p2_9910_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 凶鸟尖喙（物理）· 牵制错峰", "[D1] P2 Ravensbeak (Physical) - Feint (staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2", "p2_9910_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 凶鸟尖喙（高伤死刑交神秘纹）", "P2 Ravensbeak (Physical Tankbuster / High) - Arcane Crest (personal shield) [tank swap]")
-            .UseCommand("mit.self.arcane_crest")
+        plan.OnMechanic("p2", "p2_9909_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 巴哈姆特之爪（物理）· 牵制错峰", "[D2] P2 Bahamut's Claw (Physical) - Feint (staggered)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -8,10 +8,11 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-
-        plan.OnMechanic("p1-end_9921_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 退场月华冲（奈尔落地高伤死刑开复仇）", "P1 Dalamud Dive (Physical Tankbuster / High) - Damnation (major personal mitigation) [post-retarget]")
-            .UseCommand("mit.self.vengeance")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1-end", "p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1-END 天崩地裂（Magical/Raidwide/High）· 摆脱群盾", "[ST] P1-END Heavensfall (Magical Raidwide / High) - Shake It Off (party shield)")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

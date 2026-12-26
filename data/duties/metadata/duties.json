@@ -159,7 +159,7 @@
       "localizedNames": {
         "zh": "妖星乱舞绝境战",
         "en": "Dancing Mad (Ultimate)",
-        "ja": "çµ¶å¦\u0096æ\u0098\u009Fä¹±è\u0088\u009E",
+        "ja": "çµ¶å¦æä¹±è",
         "de": "Tanzender Wahn (fatal)",
         "fr": "Danse dÃ©mente (fatal)"
       },
@@ -2947,7 +2947,7 @@
       "localizedNames": {
         "zh": "艳翼蛇鸟歼殛战",
         "en": "Worqor Lar Dor (Extreme)",
-        "ja": "æ¥µã\u0083´ã\u0082¡ã\u0083ªã\u0082¬ã\u0083«ã\u0083\u009Eã\u0083³ã\u0083\u0080è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã´ã¡ãªã¬ã«ãã³ãè¨æ»æ¦",
         "de": "Gok Tajaal - Valigarmanda",
         "fr": "Worqor Lar Dor (extrÃªme)"
       },
@@ -3038,9 +3038,9 @@
       "localizedNames": {
         "zh": "佐拉加歼殛战",
         "en": "Everkeep (Extreme)",
-        "ja": "æ¥µã\u0082¾ã\u0083©ã\u0083¼ã\u0082¸ã\u0083£è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã¾ã©ã¼ã¸ã£è¨æ»æ¦",
         "de": "Gok Tajaal - Zoraal Ja",
-        "fr": "Le Pinacle de l'Ã\u0089ternitÃ© (extrÃªme)"
+        "fr": "Le Pinacle de l'ÃternitÃ© (extrÃªme)"
       },
       "contentType": "Trial",
       "partySize": 8,
@@ -3088,7 +3088,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 轻量级1",
         "en": "AAC Light-heavyweight M1 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A1",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã©ã¤ãããã¼ç´1",
         "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R1 (episch)",
         "fr": "Poids mi-lourds CCA - match 1 (sadique)"
       },
@@ -3113,7 +3113,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 轻量级2",
         "en": "AAC Light-heavyweight M2 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A2",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã©ã¤ãããã¼ç´2",
         "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R2 (episch)",
         "fr": "Poids mi-lourds CCA - match 2 (sadique)"
       },
@@ -3138,7 +3138,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 轻量级3",
         "en": "AAC Light-heavyweight M3 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A3",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã©ã¤ãããã¼ç´3",
         "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R3 (episch)",
         "fr": "Poids mi-lourds CCA - match 3 (sadique)"
       },
@@ -3163,7 +3163,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 轻量级4",
         "en": "AAC Light-heavyweight M4 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A4",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã©ã¤ãããã¼ç´4",
         "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R4 (episch)",
         "fr": "Poids mi-lourds CCA - match 4 (sadique)"
       },
@@ -3188,7 +3188,7 @@
       "localizedNames": {
         "zh": "暗黑之云诛灭战",
         "en": "the Cloud of Darkness (Chaotic)",
-        "ja": "æ»\u0085æ\u009A\u0097é\u0097\u0087ã\u0081®é\u009B²æ¿\u0080é\u0097\u0098æ\u0088¦",
+        "ja": "æ»æéã®é²æ¿éæ¦",
         "de": "Die Wolke der Dunkelheit (chaotisch)",
         "fr": "La Tour de TÃ©nÃ¨bres (chaotique)"
       },
@@ -3238,7 +3238,7 @@
       "localizedNames": {
         "zh": "永恒女王忆想歼灭战",
         "en": "the Minstrel's Ballad: Sphene's Burden",
-        "ja": "æ¥µã\u0082¨ã\u0082¿ã\u0083¼ã\u0083\u008Aã\u0083«ã\u0082¯ã\u0082¤ã\u0083¼ã\u0083³è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã¨ã¿ã¼ãã«ã¯ã¤ã¼ã³è¨æ»æ¦",
         "de": "Gok Tajaal - Ewige KÃ¶nigin",
         "fr": "Interphos (extrÃªme)"
       },
@@ -3304,7 +3304,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 中量级1",
         "en": "AAC Cruiserweight M1 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A1",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã¯ã«ã¼ã¶ã¼ç´1",
         "de": "Arkadion - Schwergewicht R1 (episch)",
         "fr": "Poids lourds-lÃ©gers CCA - match 1 (sadique)"
       },
@@ -3329,7 +3329,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 中量级2",
         "en": "AAC Cruiserweight M2 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A2",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã¯ã«ã¼ã¶ã¼ç´2",
         "de": "Arkadion - Schwergewicht R2 (episch)",
         "fr": "Poids lourds-lÃ©gers CCA - match 2 (sadique)"
       },
@@ -3354,7 +3354,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 中量级3",
         "en": "AAC Cruiserweight M3 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A3",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã¯ã«ã¼ã¶ã¼ç´3",
         "de": "Arkadion - Schwergewicht R3 (episch)",
         "fr": "Poids lourds-lÃ©gers CCA - match 3 (sadique)"
       },
@@ -3379,7 +3379,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 中量级4",
         "en": "AAC Cruiserweight M4 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A4",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ã¯ã«ã¼ã¶ã¼ç´4",
         "de": "Arkadion - Schwergewicht R4 (episch)",
         "fr": "Poids lourds-lÃ©gers CCA - match 4 (sadique)"
       },
@@ -3445,7 +3445,7 @@
       "localizedNames": {
         "zh": "泽莲尼娅歼殛战",
         "en": "Recollection (Extreme)",
-        "ja": "æ¥µã\u0082¼ã\u0083¬ã\u0083\u008Bã\u0082¢è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã¼ã¬ãã¢è¨æ»æ¦",
         "de": "Gok Tajaal - Zelenia",
         "fr": "Le Sanctuaire du Serment (extrÃªme)"
       },
@@ -3786,7 +3786,7 @@
       "localizedNames": {
         "zh": "永远之暗悲惶歼灭战",
         "en": "the Minstrel's Ballad: Necron's Embrace",
-        "ja": "æ¥µæ°¸é\u0081\u00A0ã\u0081®é\u0097\u0087è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µæ°¸é ã®éè¨æ»æ¦",
         "de": "Gok Tajaal - Das Ewige Dunkel",
         "fr": "La NÃ©cropole intemporelle (extrÃªme)"
       },
@@ -3861,9 +3861,9 @@
       "localizedNames": {
         "zh": "护锁刃龙上位狩猎战",
         "en": "the Windward Wilds (Extreme)",
-        "ja": "æ¥µè­·ç«\u009Cã\u0082¢ã\u0083«ã\u0082·ã\u0083¥ã\u0083\u0099ã\u0083«ã\u0083\u0089ç\u008B©ç\u008C\u009Fæ\u0088¦",
+        "ja": "æ¥µè­·ç«ã¢ã«ã·ã¥ãã«ãç©çæ¦",
         "de": "Jagd auf WÃ¤chter-Arkveld (schwer)",
-        "fr": "Chasse Ã\u00A0 l'Arkveld Gardien (extrÃªme)"
+        "fr": "Chasse Ã  l'Arkveld Gardien (extrÃªme)"
       },
       "contentType": "Trial",
       "partySize": 8,
@@ -3886,7 +3886,7 @@
       "localizedNames": {
         "zh": "格莱杨拉波尔歼殛战",
         "en": "Hell on Rails (Extreme)",
-        "ja": "æ¥µã\u0082°ã\u0083©ã\u0082·ã\u0083£ã\u0083©ã\u0083\u009Cã\u0083©ã\u0082¹è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã°ã©ã·ã£ã©ãã©ã¹è¨æ»æ¦",
         "de": "Gok Tajaal - Doomtrain",
         "fr": "Le Convoi malÃ©fique (extrÃªme)"
       },
@@ -3911,7 +3911,7 @@
       "localizedNames": {
         "zh": "卓异的悲寂深想战",
         "en": "the Final Verse (Quantum)",
-        "ja": "è©©æ\u0083³ã\u0082¨ã\u0083\u009Fã\u0083\u008Dã\u0083³ã\u0083\u0088ã\u0082°ã\u0083ªã\u0083¼ã\u0083\u0095è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "è©©æ³ã¨ããã³ãã°ãªã¼ãè¨æ»æ¦",
         "de": "Eminente Trauer (variabel)",
         "fr": "Le Verset final (quantique)"
       },
@@ -3986,7 +3986,7 @@
       "localizedNames": {
         "zh": "异闻商客奇谭",
         "en": "Another Merchant's Tale",
-        "ja": "ã\u0082¢ã\u0083\u008Aã\u0082¶ã\u0083¼ã\u0083\u0080ã\u0083³ã\u0082¸ã\u0083§ã\u0083³ ç\u0095°è\u0081\u009Eå\u0095\u0086å®¢ç\u0089©èª\u009E",
+        "ja": "ã¢ãã¶ã¼ãã³ã¸ã§ã³ ç°èåå®¢ç©èª",
         "de": "Des HÃ¤ndlers kuriose LiebesmÃ¼h",
         "fr": "Contes du Camelot annexes - Donjon alternatif"
       },
@@ -4011,7 +4011,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 重量级1",
         "en": "AAC Heavyweight M1 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A1",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ããã¼ç´1",
         "de": "Arkadion - Superschwergewicht R1 (episch)",
         "fr": "Poids lourds CCA - match 1 (sadique)"
       },
@@ -4036,13 +4036,38 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 重量级2",
         "en": "AAC Heavyweight M2 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A2",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ããã¼ç´2",
         "de": "Arkadion - Superschwergewicht R2 (episch)",
         "fr": "Poids lourds CCA - match 2 (sadique)"
       },
       "contentType": "Raid",
       "partySize": 8,
       "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m11n",
+      "territoryId": 1324,
+      "contentFinderConditionId": 1072,
+      "name": "AAC Heavyweight M3",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 重量级3",
+        "en": "AAC Heavyweight M3",
+        "ja": "至天の座アルカディア：ヘビー級3",
+        "de": "Arkadion - Superschwergewicht R3",
+        "fr": "Poids lourds CCA - match 3"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
       "defaultArena": {
         "shape": 2,
         "centerX": 100,
@@ -4061,7 +4086,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 重量级3",
         "en": "AAC Heavyweight M3 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A3",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ããã¼ç´3",
         "de": "Arkadion - Superschwergewicht R3 (episch)",
         "fr": "Poids lourds CCA - match 3 (sadique)"
       },
@@ -4086,7 +4111,7 @@
       "localizedNames": {
         "zh": "阿卡狄亚零式登天斗技场 重量级4",
         "en": "AAC Heavyweight M4 (Savage)",
-        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A4",
+        "ja": "è³å¤©ã®åº§ã¢ã«ã«ãã£ã¢é¶å¼ï¼ããã¼ç´4",
         "de": "Arkadion - Superschwergewicht R4 (episch)",
         "fr": "Poids lourds CCA - match 4 (sadique)"
       },
@@ -4211,7 +4236,7 @@
       "localizedNames": {
         "zh": "恩欧歼殛战",
         "en": "the Unmaking (Extreme)",
-        "ja": "æ¥µã\u0082¨ã\u0083\u008Cã\u0082ªã\u0083¼è¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "æ¥µã¨ããªã¼è¨æ»æ¦",
         "de": "Gok Tajaal - Enuo",
         "fr": "L'AnticrÃ©ation (extrÃªme)"
       },
@@ -4277,7 +4302,7 @@
       "localizedNames": {
         "zh": "神龙幻巧战",
         "en": "Shinryu's Domain (Unreal)",
-        "ja": "å¹»ç¥\u009Eé¾\u008Dè¨\u008Eæ»\u0085æ\u0088¦",
+        "ja": "å¹»ç¥é¾è¨æ»æ¦",
         "de": "TraumprÃ¼fung - Heldenlied von Shinryu",
         "fr": "Le domaine de Shinryu (irrÃ©el)"
       },
@@ -4293,6 +4318,3839 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "t_enuo_1361",
+      "territoryId": 1361,
+      "contentFinderConditionId": 1115,
+      "name": "The Unmaking",
+      "localizedNames": {
+        "zh": "恩欧歼灭战",
+        "en": "The Unmaking",
+        "ja": "エネオー討滅戦",
+        "de": "Zel Tajaal - Enuo",
+        "fr": "L'Anticréation"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d15wandererspalace",
+      "territoryId": 159,
+      "contentFinderConditionId": 10,
+      "name": "The Wanderer's Palace",
+      "localizedNames": {
+        "zh": "神灵圣域放浪神古神殿",
+        "en": "The Wanderer's Palace",
+        "ja": "旅神聖域 ワンダラーパレス",
+        "de": "Palast des Wanderers",
+        "fr": "Le Palais du Vagabond"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d16amdapor",
+      "territoryId": 167,
+      "contentFinderConditionId": 14,
+      "name": "Amdapor Keep",
+      "localizedNames": {
+        "zh": "邪教驻地无限城古堡",
+        "en": "Amdapor Keep",
+        "ja": "邪教排撃 古城アムダプール",
+        "de": "Die Ruinen von Amdapor",
+        "fr": "Le Château d'Amdapor"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d17pharossirius",
+      "territoryId": 160,
+      "contentFinderConditionId": 17,
+      "name": "Pharos Sirius",
+      "localizedNames": {
+        "zh": "领航明灯天狼星灯塔",
+        "en": "Pharos Sirius",
+        "ja": "怪鳥巨塔 シリウス大灯台",
+        "de": "Pharos Sirius",
+        "fr": "Le Phare de Sirius"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d19haukkemanorhard",
+      "territoryId": 350,
+      "contentFinderConditionId": 19,
+      "name": "Haukke Manor (Hard)",
+      "localizedNames": {
+        "zh": "恶灵府邸静语庄园",
+        "en": "Haukke Manor (Hard)",
+        "ja": "妖異屋敷 ハウケタ御用邸 (Hard)",
+        "de": "Haukke-Herrenhaus (schwer)",
+        "fr": "Le Manoir des Haukke (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d22brayfloxslongstophard",
+      "territoryId": 362,
+      "contentFinderConditionId": 20,
+      "name": "Brayflox's Longstop (Hard)",
+      "localizedNames": {
+        "zh": "纷争要地布雷福洛克斯野营地",
+        "en": "Brayflox's Longstop (Hard)",
+        "ja": "盟友支援 ブレイフロクスの野営地 (Hard)",
+        "de": "Brüllvolx' Langrast (schwer)",
+        "fr": "Le Bivouac de Brayflox (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d21halatalihard",
+      "territoryId": 360,
+      "contentFinderConditionId": 21,
+      "name": "Halatali (Hard)",
+      "localizedNames": {
+        "zh": "剑斗领域日影地修炼所",
+        "en": "Halatali (Hard)",
+        "ja": "剣闘領域 ハラタリ修練所 (Hard)",
+        "de": "Halatali (schwer)",
+        "fr": "Halatali (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d20lostcityofamdapor",
+      "territoryId": 363,
+      "contentFinderConditionId": 22,
+      "name": "The Lost City of Amdapor",
+      "localizedNames": {
+        "zh": "腐坏遗迹无限城市街古迹",
+        "en": "The Lost City of Amdapor",
+        "ja": "腐敗遺跡 古アムダプール市街",
+        "de": "Historisches Amdapor",
+        "fr": "Les Vestiges de la cité d'Amdapor"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d23hullbreakerisle",
+      "territoryId": 361,
+      "contentFinderConditionId": 23,
+      "name": "Hullbreaker Isle",
+      "localizedNames": {
+        "zh": "财宝传说破舰岛",
+        "en": "Hullbreaker Isle",
+        "ja": "財宝伝説 ハルブレーカー・アイル",
+        "de": "Schiffbrecher-Insel",
+        "fr": "L'Île de Crèvecarène"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d24tamtaradeepcrofthard",
+      "territoryId": 373,
+      "contentFinderConditionId": 24,
+      "name": "The Tam-Tara Deepcroft (Hard)",
+      "localizedNames": {
+        "zh": "惨剧灵殿塔姆·塔拉墓园",
+        "en": "The Tam-Tara Deepcroft (Hard)",
+        "ja": "惨劇霊殿 タムタラの墓所 (Hard)",
+        "de": "Totenacker Tam-Tara (schwer)",
+        "fr": "L'Hypogée de Tam-Tara (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d25stonevigilhard",
+      "territoryId": 365,
+      "contentFinderConditionId": 25,
+      "name": "The Stone Vigil (Hard)",
+      "localizedNames": {
+        "zh": "激战城塞石卫塔",
+        "en": "The Stone Vigil (Hard)",
+        "ja": "城塞奪回 ストーンヴィジル (Hard)",
+        "de": "Steinerne Wacht (schwer)",
+        "fr": "Le Vigile de Pierre (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d28sunkentempleofqarnhard",
+      "territoryId": 367,
+      "contentFinderConditionId": 26,
+      "name": "The Sunken Temple of Qarn (Hard)",
+      "localizedNames": {
+        "zh": "苏醒遗迹喀恩埋没圣堂",
+        "en": "The Sunken Temple of Qarn (Hard)",
+        "ja": "遺跡救援 カルン埋没寺院 (Hard)",
+        "de": "Versunkener Tempel von Qarn (schwer)",
+        "fr": "Le Temple enseveli de Qarn (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d27sastashahard",
+      "territoryId": 387,
+      "contentFinderConditionId": 28,
+      "name": "Sastasha (Hard)",
+      "localizedNames": {
+        "zh": "逆转要害沙斯塔夏溶洞",
+        "en": "Sastasha (Hard)",
+        "ja": "逆襲要害 サスタシャ浸食洞 (Hard)",
+        "de": "Sastasha (schwer)",
+        "fr": "Sastasha (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d31amdaporkeephard",
+      "territoryId": 189,
+      "contentFinderConditionId": 29,
+      "name": "Amdapor Keep (Hard)",
+      "localizedNames": {
+        "zh": "邪念妖地无限城古堡",
+        "en": "Amdapor Keep (Hard)",
+        "ja": "邪念排撃 古城アムダプール (Hard)",
+        "de": "Die Ruinen von Amdapor (schwer)",
+        "fr": "Le Château d'Amdapor (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d30wandererspalacehard",
+      "territoryId": 188,
+      "contentFinderConditionId": 30,
+      "name": "The Wanderer's Palace (Hard)",
+      "localizedNames": {
+        "zh": "武装圣域放浪神古神殿",
+        "en": "The Wanderer's Palace (Hard)",
+        "ja": "武装聖域 ワンダラーパレス (Hard)",
+        "de": "Palast des Wanderers (schwer)",
+        "fr": "Le Palais du Vagabond (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d07neverreap",
+      "territoryId": 420,
+      "contentFinderConditionId": 33,
+      "name": "Neverreap",
+      "localizedNames": {
+        "zh": "空中神域不获岛",
+        "en": "Neverreap",
+        "ja": "神域浮島 ネバーリープ",
+        "de": "Nimmerreich",
+        "fr": "Nalloncques"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d08fractalcontinuum",
+      "territoryId": 430,
+      "contentFinderConditionId": 35,
+      "name": "The Fractal Continuum",
+      "localizedNames": {
+        "zh": "博物战舰无限回廊",
+        "en": "The Fractal Continuum",
+        "ja": "博物戦艦 フラクタル・コンティニアム",
+        "de": "Die Fraktal-Kontinuum",
+        "fr": "Le Continuum fractal"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d10pharossiriushard",
+      "territoryId": 510,
+      "contentFinderConditionId": 40,
+      "name": "Pharos Sirius (Hard)",
+      "localizedNames": {
+        "zh": "地脉灵灯天狼星灯塔",
+        "en": "Pharos Sirius (Hard)",
+        "ja": "制圧巨塔 シリウス大灯台 (Hard)",
+        "de": "Pharos Sirius (schwer)",
+        "fr": "Le Phare de Sirius (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d09saintmociannesarboretum",
+      "territoryId": 511,
+      "contentFinderConditionId": 41,
+      "name": "Saint Mocianne's Arboretum",
+      "localizedNames": {
+        "zh": "草木庭园圣茉夏娜植物园",
+        "en": "Saint Mocianne's Arboretum",
+        "ja": "草木庭園 聖モシャーヌ植物園",
+        "de": "Sankt Mocianne-Arboretum",
+        "fr": "L'Arboretum Sainte-Mocianne"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t05ifrith",
+      "territoryId": 292,
+      "contentFinderConditionId": 59,
+      "name": "The Bowl of Embers (Hard)",
+      "localizedNames": {
+        "zh": "伊弗利特歼灭战",
+        "en": "The Bowl of Embers (Hard)",
+        "ja": "真イフリート討滅戦",
+        "de": "Götterdämmerung - Ifrit",
+        "fr": "Le Cratère des tisons (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07titanh",
+      "territoryId": 293,
+      "contentFinderConditionId": 60,
+      "name": "The Navel (Hard)",
+      "localizedNames": {
+        "zh": "泰坦歼灭战",
+        "en": "The Navel (Hard)",
+        "ja": "真タイタン討滅戦",
+        "de": "Götterdämmerung - Titan",
+        "fr": "Le Nombril (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06garudah",
+      "territoryId": 294,
+      "contentFinderConditionId": 61,
+      "name": "The Howling Eye (Hard)",
+      "localizedNames": {
+        "zh": "迦楼罗歼灭战",
+        "en": "The Howling Eye (Hard)",
+        "ja": "真ガルーダ討滅戦",
+        "de": "Götterdämmerung - Garuda",
+        "fr": "Hurlœil (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t08thornmarchh",
+      "territoryId": 1067,
+      "contentFinderConditionId": 66,
+      "name": "Thornmarch (Hard)",
+      "localizedNames": {
+        "zh": "莫古力贤王歼灭战",
+        "en": "Thornmarch (Hard)",
+        "ja": "善王モグル・モグXII世討滅戦",
+        "de": "Königliche Konfrontation (schwer)",
+        "fr": "La Lisière de ronces (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t09whorleaterh",
+      "territoryId": 281,
+      "contentFinderConditionId": 72,
+      "name": "The Whorleater (Hard)",
+      "localizedNames": {
+        "zh": "利维亚桑歼灭战",
+        "en": "The Whorleater (Hard)",
+        "ja": "真リヴァイアサン討滅戦",
+        "de": "Götterdämmerung - Leviathan",
+        "fr": "Le Briseur de marées (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t14chimera",
+      "territoryId": 368,
+      "contentFinderConditionId": 74,
+      "name": "A Relic Reborn: the Chimera",
+      "localizedNames": {
+        "zh": "死化奇美拉讨伐战",
+        "en": "A Relic Reborn: the Chimera",
+        "ja": "ドルムキマイラ討伐戦",
+        "de": "Kampf gegen die Dhorme-Chimära",
+        "fr": "La chimère dhorme du Coerthas"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t15hydra",
+      "territoryId": 369,
+      "contentFinderConditionId": 75,
+      "name": "A Relic Reborn: the Hydra",
+      "localizedNames": {
+        "zh": "海德拉讨伐战",
+        "en": "A Relic Reborn: the Hydra",
+        "ja": "ハイドラ討伐戦",
+        "de": "Kampf gegen die Hydra",
+        "fr": "L'hydre d'Halatali"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t16gilgamesh",
+      "territoryId": 366,
+      "contentFinderConditionId": 76,
+      "name": "Battle on the Big Bridge",
+      "localizedNames": {
+        "zh": "大桥上的决斗",
+        "en": "Battle on the Big Bridge",
+        "ja": "ギルガメッシュ討伐戦",
+        "de": "Duell auf der großen Brücke",
+        "fr": "Affrontement sur le grand pont"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t10ramuhh",
+      "territoryId": 374,
+      "contentFinderConditionId": 77,
+      "name": "The Striking Tree (Hard)",
+      "localizedNames": {
+        "zh": "拉姆歼灭战",
+        "en": "The Striking Tree (Hard)",
+        "ja": "真ラムウ討滅戦",
+        "de": "Götterdämmerung - Ramuh",
+        "fr": "L'Arbre du jugement (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t11shivah",
+      "territoryId": 377,
+      "contentFinderConditionId": 79,
+      "name": "The Akh Afah Amphitheatre (Hard)",
+      "localizedNames": {
+        "zh": "希瓦歼灭战",
+        "en": "The Akh Afah Amphitheatre (Hard)",
+        "ja": "真シヴァ討滅戦",
+        "de": "Götterdämmerung - Shiva",
+        "fr": "L'Amphithéâtre d'Akh Afah (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t13ultrostyphon",
+      "territoryId": 142,
+      "contentFinderConditionId": 81,
+      "name": "The Dragon's Neck",
+      "localizedNames": {
+        "zh": "艾玛吉娜杯斗技大会决赛",
+        "en": "The Dragon's Neck",
+        "ja": "アマジナ杯闘技会決勝戦",
+        "de": "Das Drachenhals-Kolosseum",
+        "fr": "Le Col du dragon"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t18urthsfount",
+      "territoryId": 394,
+      "contentFinderConditionId": 82,
+      "name": "Urth's Fount",
+      "localizedNames": {
+        "zh": "奥丁歼灭战",
+        "en": "Urth's Fount",
+        "ja": "闘神オーディン討滅戦",
+        "de": "Jenseits Urths Quelle",
+        "fr": "La Fontaine d'Urth"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t12nabriales",
+      "territoryId": 426,
+      "contentFinderConditionId": 84,
+      "name": "The Chrysalis",
+      "localizedNames": {
+        "zh": "那布里亚勒斯讨伐战",
+        "en": "The Chrysalis",
+        "ja": "アシエン・ナプリアレス討伐戦",
+        "de": "Chrysalis",
+        "fr": "La Chrysalide"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t17bigkeep",
+      "territoryId": 396,
+      "contentFinderConditionId": 85,
+      "name": "Battle in the Big Keep",
+      "localizedNames": {
+        "zh": "无限城的死斗",
+        "en": "Battle in the Big Keep",
+        "ja": "真ギルガメッシュ討滅戦",
+        "de": "Revanche in den Ruinen",
+        "fr": "Revanche au vieux château"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t01ravana",
+      "territoryId": 432,
+      "contentFinderConditionId": 86,
+      "name": "Thok ast Thok (Hard)",
+      "localizedNames": {
+        "zh": "罗波那歼灭战",
+        "en": "Thok ast Thok (Hard)",
+        "ja": "真ラーヴァナ討滅戦",
+        "de": "Götterdämmerung - Ravana",
+        "fr": "Thok ast Thok (brutal)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t03thordan",
+      "territoryId": 437,
+      "contentFinderConditionId": 90,
+      "name": "The Singularity Reactor",
+      "localizedNames": {
+        "zh": "圆桌骑士歼灭战",
+        "en": "The Singularity Reactor",
+        "ja": "ナイツ・オブ・ラウンド討滅戦",
+        "de": "Singularitäts-Reaktor",
+        "fr": "Le Réacteur de singularité"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a10trash1",
+      "territoryId": 174,
+      "contentFinderConditionId": 92,
+      "name": "The Labyrinth of the Ancients",
+      "localizedNames": {
+        "zh": "水晶塔 古代人迷宫",
+        "en": "The Labyrinth of the Ancients",
+        "ja": "クリスタルタワー：古代の民の迷宮",
+        "de": "Kristallturm - Das Labyrinth der Alten",
+        "fr": "La Tour de Cristal - Dédale antique"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a20trash1",
+      "territoryId": 372,
+      "contentFinderConditionId": 102,
+      "name": "Syrcus Tower",
+      "localizedNames": {
+        "zh": "水晶塔 希尔科斯塔",
+        "en": "Syrcus Tower",
+        "ja": "クリスタルタワー：シルクスの塔",
+        "de": "Kristallturm - Der Syrcus-Turm",
+        "fr": "La Tour de Cristal - Tour de Syrcus"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a1nfaust",
+      "territoryId": 442,
+      "contentFinderConditionId": 112,
+      "name": "Alexander - The Fist of the Father",
+      "localizedNames": {
+        "zh": "亚历山大机神城 启动之章1",
+        "en": "Alexander - The Fist of the Father",
+        "ja": "機工城アレキサンダー：起動編1",
+        "de": "Alexander - Faust des Vaters",
+        "fr": "Alexander - Le Poing du Père"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a2ngobwalkers",
+      "territoryId": 443,
+      "contentFinderConditionId": 113,
+      "name": "Alexander - The Cuff of the Father",
+      "localizedNames": {
+        "zh": "亚历山大机神城 启动之章2",
+        "en": "Alexander - The Cuff of the Father",
+        "ja": "機工城アレキサンダー：起動編2",
+        "de": "Alexander - Elle des Vaters",
+        "fr": "Alexander - Le Poignet du Père"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a3nlivingliquid",
+      "territoryId": 444,
+      "contentFinderConditionId": 114,
+      "name": "Alexander - The Arm of the Father",
+      "localizedNames": {
+        "zh": "亚历山大机神城 启动之章3",
+        "en": "Alexander - The Arm of the Father",
+        "ja": "機工城アレキサンダー：起動編3",
+        "de": "Alexander - Arm des Vaters",
+        "fr": "Alexander - Le Bras du Père"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a4nmanipulator",
+      "territoryId": 445,
+      "contentFinderConditionId": 115,
+      "name": "Alexander - The Burden of the Father",
+      "localizedNames": {
+        "zh": "亚历山大机神城 启动之章4",
+        "en": "Alexander - The Burden of the Father",
+        "ja": "機工城アレキサンダー：起動編4",
+        "de": "Alexander - Last des Vaters",
+        "fr": "Alexander - Le Fardeau du Père"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t04sephirot",
+      "territoryId": 517,
+      "contentFinderConditionId": 134,
+      "name": "Containment Bay S1T7",
+      "localizedNames": {
+        "zh": "萨菲洛特歼灭战",
+        "en": "Containment Bay S1T7",
+        "ja": "魔神セフィロト討滅戦",
+        "de": "Götterdämmerung - Sephirot",
+        "fr": "Unité de contention S1P7"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a5nratfinxtwinkledinks",
+      "territoryId": 520,
+      "contentFinderConditionId": 136,
+      "name": "Alexander - The Fist of the Son",
+      "localizedNames": {
+        "zh": "亚历山大机神城 律动之章1",
+        "en": "Alexander - The Fist of the Son",
+        "ja": "機工城アレキサンダー：律動編1",
+        "de": "Alexander - Faust des Sohnes",
+        "fr": "Alexander - Le Poing du Fils"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a6nblaster",
+      "territoryId": 521,
+      "contentFinderConditionId": 137,
+      "name": "Alexander - The Cuff of the Son",
+      "localizedNames": {
+        "zh": "亚历山大机神城 律动之章2",
+        "en": "Alexander - The Cuff of the Son",
+        "ja": "機工城アレキサンダー：律動編2",
+        "de": "Alexander - Elle des Sohnes",
+        "fr": "Alexander - Le Poignet du Fils"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a7nquickthinx",
+      "territoryId": 522,
+      "contentFinderConditionId": 138,
+      "name": "Alexander - The Arm of the Son",
+      "localizedNames": {
+        "zh": "亚历山大机神城 律动之章3",
+        "en": "Alexander - The Arm of the Son",
+        "ja": "機工城アレキサンダー：律動編3",
+        "de": "Alexander - Arm des Sohnes",
+        "fr": "Alexander - Le Bras du Fils"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a8nbrutejustice",
+      "territoryId": 523,
+      "contentFinderConditionId": 139,
+      "name": "Alexander - The Burden of the Son",
+      "localizedNames": {
+        "zh": "亚历山大机神城 律动之章4",
+        "en": "Alexander - The Burden of the Son",
+        "ja": "機工城アレキサンダー：律動編4",
+        "de": "Alexander - Last des Sohnes",
+        "fr": "Alexander - Le Fardeau du Fils"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d12lostcityofamdaporhard",
+      "territoryId": 519,
+      "contentFinderConditionId": 140,
+      "name": "The Lost City of Amdapor (Hard)",
+      "localizedNames": {
+        "zh": "神圣遗迹无限城市街古迹",
+        "en": "The Lost City of Amdapor (Hard)",
+        "ja": "神聖遺跡 古アムダプール市街 (Hard)",
+        "de": "Historisches Amdapor (schwer)",
+        "fr": "Les Vestiges de la cité d'Amdapor (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a21arachneeve",
+      "territoryId": 556,
+      "contentFinderConditionId": 168,
+      "name": "The Weeping City of Mhach",
+      "localizedNames": {
+        "zh": "禁忌城邦玛哈",
+        "en": "The Weeping City of Mhach",
+        "ja": "禁忌都市マハ",
+        "de": "Die Stadt der Tränen",
+        "fr": "La Cité défendue de Mhach"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t05nidhogg",
+      "territoryId": 559,
+      "contentFinderConditionId": 169,
+      "name": "The Final Steps of Faith",
+      "localizedNames": {
+        "zh": "尼德霍格征龙战",
+        "en": "The Final Steps of Faith",
+        "ja": "ニーズヘッグ征竜戦",
+        "de": "Der letzte Schicksalsweg",
+        "fr": "La Dernière avancée de la Foi"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d14hullbreakerislehard",
+      "territoryId": 557,
+      "contentFinderConditionId": 172,
+      "name": "Hullbreaker Isle (Hard)",
+      "localizedNames": {
+        "zh": "黑涡传说破舰岛",
+        "en": "Hullbreaker Isle (Hard)",
+        "ja": "黒渦伝説 ハルブレーカー・アイル (Hard)",
+        "de": "Schiffbrecher-Insel (schwer)",
+        "fr": "L'Île de Crèvecarène (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06sophia",
+      "territoryId": 576,
+      "contentFinderConditionId": 183,
+      "name": "Containment Bay P1T6",
+      "localizedNames": {
+        "zh": "索菲娅歼灭战",
+        "en": "Containment Bay P1T6",
+        "ja": "女神ソフィア討滅戦",
+        "de": "Götterdämmerung - Sophia",
+        "fr": "Unité de contention P1P6"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a9nrefurbisher0",
+      "territoryId": 580,
+      "contentFinderConditionId": 186,
+      "name": "Alexander - The Eyes of the Creator",
+      "localizedNames": {
+        "zh": "亚历山大机神城 天动之章1",
+        "en": "Alexander - The Eyes of the Creator",
+        "ja": "機工城アレキサンダー：天動編1",
+        "de": "Alexander - Augen des Schöpfers",
+        "fr": "Alexander - Les Yeux du Créateur"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a10nlamebrix",
+      "territoryId": 581,
+      "contentFinderConditionId": 187,
+      "name": "Alexander - The Breath of the Creator",
+      "localizedNames": {
+        "zh": "亚历山大机神城 天动之章2",
+        "en": "Alexander - The Breath of the Creator",
+        "ja": "機工城アレキサンダー：天動編2",
+        "de": "Alexander - Atem des Schöpfers",
+        "fr": "Alexander - Le Souffle du Créateur"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a11ncruisechaser",
+      "territoryId": 582,
+      "contentFinderConditionId": 188,
+      "name": "Alexander - The Heart of the Creator",
+      "localizedNames": {
+        "zh": "亚历山大机神城 天动之章3",
+        "en": "Alexander - The Heart of the Creator",
+        "ja": "機工城アレキサンダー：天動編3",
+        "de": "Alexander - Herz des Schöpfers",
+        "fr": "Alexander - Le Cœur du Créateur"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a12nalexanderprime",
+      "territoryId": 583,
+      "contentFinderConditionId": 189,
+      "name": "Alexander - The Soul of the Creator",
+      "localizedNames": {
+        "zh": "亚历山大机神城 天动之章4",
+        "en": "Alexander - The Soul of the Creator",
+        "ja": "機工城アレキサンダー：天動編4",
+        "de": "Alexander - Seele des Schöpfers",
+        "fr": "Alexander - L'Âme du Créateur"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a31deathgazehollow",
+      "territoryId": 627,
+      "contentFinderConditionId": 220,
+      "name": "Dun Scaith",
+      "localizedNames": {
+        "zh": "影之国",
+        "en": "Dun Scaith",
+        "ja": "影の国ダン・スカー",
+        "de": "Dun Scaith",
+        "fr": "Dun Scaith"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d18sohmalhard",
+      "territoryId": 617,
+      "contentFinderConditionId": 221,
+      "name": "Sohm Al (Hard)",
+      "localizedNames": {
+        "zh": "天山深境索姆阿尔灵峰",
+        "en": "Sohm Al (Hard)",
+        "ja": "霊峰浄化 ソーム・アル (Hard)",
+        "de": "Sohm Al (schwer)",
+        "fr": "Sohm Al (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07zurvan",
+      "territoryId": 637,
+      "contentFinderConditionId": 223,
+      "name": "Containment Bay Z1T9",
+      "localizedNames": {
+        "zh": "祖尔宛歼灭战",
+        "en": "Containment Bay Z1T9",
+        "ja": "鬼神ズルワーン討滅戦",
+        "de": "Götterdämmerung - Zurvan",
+        "fr": "Unité de contention Z1P9"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t03shinryu",
+      "territoryId": 679,
+      "contentFinderConditionId": 239,
+      "name": "The Royal Menagerie",
+      "localizedNames": {
+        "zh": "神龙歼灭战",
+        "en": "The Royal Menagerie",
+        "ja": "神龍討滅戦",
+        "de": "Königliche Menagerie",
+        "fr": "La Ménagerie royale"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t01susano",
+      "territoryId": 674,
+      "contentFinderConditionId": 243,
+      "name": "The Pool of Tribute",
+      "localizedNames": {
+        "zh": "须佐之男歼灭战",
+        "en": "The Pool of Tribute",
+        "ja": "スサノオ討滅戦",
+        "de": "Götterdämmerung - Susano",
+        "fr": "La Crique aux tributs"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o1nalteroite",
+      "territoryId": 691,
+      "contentFinderConditionId": 252,
+      "name": "Deltascape V1.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 德尔塔幻境1",
+        "en": "Deltascape V1.0",
+        "ja": "次元の狭間オメガ：デルタ編1",
+        "de": "Deltametrie 1.0",
+        "fr": "Deltastice v1.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o2ncatastrophe",
+      "territoryId": 692,
+      "contentFinderConditionId": 253,
+      "name": "Deltascape V2.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 德尔塔幻境2",
+        "en": "Deltascape V2.0",
+        "ja": "次元の狭間オメガ：デルタ編2",
+        "de": "Deltametrie 2.0",
+        "fr": "Deltastice v2.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o3nhalicarnassus",
+      "territoryId": 693,
+      "contentFinderConditionId": 254,
+      "name": "Deltascape V3.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 德尔塔幻境3",
+        "en": "Deltascape V3.0",
+        "ja": "次元の狭間オメガ：デルタ編3",
+        "de": "Deltametrie 3.0",
+        "fr": "Deltastice v3.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o4nexdeath",
+      "territoryId": 694,
+      "contentFinderConditionId": 255,
+      "name": "Deltascape V4.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 德尔塔幻境4",
+        "en": "Deltascape V4.0",
+        "ja": "次元の狭間オメガ：デルタ編4",
+        "de": "Deltametrie 4.0",
+        "fr": "Deltastice v4.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d07kuganecastle",
+      "territoryId": 662,
+      "contentFinderConditionId": 262,
+      "name": "Kugane Castle",
+      "localizedNames": {
+        "zh": "恶党孤城黄金阁",
+        "en": "Kugane Castle",
+        "ja": "悪党成敗 クガネ城",
+        "de": "Schloss Kugane",
+        "fr": "Le Château de Kugane"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t02lakshmi",
+      "territoryId": 719,
+      "contentFinderConditionId": 263,
+      "name": "Emanation",
+      "localizedNames": {
+        "zh": "吉祥天女歼灭战",
+        "en": "Emanation",
+        "ja": "ラクシュミ討滅戦",
+        "de": "Götterdämmerung - Lakshmi",
+        "fr": "Émanation"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a11mateus",
+      "territoryId": 734,
+      "contentFinderConditionId": 281,
+      "name": "The Royal City of Rabanastre",
+      "localizedNames": {
+        "zh": "失落之都拉巴纳斯塔",
+        "en": "The Royal City of Rabanastre",
+        "ja": "失われた都 ラバナスタ",
+        "de": "Rabanastre",
+        "fr": "La Cité royale de Rabanastre"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d10hellslid",
+      "territoryId": 742,
+      "contentFinderConditionId": 284,
+      "name": "Hells' Lid",
+      "localizedNames": {
+        "zh": "红玉火山狱之盖",
+        "en": "Hells' Lid",
+        "ja": "紅玉火山 獄之蓋",
+        "de": "Höllenspund",
+        "fr": "Le Couvercle des enfers"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d11fractalcontinuumhard",
+      "territoryId": 743,
+      "contentFinderConditionId": 285,
+      "name": "The Fractal Continuum (Hard)",
+      "localizedNames": {
+        "zh": "疯狂战舰无限回廊",
+        "en": "The Fractal Continuum (Hard)",
+        "ja": "暴走戦艦 フラクタル・コンティニアム (Hard)",
+        "de": "Die Fraktal-Kontinuum (schwer)",
+        "fr": "Le Continuum fractal (brutal)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o5nphantomtrain",
+      "territoryId": 748,
+      "contentFinderConditionId": 286,
+      "name": "Sigmascape V1.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 西格玛幻境1",
+        "en": "Sigmascape V1.0",
+        "ja": "次元の狭間オメガ：シグマ編1",
+        "de": "Sigmametrie 1.0",
+        "fr": "Sigmastice v1.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o6nchadarnook",
+      "territoryId": 749,
+      "contentFinderConditionId": 287,
+      "name": "Sigmascape V2.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 西格玛幻境2",
+        "en": "Sigmascape V2.0",
+        "ja": "次元の狭間オメガ：シグマ編2",
+        "de": "Sigmametrie 2.0",
+        "fr": "Sigmastice v2.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o7nguardian",
+      "territoryId": 750,
+      "contentFinderConditionId": 288,
+      "name": "Sigmascape V3.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 西格玛幻境3",
+        "en": "Sigmascape V3.0",
+        "ja": "次元の狭間オメガ：シグマ編3",
+        "de": "Sigmametrie 3.0",
+        "fr": "Sigmastice v3.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o8nkefka",
+      "territoryId": 751,
+      "contentFinderConditionId": 289,
+      "name": "Sigmascape V4.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 西格玛幻境4",
+        "en": "Sigmascape V4.0",
+        "ja": "次元の狭間オメガ：シグマ編4",
+        "de": "Sigmametrie 4.0",
+        "fr": "Sigmastice v4.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07byakko",
+      "territoryId": 746,
+      "contentFinderConditionId": 290,
+      "name": "The Jade Stoa",
+      "localizedNames": {
+        "zh": "白虎镇魂战",
+        "en": "The Jade Stoa",
+        "ja": "白虎征魂戦",
+        "de": "Seelentanz - Byakko",
+        "fr": "La Clairière de Jade"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06rathalos",
+      "territoryId": 761,
+      "contentFinderConditionId": 474,
+      "name": "The Great Hunt",
+      "localizedNames": {
+        "zh": "火龙狩猎战",
+        "en": "The Great Hunt",
+        "ja": "リオレウス狩猟戦",
+        "de": "Jagd auf Rathalos",
+        "fr": "Chasse au Rathalos"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t04tsukuyomi",
+      "territoryId": 778,
+      "contentFinderConditionId": 537,
+      "name": "Castrum Fluminis",
+      "localizedNames": {
+        "zh": "月读歼灭战",
+        "en": "Castrum Fluminis",
+        "ja": "ツクヨミ討滅戦",
+        "de": "Götterdämmerung - Tsukuyomi",
+        "fr": "Castrum Fluminis"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a21famfrit",
+      "territoryId": 776,
+      "contentFinderConditionId": 550,
+      "name": "The Ridorana Lighthouse",
+      "localizedNames": {
+        "zh": "封闭圣塔黎铎拉纳大灯塔",
+        "en": "The Ridorana Lighthouse",
+        "ja": "封じられた聖塔 リドルアナ",
+        "de": "Richtfeuer von Ridorana",
+        "fr": "Le Phare de Ridorana"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o9nchaos",
+      "territoryId": 798,
+      "contentFinderConditionId": 587,
+      "name": "Alphascape V1.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 阿尔法幻境1",
+        "en": "Alphascape V1.0",
+        "ja": "次元の狭間オメガ：アルファ編1",
+        "de": "Alphametrie 1.0",
+        "fr": "Alphastice v1.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o10nmidgardsormr",
+      "territoryId": 799,
+      "contentFinderConditionId": 588,
+      "name": "Alphascape V2.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 阿尔法幻境2",
+        "en": "Alphascape V2.0",
+        "ja": "次元の狭間オメガ：アルファ編2",
+        "de": "Alphametrie 2.0",
+        "fr": "Alphastice v2.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o11nomega",
+      "territoryId": 800,
+      "contentFinderConditionId": 589,
+      "name": "Alphascape V3.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 阿尔法幻境3",
+        "en": "Alphascape V3.0",
+        "ja": "次元の狭間オメガ：アルファ編3",
+        "de": "Alphametrie 3.0",
+        "fr": "Alphastice v3.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "o12nomegamf",
+      "territoryId": 801,
+      "contentFinderConditionId": 590,
+      "name": "Alphascape V4.0",
+      "localizedNames": {
+        "zh": "欧米茄时空狭缝 阿尔法幻境4",
+        "en": "Alphascape V4.0",
+        "ja": "次元の狭間オメガ：アルファ編4",
+        "de": "Alphametrie 4.0",
+        "fr": "Alphastice v4.0"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t05yojimbo",
+      "territoryId": 806,
+      "contentFinderConditionId": 595,
+      "name": "Kugane Ohashi",
+      "localizedNames": {
+        "zh": "保镖歼灭战",
+        "en": "Kugane Ohashi",
+        "ja": "真ヨウジンボウ討滅戦",
+        "de": "Duell auf der Kugane-Brücke",
+        "fr": "Le Pont Ohashi"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t08suzaku",
+      "territoryId": 810,
+      "contentFinderConditionId": 596,
+      "name": "Hells' Kier",
+      "localizedNames": {
+        "zh": "朱雀镇魂战",
+        "en": "Hells' Kier",
+        "ja": "朱雀征魂戦",
+        "de": "Seelentanz - Suzaku",
+        "fr": "Le Nid des Lamentations"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a31mustadio",
+      "territoryId": 826,
+      "contentFinderConditionId": 636,
+      "name": "The Orbonne Monastery",
+      "localizedNames": {
+        "zh": "乐欲之所瓯博讷修道院",
+        "en": "The Orbonne Monastery",
+        "ja": "楽欲の僧院 オーボンヌ",
+        "de": "Kloster von Orbonne",
+        "fr": "Le Monastère d'Orbonne"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t09seiryu",
+      "territoryId": 824,
+      "contentFinderConditionId": 637,
+      "name": "The Wreath of Snakes",
+      "localizedNames": {
+        "zh": "青龙镇魂战",
+        "en": "The Wreath of Snakes",
+        "ja": "青龍征魂戦",
+        "de": "Seelentanz - Seiryu",
+        "fr": "L'Îlot des Amertumes"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e01edenprime",
+      "territoryId": 849,
+      "contentFinderConditionId": 653,
+      "name": "Eden's Gate: Resurrection",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 觉醒之章1",
+        "en": "Eden's Gate: Resurrection",
+        "ja": "希望の園エデン：覚醒編1",
+        "de": "Edens Erwachen - Auferstehung",
+        "fr": "L'Éveil d'Éden - Résurrection"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d07twinning",
+      "territoryId": 840,
+      "contentFinderConditionId": 655,
+      "name": "The Twinning",
+      "localizedNames": {
+        "zh": "异界遗构希尔科斯孪晶塔",
+        "en": "The Twinning",
+        "ja": "異界遺構 シルクス・ツイニング",
+        "de": "Der Kristallzwilling",
+        "fr": "La Macle de Syrcus"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t01titania",
+      "territoryId": 845,
+      "contentFinderConditionId": 657,
+      "name": "The Dancing Plague",
+      "localizedNames": {
+        "zh": "缇坦妮雅歼灭战",
+        "en": "The Dancing Plague",
+        "ja": "ティターニア討滅戦",
+        "de": "Offenbarung - Titania",
+        "fr": "La Valse du Monarque"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t02innocence",
+      "territoryId": 846,
+      "contentFinderConditionId": 666,
+      "name": "The Crown of the Immaculate",
+      "localizedNames": {
+        "zh": "无瑕灵君歼灭战",
+        "en": "The Crown of the Immaculate",
+        "ja": "イノセンス討滅戦",
+        "de": "Offenbarung - Innozenz",
+        "fr": "La Couronne de l'Immaculé"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e03leviathan",
+      "territoryId": 851,
+      "contentFinderConditionId": 682,
+      "name": "Eden's Gate: Inundation",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 觉醒之章3",
+        "en": "Eden's Gate: Inundation",
+        "ja": "希望の園エデン：覚醒編3",
+        "de": "Edens Erwachen - Überflutung",
+        "fr": "L'Éveil d'Éden - Déluge"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e02voidwalker",
+      "territoryId": 850,
+      "contentFinderConditionId": 684,
+      "name": "Eden's Gate: Descent",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 觉醒之章2",
+        "en": "Eden's Gate: Descent",
+        "ja": "希望の園エデン：覚醒編2",
+        "de": "Edens Erwachen - Niederkunft",
+        "fr": "L'Éveil d'Éden - Descente"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t03hades",
+      "territoryId": 847,
+      "contentFinderConditionId": 687,
+      "name": "The Dying Gasp",
+      "localizedNames": {
+        "zh": "哈迪斯歼灭战",
+        "en": "The Dying Gasp",
+        "ja": "ハーデス討滅戦",
+        "de": "Offenbarung - Hades",
+        "fr": "Le Râle de l'Agonie"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e04titan",
+      "territoryId": 852,
+      "contentFinderConditionId": 689,
+      "name": "Eden's Gate: Sepulture",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 觉醒之章4",
+        "en": "Eden's Gate: Sepulture",
+        "ja": "希望の園エデン：覚醒編4",
+        "de": "Edens Erwachen - Beerdigung",
+        "fr": "L'Éveil d'Éden - Inhumation"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a10multilegmediummodel",
+      "territoryId": 882,
+      "contentFinderConditionId": 700,
+      "name": "The Copied Factory",
+      "localizedNames": {
+        "zh": "复制工厂废墟",
+        "en": "The Copied Factory",
+        "ja": "複製サレタ工場廃墟",
+        "de": "Die kopierte Fabrik",
+        "fr": "La réplique de l'usine désaffectée"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e05ramuh",
+      "territoryId": 902,
+      "contentFinderConditionId": 715,
+      "name": "Eden's Verse: Fulmination",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 共鸣之章1",
+        "en": "Eden's Verse: Fulmination",
+        "ja": "希望の園エデン：共鳴編1",
+        "de": "Edens Resonanz - Entladung",
+        "fr": "Les Accords d'Éden - Fulmination"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t05rubyweapon",
+      "territoryId": 897,
+      "contentFinderConditionId": 717,
+      "name": "Cinder Drift",
+      "localizedNames": {
+        "zh": "红宝石神兵破坏作战",
+        "en": "Cinder Drift",
+        "ja": "ルビーウェポン破壊作戦",
+        "de": "Rubinfeuer - Entfesselung",
+        "fr": "Les Nuées de Brandons"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e06garuda",
+      "territoryId": 903,
+      "contentFinderConditionId": 719,
+      "name": "Eden's Verse: Furor",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 共鸣之章2",
+        "en": "Eden's Verse: Furor",
+        "ja": "希望の園エデン：共鳴編2",
+        "de": "Edens Resonanz - Raserei",
+        "fr": "Les Accords d'Éden - Fureur"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e07theidolofdarkness",
+      "territoryId": 904,
+      "contentFinderConditionId": 726,
+      "name": "Eden's Verse: Iconoclasm",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 共鸣之章3",
+        "en": "Eden's Verse: Iconoclasm",
+        "ja": "希望の園エデン：共鳴編3",
+        "de": "Edens Resonanz - Bildersturm",
+        "fr": "Les Accords d'Éden - Iconoclasme"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e08shiva",
+      "territoryId": 905,
+      "contentFinderConditionId": 728,
+      "name": "Eden's Verse: Refulgence",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 共鸣之章4",
+        "en": "Eden's Verse: Refulgence",
+        "ja": "希望の園エデン：共鳴編4",
+        "de": "Edens Resonanz - Erstarrung",
+        "fr": "Les Accords d'Éden - Éclat"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a20heavyartilleryunit",
+      "territoryId": 917,
+      "contentFinderConditionId": 736,
+      "name": "The Puppets' Bunker",
+      "localizedNames": {
+        "zh": "人偶军事基地",
+        "en": "The Puppets' Bunker",
+        "ja": "人形タチノ軍事基地",
+        "de": "Die Puppenfestung",
+        "fr": "La base militaire des Pantins"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t04warrioroflight",
+      "territoryId": 922,
+      "contentFinderConditionId": 738,
+      "name": "The Seat of Sacrifice",
+      "localizedNames": {
+        "zh": "光之战士歼灭战",
+        "en": "The Seat of Sacrifice",
+        "ja": "ウォーリア・オブ・ライト討滅戦",
+        "de": "Krieger des Lichts",
+        "fr": "Le Trône du Sacrifice"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e10shadowkeeper",
+      "territoryId": 943,
+      "contentFinderConditionId": 747,
+      "name": "Eden's Promise: Litany",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 再生之章2",
+        "en": "Eden's Promise: Litany",
+        "ja": "希望の園エデン：再生編2",
+        "de": "Edens Verheißung - Litanei",
+        "fr": "La Promesse d'Éden - Litanie"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e09cloudofdarkness",
+      "territoryId": 942,
+      "contentFinderConditionId": 749,
+      "name": "Eden's Promise: Umbra",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 再生之章1",
+        "en": "Eden's Promise: Umbra",
+        "ja": "希望の園エデン：再生編1",
+        "de": "Edens Verheißung - Umbra",
+        "fr": "La Promesse d'Éden - Nuée"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e11fatebreaker",
+      "territoryId": 944,
+      "contentFinderConditionId": 751,
+      "name": "Eden's Promise: Anamorphosis",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 再生之章3",
+        "en": "Eden's Promise: Anamorphosis",
+        "ja": "希望の園エデン：再生編3",
+        "de": "Edens Verheißung - Anamorphose",
+        "fr": "La Promesse d'Éden - Anamorphose"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e12edenspromise",
+      "territoryId": 945,
+      "contentFinderConditionId": 758,
+      "name": "Eden's Promise: Eternity",
+      "localizedNames": {
+        "zh": "伊甸希望乐园 再生之章4",
+        "en": "Eden's Promise: Eternity",
+        "ja": "希望の園エデン：再生編4",
+        "de": "Edens Verheißung - Ewigkeit",
+        "fr": "La Promesse d'Éden - Éternité"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06emeraldweapon",
+      "territoryId": 934,
+      "contentFinderConditionId": 762,
+      "name": "Castrum Marinum",
+      "localizedNames": {
+        "zh": "绿宝石神兵破坏作战",
+        "en": "Castrum Marinum",
+        "ja": "エメラルドウェポン破壊作戦",
+        "de": "Smaragdsturm - Entfesselung",
+        "fr": "Castrum Marinum"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a30trash",
+      "territoryId": 966,
+      "contentFinderConditionId": 779,
+      "name": "The Tower at Paradigm's Breach",
+      "localizedNames": {
+        "zh": "希望之炮台：“塔”",
+        "en": "The Tower at Paradigm's Breach",
+        "ja": "希望ノ砲台：「塔」",
+        "de": "Der Turm, Paradigmenbrecher",
+        "fr": "La tour de la Contingence"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07diamondweapon",
+      "territoryId": 950,
+      "contentFinderConditionId": 781,
+      "name": "The Cloud Deck",
+      "localizedNames": {
+        "zh": "钻石神兵捕获作战",
+        "en": "The Cloud Deck",
+        "ja": "ダイヤウェポン捕獲作戦",
+        "de": "Diamantblitz - Entfesselung",
+        "fr": "Le Tillac des Cirrus"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d08stigma",
+      "territoryId": 986,
+      "contentFinderConditionId": 784,
+      "name": "The Stigma Dreamscape",
+      "localizedNames": {
+        "zh": "电脑梦境斯提格玛四",
+        "en": "The Stigma Dreamscape",
+        "ja": "電脳夢想 スティグマ・フォー",
+        "de": "Stigma-Holometrie",
+        "fr": "Rêve électrique de Stigma-4"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d07smileton",
+      "territoryId": 976,
+      "contentFinderConditionId": 794,
+      "name": "Smileton",
+      "localizedNames": {
+        "zh": "乐园都市笑笑镇",
+        "en": "Smileton",
+        "ja": "楽園都市 スマイルトン",
+        "de": "Smileton",
+        "fr": "Risette-sur-lune"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t03endsinger",
+      "territoryId": 997,
+      "contentFinderConditionId": 796,
+      "name": "The Final Day",
+      "localizedNames": {
+        "zh": "终结之战",
+        "en": "The Final Day",
+        "ja": "終焉の戦い",
+        "de": "Prophetie - Endsängerin",
+        "fr": "Le Répons final"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p4nhesperos",
+      "territoryId": 1008,
+      "contentFinderConditionId": 800,
+      "name": "Asphodelos: The Fourth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 边境之狱4",
+        "en": "Asphodelos: The Fourth Circle",
+        "ja": "万魔殿パンデモニウム：辺獄編4",
+        "de": "Asphodelos - Vierter Kreis",
+        "fr": "Les Limbes du Pandæmonium - Abîme"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t01zodiark",
+      "territoryId": 992,
+      "contentFinderConditionId": 802,
+      "name": "The Dark Inside",
+      "localizedNames": {
+        "zh": "佐迪亚克歼灭战",
+        "en": "The Dark Inside",
+        "ja": "ゾディアーク討滅戦",
+        "de": "Prophetie - Zodiark",
+        "fr": "Le Cratère des Martyrs"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p3nphoinix",
+      "territoryId": 1006,
+      "contentFinderConditionId": 806,
+      "name": "Asphodelos: The Third Circle",
+      "localizedNames": {
+        "zh": "万魔殿 边境之狱3",
+        "en": "Asphodelos: The Third Circle",
+        "ja": "万魔殿パンデモニウム：辺獄編3",
+        "de": "Asphodelos - Dritter Kreis",
+        "fr": "Les Limbes du Pandæmonium - Fournaise"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p1nerichthonios",
+      "territoryId": 1002,
+      "contentFinderConditionId": 808,
+      "name": "Asphodelos: The First Circle",
+      "localizedNames": {
+        "zh": "万魔殿 边境之狱1",
+        "en": "Asphodelos: The First Circle",
+        "ja": "万魔殿パンデモニウム：辺獄編1",
+        "de": "Asphodelos - Erster Kreis",
+        "fr": "Les Limbes du Pandæmonium - Parvis"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p2nhippokampos",
+      "territoryId": 1004,
+      "contentFinderConditionId": 810,
+      "name": "Asphodelos: The Second Circle",
+      "localizedNames": {
+        "zh": "万魔殿 边境之狱2",
+        "en": "Asphodelos: The Second Circle",
+        "ja": "万魔殿パンデモニウム：辺獄編2",
+        "de": "Asphodelos - Zweiter Kreis",
+        "fr": "Les Limbes du Pandæmonium - Cloaque"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d07tendervalley",
+      "territoryId": 1203,
+      "contentFinderConditionId": 834,
+      "name": "Tender Valley",
+      "localizedNames": {
+        "zh": "荒野秘境仙人刺谷",
+        "en": "Tender Valley",
+        "ja": "荒野秘境 サボテンダーバレー",
+        "de": "Kaktorsenke",
+        "fr": "La Vallée des Pampas"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a10lions",
+      "territoryId": 1054,
+      "contentFinderConditionId": 866,
+      "name": "Aglaia",
+      "localizedNames": {
+        "zh": "灿烂神域阿格莱亚",
+        "en": "Aglaia",
+        "ja": "輝ける神域 アグライア",
+        "de": "Aglaia",
+        "fr": "Domaine divin - Aglaé"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t04barbariccia",
+      "territoryId": 1071,
+      "contentFinderConditionId": 870,
+      "name": "Storm's Crown",
+      "localizedNames": {
+        "zh": "巴尔巴莉希娅歼灭战",
+        "en": "Storm's Crown",
+        "ja": "バルバリシア討滅戦",
+        "de": "Prophetie - Barbarizia",
+        "fr": "La Toison des tempêtes"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p5nprotocarbuncle",
+      "territoryId": 1081,
+      "contentFinderConditionId": 872,
+      "name": "Abyssos: The Fifth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 炼净之狱1",
+        "en": "Abyssos: The Fifth Circle",
+        "ja": "万魔殿パンデモニウム：煉獄編1",
+        "de": "Abyssos - Fünfter Kreis",
+        "fr": "Le Purgatoire du Pandæmonium - Cages"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p7nagdistis",
+      "territoryId": 1085,
+      "contentFinderConditionId": 876,
+      "name": "Abyssos: The Seventh Circle",
+      "localizedNames": {
+        "zh": "万魔殿 炼净之狱3",
+        "en": "Abyssos: The Seventh Circle",
+        "ja": "万魔殿パンデモニウム：煉獄編3",
+        "de": "Abyssos - Siebter Kreis",
+        "fr": "Le Purgatoire du Pandæmonium - Racines"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "c01ass",
+      "territoryId": 1075,
+      "contentFinderConditionId": 878,
+      "name": "Another Sil'dihn Subterrane",
+      "localizedNames": {
+        "zh": "异闻希拉狄哈水道",
+        "en": "Another Sil'dihn Subterrane",
+        "ja": "アナザーダンジョン 異聞シラディハ水道",
+        "de": "Die kuriose Unterstadt von Sil'dih",
+        "fr": "Les canalisations sildiennes annexes - Donjon alternatif"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p6nhegemone",
+      "territoryId": 1083,
+      "contentFinderConditionId": 880,
+      "name": "Abyssos: The Sixth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 炼净之狱2",
+        "en": "Abyssos: The Sixth Circle",
+        "ja": "万魔殿パンデモニウム：煉獄編2",
+        "de": "Abyssos - Sechster Kreis",
+        "fr": "Le Purgatoire du Pandæmonium - Croisements"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p8nhephaistos",
+      "territoryId": 1087,
+      "contentFinderConditionId": 883,
+      "name": "Abyssos: The Eighth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 炼净之狱4",
+        "en": "Abyssos: The Eighth Circle",
+        "ja": "万魔殿パンデモニウム：煉獄編4",
+        "de": "Abyssos - Achter Kreis",
+        "fr": "Le Purgatoire du Pandæmonium - Hérédité"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t05rubicante",
+      "territoryId": 1095,
+      "contentFinderConditionId": 886,
+      "name": "Mount Ordeals",
+      "localizedNames": {
+        "zh": "卢比坎特歼灭战",
+        "en": "Mount Ordeals",
+        "ja": "ルビカンテ討滅戦",
+        "de": "Prophetie - Rubicante",
+        "fr": "Le Mont du Supplice"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a21nophica",
+      "territoryId": 1118,
+      "contentFinderConditionId": 911,
+      "name": "Euphrosyne",
+      "localizedNames": {
+        "zh": "喜悦神域欧芙洛绪涅",
+        "en": "Euphrosyne",
+        "ja": "喜びの神域 エウプロシュネ",
+        "de": "Euphrosyne",
+        "fr": "Domaine divin - Euphrosyne"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p9nkokytos",
+      "territoryId": 1147,
+      "contentFinderConditionId": 936,
+      "name": "Anabaseios: The Ninth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 荒天之狱1",
+        "en": "Anabaseios: The Ninth Circle",
+        "ja": "万魔殿パンデモニウム：天獄編1",
+        "de": "Anabaseios - Neunter Kreis",
+        "fr": "Le Paradis du Pandæmonium - Métempsycose"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p10npandaemonium",
+      "territoryId": 1149,
+      "contentFinderConditionId": 938,
+      "name": "Anabaseios: The Tenth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 荒天之狱2",
+        "en": "Anabaseios: The Tenth Circle",
+        "ja": "万魔殿パンデモニウム：天獄編2",
+        "de": "Anabaseios - Zehnter Kreis",
+        "fr": "Le Paradis du Pandæmonium - Monochrome"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p11nthemis",
+      "territoryId": 1151,
+      "contentFinderConditionId": 940,
+      "name": "Anabaseios: The Eleventh Circle",
+      "localizedNames": {
+        "zh": "万魔殿 荒天之狱3",
+        "en": "Anabaseios: The Eleventh Circle",
+        "ja": "万魔殿パンデモニウム：天獄編3",
+        "de": "Anabaseios - Elfter Kreis",
+        "fr": "Le Paradis du Pandæmonium - Tribunal"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p12nathena",
+      "territoryId": 1153,
+      "contentFinderConditionId": 942,
+      "name": "Anabaseios: The Twelfth Circle",
+      "localizedNames": {
+        "zh": "万魔殿 荒天之狱4",
+        "en": "Anabaseios: The Twelfth Circle",
+        "ja": "万魔殿パンデモニウム：天獄編4",
+        "de": "Anabaseios - Zwölfter Kreis",
+        "fr": "Le Paradis du Pandæmonium - Apothéose"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t08asura",
+      "territoryId": 1136,
+      "contentFinderConditionId": 944,
+      "name": "The Gilded Araya",
+      "localizedNames": {
+        "zh": "阿修罗歼灭战",
+        "en": "The Gilded Araya",
+        "ja": "アスラ討滅戦",
+        "de": "Prophetie - Asura",
+        "fr": "Le temple doré d'Araya"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "c02amr",
+      "territoryId": 1155,
+      "contentFinderConditionId": 946,
+      "name": "Another Mount Rokkon",
+      "localizedNames": {
+        "zh": "异闻六根山",
+        "en": "Another Mount Rokkon",
+        "ja": "アナザーダンジョン 異聞六根山",
+        "de": "Der kuriose Rokkon",
+        "fr": "Le mont Rokkon annexe - Donjon alternatif"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06golbez",
+      "territoryId": 1140,
+      "contentFinderConditionId": 949,
+      "name": "The Voidcast Dais",
+      "localizedNames": {
+        "zh": "高贝扎歼灭战",
+        "en": "The Voidcast Dais",
+        "ja": "ゴルベーザ討滅戦",
+        "de": "Prophetie - Golbez",
+        "fr": "La Chaire de l'Exilée"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a30trash1",
+      "territoryId": 1178,
+      "contentFinderConditionId": 962,
+      "name": "Thaleia",
+      "localizedNames": {
+        "zh": "荣华神域塔利亚",
+        "en": "Thaleia",
+        "ja": "華めく神域 タレイア",
+        "de": "Thaleia",
+        "fr": "Domaine divin - Thalie"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07zeromus",
+      "territoryId": 1168,
+      "contentFinderConditionId": 964,
+      "name": "The Abyssal Fracture",
+      "localizedNames": {
+        "zh": "泽罗姆斯歼灭战",
+        "en": "The Abyssal Fracture",
+        "ja": "ゼロムス討滅戦",
+        "de": "Prophetie - Zeromus",
+        "fr": "La Fracture abyssale"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "c03aai",
+      "territoryId": 1179,
+      "contentFinderConditionId": 979,
+      "name": "Another Aloalo Island",
+      "localizedNames": {
+        "zh": "异闻阿罗阿罗岛",
+        "en": "Another Aloalo Island",
+        "ja": "アナザーダンジョン 異聞アロアロ島",
+        "de": "Kurioses Aloalo",
+        "fr": "L'île d'Aloalo annexe - Donjon alternatif"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d08strayboroughdeadwalk",
+      "territoryId": 1204,
+      "contentFinderConditionId": 981,
+      "name": "The Strayborough Deadwalk",
+      "localizedNames": {
+        "zh": "噩梦乐园迷途鬼区",
+        "en": "The Strayborough Deadwalk",
+        "ja": "悪夢遊園 ストレイバロー",
+        "de": "Mahrlingen-Promenade",
+        "fr": "Le Parc-aux-Errants"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t03queeneternal",
+      "territoryId": 1202,
+      "contentFinderConditionId": 984,
+      "name": "The Interphos",
+      "localizedNames": {
+        "zh": "永恒女王歼灭战",
+        "en": "The Interphos",
+        "ja": "エターナルクイーン討滅戦",
+        "de": "Zel Tajaal - Ewige Königin",
+        "fr": "Interphos"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m01nbiackcat",
+      "territoryId": 1225,
+      "contentFinderConditionId": 985,
+      "name": "AAC Light-heavyweight M1",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 轻量级1",
+        "en": "AAC Light-heavyweight M1",
+        "ja": "至天の座アルカディア：ライトヘビー級1",
+        "de": "Arkadion - Halbschwergewicht R1",
+        "fr": "Poids mi-lourds CCA - match 1"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m02nhoneyblovely",
+      "territoryId": 1227,
+      "contentFinderConditionId": 987,
+      "name": "AAC Light-heavyweight M2",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 轻量级2",
+        "en": "AAC Light-heavyweight M2",
+        "ja": "至天の座アルカディア：ライトヘビー級2",
+        "de": "Arkadion - Halbschwergewicht R2",
+        "fr": "Poids mi-lourds CCA - match 2"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m03nbrutebomber",
+      "territoryId": 1229,
+      "contentFinderConditionId": 989,
+      "name": "AAC Light-heavyweight M3",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 轻量级3",
+        "en": "AAC Light-heavyweight M3",
+        "ja": "至天の座アルカディア：ライトヘビー級3",
+        "de": "Arkadion - Halbschwergewicht R3",
+        "fr": "Poids mi-lourds CCA - match 3"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m04nwickedthunder",
+      "territoryId": 1231,
+      "contentFinderConditionId": 991,
+      "name": "AAC Light-heavyweight M4",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 轻量级4",
+        "en": "AAC Light-heavyweight M4",
+        "ja": "至天の座アルカディア：ライトヘビー級4",
+        "de": "Arkadion - Halbschwergewicht R4",
+        "fr": "Poids mi-lourds CCA - match 4"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a10aquarius",
+      "territoryId": 1248,
+      "contentFinderConditionId": 1015,
+      "name": "Jeuno: The First Walk",
+      "localizedNames": {
+        "zh": "朱诺：第一巡行",
+        "en": "Jeuno: The First Walk",
+        "ja": "ジュノ：ザ・ファーストウォーク",
+        "de": "Jeuno: Die erste Etappe",
+        "fr": "Jeuno - La première perambulation"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m05ndancinggreen",
+      "territoryId": 1256,
+      "contentFinderConditionId": 1019,
+      "name": "AAC Cruiserweight M1",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 中量级1",
+        "en": "AAC Cruiserweight M1",
+        "ja": "至天の座アルカディア：クルーザー級1",
+        "de": "Arkadion - Schwergewicht R1",
+        "fr": "Poids lourds-légers CCA - match 1"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m06nsugarriot",
+      "territoryId": 1258,
+      "contentFinderConditionId": 1021,
+      "name": "AAC Cruiserweight M2",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 中量级2",
+        "en": "AAC Cruiserweight M2",
+        "ja": "至天の座アルカディア：クルーザー級2",
+        "de": "Arkadion - Schwergewicht R2",
+        "fr": "Poids lourds-légers CCA - match 2"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m07nbruteabombinator",
+      "territoryId": 1260,
+      "contentFinderConditionId": 1023,
+      "name": "AAC Cruiserweight M3",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 中量级3",
+        "en": "AAC Cruiserweight M3",
+        "ja": "至天の座アルカディア：クルーザー級3",
+        "de": "Arkadion - Schwergewicht R3",
+        "fr": "Poids lourds-légers CCA - match 3"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m08nhowlingblade",
+      "territoryId": 1262,
+      "contentFinderConditionId": 1025,
+      "name": "AAC Cruiserweight M4",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 中量级4",
+        "en": "AAC Cruiserweight M4",
+        "ja": "至天の座アルカディア：クルーザー級4",
+        "de": "Arkadion - Schwergewicht R4",
+        "fr": "Poids lourds-légers CCA - match 4"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t04zelenia",
+      "territoryId": 1270,
+      "contentFinderConditionId": 1030,
+      "name": "Recollection",
+      "localizedNames": {
+        "zh": "泽莲尼娅歼灭战",
+        "en": "Recollection",
+        "ja": "ゼレニア討滅戦",
+        "de": "Zel Tajaal - Zelenia",
+        "fr": "Le Sanctuaire du Serment"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t06arkveld",
+      "territoryId": 1300,
+      "contentFinderConditionId": 1043,
+      "name": "The Windward Wilds",
+      "localizedNames": {
+        "zh": "护锁刃龙狩猎战",
+        "en": "The Windward Wilds",
+        "ja": "護竜アルシュベルド狩猟戦",
+        "de": "Jagd auf Wächter-Arkveld",
+        "fr": "Chasse à l'Arkveld Gardien"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a20detector",
+      "territoryId": 1304,
+      "contentFinderConditionId": 1058,
+      "name": "San d'Oria: The Second Walk",
+      "localizedNames": {
+        "zh": "桑多利亚：第二巡行",
+        "en": "San d'Oria: The Second Walk",
+        "ja": "サンドリア：ザ・セカンドウォーク",
+        "de": "San d'Oria: Die zweite Etappe",
+        "fr": "San d'Oria - La deuxième perambulation"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m09nvampfatale",
+      "territoryId": 1320,
+      "contentFinderConditionId": 1068,
+      "name": "AAC Heavyweight M1",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 重量级1",
+        "en": "AAC Heavyweight M1",
+        "ja": "至天の座アルカディア：ヘビー級1",
+        "de": "Arkadion - Superschwergewicht R1",
+        "fr": "Poids lourds CCA - match 1"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m10ndaringdevils",
+      "territoryId": 1322,
+      "contentFinderConditionId": 1070,
+      "name": "AAC Heavyweight M2",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 重量级2",
+        "en": "AAC Heavyweight M2",
+        "ja": "至天の座アルカディア：ヘビー級2",
+        "de": "Arkadion - Superschwergewicht R2",
+        "fr": "Poids lourds CCA - match 2"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "m12nlindwurm",
+      "territoryId": 1326,
+      "contentFinderConditionId": 1074,
+      "name": "AAC Heavyweight M4",
+      "localizedNames": {
+        "zh": "阿卡狄亚登天斗技场 重量级4",
+        "en": "AAC Heavyweight M4",
+        "ja": "至天の座アルカディア：ヘビー級4",
+        "de": "Arkadion - Superschwergewicht R4",
+        "fr": "Poids lourds CCA - match 4"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t07doomtrain",
+      "territoryId": 1307,
+      "contentFinderConditionId": 1076,
+      "name": "Hell on Rails",
+      "localizedNames": {
+        "zh": "格莱杨拉波尔歼灭战",
+        "en": "Hell on Rails",
+        "ja": "グラシャラボラス討滅戦",
+        "de": "Zel Tajaal - Doomtrain",
+        "fr": "Le Convoi maléfique"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "a30shantoto",
+      "territoryId": 1368,
+      "contentFinderConditionId": 1117,
+      "name": "Windurst: The Third Walk",
+      "localizedNames": {
+        "zh": "温达斯：第三巡行",
+        "en": "Windurst: The Third Walk",
+        "ja": "ウィンダス：ザ・サードウォーク",
+        "de": "Windurst: Die dritte Etappe",
+        "fr": "Windurst - La troisième perambulation"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex4ifrit",
+      "territoryId": 295,
+      "contentFinderConditionId": 63,
+      "name": "The Bowl of Embers (Extreme)",
+      "localizedNames": {
+        "zh": "伊弗利特歼殛战",
+        "en": "The Bowl of Embers (Extreme)",
+        "ja": "極イフリート討滅戦",
+        "de": "Zenit der Götter - Ifrit",
+        "fr": "Le Cratère des tisons (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex3titan",
+      "territoryId": 296,
+      "contentFinderConditionId": 64,
+      "name": "The Navel (Extreme)",
+      "localizedNames": {
+        "zh": "泰坦歼殛战",
+        "en": "The Navel (Extreme)",
+        "ja": "極タイタン討滅戦",
+        "de": "Zenit der Götter - Titan",
+        "fr": "Le Nombril (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2garuda",
+      "territoryId": 297,
+      "contentFinderConditionId": 65,
+      "name": "The Howling Eye (Extreme)",
+      "localizedNames": {
+        "zh": "迦楼罗歼殛战",
+        "en": "The Howling Eye (Extreme)",
+        "ja": "極ガルーダ討滅戦",
+        "de": "Zenit der Götter - Garuda",
+        "fr": "Hurlœil (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex1ultima",
+      "territoryId": 348,
+      "contentFinderConditionId": 68,
+      "name": "The Minstrel's Ballad: Ultima's Bane",
+      "localizedNames": {
+        "zh": "究极神兵假想作战",
+        "en": "The Minstrel's Ballad: Ultima's Bane",
+        "ja": "究極幻想 アルテマウェポン破壊作戦",
+        "de": "Heldenlied von Ultima",
+        "fr": "Le fléau d'Ultima"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex5ramuh",
+      "territoryId": 375,
+      "contentFinderConditionId": 78,
+      "name": "The Striking Tree (Extreme)",
+      "localizedNames": {
+        "zh": "拉姆歼殛战",
+        "en": "The Striking Tree (Extreme)",
+        "ja": "極ラムウ討滅戦",
+        "de": "Zenit der Götter - Ramuh",
+        "fr": "L'Arbre du jugement (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex6shiva",
+      "territoryId": 378,
+      "contentFinderConditionId": 80,
+      "name": "The Akh Afah Amphitheatre (Extreme)",
+      "localizedNames": {
+        "zh": "希瓦歼殛战",
+        "en": "The Akh Afah Amphitheatre (Extreme)",
+        "ja": "極シヴァ討滅戦",
+        "de": "Zenit der Götter - Shiva",
+        "fr": "L'Amphithéâtre d'Akh Afah (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2ravana",
+      "territoryId": 446,
+      "contentFinderConditionId": 87,
+      "name": "Thok ast Thok (Extreme)",
+      "localizedNames": {
+        "zh": "罗波那歼殛战",
+        "en": "Thok ast Thok (Extreme)",
+        "ja": "極ラーヴァナ討滅戦",
+        "de": "Zenit der Götter - Ravana",
+        "fr": "Thok ast Thok (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2bismarck",
+      "territoryId": 447,
+      "contentFinderConditionId": 89,
+      "name": "The Limitless Blue (Extreme)",
+      "localizedNames": {
+        "zh": "俾斯麦歼殛战",
+        "en": "The Limitless Blue (Extreme)",
+        "ja": "極ビスマルク討滅戦",
+        "de": "Zenit der Götter - Bismarck",
+        "fr": "L'Immensité bleue (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex3thordan",
+      "territoryId": 448,
+      "contentFinderConditionId": 91,
+      "name": "The Minstrel's Ballad: Thordan's Reign",
+      "localizedNames": {
+        "zh": "圆桌骑士幻想歼灭战",
+        "en": "The Minstrel's Ballad: Thordan's Reign",
+        "ja": "蒼天幻想 ナイツ・オブ・ラウンド討滅戦",
+        "de": "Heldenlied von Thordans Fall",
+        "fr": "Le règne de Thordan"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex4sephirot",
+      "territoryId": 524,
+      "contentFinderConditionId": 135,
+      "name": "Containment Bay S1T7 (Extreme)",
+      "localizedNames": {
+        "zh": "萨菲洛特歼殛战",
+        "en": "Containment Bay S1T7 (Extreme)",
+        "ja": "極魔神セフィロト討滅戦",
+        "de": "Zenit der Götter - Sephirot",
+        "fr": "Unité de contention S1P7 (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "a8sburdenoftheson",
+      "territoryId": 532,
+      "contentFinderConditionId": 150,
+      "name": "Alexander - The Burden of the Son (Savage)",
+      "localizedNames": {
+        "zh": "亚历山大零式机神城 律动之章4",
+        "en": "Alexander - The Burden of the Son (Savage)",
+        "ja": "機工城アレキサンダー零式：律動編4",
+        "de": "Alexander - Last des Sohnes (episch)",
+        "fr": "Alexander - Le Fardeau du Fils (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "novicetank04",
+      "territoryId": 540,
+      "contentFinderConditionId": 154,
+      "name": "Accrue Enmity from Multiple Targets",
+      "localizedNames": {
+        "zh": "控制多个敌人的仇恨",
+        "en": "Accrue Enmity from Multiple Targets",
+        "ja": "複数の敵から敵視を集めよう！",
+        "de": "Feindseligkeit mehrerer Gegner auf sich ziehen",
+        "fr": "Attirer l'inimitié de plusieurs ennemis sur soi"
+      },
+      "contentType": "Unknown",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "novicedps03",
+      "territoryId": 545,
+      "contentFinderConditionId": 159,
+      "name": "Defeat an Occupied Target",
+      "localizedNames": {
+        "zh": "配合防护职业打倒多个敌人",
+        "en": "Defeat an Occupied Target",
+        "ja": "味方が引きつけている敵を倒そう！",
+        "de": "Den Gegner eines Verbündeten besiegen",
+        "fr": "Vaincre un ennemi occupé par un allié"
+      },
+      "contentType": "Unknown",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "novicedps05",
+      "territoryId": 547,
+      "contentFinderConditionId": 161,
+      "name": "Engage Enemy Reinforcements",
+      "localizedNames": {
+        "zh": "打倒增援的敌人",
+        "en": "Engage Enemy Reinforcements",
+        "ja": "敵の増援に対応しよう！",
+        "de": "Feindliche Verstärkung aufhalten",
+        "fr": "Éliminer les renforts ennemis"
+      },
+      "contentType": "Unknown",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "novicebasicfinal",
+      "territoryId": 552,
+      "contentFinderConditionId": 166,
+      "name": "Final Exercise",
+      "localizedNames": {
+        "zh": "最终训练",
+        "en": "Final Exercise",
+        "ja": "最終訓練！",
+        "de": "Letzte Übung",
+        "fr": "Exercice final"
+      },
+      "contentType": "Unknown",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex5nidhogg",
+      "territoryId": 566,
+      "contentFinderConditionId": 170,
+      "name": "The Minstrel's Ballad: Nidhogg's Rage",
+      "localizedNames": {
+        "zh": "尼德霍格传奇征龙战",
+        "en": "The Minstrel's Ballad: Nidhogg's Rage",
+        "ja": "極ニーズヘッグ征竜戦",
+        "de": "Das Lied von Nidhoggs letztem Ruf",
+        "fr": "L'ire de Nidhogg"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "thewarringtriad",
+      "territoryId": 560,
+      "contentFinderConditionId": 173,
+      "name": "A Bloody Reunion",
+      "localizedNames": {
+        "zh": "雷古拉·范·休著斯追击战",
+        "en": "A Bloody Reunion",
+        "ja": "レグラ・ヴァン・ヒュドルス追撃戦",
+        "de": "Blutiges Wiedersehen",
+        "fr": "Course-poursuite dans le laboratoire"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex6sophia",
+      "territoryId": 577,
+      "contentFinderConditionId": 184,
+      "name": "Containment Bay P1T6 (Extreme)",
+      "localizedNames": {
+        "zh": "索菲娅歼殛战",
+        "en": "Containment Bay P1T6 (Extreme)",
+        "ja": "極女神ソフィア討滅戦",
+        "de": "Zenit der Götter - Sophia",
+        "fr": "Unité de contention P1P6 (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex7zurvan",
+      "territoryId": 638,
+      "contentFinderConditionId": 224,
+      "name": "Containment Bay Z1T9 (Extreme)",
+      "localizedNames": {
+        "zh": "祖尔宛歼殛战",
+        "en": "Containment Bay Z1T9 (Extreme)",
+        "ja": "極鬼神ズルワーン討滅戦",
+        "de": "Zenit der Götter - Zurvan",
+        "fr": "Unité de contention Z1P9 (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex1susano",
+      "territoryId": 677,
+      "contentFinderConditionId": 244,
+      "name": "The Pool of Tribute (Extreme)",
+      "localizedNames": {
+        "zh": "须佐之男歼殛战",
+        "en": "The Pool of Tribute (Extreme)",
+        "ja": "極スサノオ討滅戦",
+        "de": "Zenit der Götter - Susano",
+        "fr": "La Crique aux tributs (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2lakshmi",
+      "territoryId": 720,
+      "contentFinderConditionId": 264,
+      "name": "Emanation (Extreme)",
+      "localizedNames": {
+        "zh": "吉祥天女歼殛战",
+        "en": "Emanation (Extreme)",
+        "ja": "極ラクシュミ討滅戦",
+        "de": "Zenit der Götter - Lakshmi",
+        "fr": "Émanation (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "scholar",
+      "territoryId": 722,
+      "contentFinderConditionId": 265,
+      "name": "Our Unsung Heroes",
+      "localizedNames": {
+        "zh": "穿越时空的夙愿",
+        "en": "Our Unsung Heroes",
+        "ja": "時をかける願い",
+        "de": "Ein Wunsch aus alten Zeiten",
+        "fr": "L'espoir en héritage"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "thelostcanalsofuznair",
+      "territoryId": 712,
+      "contentFinderConditionId": 268,
+      "name": "The Lost Canals of Uznair",
+      "localizedNames": {
+        "zh": "运河宝物库",
+        "en": "The Lost Canals of Uznair",
+        "ja": "宝物庫 ウズネアカナル",
+        "de": "Kanäle von Uznair",
+        "fr": "Les Canaux perdus d'Uznair"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "paladin",
+      "territoryId": 706,
+      "contentFinderConditionId": 270,
+      "name": "Raising the Sword",
+      "localizedNames": {
+        "zh": "为了更强",
+        "en": "Raising the Sword",
+        "ja": "さらなる剣術の高みへ",
+        "de": "Die hohe Kunst des Schwertkampfs",
+        "fr": "La finale des champions"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "thehiddencanalsofuznair",
+      "territoryId": 725,
+      "contentFinderConditionId": 276,
+      "name": "The Hidden Canals of Uznair",
+      "localizedNames": {
+        "zh": "运河宝物库深层",
+        "en": "The Hidden Canals of Uznair",
+        "ja": "宝物庫 ウズネアカナル深層",
+        "de": "Vergessene Kanäle von Uznair",
+        "fr": "Les Canaux cachés d'Uznair"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex3shinryu",
+      "territoryId": 730,
+      "contentFinderConditionId": 278,
+      "name": "The Minstrel's Ballad: Shinryu's Domain",
+      "localizedNames": {
+        "zh": "神龙梦幻歼灭战",
+        "en": "The Minstrel's Ballad: Shinryu's Domain",
+        "ja": "極神龍討滅戦",
+        "de": "Heldenlied von Shinryu",
+        "fr": "Le domaine de Shinryu"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "eureka_anemos",
+      "territoryId": 732,
+      "contentFinderConditionId": 283,
+      "name": "The Forbidden Land, Eureka Anemos",
+      "localizedNames": {
+        "zh": "禁地优雷卡 常风之地",
+        "en": "The Forbidden Land, Eureka Anemos",
+        "ja": "禁断の地 エウレカ：アネモス編",
+        "de": "Eureka Anemos",
+        "fr": "Eurêka Anemos"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex6byakko",
+      "territoryId": 758,
+      "contentFinderConditionId": 291,
+      "name": "The Jade Stoa (Extreme)",
+      "localizedNames": {
+        "zh": "白虎诗魂战",
+        "en": "The Jade Stoa (Extreme)",
+        "ja": "極白虎征魂戦",
+        "de": "Seelensturm - Byakko",
+        "fr": "La Clairière de Jade (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "o5sphantomtrain",
+      "territoryId": 752,
+      "contentFinderConditionId": 292,
+      "name": "Sigmascape V1.0 (Savage)",
+      "localizedNames": {
+        "zh": "欧米茄零式时空狭缝 西格玛幻境1",
+        "en": "Sigmascape V1.0 (Savage)",
+        "ja": "次元の狭間オメガ零式：シグマ編1",
+        "de": "Sigmametrie 1.0 (episch)",
+        "fr": "Sigmastice v1.0 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex5rathalos",
+      "territoryId": 762,
+      "contentFinderConditionId": 475,
+      "name": "The Great Hunt (Extreme)",
+      "localizedNames": {
+        "zh": "火龙上位狩猎战",
+        "en": "The Great Hunt (Extreme)",
+        "ja": "極リオレウス狩猟戦",
+        "de": "Jagd auf Rathalos (schwer)",
+        "fr": "Chasse au Rathalos (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex4tsukuyomi",
+      "territoryId": 779,
+      "contentFinderConditionId": 538,
+      "name": "The Minstrel's Ballad: Tsukuyomi's Pain",
+      "localizedNames": {
+        "zh": "月读幽夜歼灭战",
+        "en": "The Minstrel's Ballad: Tsukuyomi's Pain",
+        "ja": "極ツクヨミ討滅戦",
+        "de": "Zenit der Götter - Tsukuyomi",
+        "fr": "Castrum Fluminis (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "theshiftingaltarsofuznair",
+      "territoryId": 794,
+      "contentFinderConditionId": 586,
+      "name": "The Shifting Altars of Uznair",
+      "localizedNames": {
+        "zh": "运河宝物库神殿",
+        "en": "The Shifting Altars of Uznair",
+        "ja": "宝物庫 ウズネアカナル祭殿",
+        "de": "Glücksaltäre von Uznair",
+        "fr": "Le Temple sacré d'Uznair"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex7suzaku",
+      "territoryId": 811,
+      "contentFinderConditionId": 597,
+      "name": "Hells' Kier (Extreme)",
+      "localizedNames": {
+        "zh": "朱雀诗魂战",
+        "en": "Hells' Kier (Extreme)",
+        "ja": "極朱雀征魂戦",
+        "de": "Seelensturm - Suzaku",
+        "fr": "Le Nid des Lamentations (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "hiddengorge",
+      "territoryId": 791,
+      "contentFinderConditionId": 599,
+      "name": "Hidden Gorge",
+      "localizedNames": {
+        "zh": "隐塞（机动战）",
+        "en": "Hidden Gorge",
+        "ja": "ヒドゥンゴージ (機工戦)",
+        "de": "Verborgene Schlucht",
+        "fr": "Gorge dérobée (machinerie)"
+      },
+      "contentType": "Unknown",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex8seiryu",
+      "territoryId": 825,
+      "contentFinderConditionId": 638,
+      "name": "The Wreath of Snakes (Extreme)",
+      "localizedNames": {
+        "zh": "青龙诗魂战",
+        "en": "The Wreath of Snakes (Extreme)",
+        "ja": "極青龍征魂戦",
+        "de": "Seelensturm - Seiryu",
+        "fr": "L'Îlot des Amertumes (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex1titania",
+      "territoryId": 858,
+      "contentFinderConditionId": 658,
+      "name": "The Dancing Plague (Extreme)",
+      "localizedNames": {
+        "zh": "缇坦妮雅歼殛战",
+        "en": "The Dancing Plague (Extreme)",
+        "ja": "極ティターニア討滅戦",
+        "de": "Letzte Läuterung - Titania",
+        "fr": "La Valse du Monarque (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2innocence",
+      "territoryId": 848,
+      "contentFinderConditionId": 667,
+      "name": "The Crown of the Immaculate (Extreme)",
+      "localizedNames": {
+        "zh": "无瑕灵君歼殛战",
+        "en": "The Crown of the Immaculate (Extreme)",
+        "ja": "極イノセンス討滅戦",
+        "de": "Letzte Läuterung - Innozenz",
+        "fr": "La Couronne de l'Immaculé (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "thedungeonsoflyheghiah",
+      "territoryId": 879,
+      "contentFinderConditionId": 688,
+      "name": "The Dungeons of Lyhe Ghiah",
+      "localizedNames": {
+        "zh": "梦羽宝境",
+        "en": "The Dungeons of Lyhe Ghiah",
+        "ja": "宝物庫 リェー・ギア・ダンジョン",
+        "de": "Verliese von Lyhe Ghiah",
+        "fr": "Le Donjon hypogéen du Lyhe Ghiah"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex3hades",
+      "territoryId": 885,
+      "contentFinderConditionId": 693,
+      "name": "The Minstrel's Ballad: Hades's Elegy",
+      "localizedNames": {
+        "zh": "哈迪斯孤念歼灭战",
+        "en": "The Minstrel's Ballad: Hades's Elegy",
+        "ja": "極ハーデス討滅戦",
+        "de": "Letzte Läuterung - Hades",
+        "fr": "Le Râle de l'Agonie (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex4rubyweapon",
+      "territoryId": 912,
+      "contentFinderConditionId": 718,
+      "name": "Cinder Drift (Extreme)",
+      "localizedNames": {
+        "zh": "红宝石神兵狂想作战",
+        "en": "Cinder Drift (Extreme)",
+        "ja": "極ルビーウェポン破壊作戦",
+        "de": "Rubinfeuer - Trauma",
+        "fr": "Les Nuées de Brandons (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex5varis",
+      "territoryId": 913,
+      "contentFinderConditionId": 725,
+      "name": "Memoria Misera (Extreme)",
+      "localizedNames": {
+        "zh": "博兹雅堡垒追忆战",
+        "en": "Memoria Misera (Extreme)",
+        "ja": "極シタデル・ボズヤ追憶戦",
+        "de": "Memoria Misera (extrem)",
+        "fr": "Memoria Misera (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex6warrioroflight",
+      "territoryId": 923,
+      "contentFinderConditionId": 739,
+      "name": "The Seat of Sacrifice (Extreme)",
+      "localizedNames": {
+        "zh": "光之战士幻耀歼灭战",
+        "en": "The Seat of Sacrifice (Extreme)",
+        "ja": "極ウォーリア・オブ・ライト討滅戦",
+        "de": "Krieger des Lichts (extrem)",
+        "fr": "Le Trône du Sacrifice (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "theshiftingoubliettesoflyheghiah",
+      "territoryId": 924,
+      "contentFinderConditionId": 745,
+      "name": "The Shifting Oubliettes of Lyhe Ghiah",
+      "localizedNames": {
+        "zh": "梦羽宝殿",
+        "en": "The Shifting Oubliettes of Lyhe Ghiah",
+        "ja": "宝物庫 リェー・ギア・ダンジョン祭殿",
+        "de": "Das Karussell von Lyhe Ghiah",
+        "fr": "Le Jardin secret du Lyhe Ghiah"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "e10sshadowkeeper",
+      "territoryId": 947,
+      "contentFinderConditionId": 748,
+      "name": "Eden's Promise: Litany (Savage)",
+      "localizedNames": {
+        "zh": "伊甸零式希望乐园 再生之章2",
+        "en": "Eden's Promise: Litany (Savage)",
+        "ja": "希望の園エデン零式：再生編2",
+        "de": "Edens Verheißung - Litanei (episch)",
+        "fr": "La Promesse d'Éden - Litanie (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "delubrumreginaenormal",
+      "territoryId": 936,
+      "contentFinderConditionId": 760,
+      "name": "Delubrum Reginae",
+      "localizedNames": {
+        "zh": "女王古殿",
+        "en": "Delubrum Reginae",
+        "ja": "グンヒルド・ディルーブラム",
+        "de": "Delubrum Reginae",
+        "fr": "Delubrum Reginae"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "delubrumreginaesavage",
+      "territoryId": 937,
+      "contentFinderConditionId": 761,
+      "name": "Delubrum Reginae (Savage)",
+      "localizedNames": {
+        "zh": "零式女王古殿",
+        "en": "Delubrum Reginae (Savage)",
+        "ja": "グンヒルド・ディルーブラム零式",
+        "de": "Delubrum Reginae (episch)",
+        "fr": "Delubrum Reginae (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 48,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex7emeraldweapon",
+      "territoryId": 935,
+      "contentFinderConditionId": 763,
+      "name": "Castrum Marinum (Extreme)",
+      "localizedNames": {
+        "zh": "绿宝石神兵狂想作战",
+        "en": "Castrum Marinum (Extreme)",
+        "ja": "極エメラルドウェポン破壊作戦",
+        "de": "Smaragdsturm - Trauma",
+        "fr": "Castrum Marinum (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex8diamondweapon",
+      "territoryId": 951,
+      "contentFinderConditionId": 782,
+      "name": "The Cloud Deck (Extreme)",
+      "localizedNames": {
+        "zh": "钻石神兵狂想作战",
+        "en": "The Cloud Deck (Extreme)",
+        "ja": "極ダイヤウェポン捕獲作戦",
+        "de": "Diamantblitz - Trauma",
+        "fr": "Le Tillac des Cirrus (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex2hydaelyn",
+      "territoryId": 996,
+      "contentFinderConditionId": 791,
+      "name": "The Minstrel's Ballad: Hydaelyn's Call",
+      "localizedNames": {
+        "zh": "海德林晖光歼灭战",
+        "en": "The Minstrel's Ballad: Hydaelyn's Call",
+        "ja": "極ハイデリン討滅戦",
+        "de": "Eschatos - Hydaelyn",
+        "fr": "Le Cristal-mère (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p4s1",
+      "territoryId": 1009,
+      "contentFinderConditionId": 801,
+      "name": "Asphodelos: The Fourth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 边境之狱4",
+        "en": "Asphodelos: The Fourth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：辺獄編4",
+        "de": "Asphodelos - Vierter Kreis (episch)",
+        "fr": "Les Limbes du Pandæmonium - Abîme (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex1zodiark",
+      "territoryId": 993,
+      "contentFinderConditionId": 803,
+      "name": "The Minstrel's Ballad: Zodiark's Fall",
+      "localizedNames": {
+        "zh": "佐迪亚克暝暗歼灭战",
+        "en": "The Minstrel's Ballad: Zodiark's Fall",
+        "ja": "極ゾディアーク討滅戦",
+        "de": "Eschatos - Zodiark",
+        "fr": "Le Cratère des Martyrs (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "astheheavensburn",
+      "territoryId": 1012,
+      "contentFinderConditionId": 804,
+      "name": "As the Heavens Burn",
+      "localizedNames": {
+        "zh": "扩散的末日",
+        "en": "As the Heavens Burn",
+        "ja": "拡がる終末",
+        "de": "Rote Himmel, roter Schnee",
+        "fr": "L'arène des neiges"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "p3sphoinix",
+      "territoryId": 1007,
+      "contentFinderConditionId": 807,
+      "name": "Asphodelos: The Third Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 边境之狱3",
+        "en": "Asphodelos: The Third Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：辺獄編3",
+        "de": "Asphodelos - Dritter Kreis (episch)",
+        "fr": "Les Limbes du Pandæmonium - Fournaise (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p1serichthonios",
+      "territoryId": 1003,
+      "contentFinderConditionId": 809,
+      "name": "Asphodelos: The First Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 边境之狱1",
+        "en": "Asphodelos: The First Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：辺獄編1",
+        "de": "Asphodelos - Erster Kreis (episch)",
+        "fr": "Les Limbes du Pandæmonium - Parvis (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p2shippokampos",
+      "territoryId": 1005,
+      "contentFinderConditionId": 811,
+      "name": "Asphodelos: The Second Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 边境之狱2",
+        "en": "Asphodelos: The Second Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：辺獄編2",
+        "de": "Asphodelos - Zweiter Kreis (episch)",
+        "fr": "Les Limbes du Pandæmonium - Cloaque (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "theexcitatron6000",
+      "territoryId": 1000,
+      "contentFinderConditionId": 819,
+      "name": "The Excitatron 6000",
+      "localizedNames": {
+        "zh": "惊奇百宝城",
+        "en": "The Excitatron 6000",
+        "ja": "宝物庫 エキサイトロン",
+        "de": "Euphoratron",
+        "fr": "Le Ludodrome"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "charlet",
+      "territoryId": 1019,
+      "contentFinderConditionId": 820,
+      "name": "The Gift of Mercy",
+      "localizedNames": {
+        "zh": "目送生者前行",
+        "en": "The Gift of Mercy",
+        "ja": "僕たちは還り、君を見送ろう",
+        "de": "Trauer und Hoffnung",
+        "fr": "Acceptation"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex3endsinger",
+      "territoryId": 998,
+      "contentFinderConditionId": 846,
+      "name": "The Minstrel's Ballad: Endsinger's Aria",
+      "localizedNames": {
+        "zh": "终极之战",
+        "en": "The Minstrel's Ballad: Endsinger's Aria",
+        "ja": "終極の戦い",
+        "de": "Eschatos - Endsängerin",
+        "fr": "Le Répons final (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex4barbariccia",
+      "territoryId": 1072,
+      "contentFinderConditionId": 871,
+      "name": "Storm's Crown (Extreme)",
+      "localizedNames": {
+        "zh": "巴尔巴莉希娅歼殛战",
+        "en": "Storm's Crown (Extreme)",
+        "ja": "極バルバリシア討滅戦",
+        "de": "Eschatos - Barbarizia",
+        "fr": "La Toison des tempêtes (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p5sprotocarbuncle",
+      "territoryId": 1082,
+      "contentFinderConditionId": 873,
+      "name": "Abyssos: The Fifth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 炼净之狱1",
+        "en": "Abyssos: The Fifth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：煉獄編1",
+        "de": "Abyssos - Fünfter Kreis (episch)",
+        "fr": "Le Purgatoire du Pandæmonium - Cages (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p7sagdistis",
+      "territoryId": 1086,
+      "contentFinderConditionId": 877,
+      "name": "Abyssos: The Seventh Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 炼净之狱3",
+        "en": "Abyssos: The Seventh Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：煉獄編3",
+        "de": "Abyssos - Siebter Kreis (episch)",
+        "fr": "Le Purgatoire du Pandæmonium - Racines (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p6shegemone",
+      "territoryId": 1084,
+      "contentFinderConditionId": 881,
+      "name": "Abyssos: The Sixth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 炼净之狱2",
+        "en": "Abyssos: The Sixth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：煉獄編2",
+        "de": "Abyssos - Sechster Kreis (episch)",
+        "fr": "Le Purgatoire du Pandæmonium - Croisements (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p8s1",
+      "territoryId": 1088,
+      "contentFinderConditionId": 884,
+      "name": "Abyssos: The Eighth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 炼净之狱4",
+        "en": "Abyssos: The Eighth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：煉獄編4",
+        "de": "Abyssos - Achter Kreis (episch)",
+        "fr": "Le Purgatoire du Pandæmonium - Hérédité (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "generationalbonding",
+      "territoryId": 1115,
+      "contentFinderConditionId": 907,
+      "name": "Generational Bonding",
+      "localizedNames": {
+        "zh": "充满活力的父子",
+        "en": "Generational Bonding",
+        "ja": "はつらつとした親子",
+        "de": "Väterliche Liebe",
+        "fr": "Tel gentilhomme, tel gentilhomme"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "theshiftinggymnasionagonon",
+      "territoryId": 1123,
+      "contentFinderConditionId": 909,
+      "name": "The Shifting Gymnasion Agonon",
+      "localizedNames": {
+        "zh": "厄尔庇斯育体宝殿",
+        "en": "The Shifting Gymnasion Agonon",
+        "ja": "宝物庫 エルピス・ギュムナシオン祭殿",
+        "de": "Gymnasion Agonon",
+        "fr": "Elpis Gymnasion"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex5rubicante",
+      "territoryId": 1096,
+      "contentFinderConditionId": 924,
+      "name": "Mount Ordeals (Extreme)",
+      "localizedNames": {
+        "zh": "卢比坎特歼殛战",
+        "en": "Mount Ordeals (Extreme)",
+        "ja": "極ルビカンテ討滅戦",
+        "de": "Eschatos - Rubicante",
+        "fr": "Le Mont du Supplice (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p9skokytos",
+      "territoryId": 1148,
+      "contentFinderConditionId": 937,
+      "name": "Anabaseios: The Ninth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 荒天之狱1",
+        "en": "Anabaseios: The Ninth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：天獄編1",
+        "de": "Anabaseios - Neunter Kreis (episch)",
+        "fr": "Le Paradis du Pandæmonium - Métempsycose (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p10spandaemonium",
+      "territoryId": 1150,
+      "contentFinderConditionId": 939,
+      "name": "Anabaseios: The Tenth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 荒天之狱2",
+        "en": "Anabaseios: The Tenth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：天獄編2",
+        "de": "Anabaseios - Zehnter Kreis (episch)",
+        "fr": "Le Paradis du Pandæmonium - Monochrome (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p11sthemis",
+      "territoryId": 1152,
+      "contentFinderConditionId": 941,
+      "name": "Anabaseios: The Eleventh Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 荒天之狱3",
+        "en": "Anabaseios: The Eleventh Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：天獄編3",
+        "de": "Anabaseios - Elfter Kreis (episch)",
+        "fr": "Le Paradis du Pandæmonium - Tribunal (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "p12s1athena",
+      "territoryId": 1154,
+      "contentFinderConditionId": 943,
+      "name": "Anabaseios: The Twelfth Circle (Savage)",
+      "localizedNames": {
+        "zh": "零式万魔殿 荒天之狱4",
+        "en": "Anabaseios: The Twelfth Circle (Savage)",
+        "ja": "万魔殿パンデモニウム零式：天獄編4",
+        "de": "Anabaseios - Zwölfter Kreis (episch)",
+        "fr": "Le Paradis du Pandæmonium - Apothéose (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "c02amr_savage",
+      "territoryId": 1156,
+      "contentFinderConditionId": 947,
+      "name": "Another Mount Rokkon (Savage)",
+      "localizedNames": {
+        "zh": "零式异闻六根山",
+        "en": "Another Mount Rokkon (Savage)",
+        "ja": "アナザーダンジョン 異聞六根山 零式",
+        "de": "Der kuriose Rokkon (episch)",
+        "fr": "Le mont Rokkon annexe - Donjon alternatif (sadique)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex6golbez",
+      "territoryId": 1141,
+      "contentFinderConditionId": 950,
+      "name": "The Voidcast Dais (Extreme)",
+      "localizedNames": {
+        "zh": "高贝扎歼殛战",
+        "en": "The Voidcast Dais (Extreme)",
+        "ja": "極ゴルベーザ討滅戦",
+        "de": "Eschatos - Golbez",
+        "fr": "La Chaire de l'Exilée (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "ex7zeromus",
+      "territoryId": 1169,
+      "contentFinderConditionId": 965,
+      "name": "The Abyssal Fracture (Extreme)",
+      "localizedNames": {
+        "zh": "泽罗姆斯歼殛战",
+        "en": "The Abyssal Fracture (Extreme)",
+        "ja": "極ゼロムス討滅戦",
+        "de": "Eschatos - Zeromus",
+        "fr": "La Fracture abyssale (extrême)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "c03aai_savage",
+      "territoryId": 1180,
+      "contentFinderConditionId": 980,
+      "name": "Another Aloalo Island (Savage)",
+      "localizedNames": {
+        "zh": "零式异闻阿罗阿罗岛",
+        "en": "Another Aloalo Island (Savage)",
+        "ja": "アナザーダンジョン 異聞アロアロ島 零式",
+        "de": "Kurioses Aloalo (episch)",
+        "fr": "L'île d'Aloalo annexe - Donjon alternatif (sadique)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "cenotejajagural",
+      "territoryId": 1209,
+      "contentFinderConditionId": 993,
+      "name": "Cenote Ja Ja Gural",
+      "localizedNames": {
+        "zh": "加加财富天坑",
+        "en": "Cenote Ja Ja Gural",
+        "ja": "宝物庫 セノーテ・ジャジャグラル",
+        "de": "Cenote Ja Ja Gural",
+        "fr": "Cénote Ja Ja Gural"
+      },
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "novicetactical",
+      "territoryId": 1127,
+      "contentFinderConditionId": 1012,
+      "name": "React to Attack Markers",
+      "localizedNames": {
+        "zh": "处理显示标记的攻击",
+        "en": "React to Attack Markers",
+        "ja": "マーカーが出る攻撃に対処しよう！",
+        "de": "Achte auf Attackenmarkierungen!",
+        "fr": "Réagir à des marquages"
+      },
+      "contentType": "Unknown",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "barthepassage",
+      "territoryId": 1246,
+      "contentFinderConditionId": 1016,
+      "name": "Bar the Passage",
+      "localizedNames": {
+        "zh": "决战！佐戈永结桥",
+        "en": "Bar the Passage",
+        "ja": "決戦、ゾーゴー永結橋",
+        "de": "Kampf an Zorgor der Weiten",
+        "fr": "Pour s'affranchir de la tyrannie, tout s'appelle vertu"
+      },
+      "contentType": "Unknown",
+      "partySize": 1,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "ad01themerchantstale",
+      "territoryId": 1316,
+      "contentFinderConditionId": 1084,
+      "name": "The Merchant's Tale (Advanced)",
+      "localizedNames": {
+        "zh": "深读商客奇谭",
+        "en": "The Merchant's Tale (Advanced)",
+        "ja": "アドバンスド・ヴァリアントダンジョン 商客物語",
+        "de": "Des Händlers Liebesmüh (fortgeschritten)",
+        "fr": "Contes du Camelot - Donjon à embranchements (avancé)"
+      },
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": true
+    },
+    {
+      "dutyKey": "crucible_board1",
+      "territoryId": 1339,
+      "contentFinderConditionId": 1088,
+      "name": "First Board of the Unbroken",
+      "localizedNames": {
+        "zh": "斗兽奇弈 第一盘",
+        "en": "First Board of the Unbroken",
+        "ja": "闘獣練 第一盤",
+        "de": "Erstes Brett der Bestie",
+        "fr": "Dédale bestial - 1er plateau"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "crucible_board2",
+      "territoryId": 1340,
+      "contentFinderConditionId": 1089,
+      "name": "Second Board of the Unbroken",
+      "localizedNames": {
+        "zh": "斗兽奇弈 第二盘",
+        "en": "Second Board of the Unbroken",
+        "ja": "闘獣練 第二盤",
+        "de": "Zweites Brett der Bestie",
+        "fr": "Dédale bestial - 2e plateau"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "crucible_board3",
+      "territoryId": 1341,
+      "contentFinderConditionId": 1090,
+      "name": "Third Board of the Unbroken",
+      "localizedNames": {
+        "zh": "斗兽奇弈 第三盘",
+        "en": "Third Board of the Unbroken",
+        "ja": "闘獣練 第三盤",
+        "de": "Drittes Brett der Bestie",
+        "fr": "Dédale bestial - 3e plateau"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "crucible_master1",
+      "territoryId": 1342,
+      "contentFinderConditionId": 1091,
+      "name": "First Master's Board",
+      "localizedNames": {
+        "zh": "斗兽奇弈高段 第一盘",
+        "en": "First Master's Board",
+        "ja": "闘獣練 特一盤",
+        "de": "Erstes Meisterbrett der Bestie",
+        "fr": "Dédale bestial - 1er plateau expert"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "crucible_master2",
+      "territoryId": 1343,
+      "contentFinderConditionId": 1092,
+      "name": "Second Master's Board",
+      "localizedNames": {
+        "zh": "斗兽奇弈高段 第二盘",
+        "en": "Second Master's Board",
+        "ja": "闘獣練 特二盤",
+        "de": "Zweites Meisterbrett der Bestie",
+        "fr": "Dédale bestial - 2e plateau expert"
+      },
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "masked_carnivale",
+      "territoryId": 796,
+      "contentFinderConditionId": 610,
+      "name": "The Masked Carnivale",
+      "localizedNames": {
+        "zh": "出道战",
+        "en": "All's Well That Starts Well",
+        "ja": "デビューマッチ",
+        "de": "Debüt in der Himmlischen Arena",
+        "fr": "Début du spectacle"
+      },
+      "contentType": "Special",
+      "partySize": 1,
+      "isHighEnd": false
     }
   ]
 }

@@ -4,52 +4,108 @@ namespace TimelineScripts.Uwu.Paladin;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2", "fire-end");
+
+        plan.DeclareOption(OptTankSwap, "自动换T (挑衅/退避)", OptOn, OptOn, "off");
 
         plan.HoldBurstWindow("p2", 0, 13525);
         plan.AllowBurstWindow("p2", 13525, 28525);
         plan.AllowBurstWindow("p2", 52656, 60656);
 
-        plan.OnMechanic("p2_11095_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 火神爆裂（击退前开亲疏自行）", "P2 Vulcan Burst (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb")
-            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_11094_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 烈焰焚烧（第一段死刑交圣盾阵）", "P2 Incinerate (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron")
+        plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 地狱之火炎 · 雪仇", "[MT] Hellfire - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 地狱之火炎 · 雪仇", "[ST] Hellfire - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 地狱之火炎 · 圣光幕帘", "[MT] Hellfire - mit.party.divine_veil")
+            .UseCommand("mit.party.divine_veil")
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 地狱之火炎 · 圣光幕帘", "[ST] Hellfire - mit.party.divine_veil")
+            .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_11094_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 烈焰焚烧 · 换T挑衅（tank_swap=on）", "[ST] Incinerate - Provoke swap in (tank_swap=on)")
+            .Run(TryProvokeForSwap);
+        plan.OnMechanic("p2_11094_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 烈焰焚烧 · 换T退避给 ST（tank_swap=on）", "[MT] Incinerate - Shirk to ST (tank_swap=on)")
+            .Run(TryShirkForSwap);
         plan.OnMechanic("p2_11094_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 烈焰焚烧（第二段死刑开铁壁）", "P2 Incinerate (Magical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 烈焰焚烧 · 铁壁（可选Hallowed Ground / 神圣领域）", "[ST] Incinerate - Rampart（可选Hallowed Ground / 神圣领域）")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_11289_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 火狱之锁（连线伤害交圣盾阵）", "P2 Infernal Fetters (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_11099_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 灼热咆哮（支援搭档交干预）", "P2 Inferno Howl (Magical Tankbuster / Low) - Intervention (co-tank mitigation)")
-            .UseCommand("mit.ally.intervention")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_11096_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 火狱之炎（全团分摊连击开武装戍卫）", "P2 Infernal Surge (Magical Multi-Hit / Medium) - Passage of Arms (party mitigation) [6 hits]")
-            .UseCommand("mit.party.passage_of_arms")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 火狱之锁 · 警戒", "[ST] Infernal Fetters - mit.self.sentinel")
+            .UseCommand("mit.self.sentinel")
             .RetryUntilWindowEnd()
-            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 地狱之火炎（觉醒致命全屏AOE交雪仇）", "P2 Hellfire (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_11099_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 灼热咆哮（死刑点名交圣盾阵）", "P2 Inferno Howl (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
+            .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_11094_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 烈焰焚烧 · 圣盾阵", "[MT] Incinerate - mit.self.sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_11099_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 灼热咆哮（收尾点名交圣盾阵）", "P2 Inferno Howl (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation) [finale]")
+        plan.OnMechanic("p2_11094_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 烈焰焚烧 · 干预支援搭档", "[ST] Incinerate - mit.ally.intervention on cotank")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_11099_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 灼热咆哮 · 圣盾阵", "[ST] Inferno Howl - mit.self.sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_11099_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 灼热咆哮 · 干预支援搭档", "[MT] Inferno Howl - mit.ally.intervention on cotank")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p2_11095_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 火神爆裂 · 亲疏自行防击退", "[MT] Vulcan Burst - Arm's Length (anti-KB)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_11095_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 火神爆裂 · 亲疏自行防击退", "[ST] Vulcan Burst - Arm's Length (anti-KB)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdProvoke);
+    }
+
+    private static void TryShirkForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdShirk);
     }
 }

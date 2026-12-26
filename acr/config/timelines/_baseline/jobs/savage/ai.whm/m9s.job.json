@@ -19,78 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 0 downtime holds aligned to 120000ms Presence of Mind cycle.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 40 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 30 mitigation watches across 4 phases covering all Lethal Raidwides and TankBusters; guarded Liturgy of the Bell via TryCastLiturgy and added Temperance actionKey confirmations.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts under TimelineScripts.M9S.WhiteMage covering p1..p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 40,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '全场杀伤' (p3@5968ms); Plenary Indulgence on CD from p2 and Temperance held for Lethal '致命的闭幕曲' 19s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_45970_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '以太流失' (p3@46994ms); Temperance/Plenary/Liturgy all on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and Assize/Lily AoE healing."
-    },
-    {
-      "id": "uncovered-p3_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p3@137200ms); Liturgy used 13s earlier and Plenary held for p4 opener.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and GCD/Lily recovery."
-    },
-    {
-      "id": "uncovered-p4_45956_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@29152ms); Plenary used 18s earlier and Temperance held for Lethal '致命的闭幕曲'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p4@67190ms); Plenary/Liturgy/Temperance on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p4_45982_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速流散' (p4@119491ms); Temperance/Plenary on CD after Lethal '致命的闭幕曲'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@126579ms); Plenary held 15s for second '音速集聚'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

@@ -13,16 +13,34 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 113125, 128125);
         plan.AllowBurstWindow("p3", 173125, 181125);
 
-        plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("至高无上高伤魔法AOE：开启残影吸收伤害", "P3 Almagest (Magical Raidwide / High) - Shade Shift (personal shield)")
+        plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 回归重波动 (魔法全屏/致命) · 牵制(条件5%魔减,D1错峰)", "[D1] P3 Great Return to Nothing (Magical Raidwide/Lethal) - Feint (conditional 5% magic mit, D1 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p3", "p3_50030_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 无光的世界 (魔法8连/中伤) · 牵制(条件5%魔减,D2错峰)", "[D2] P3 Lightless World (Magical MultiHit/Med, 8 hits) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p3", "p3_49972_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 至高无上2 (魔法全屏/高伤) · 牵制(条件5%魔减,D2错峰)", "[D2] P3 Almagest 2 (Magical Raidwide/High) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p3", "p3_49972_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] 至高无上1 (魔法全屏/高伤) · 残影个人护盾", "[D1/D2] P3 Almagest 1 (Magical Raidwide/High) - Shade Shift")
             .UseCommand("mit.self.shade_shift")
             .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_50006_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1, PartyPosition.D2)
+            .Note("[D1/D2] 爆炸1 (魔法3连/高伤) · 残影个人护盾", "[D1/D2] P3 Burst 1 (Magical MultiHit/High, 3 hits) - Shade Shift")
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
+            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+    }
 
-        plan.OnMechanic("p3_50006_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("连续爆炸高伤魔法分摊：开启残影覆盖连续爆炸", "P3 Burst (Magical Multi-Hit / High) - Shade Shift (personal shield) [3 hits]")
-            .UseCommand("mit.self.shade_shift")
-            .RetryUntilWindowEnd()
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

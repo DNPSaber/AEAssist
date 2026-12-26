@@ -14,81 +14,180 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 204086, 219086);
         plan.AllowBurstWindow("p7", 263550, 271550);
 
-        plan.OnMechanic("p7_28064_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体（首轮一刀高伤平A开铁壁）", "P7 Trinity (Magical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap]")
+        plan.OnMechanic("p7_28063_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 铁壁", "[MT] P7 Trinity (Magical TankBuster / High) - Rampart")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28063_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（首轮一刀补原初的血气）", "P7 Trinity (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p7_29454_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 死亡轮回剑（首轮分摊死刑开复仇）", "P7 Akh Morn's Edge (Magical Tankbuster / High) - Damnation (major personal mitigation) [tank swap]")
+
+        plan.OnMechanic("p7_28063_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[ST] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28055_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 死亡轮回剑（Magical/TankBuster/High）· 复仇(Lv90同步无Lv92强化) · 可选无敌单吃/防死", "[ST] P7 Akh Morn's Edge (Magical TankBuster / High) - Vengeance (no Lv92 Damnation trait synced Lv90) - optional invuln")
             .UseCommand("mit.self.vengeance")
             .RetryUntilWindowEnd()
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28065_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（二轮二刀高伤平A开原初的血气）", "P7 Trinity (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 十亿核爆剑（首轮致命全团AOE交雪仇）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28063_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（三轮一刀高伤平A开原初的血气）", "P7 Trinity (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28063_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 三剑一体（四轮一刀开战栗抬血线）", "P7 Trinity (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.self.thrill")
-            .RetryUntilWindowEnd()
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28063_8", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（四轮二刀给搭档原初的闪光）", "P7 Trinity (Magical Tankbuster / High) - Nascent Flash on co-tank [tank swap]")
-            .Poll(TryNascentFlashP7);
-        plan.OnMechanic("p7_28065_10", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（五轮二刀开原初的血气）", "P7 Trinity (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
+
+        plan.OnMechanic("p7_28055_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 死亡轮回剑（Magical/TankBuster/High）· 原初的勇猛(COTANK) · 支援副T", "[MT] P7 Akh Morn's Edge (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p7_28058_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 十亿核爆剑（二轮致命全团AOE交雪仇）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28065_11", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（六轮一刀开原初的血气）", "P7 Trinity (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
+
+        plan.OnMechanic("p7_28055_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 死亡轮回剑（Magical/TankBuster/High）· 原初的血气 · 可选无敌单吃/防死", "[ST] P7 Akh Morn's Edge (Magical TankBuster / High) - Bloodwhetting - optional invuln")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 死亡轮回剑（三轮致命死刑开铁壁）", "P7 Akh Morn's Edge (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 6 hits]")
+
+        plan.OnMechanic("p7_28063_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[MT] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28114_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28115_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_5", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 原初的血气", "[MT] P7 Trinity (Magical TankBuster / High) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[ST] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28063_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[MT] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28055_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 死亡轮回剑（Magical/TankBuster/High）· 铁壁 · 可选无敌单吃/防死", "[MT] P7 Akh Morn's Edge (Magical TankBuster / High) - Rampart - optional invuln")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 死亡轮回剑（三轮致命死刑补原初的血气）", "P7 Akh Morn's Edge (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 6 hits]")
+
+        plan.OnMechanic("p7_28055_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 死亡轮回剑（Magical/TankBuster/High）· 原初的勇猛(COTANK) · 支援主T", "[ST] P7 Akh Morn's Edge (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p7_28055_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 死亡轮回剑（Magical/TankBuster/High）· 原初的血气 · 可选无敌单吃/防死", "[MT] P7 Akh Morn's Edge (Magical TankBuster / High) - Bloodwhetting - optional invuln")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_28064_15", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体（八轮收尾致命平A开复仇）", "P7 Trinity (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [finale]")
+
+        plan.OnMechanic("p7_28063_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[ST] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28058_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28058_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_11", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 复仇(Lv90同步无Lv92强化)", "[ST] P7 Trinity (Magical TankBuster / High) - Vengeance (no Lv92 Damnation trait synced Lv90)")
             .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_11", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 原初的勇猛(COTANK) · 支援副T", "[MT] P7 Trinity (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p7_28063_11", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 原初的血气", "[ST] P7 Trinity (Magical TankBuster / High) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_12", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[MT] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28063_14", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[ST] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 死亡轮回剑（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌单吃/防死", "[ST] P7 Akh Morn's Edge (Magical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 死亡轮回剑（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援副T", "[MT] P7 Akh Morn's Edge (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p7_28055_3", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P7 死亡轮回剑（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌单吃/防死", "[ST] P7 Akh Morn's Edge (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_28063_16", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P7 三剑一体（Magical/TankBuster/High）· 挑衅 · 换T挑衅（provoke-only，受 tank_swap 控制）", "[MT] P7 Trinity (Magical TankBuster / High) - Provoke - tank swap Provoke (provoke-only; gated by tank_swap)")
+            .Run(TrySwapProvoke);
     }
 
-    private static readonly ActionCatalogKey NascentFlashKey = new("nascent-flash");
-
-    private static bool TryNascentFlashP7(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
     {
-        if (!FrameQuery.ActionReadyForExplicitTarget(in frame, NascentFlashKey))
-            return false;
-
-        ctx.InvokeCommand("mit.ally.nascent_flash");
-        return true;
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
     }
 }

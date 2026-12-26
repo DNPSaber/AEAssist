@@ -13,27 +13,32 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 134607, 142607);
         plan.AllowBurstWindow("p4", 194607, 212607);
 
-        plan.OnMechanic("p4_45956_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("魅亡之音 (全场AOE·魔法/高伤) - 守护之光", "P4 Killer Voice (Magical Raidwide / High) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命的闭幕曲 (全场AOE·魔法/致命) - 昏乱", "P4 Finale Fatale (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p4", "p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 致命的闭幕曲 (魔法全屏/致命) · 昏乱(魔法团减)", "[D4] P4 Finale Fatale (Magical Raidwide/Lethal) - Addle (magic party mitigation)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("音速流散 (死刑+全场AOE·魔法/致命) - 守护之光", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45987_1", TimelineAnchor.Impact, leadMs: 12000, windowMs: 2000)
-            .Note("爆炸 (死刑·魔法/高伤，8分爆发前预铺30s盾) - 守护之光", "P4 Explosion (Magical Tankbuster / High) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("粗暴之雨 (全场AOE·魔法/中伤) - 昏乱", "P4 Brutal Rain (Magical Raidwide / Medium) - Addle (party magic mitigation)")
+        plan.OnMechanic("p4", "p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 粗暴之雨 (魔法收尾AOE/中伤) · 昏乱(魔法团减)", "[D4] P4 Brutal Rain (Magical Raidwide/Med, finale) - Addle (magic party mitigation)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魅亡之音1 (魔法全屏/高伤) · 守护之光个人护盾", "[D4] P4 Killer Voice 1 (Magical Raidwide/High) - Radiant Aegis (AoE personal shield)")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45933_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 全场杀伤 (魔法全屏/高伤) · 守护之光个人护盾", "[D4] P4 Crowd Kill (Magical Raidwide/High) - Radiant Aegis (AoE personal shield)")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 血锁牢狱 (魔法全屏/高伤) · 守护之光个人护盾", "[D4] P4 Bloody Bondage (Magical Raidwide/High, 2 hits) - Radiant Aegis (AoE personal shield)")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

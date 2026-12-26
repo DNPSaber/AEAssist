@@ -4,6 +4,9 @@ namespace TimelineScripts.Fru.Astrologian;
 
 public sealed class P04_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
+    private const uint MacrocosmosStatusId = 2718u;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4", "p4-end");
@@ -12,52 +15,92 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
 
-        plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P4 光与暗的龙诗（全屏致命AOE交中间学派）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost)")
-            .Run(TryNeutralSect);
-
-        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 真夜舞蹈（双体引导死刑第一段交擢升）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
-            .Run(TryExaltation);
-
-        plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 真夜舞蹈（双体引导死刑第二段交天星交错）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .Run(TryCelestialIntersection);
-
-        plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟（光暗龙诗后致命AOE交命运之轮）", "P4 Morn Afah (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation)")
-            .Run(TryCollectiveUnconscious);
-
-        plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
-            .Note("P4 时间结晶（全屏致命AOE交大宇宙）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
+        plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 光与暗的龙诗（Magical/Raidwide/Lethal）· 大宇宙", "[H1] P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Macrocosmos")
             .Poll(TryMacrocosmos);
 
-        plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 时间结晶·圣龙气息（上天阶段死刑交天星交错）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 光与暗的龙诗（Magical/Raidwide/Lethal）· 中间学派", "[H2] P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶·碎灵一击（上天阶段分摊死刑交擢升）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 时间结晶·神圣之翼（落地前致命AOE交命运之轮）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")
+        plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 光与暗的龙诗（Magical/Raidwide/Lethal）· 命运之轮", "[H2] P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P4 Somber Dance (Physical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P4 无尽顿悟（收尾全屏致命AOE交中间学派）", "P4 Morn Afah (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost) [finale]")
-            .Run(TryNeutralSect);
-    }
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 擢升(MT)", "[H1] P4 Somber Dance (Physical TankBuster / Lethal) - Exaltation [target=mt]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
 
-    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
-    private static readonly ActionCatalogKey ExaltationKey = new("exaltation");
-    private static readonly ActionCatalogKey CelestialIntersectionKey = new("celestial-intersection");
-    private static readonly ActionCatalogKey CollectiveUnconsciousKey = new("collective-unconscious");
-    private static readonly ActionCatalogKey NeutralSectKey = new("neutral-sect");
-    private const uint MacrocosmosStatusId = 2718u;
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P4 Somber Dance (Physical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 擢升(ST)", "[H2] P4 Somber Dance (Physical TankBuster / Lethal) - Exaltation [target=st]")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 无尽顿悟（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P4 Morn Afah (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 时间结晶（Magical/Raidwide/Lethal）· 中间学派", "[H1] P4 Crystallize Time (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 黑暗暴风（Magical/Raidwide/Lethal）· 大宇宙", "[H2] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Macrocosmos")
+            .Poll(TryMacrocosmos);
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 黑暗暴风（Magical/Raidwide/Lethal）· 命运之轮", "[H2] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[H1] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[H2] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 无尽顿悟（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P4 Morn Afah (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+    }
 
     private static bool TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
     {
@@ -72,27 +115,8 @@ public sealed class P04_P4Script : ITimelineJobScript
         return true;
     }
 
-    private static void TryExaltation(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
     {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, ExaltationKey))
-            ctx.InvokeCommand("mit.ally.exaltation");
-    }
-
-    private static void TryCelestialIntersection(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, CelestialIntersectionKey))
-            ctx.InvokeCommand("mit.ally.celestial_intersection");
-    }
-
-    private static void TryNeutralSect(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, NeutralSectKey))
-            ctx.InvokeCommand("mit.party.neutral_sect");
-    }
-
-    private static void TryCollectiveUnconscious(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (FrameQuery.ActionReadyForExplicitTarget(in frame, CollectiveUnconsciousKey))
-            ctx.InvokeCommand("mit.party.collective_unconscious");
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

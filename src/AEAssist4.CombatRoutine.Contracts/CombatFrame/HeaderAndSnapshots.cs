@@ -259,6 +259,8 @@ public readonly record struct EntitySnapshot(
     public int? RenderFlags { get; init; }
     /// <summary>当前读条总时长毫秒（源自原生 <c>CastInfo.TotalCastTime</c>）；未读条或不可用时为 null。</summary>
     public long? CastTotalMs { get; init; }
+    /// <summary>True when a known damage immunity is active. Utility actions still use normal targetability.</summary>
+    public bool IsInvincible { get; init; }
 }
 
 /// <summary>单个状态（Buff/Debuff）快照。</summary>

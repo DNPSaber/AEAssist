@@ -25,24 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled phase-scoped burst windows and downtime holds across P1-P9 (cycle=120000ms, potionPreferredMin=[0,6]), plus mut.heal.off on P1 entry.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.sch (healer) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Refined P1-P9 mitigations including P1 Feather Rain Expedient, P6 Magitek Bit Sacred Soil, and P8 unordered primal roulette flag-guarded Expedient.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

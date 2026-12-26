@@ -290,7 +290,7 @@ internal static class BaseClassSupport
     {
         if (!TryActiveLevel(frame, expectedJob, out _)
             || !ActionReadyQuery.IsOffCooldownForCommand(frame, action)
-            || !TargetQuery.TryAttackTarget(frame, out var target, out var native)
+            || !TargetQuery.TryHostileTarget(frame, out var target, out var native)
             || !TargetQuery.CanReach(frame, action.Key, target, rangeYalms)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, action.Key), native))
         {

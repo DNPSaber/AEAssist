@@ -72,23 +72,26 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Run(EnrageBurnP5);
 
         plan.OnMechanic("p5_40311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第一次死亡轮回（连续分摊致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_40315_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第一次光与暗的孤翼（高伤点名死刑开魔罩自保）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
+
+        plan.OnMechanic("p5_40306_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 光尘之剑（Physical/Raidwide/Lethal）· 魔罩", "[D4] P5 Fulgent Blade (Physical Raidwide / Lethal) - Manaward")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第二次死亡轮回（连续分摊致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_40314_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第二次光与暗的孤翼（高伤点名死刑开魔罩自保）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p5_40312_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第三次死亡轮回（狂暴前致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }

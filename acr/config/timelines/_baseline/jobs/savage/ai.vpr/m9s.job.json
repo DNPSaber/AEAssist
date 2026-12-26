@@ -19,39 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 8 burst windows (3 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 2 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/viper.json"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 4 Physical-only mit.party.feint watches across p1/p3/p4 with feint confirmation and >=51s shortest-path CD margin.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/viper.json",
-        "Output/Release/ACR/ViperAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase script(s) under TimelineScripts.M9S.Viper covering 4 phase(s).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 2,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-magical-mechanics",
-      "kind": "kit-limitation",
-      "detail": "M9S remaining Lethal/High Raidwide and TankBuster events are Magical; ai.vpr mit.party.feint is profiled for Physical damage only.",
-      "currentDefault": "Left for caster Addle, tank Reprisal, and healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

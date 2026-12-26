@@ -25,19 +25,13 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to uwu.encounter.json (territoryId=777, encounterHash=f1b00b5d159c3f2b) across 10 phase scripts covering 14 phases including P8 unordered primal roulette.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.pct (caster) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s + Surecast 120s, rouletteGrassaUsed flag).",
-      "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }

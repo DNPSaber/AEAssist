@@ -18,57 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst window registrations across P1-P3 (8 per-path, cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/machinist.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 confirmed single-cast mitigation/utility watches across P1-P3 (8x tactician 90s, 6x dismantle 120s, 1x arms-length 120s), adding P2 Lethal Raidwide '喋血 #2' and moving P3 dismantle from p3@0ms to '魔力爆发' (119626ms) and '魔力连击 #1' (242984ms) with 0 CD/exclusivity conflicts across both p1->p2->p3 and p1->p3 paths.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D3 ranged party mits, zero personal mit on TankBusters); 15 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase-scoped C# scripts covering p1, p2, p3 under TimelineScripts.M12S.Machinist namespace with actionKey confirmation.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mch.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 15,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46254_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '细胞轰炸' (p1@88988ms) and Lethal TankBuster '脏腑爆裂' (p1@98160ms); tactician reserved for Lethal '补天之手 #2' (108227ms) and dismantle recovering/reserved for P2 '分裂灾变'.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46237_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '极饿伸展' (p2@58373ms) and Lethal TankBuster '致命灾变' (p2@112436ms); tactician/dismantle on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46376_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '境中奇焰 #1' (p3@4989ms); tactician recovering from p2 '喋血 #1' along p2->p3 transition.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46369_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '双重飞踢' (p3@236048ms) and Lethal Raidwide '境中奇梦 #1' (p3@259207ms); dismantle assigned to Lethal '魔力连击 #1' (242984ms) and tactician recovering for '林德布鲁姆陨石' (333289ms).",
-      "currentDefault": "Left uncovered; tank mitigation and co-healer mitigation cover."
-    }
-  ]
+  "unresolved": []
 }

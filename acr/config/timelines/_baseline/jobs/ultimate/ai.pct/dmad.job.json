@@ -22,22 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to dmad.encounter.json (territoryId=1363, encounterHash=f9fd8cb55fb4f7d2) across 7 phase scripts covering 8 phases.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pct to 8-position (MT..D4) Pos-based timeline with 13 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json"
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/pictomancer.json"
       ],
       "metrics": null
     },
     {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s).",
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/pictomancer.json"
       ],
       "metrics": null
     }
-  ],
-  "unresolved": []
+  ]
 }

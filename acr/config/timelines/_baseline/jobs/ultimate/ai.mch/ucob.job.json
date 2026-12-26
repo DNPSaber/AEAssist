@@ -31,13 +31,17 @@
       ]
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 16 single-cast mitigation watches across P1-P5 with 90s Tactician, 120s Dismantle, and 120s Arm's Length cooldown reachability and ActionKey confirmation.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.mch ucob timeline to 8-position Pos-based plan (16 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 16
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

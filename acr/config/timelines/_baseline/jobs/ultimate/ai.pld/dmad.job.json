@@ -22,41 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Aligned to acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json (hash f9fd8cb55fb4f7d2, territoryId 1363).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pld to 8-position (MT..D4) Pos-based timeline with 137 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json"
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/paladin.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Paladin mitigation and burst windows refined per paladin.json and ai.pld.md: moved bulwark strictly onto Physical tankbusters, replaced routine cover spam, added passage_of_arms on p1_47786_1 and p4_47844_1, and confirmed single-cast actions with Verified actionKeys.",
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/paladin.json"
       ],
       "metrics": null
-    }
-  ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_49746_14",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High auto-attack p1_49746_14 (p1@139000ms) occurs 2.5s after p1_49739_2 sentinel+sheltron and is covered by active 15s sentinel + 8s sheltron.",
-      "currentDefault": "Covered by preceding sentinel+sheltron window; bulwark moved to p1_49746_1 and p1_49746_10."
-    },
-    {
-      "id": "uncovered-p2-multi",
-      "kind": "uncovered-high-severity",
-      "detail": "Secondary P2 High raidwides/multihits (p2_47808_1, p2_47833_1, p2_47832_2, p2_47808_4) lie within reprisal/divine_veil/passage_of_arms cooldowns.",
-      "currentDefault": "Left for co-tank/healer party mitigation."
-    },
-    {
-      "id": "uncovered-p5-p6-end",
-      "kind": "uncovered-high-severity",
-      "detail": "Rapid P5 early raidwides (p5_47892_1..3, p5_47904_1) and P6 enrage sequence raidwides after 16:44 lie between party mitigation cooldowns.",
-      "currentDefault": "Allocated reprisal/divine_veil/passage_of_arms to primary checkpoints; remaining hits covered by co-tank/healers."
     }
   ]
 }

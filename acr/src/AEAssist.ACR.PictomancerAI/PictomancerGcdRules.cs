@@ -66,7 +66,6 @@ internal static class PictomancerGcdRules
         new("pct.gcd.paint-landscape", PaintLandscape),
         new("pct.gcd.paint-creature", PaintCreature),
         new("pct.gcd.paint-weapon", PaintWeapon),
-        new("pct.gcd.paint-landscape-wait-ally", PaintLandscapeWaitAlly),
         new("pct.gcd.hammer", HammerRule),
         new("pct.gcd.holy", HolyRule),
         new("pct.gcd.filler", FillerRule),
@@ -288,7 +287,7 @@ internal static class PictomancerGcdRules
         ctx.IsRainbowReady ? Hit(Rainbow) : ResolverResult.NoDecision;
 
     private static ResolverResult CometRule(in PictomancerContext ctx) =>
-        ctx.IsCometReady && (ctx.WaitForAllyStarry || ctx.FightEnding || ctx.RaidBuffEnding || ctx.MedicatedEnding || ctx.PaletteCapping
+        ctx.IsCometReady && (ctx.FightEnding || ctx.RaidBuffEnding || ctx.MedicatedEnding || ctx.PaletteCapping
             || (ctx.CannotHardcast || !ctx.ReserveComet || ctx.InHighBuff || (ctx.MedicatedLeft > 0 && !ctx.ReserveComet) || ctx.Cleave2 && ctx.Gauge.Paint == PaintCap)
             && (!ctx.HasSubtracting || ctx.CannotHardcast || ctx.Gauge.Paint == PaintCap || ctx.Gauge.Palette >= PaletteCost))
             ? Hit(Comet)
@@ -303,14 +302,14 @@ internal static class PictomancerGcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult UrgentHammer(in PictomancerContext ctx) =>
-        ctx.Hammer is { } urgentHammer && (ctx.WaitForAllyStarry || ctx.FightEnding || ctx.CannotHardcast || ctx.HammerUrgent || ctx.Aoe
+        ctx.Hammer is { } urgentHammer && (ctx.FightEnding || ctx.CannotHardcast || ctx.HammerUrgent || ctx.Aoe
             || ctx.FillerHammer || (ctx.InHighBuff || ctx.MedicatedEnding) && !ctx.ReserveWeapon)
             ? Hit(urgentHammer)
             : ResolverResult.NoDecision;
 
     private static ResolverResult PaintLandscape(in PictomancerContext ctx) =>
         ctx.CanPaint && !ctx.FightEnding && !ctx.HoldDungeonBurst
-        && !ctx.WaitForAllyStarry && ctx.PrepareLandscape
+        && ctx.PrepareLandscape
         && (ctx.StarryCd <= (long)Math.Round(PictomancerTuning.Active.StarryLeadMs) || !ctx.HasSubtracting)
             ? Paint(StarrySkyMotif)
             : ResolverResult.NoDecision;
@@ -329,17 +328,11 @@ internal static class PictomancerGcdRules
         ctx.CanPaint && !ctx.FightEnding && !ctx.HoldPaintBeforeDowntime && !ctx.HoldDungeonBurst
         && ctx.WeaponMissing && ctx.HammerLeft == 0 && ctx.FightRemainingMs >= 8_000
         && Ready(ctx.Frame, HammerMotif, forecast: ctx.Forecast)
-        && (ctx.ReserveWeapon || ctx.WaitForAllyStarry || ctx.Aoe || ctx.FillerHammer
+        && (ctx.ReserveWeapon || ctx.Aoe || ctx.FillerHammer
             || ctx.Frame.BurstDisabled
             || (ctx.CannotHardcast && ctx.HasSwift && (PictomancerTuning.Active.LongMoveInstantThreshold < 0.5 || Ready(ctx.Frame, HammerMuse)))
             || ctx.Level < HammerComboLevel && !ctx.HasSubtracting)
             ? Paint(HammerMotif)
-            : ResolverResult.NoDecision;
-
-    private static ResolverResult PaintLandscapeWaitAlly(in PictomancerContext ctx) =>
-        ctx.CanPaint && !ctx.FightEnding && !ctx.HoldPaintBeforeDowntime && !ctx.HoldDungeonBurst
-        && ctx.WaitForAllyStarry && ctx.PrepareLandscape && !ctx.HasSubtracting
-            ? Paint(StarrySkyMotif)
             : ResolverResult.NoDecision;
 
     private static ResolverResult HammerRule(in PictomancerContext ctx) =>

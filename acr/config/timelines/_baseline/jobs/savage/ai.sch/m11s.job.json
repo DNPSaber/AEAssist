@@ -18,22 +18,24 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-binding",
-      "claim": "Bound to m11s encounter schedule (46e634dd1d5857f9, territoryId=1325, 3 phases).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Mitigation rotation, burst alignment (120s cycle), full High/Lethal Raidwide/MultiHit coverage, and Aetherflow-safe TankBuster allocation follow scholar profile and ai.sch guide.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering H1,H2 (36 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/ACR/ScholarAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/scholar.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 36
+      }
     }
   ],
   "unresolved": []

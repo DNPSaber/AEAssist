@@ -30,12 +30,17 @@
       ]
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 11 mitigation watches across P1-P5 (90s Addle, 120s Magick Barrier, 120s Surecast) with confirm gates on targetable windows and L5-verified P3 Bahamut Prime Addle timing.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.rdm ucob timeline to 8-position Pos-based plan (14 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

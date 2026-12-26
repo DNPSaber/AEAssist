@@ -10,10 +10,5 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p4", 0, 446);
         plan.AllowBurstWindow("p4", 446, 20446);
-
-        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 救场纯洁心灵（转场致命魔法AOE交昏乱）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Addle (party magic mitigation) [intermission]")
-            .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
     }
 }

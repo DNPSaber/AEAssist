@@ -12,30 +12,26 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
-        plan.OnMechanic("p1_49984_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("回归重波动 (Raidwide/Magical/Lethal) - 天眼通自保", "P1 Great Return to Nothing (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50042_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("核心熔毁 (MultiHit/Magical/High) - 天眼通覆盖多段伤害", "P1 Meltdown (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [8 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50007_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("强爆炸 (TankBuster/Magical/High) - 天眼通自保", "P1 Violent Burst (Magical Tankbuster / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50035_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("集束波动 (Raidwide/Magical/High) - 天眼通自保", "P1 Dense Emptiness (Magical Raidwide / High) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50049_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("流星雨 (Raidwide/Magical/Lethal) - 天眼通自保", "P1 Meteorain (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 回归重波动 (魔法全屏/致命) · 牵制(条件5%魔减,D1错峰)", "[D1] P1 Great Return to Nothing (Magical Raidwide/Lethal) - Feint (conditional 5% magic mit, D1 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p1", "p1_50044_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 深度冻结 (魔法2连全屏/致命) · 牵制(条件5%魔减,D1错峰)", "[D1] P1 Deep Freeze (Magical Raidwide/Lethal, 2 hits) - Feint (conditional 5% magic mit, D1 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p1", "p1_50042_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 核心熔毁 (魔法8连分摊/高伤) · 牵制(条件5%魔减,D2错峰)", "[D2] P1 Meltdown (Magical MultiHit/High, 8 hits) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p1", "p1_50049_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 流星雨2 (魔法全屏/致命) · 牵制(条件5%魔减,D2错峰)", "[D2] P1 Meteorain 2 (Magical Raidwide/Lethal) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+    }
+
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

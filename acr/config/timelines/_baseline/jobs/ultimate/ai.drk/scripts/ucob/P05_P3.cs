@@ -4,6 +4,11 @@ namespace TimelineScripts.Ucob.DarkKnight;
 
 public sealed class P05_P3Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
+
     private static readonly ActionCatalogKey TbnKey = new("the-blackest-night");
 
     public void Configure(ITimelineJobPlan plan)
@@ -14,84 +19,293 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 92347, 100976);
         plan.AllowBurstWindow("p3", 212347, 218923);
 
-        plan.OnMechanic("p3_9941_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地（致命物理死刑开铁壁）", "P3 Flatten (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9940_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 核爆吐息（进军后魔法死刑开弃明投暗）", "P3 Flare Breath (Magical Tankbuster / High) - Dark Mind (personal magic mitigation) [tank swap]")
-            .UseCommand("mit.self.dark_mind")
-            .RetryUntilWindowEnd()
-            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地（致命物理死刑开暗影墙）", "P3 Flatten (Physical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [tank swap]")
-            .UseCommand("mit.self.shadow_wall")
-            .RetryUntilWindowEnd()
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 夷为平地（魔力充足时叠加黑盾）", "P3 Flatten (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9919_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 超新星（魔力充足时开启黑盾）", "P3 Hypernova (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready) [4 hits]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆（进军结束致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_9940_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 核爆吐息（魔力充足时开启黑盾）", "P3 Flare Breath (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9943_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 风暴之翼（黑炎前魔法死刑魔力充足时开启黑盾）", "P3 Tempest Wing (Magical Tankbuster / High) - The Blackest Night (poll until MP ready)")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆（黑炎结束致命AOE交暗黑布道）", "P3 Gigaflare (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
-            .UseCommand("mit.party.dark_missionary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_9940_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 核爆吐息（魔法死刑开弃明投暗）", "P3 Flare Breath (Magical Tankbuster / High) - Dark Mind (personal magic mitigation) [tank swap]")
-            .UseCommand("mit.self.dark_mind")
-            .RetryUntilWindowEnd()
-            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 夷为平地（致命物理死刑开奉献）", "P3 Flatten (Physical Tankbuster / Lethal) - Oblation (10% mitigation) [tank swap]")
-            .UseCommand("mit.self.oblation")
-            .RetryUntilWindowEnd()
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 夷为平地（魔力充足时叠加黑盾）", "P3 Flatten (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9940_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 核爆吐息（灾厄前死刑开铁壁）", "P3 Flare Breath (Magical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9942_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆（灾厄结束致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_9940_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 核爆吐息（魔力充足时开启黑盾）", "P3 Flare Breath (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 十亿核爆（天地结束致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation) [2 hits]")
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 换T挑衅（受 tank_swap 控制）", "[ST] P3 Flatten - Swap Provoke (gated by tank_swap)")
+            .Run(TryProvokeForSwap);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 200, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 换T退避给 ST（受 tank_swap 控制）", "[MT] P3 Flatten - Swap Shirk to ST (gated by tank_swap)")
+            .Run(TryShirkForSwap);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 换T挑衅（受 tank_swap 控制）", "[MT] P3 Flatten - Swap Provoke (gated by tank_swap)")
+            .Run(TryProvokeForSwap);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 200, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 换T退避给 MT（受 tank_swap 控制）", "[ST] P3 Flatten - Swap Shirk to MT (gated by tank_swap)")
+            .Run(TryShirkForSwap);
+
+        plan.OnMechanic("p3", "p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 十亿核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[MT] P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 夷为平地（致命物理死刑开奉献）", "P3 Flatten (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
-            .UseCommand("mit.self.oblation")
+
+        plan.OnMechanic("p3", "p3_9942_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 十亿核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[MT] P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 夷为平地（魔力充足时叠加黑盾）", "P3 Flatten (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9940_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 核爆吐息（魔法死刑开弃明投暗）", "P3 Flare Breath (Magical Tankbuster / Medium) - Dark Mind (personal magic mitigation)")
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 十亿核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[ST] P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 十亿核爆（Magical/Raidwide/Lethal）· 雪仇团减", "[ST] P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 十亿核爆（魔法AOE）· 暗黑布道（Lv76+，70级同步不可用）", "[MT] P3 Gigaflare (Magical AoE) - Dark Missionary (Lv76+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 天崩地裂（魔法AOE）· 暗黑布道（Lv76+，70级同步不可用）", "[ST] P3 Heavensfall (Magical AoE) - Dark Missionary (Lv76+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤 [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[MT] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤 [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[ST] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[MT] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[ST] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[MT] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地（Physical/TankBuster/Lethal）· 铁壁20%减伤", "[ST] P3 Flatten (Physical TankBuster / Lethal) - Rampart (20% personal mit)")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地（Physical/TankBuster/Lethal）· 暗影墙大减 [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[MT] P3 Flatten (Physical TankBuster / Lethal) - Shadow Wall (major personal mit) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地（Physical/TankBuster/Lethal）· 暗影墙大减 [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[ST] P3 Flatten (Physical TankBuster / Lethal) - Shadow Wall (major personal mit) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息（Magical/TankBuster/High）· 暗影墙大减", "[MT] P3 Flare Breath (Magical TankBuster / High) - Shadow Wall (major personal mit)")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息（Magical/TankBuster/High）· 暗影墙大减", "[ST] P3 Flare Breath (Magical TankBuster / High) - Shadow Wall (major personal mit)")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息（魔法）· 弃明投暗", "[MT] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
             .UseCommand("mit.self.dark_mind")
             .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息（魔法）· 弃明投暗", "[ST] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息（魔法）· 弃明投暗", "[MT] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息（魔法）· 弃明投暗", "[ST] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息（魔法）· 弃明投暗", "[MT] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9940_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息（魔法）· 弃明投暗", "[ST] P3 Flare Breath (Magical) - Dark Mind (magic mit)")
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 献奉（Lv82+，70级同步不可用）", "[MT] P3 Flatten - Oblation (Lv82+, unavailable at Lv70 sync)")
+            .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
+            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 献奉（Lv82+，70级同步不可用）", "[ST] P3 Flatten - Oblation (Lv82+, unavailable at Lv70 sync)")
+            .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
+            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 献奉（Lv82+，70级同步不可用）", "[MT] P3 Flatten - Oblation (Lv82+, unavailable at Lv70 sync)")
+            .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
+            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 献奉（Lv82+，70级同步不可用）", "[ST] P3 Flatten - Oblation (Lv82+, unavailable at Lv70 sync)")
+            .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
+            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70） [可选坦克无敌 / optional invuln (FFLogs 44%)]", "[MT] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70) [可选坦克无敌 / optional invuln (FFLogs 44%)]")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70） [可选坦克无敌 / optional invuln (FFLogs 44%)]", "[ST] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70) [可选坦克无敌 / optional invuln (FFLogs 44%)]")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70） [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[MT] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70） [可选坦克无敌 / optional invuln (FFLogs 33%)]", "[ST] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70) [可选坦克无敌 / optional invuln (FFLogs 33%)]")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9940_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息 · 至黑之夜（轮询MP>=3000，Lv70）", "[MT] P3 Flare Breath - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9940_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息 · 至黑之夜（轮询MP>=3000，Lv70）", "[ST] P3 Flare Breath - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70）", "[MT] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70）", "[ST] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9940_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 核爆吐息 · 至黑之夜（轮询MP>=3000，Lv70）", "[MT] P3 Flare Breath - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9940_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 核爆吐息 · 至黑之夜（轮询MP>=3000，Lv70）", "[ST] P3 Flare Breath - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70）", "[MT] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 至黑之夜（轮询MP>=3000，Lv70）", "[ST] P3 Flatten - The Blackest Night (poll MP>=3000, Lv70)")
+            .Poll(TryBlackestNight);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 夷为平地 · 至黑之夜支援搭档（Lv70）", "[MT] P3 Flatten - The Blackest Night on co-tank (Lv70)")
+            .Run(TryTbnCoTank);
+
+        plan.OnMechanic("p3", "p3_9941_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 夷为平地 · 至黑之夜支援搭档（Lv70）", "[ST] P3 Flatten - The Blackest Night on co-tank (Lv70)")
+            .Run(TryTbnCoTank);
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (ctx.GetOptionEquals(OptTankSwap, OptOn))
+        {
+            ctx.InvokeCommand(CmdProvoke);
+        }
+    }
+
+    private static void TryShirkForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (ctx.GetOptionEquals(OptTankSwap, OptOn))
+        {
+            ctx.InvokeCommand(CmdShirk);
+        }
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)
@@ -101,5 +315,11 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         ctx.InvokeCommand("mit.self.blackest_night");
         return true;
+    }
+
+    private static void TryTbnCoTank(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.Player.CurrentMp >= 3000 && FrameQuery.ActionReady(in frame, TbnKey))
+            ctx.InvokeCommand("mit.ally.blackest_night", "target", TimelineValue.FromUtf8String("cotank"));
     }
 }

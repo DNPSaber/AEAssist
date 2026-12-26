@@ -5,7 +5,7 @@ namespace AEAssist4.DutyScripts.Criticalengagement1346;
 
 /// <summary>
 /// Hand-ported Occult Crescent North Horn encounter script for duty 'criticalengagement_1346' (Territory 1346).
-/// Covers 15 Critical Engagements, 4 Forked Tower Magic Normal bosses, and 13 FATEs (32 modules total).
+/// Covers 15 Critical Engagements, 4 Forked Tower Magic Normal bosses, 4 Extreme bosses, and 13 FATEs (36 modules total).
 /// </summary>
 public sealed partial class Criticalengagement1346EncounterScript : MultiBossEncounterScript
 {
@@ -36,6 +36,10 @@ public sealed partial class Criticalengagement1346EncounterScript : MultiBossEnc
         RegisterBoss(new FTMN3NecrophobiaModule(), [0x4BE5u]);
         RegisterBoss(new FTMN4IndexModule(), [0x4B5Fu]);
         RegisterBoss(new FTMN2SwordDancerModule(), [0x4D76u]);
+        RegisterBoss(new FTME1TwoHeadedAevisModule(), [0x4C19u, 0x4C1Au]);
+        RegisterBoss(new FTME2SwordDancerModule(), [0x4D7Eu]);
+        RegisterBoss(new FTME3NecrophobiaModule(), [0x4BE7u]);
+        RegisterBoss(new FTME4IndexModule(), [0x4B67u]);
         RegisterBoss(new DaylightPotteryModule(), [0x4D8Bu]);
         RegisterBoss(new InAPotOfBotherModule(), [0x4D8Eu]);
         RegisterBoss(new RagingThrallModule(), [0x4C26u]);

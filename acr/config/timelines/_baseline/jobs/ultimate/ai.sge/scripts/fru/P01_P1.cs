@@ -4,6 +4,8 @@ namespace TimelineScripts.Fru.Sage;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey KrasisKey = new("krasis");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p1");
@@ -12,29 +14,109 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 145000);
 
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪雷（起手雷分散多段伤害交坚角清汁）", "P1 Sinsmite (Magical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [opener, 8 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 罪雷（Magical/MultiHit/High）· 坚角清汁", "[H1] P1 Sinsmite (Magical MultiHit / High) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 罪雷（Magical/MultiHit/High）· 坚角清汁", "[H2] P1 Sinsmite (Magical MultiHit / High) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 输血(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Haima [target=mt]")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 自生(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Krasis [target=mt]")
+            .Run(TryKrasisMt);
+
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻（第1次爆印死刑交白牛清汁）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
-            .UseCommand("mit.ally.taurochole")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 白牛清汁(MT)", "[H1] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Taurochole [target=mt]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 输血(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Haima [target=st]")
+            .UseCommand("mit.ally.haima", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 自生(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Krasis [target=st]")
+            .Run(TryKrasisSt);
+
+        plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 连锁爆印铭刻（Magical/TankBuster/Lethal）· 白牛清汁(ST)", "[H2] P1 Powder Mark Trail (Magical TankBuster / Lethal) - Taurochole [target=st]")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光（第1次全屏致命AOE交坚角清汁）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_40156_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 罪烈焰（八人分摊多段高伤交整体论）", "P1 Sinblaze (Magical Multi-Hit / High) - Holos (party heal, shield & 10% mitigation) [2 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 整体论", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Holos")
             .UseCommand("mit.party.holos")
-            .RetryUntilWindowEnd()
-            .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 光焰圆光（第2次全屏致命AOE交坚角清汁）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 连锁爆印铭刻（第2次爆印死刑交白牛清汁）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
-            .UseCommand("mit.ally.taurochole")
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 坚角清汁", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 智慧之爱", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Philosophia")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 光焰圆光（Magical/Raidwide/Lethal）· 智慧之爱", "[H1] P1 Burnished Glory (Magical Raidwide / Lethal) - Philosophia")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 坚角清汁", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 光焰圆光（Magical/Raidwide/Lethal）· 泛输血", "[H2] P1 Burnished Glory (Magical Raidwide / Lethal) - Panhaima")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryKrasisMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryKrasisSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("st"));
     }
 }

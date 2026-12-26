@@ -11,17 +11,27 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 74607, 94607);
         plan.AllowBurstWindow("p4", 194607, 214607);
 
-        plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命的闭幕曲：二轮致命魔法全屏 AOE，挂昏乱配合团减稳血", "P4 Finale Fatale (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p4", "p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 致命的闭幕曲 (魔法全屏/致命) · 昏乱(魔法团减)", "[D4] P4 Finale Fatale (Magical Raidwide/Lethal) - Addle (magic party mitigation)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("音速流散：致命魔法联动高伤，开魔罩吸收爆发伤害避免减员", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Manaward (personal shield)")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 粗暴之雨 (魔法收尾AOE/中伤) · 昏乱(魔法团减)", "[D4] P4 Brutal Rain (Magical Raidwide/Med, finale) - Addle (magic party mitigation)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魅亡之音1 (魔法全屏/高伤) · 魔罩个人护盾", "[D4] P4 Killer Voice 1 (Magical Raidwide/High) - Manaward (AoE personal shield)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("粗暴之雨：终盘连续魔法伤害，昏乱转好即交覆盖尾盘团血", "P4 Brutal Rain (Magical Raidwide / Medium) - Addle (party magic mitigation) [finale]")
-            .UseCommand("mit.party.addle")
+        plan.OnMechanic("p4", "p4_45983_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 音速集聚2 (魔法全屏/高伤) · 魔罩个人护盾", "[D4] P4 Ultrasonic Amp 2 (Magical Raidwide/High, 4 hits) - Manaward (AoE personal shield)")
+            .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }
 }

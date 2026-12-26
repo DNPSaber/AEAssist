@@ -13,13 +13,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("wind-end", 0, 6_331);
 
         plan.OnMechanic("p1_11088_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 风神·下行突风（物理顺劈与死刑窗口交牵制）", "P1 Downburst (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 下行突风 · 牵制（物理死刑）", "[D1] Downburst - Feint (Physical TB)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 风神·下行突风（高伤物理死刑交牵制）", "P1 Downburst (Physical Tankbuster / High) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 下行突风 · 牵制（物理死刑）", "[D2] Downburst - Feint (Physical TB)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);

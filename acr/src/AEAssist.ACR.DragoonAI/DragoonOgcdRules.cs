@@ -153,7 +153,7 @@ internal static class DragoonOgcdRules
             && !ctx.IsDyingSingleNonBossAdd
             && !ctx.OpenerWaitingPowerSurge && (!ctx.WaitingForPowerSurge || ctx.RaidBuffLeft > 0)
             && !ctx.OpenerEarlyForLitany
-            && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold && !ctx.HasPartyLitany
+            && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold && ctx.BattleLitanyLeft == 0
             && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 8_000
             && Ready(ctx.Frame, BattleLitany))
@@ -331,7 +331,7 @@ internal static class DragoonOgcdRules
         var raidHoldHorizonMs = Math.Min(JumpRaidBuffHoldMaxMs, holdHorizonMs);
         var holdJumpForBurst = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
             && ((ctx.LanceChargeCd is > 0 and var lcCd && lcCd <= holdHorizonMs && ctx.LanceChargeLeft == 0 && !ctx.ShortBurstHold)
-                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and var blMs && blMs <= holdHorizonMs && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
+                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and var blMs && blMs <= holdHorizonMs && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HoldLongTrashBurst)
                 || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and var gCd && gCd <= holdHorizonMs)
                 || (ctx.BurstClock.ExpectedInMs is > 0 and var expMs && expMs <= raidHoldHorizonMs && ctx.RaidBuffLeft == 0));
         if (ctx.Level >= JumpLevel && !ctx.WaitingForPowerSurge && !holdJumpForBurst && !ctx.StardiverSingleWeaveBusy
@@ -357,7 +357,7 @@ internal static class DragoonOgcdRules
                     && ctx.DiveReadyLeft > burstWindowDelayMs + 4_500
                     && ctx.FightRemainingMs > burstWindowDelayMs + 2_500
                     && ctx.DowntimeInMs > burstWindowDelayMs + 2_500)
-                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and <= 3_500 && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
+                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and <= 3_500 && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HoldLongTrashBurst)
                 || ctx.WaitForCoreBuffs);
         if (ctx.Level >= MirageDiveLevel && ctx.DiveReadyLeft > 0 && !holdMirageForBurst
             && (!ctx.WaitingForPowerSurge || ctx.DiveReadyLeft <= 6_000)

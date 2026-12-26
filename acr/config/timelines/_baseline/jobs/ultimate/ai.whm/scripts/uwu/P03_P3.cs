@@ -11,30 +11,78 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.HoldBurstWindow("p3", 31699, 44024);
         plan.AllowBurstWindow("p3", 44024, 59024);
 
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 泰坦开场大地之怒（致命AOE交全大赦）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost) [opener]")
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 全大赦", "[H1] Tumult - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11106_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 碎岩（连击死刑首段交神祝祷）", "P3 Rock Buster (Physical Tankbuster / Medium) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd()
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 大地之怒 · 节制 (Lv80+)", "[H1] Earthen Fury - Temperance (Lv80+)")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 怒震 · 礼仪之铃（就绪兜底）(Lv90+)", "[H1] Tumult - Liturgy of the Bell fallback if ready (Lv90+)")
+            .Run(TryCastLiturgy);
         plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 山崩（致命死刑交水流幕）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11110_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 掀桌后大地粉碎（全屏AOE交全大赦）", "P3 Geocrush (Magical Raidwide / Medium) - Plenary Indulgence (party AoE heal boost)")
-            .UseCommand("mit.party.plenary")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 水流幕 (MT) (Lv86+)", "[H1] Mountain Buster - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 慢击杀山崩（致命死刑交水流幕）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 水流幕 (MT) (Lv86+)", "[H1] Mountain Buster - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_11106_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 慢击杀碎岩（高伤死刑交神祝祷）", "P3 Rock Buster (Physical Tankbuster / High) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 神祝祷 (MT)", "[H1] Mountain Buster - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 山崩 · 神祝祷 (MT)", "[H1] Mountain Buster - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 全大赦", "[H2] Tumult - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 大地之怒 · 节制 (Lv80+)", "[H2] Earthen Fury - Temperance (Lv80+)")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 怒震 · 礼仪之铃（就绪兜底）(Lv90+)", "[H2] Tumult - Liturgy of the Bell fallback if ready (Lv90+)")
+            .Run(TryCastLiturgy);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 水流幕 (MT) (Lv86+)", "[H2] Mountain Buster - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 水流幕 (MT) (Lv86+)", "[H2] Mountain Buster - Aquaveil (mt) (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 神祝祷 (MT)", "[H2] Mountain Buster - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 山崩 · 神祝祷 (MT)", "[H2] Mountain Buster - Divine Benison (mt)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.liturgy");
     }
 }

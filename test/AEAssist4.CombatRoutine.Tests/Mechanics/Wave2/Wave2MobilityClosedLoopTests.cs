@@ -199,6 +199,311 @@ public sealed class Wave2MobilityClosedLoopTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0UL, 0u, true)]
+    [InlineData(BossId, 0u, true)]
+    [InlineData(0UL, 1001u, true)]
+    [InlineData(BossId + 1, 1001u, false)]
+    public void EnemyBackstepHonorsForbiddenTargetsInBothPlanningPaths(ulong entityId, uint dataId, bool blocked)
+    {
+        var sink = new EncounterMechanicSink();
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            Kind = PriorityTargetKind.Forbidden, EntityId = entityId, DataId = dataId
+        });
+        var frame = MakeFrame(10_000L, 100u, JobId.Bard, JobRole.RangedDps, new Vector3(6f, 0f, 0f));
+        var sampled = frame with { ActionStates = new[] { MakeReadyActionState("repelling-shot", 112u, 1) } };
+        foreach (var options in new[]
+        {
+            CombatObjectiveBuilder.BuildMobilityOptions(in frame, new Vector2(6f, 0f), default, [], 10f, 0f,
+                MobilityExecutionPolicy.Conservative, true, default, CreateReadyActionStub(1), sink: sink),
+            CombatObjectiveBuilder.BuildMobilityOptions(in sampled, new Vector2(6f, 0f), default, [], 10f, 0f,
+                MobilityExecutionPolicy.Conservative, true, default, null, sink: sink)
+        })
+        {
+            Assert.Equal(blocked, options.IsEmpty);
+            if (blocked)
+                continue;
+            Assert.Equal(BossId, options[0].TargetEntityId);
+            Assert.Equal(5f, options[0].MaxRangeYalms);
+            Assert.Equal(10f, options[0].FixedDistanceYalms);
+            Assert.True((options[0].UsageFlags & MobilityEdgeUsageFlags.Backstep) != 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(6f, BossId, false, false, true)]
+    [InlineData(6f, BossId, true, false, false)]
+    [InlineData(6f, BossId + 1, false, false, false)]
+    [InlineData(-6f, BossId, false, false, false)]
+    [InlineData(8f, BossId, false, false, false)]
+    [InlineData(0f, BossId, false, false, false)]
+    [InlineData(2f, BossId, false, true, false)]
+    [InlineData(2f, BossId, false, false, true)]
+    public void DelayedEnemyBackstepRechecksTargetRangeDirectionAndActualLanding(
+        float playerX, ulong targetId, bool forbidden, bool unsafeLanding, bool shouldDispatch)
+    {
+        const uint actionId = 112u;
+        var state = MobilitySessionState.CreateDefault();
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var sink = new EncounterMechanicSink();
+        var plan = new PlannedMobilityAction
+        {
+            HasAction = true, ActionId = actionId, TargetEntityId = BossId,
+            EdgeKind = PlannedMobilityEdgeKind.Evade, IsSurvivalMandatory = true,
+            LandingPosXZ = new Vector2(16f, 0f), ExecuteAtSec = 10.2f
+        };
+
+        Tick(10_000L, 6f, BossId, plan, []);
+        Assert.True(state.IsDelayingExecution);
+        Assert.Null(state.LastRequest);
+        if (forbidden)
+            sink.SubmitPriorityTarget(new PriorityTargetSpec { Kind = PriorityTargetKind.Forbidden });
+        HazardPrimitive[] hazards = unsafeLanding
+            ? [HazardPrimitive.CreateCircle(new Vector2(12f, 0f), 1f, 10.2f, 11.5f)]
+            : [];
+        Tick(10_200L, playerX, targetId, PlannedMobilityAction.None, hazards);
+        Assert.False(state.PendingDelayedMobility.HasAction);
+        Assert.Equal(shouldDispatch, state.LastRequest.HasValue);
+        if (shouldDispatch)
+        {
+            Assert.Equal(actionId, state.LastRequest?.ActionId);
+            Assert.Equal(BossId, state.LastRequest?.TargetObjectId);
+        }
+        else
+        {
+            // 过期的求解结果与缓存的延迟计划要经过相同检查。
+            Tick(10_210L, playerX, targetId, plan, hazards);
+            Assert.Null(state.LastRequest);
+        }
+
+        void Tick(long nowMs, float x, ulong enemyId, PlannedMobilityAction planned, HazardPrimitive[] active)
+        {
+            var frame = MakeFrame(nowMs, 100u, JobId.Bard, JobRole.RangedDps, new Vector3(x, 0f, 0f),
+                actionStates: [MakeReadyActionState("repelling-shot", actionId, 1)]);
+            frame = frame with
+            {
+                CurrentTarget = new CurrentTargetSnapshot(enemyId),
+                Entities = new[] { frame.Entities.Span[0] with { ObjectId = enemyId } }
+            };
+            TickTargetedMobility(ref state, frame, planned, domain, sink, active);
+        }
+    }
+
+    [Theory]
+    [InlineData(10f, 2f)]
+    [InlineData(2f, 2f)]
+    [InlineData(1f, 2f)]
+    [InlineData(0f, 2f)]
+    [InlineData(1f, 0.2f)]
+    [InlineData(1f, 0f)]
+    public void GapCloserLandingMatchesTheActionSafetyProbe(float distance, float hitbox)
+    {
+        var player = new Vector3(distance, 0f, 0f);
+        var frame = MakeFrame(10_000L, 100u, JobId.Monk, JobRole.MeleeDps, player,
+            actionStates: [MakeReadyActionState("thunderclap", MonkThunderclapId, 2)]);
+        frame = frame with { Entities = new[] { frame.Entities.Span[0] with { HitboxRadiusYalms = hitbox } } };
+        var playerXZ = new Vector2(distance, 0f);
+        var options = CombatObjectiveBuilder.BuildMobilityOptions(in frame, playerXZ, default, [], 10f, 0f,
+            MobilityExecutionPolicy.Conservative, true, default, null);
+        var expected = MovementActionCatalog.ComputeTargetDashDestination(player, Vector3.Zero, hitbox);
+        Assert.True(options[0].TryGetTargetLanding(playerXZ, out var landing));
+        Assert.Equal(new Vector2(expected.X, expected.Z), landing);
+    }
+
+    [Theory]
+    [InlineData(JobId.Monk, MonkThunderclapId, 10f, false, true, false)]
+    [InlineData(JobId.Monk, MonkThunderclapId, 10f, false, false, true)]
+    [InlineData(JobId.Monk, MonkThunderclapId, 0f, true, false, false)]
+    [InlineData(JobId.Monk, MonkThunderclapId, 20f, false, false, false)]
+    [InlineData(JobId.DarkKnight, 36926u, 10f, false, true, false)]
+    [InlineData(JobId.DarkKnight, 36926u, 10f, false, false, true)]
+    public void DelayedGapCloserRechecksEnemyAndActualLanding(
+        JobId job, uint actionId, float enemyZ, bool forbidden, bool unsafeLanding, bool shouldDispatch)
+    {
+        var state = MobilitySessionState.CreateDefault();
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var sink = new EncounterMechanicSink();
+        var plan = new PlannedMobilityAction
+        {
+            HasAction = true, ActionId = actionId, TargetEntityId = BossId,
+            EdgeKind = PlannedMobilityEdgeKind.ReEngage,
+            LandingPosXZ = new Vector2(2f, 0f), ExecuteAtSec = 10.2f
+        };
+        var frame = MakeFrame(10_000L, 100u, job, job == JobId.Monk ? JobRole.MeleeDps : JobRole.Tank,
+            new Vector3(11f, 0f, 0f), actionStates: [MakeReadyActionState("dash", actionId, 2)]);
+        TickTargetedMobility(ref state, frame, plan, domain, sink, []);
+        Assert.True(state.IsDelayingExecution);
+        Assert.Null(state.LastRequest);
+
+        if (forbidden)
+            sink.SubmitPriorityTarget(new PriorityTargetSpec { Kind = PriorityTargetKind.Forbidden, EntityId = BossId });
+        var moved = frame with
+        {
+            Header = new CombatFrameHeader(10_200L, 100u, 1UL),
+            Entities = new[] { frame.Entities.Span[0] with { PositionYalms = new Vector3(0f, 0f, enemyZ) } }
+        };
+        HazardPrimitive[] hazards = unsafeLanding
+            ? [HazardPrimitive.CreateCircle(new Vector2(0f, enemyZ), 4f, 10.2f, 11.5f)]
+            : [];
+        TickTargetedMobility(ref state, moved, PlannedMobilityAction.None, domain, sink, hazards);
+        Assert.False(state.PendingDelayedMobility.HasAction);
+        Assert.Equal(shouldDispatch, state.LastRequest.HasValue);
+        if (shouldDispatch)
+            Assert.Equal(BossId, state.LastRequest?.TargetObjectId);
+        else
+        {
+            TickTargetedMobility(ref state, moved, plan, domain, sink, hazards);
+            Assert.Null(state.LastRequest);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BackstepRequiresConfirmedFloorAtTheUpdatedLanding(bool confirmed)
+    {
+        var state = MobilitySessionState.CreateDefault();
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(Vector2.Zero, 0f);
+        var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), floorGrid: grid);
+        var sink = new EncounterMechanicSink();
+        var plan = new PlannedMobilityAction
+        {
+            HasAction = true, ActionId = 112u, TargetEntityId = BossId,
+            EdgeKind = PlannedMobilityEdgeKind.Evade, IsSurvivalMandatory = true,
+            LandingPosXZ = new Vector2(16f, 0f), ExecuteAtSec = 10.2f
+        };
+        grid.SetCellState(plan.LandingPosXZ, DynamicFloorCellState.Walkable);
+        var frame = MakeFrame(10_000L, 100u, JobId.Bard, JobRole.RangedDps, new Vector3(6f, 0f, 0f),
+            actionStates: [MakeReadyActionState("repelling-shot", 112u, 1)]);
+        TickTargetedMobility(ref state, frame, plan, domain, sink, []);
+        Assert.True(state.IsDelayingExecution);
+
+        var moved = frame with
+        {
+            Header = new CombatFrameHeader(10_200L, 100u, 1UL),
+            Player = frame.Player with { PositionYalms = new Vector3(2f, 0f, 0f) }
+        };
+        var landing = new Vector2(12f, 0f);
+        if (confirmed)
+            grid.SetCellState(landing, DynamicFloorCellState.Walkable);
+        Assert.True(domain.ContainsWalkable(landing, 10.2f));
+        TickTargetedMobility(ref state, moved, PlannedMobilityAction.None, domain, sink, []);
+        Assert.Equal(confirmed, state.LastRequest.HasValue);
+        Assert.Equal(confirmed, WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+            in domain, [], [], new Vector2(2f, 0f), landing, 10.2f, 11.7f, 0f, isBlink: false));
+        Assert.True(WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+            in domain, [], [], new Vector2(2f, 0f), landing, 10.2f, 11.7f, 0f, isBlink: true));
+    }
+
+    [Fact]
+    public void HazardFreeDashProbesCheckTheResolvedLandingWithoutRestrictingBlinkOrWalk()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        var clock = new ZeroClock();
+        var hints = new MechanicsWorldHintsChannel();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var runtime = new TacticalPlannerRuntime(config, host, dispatcher, new MechanicsUnplannedHitTracker());
+        var pipeline = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new EmptyGeometryData()), hints);
+        var builder = new CombatObjectiveBuilder(config, host);
+        var bridge = new TacticalActuationBridge(config, host, hints);
+
+        // 高差会让实际落点移到相邻的地面格。
+        var player = new Vector3(8f, 0f, 0f);
+        var target = new Vector3(0f, 3f, 0f);
+        const float hitbox = 2.6f;
+        var frame = MakeFrame(10_000L, 100u, JobId.Monk, JobRole.MeleeDps, player);
+        frame = frame with { Entities = new[] { frame.Entities.Span[0] with { PositionYalms = target, HitboxRadiusYalms = hitbox } } };
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(Vector2.Zero, 0f);
+        grid.SetCellState(new Vector2(hitbox, 0f), DynamicFloorCellState.Walkable);
+        var arena = ArenaBounds.CreateUnbounded();
+        var perception = pipeline.EnsurePerceivedForFrame(in frame) with { Arena = arena, Domain = new WalkableDomain(arena, floorGrid: grid) };
+        var objective = builder.Build(in frame, pipeline, in perception, false, false, true, default);
+        var solve = runtime.Solve(in frame, pipeline, in perception, builder, in objective);
+        bridge.Execute(in frame, pipeline, in perception, builder, in objective, runtime, in solve, true, false, false);
+
+        Assert.True(hints.IsMechanicsSolverActive);
+        Assert.True(builder.MergedHazards.IsEmpty && builder.ResolvedHazards.IsEmpty && runtime.LastFutureHazards.IsEmpty);
+        var landing = hints.ResolveTargetDashDestination(player, target, hitbox);
+        var landingXZ = new Vector2(landing.X, landing.Z);
+        Assert.Equal(DynamicFloorCellState.Unknown, grid.GetCellState(landingXZ));
+        Assert.True(hints.IsPositionSafe(in frame, landing));
+        Assert.True(hints.IsDashSafe(in frame, player, landing, isBlink: true));
+        Assert.False(hints.IsDashSafe(in frame, player, landing, isBlink: false));
+        grid.SetCellState(landingXZ, DynamicFloorCellState.Walkable);
+        Assert.True(hints.IsDashSafe(in frame, player, landing, isBlink: false));
+
+        Assert.True(grid.TryWorldToCell(new Vector2(5f, 0f), out var x, out var z));
+        Assert.True(grid.SetBarrierBetween(x, z, x + 1, z, blocked: true));
+        Assert.True(hints.IsDashSafe(in frame, player, landing, isBlink: true));
+        Assert.False(hints.IsDashSafe(in frame, player, landing, isBlink: false));
+
+        Assert.True(grid.SetBarrierBetween(x, z, x + 1, z, blocked: false));
+        grid.SetCellState(x, z, DynamicFloorCellState.Blocked);
+        Assert.True(hints.IsDashSafe(in frame, player, landing, isBlink: true));
+        Assert.False(hints.IsDashSafe(in frame, player, landing, isBlink: false));
+    }
+
+    private static void TickTargetedMobility(
+        ref MobilitySessionState state, CombatFrame frame, PlannedMobilityAction planned,
+        WalkableDomain domain, EncounterMechanicSink sink, HazardPrimitive[] active)
+    {
+        var settings = new MechanicsSettings { MobilityPolicy = MobilityExecutionPolicy.Conservative };
+        var nowMs = frame.Header.SampledAtMs;
+        var pos = frame.Player.PositionYalms!.Value;
+        var perception = new PerceptionFrameSnapshot { NowMs = nowMs, NowSec = nowMs / 1000f, PlayerXZ = new Vector2(pos.X, pos.Z) };
+        var objective = new CombatObjectiveFrameOutput
+        {
+            MobilityOptions = CombatObjectiveBuilder.BuildMobilityOptions(in frame, perception.PlayerXZ, in domain,
+                active, perception.NowSec, 0f, settings.MobilityPolicy, true, default, null, sink: sink)
+        };
+        var result = new SolverResult { PlanNeedsMove = true, PlannedMobility = planned };
+        float? facing = null;
+        MobilityFsmSystem.Process(ref state, in frame, in perception, in objective, in result, in domain,
+            active, [], [], LatencyBudgetModel.Default, default, settings, controlMove: true,
+            isCombatStopped: false, sinkSuppressActions: false, actuationCoordinator: null, combatScheduler: null,
+            ref facing, out _, out _);
+    }
+
+    [Fact]
+    public void ForbidAllTargetsKeepsAllyAndSelfMobility()
+    {
+        var sink = new EncounterMechanicSink();
+        sink.SubmitPriorityTarget(new PriorityTargetSpec { Kind = PriorityTargetKind.Forbidden });
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var ally = new PartyMemberSnapshot(1, 5001UL, JobId.Sage, 100, 10_000u, 10_000u, 10_000u, 10_000u, false)
+        {
+            IsTargetable = true, PositionYalms = new Vector3(-8f, 0f, 0f)
+        };
+        var monk = MakeFrame(10_000L, 100u, JobId.Monk, JobRole.MeleeDps, new Vector3(6f, 0f, 0f),
+            actionStates: [MakeReadyActionState("thunderclap", MonkThunderclapId, 3)]) with { Party = new[] { ally } };
+        var options = CombatObjectiveBuilder.BuildMobilityOptions(in monk, new Vector2(6f, 0f), in domain, [], 10f, 0f,
+            MobilityExecutionPolicy.Aggressive, true, default, null, sink: sink);
+        Assert.Equal(1, options.Count);
+        Assert.Equal(ally.ObjectId, options[0].TargetEntityId);
+        var state = MobilitySessionState.CreateDefault();
+        var plan = new PlannedMobilityAction
+        {
+            HasAction = true, ActionId = MonkThunderclapId, TargetEntityId = ally.ObjectId,
+            EdgeKind = PlannedMobilityEdgeKind.Evade, LandingPosXZ = options[0].FixedTargetPosXZ, ExecuteAtSec = 10f
+        };
+        TickTargetedMobility(ref state, monk, plan, domain, sink, []);
+        Assert.Equal(ally.ObjectId, state.LastRequest?.TargetObjectId);
+
+        var dancer = MakeFrame(10_000L, 100u, JobId.Dancer, JobRole.RangedDps, Vector3.Zero,
+            actionStates: [MakeReadyActionState("en-avant", DancerEnAvantId, 3)]) with { CurrentTarget = default };
+        options = CombatObjectiveBuilder.BuildMobilityOptions(in dancer, Vector2.Zero, in domain, [], 10f, 0f,
+            MobilityExecutionPolicy.Aggressive, true, default, null, sink: sink);
+        Assert.Equal(1, options.Count);
+        Assert.Equal(MobilityEdgeTargetMode.SelfForward, options[0].TargetMode);
+    }
+
+    [Theory]
     [InlineData(JobId.Paladin, 16461u)]
     [InlineData(JobId.Warrior, WarriorOnslaughtId)]
     [InlineData(JobId.DarkKnight, 36926u)]

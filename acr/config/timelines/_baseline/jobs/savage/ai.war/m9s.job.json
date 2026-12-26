@@ -19,71 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Bound to m9s encounter schedule (territoryId=1321, lengthMs=507000, 4 phases).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 53 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json"
+        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled 8 burst windows (120s/60s cycles) and 28 mitigation watches with TankBuster rotation, party mitigation alignment, and single-cast actionKey confirmations.",
-      "sources": [
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 53,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '全场杀伤' (p3@5968ms): reprisal and shake_it_off on CD from p2@72.3s / p1@58.9s (saved for Lethal p3_45935_1).",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_45970_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '以太流失' (p3@46994ms): reprisal ready ~0.6s after impact; p3_45935_1 shake_it_off 30s shield partially overlaps.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p4_45956_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '魅亡之音' (p4@11015ms): party mitigations reserved for p3_45926_1/p4_45926_1/p4_45936_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p4_45956_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '魅亡之音' (p4@29152ms): party mitigations on CD.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p4_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '全场杀伤' (p4@81626ms): party mitigations reserved for Lethal p4_45936_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p4_45982_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '音速流散' (p4@119491ms): covered in-flight by p4_45936_1 shake_it_off 30s shield.",
-      "currentDefault": "Co-tank reprisal optional."
-    },
-    {
-      "id": "uncovered-p4_45983_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '音速集聚' (p4@142024ms): reprisal and shake_it_off on CD from p4_45983_1 / p4_45936_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p4_45985_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '血锁牢狱' (p4@159450ms): reprisal and shake_it_off on CD.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    }
-  ]
+  "unresolved": []
 }

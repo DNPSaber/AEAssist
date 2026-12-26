@@ -124,6 +124,68 @@ public sealed class MobilityEdgePlannerTests
             $"SelfBackward pre-facing ({resBack.PlannedMobility.RequiredPreFacingRad:F3}) must oppose move dir {backMoveDir}.");
     }
 
+    [Theory]
+    [InlineData(22f, true)]
+    [InlineData(22.2f, false)]
+    public void EnemyGapCloserCountsTheTargetHitboxOnceForCastRange(float enemyX, bool inRange)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var cfg = SolverConfig.Default;
+        var player = SolverPlayerState.Standing(Vector2.Zero, 6f);
+        var combat = CombatValueField.CreateMelee(new Vector2(enemyX, 0f), targetHitboxRadiusYalms: 2f);
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 25762u, TargetEntityId = 42UL, TargetMode = MobilityEdgeTargetMode.TargetEnemy,
+            FixedTargetPosXZ = combat.TargetPositionXZ, TargetHitboxRadiusYalms = 2f,
+            MaxRangeYalms = 20f, KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            UsageFlags = MobilityEdgeUsageFlags.ReEngage
+        });
+
+        var plan = new HybridAvoidanceSolver().Solve(new SolverWorkspace(), in domain, [], HardConstraintBuffer.Empty,
+            in combat, in player, 10f, in cfg, [], in options, new StubComputeClock()).PlannedMobility;
+        Assert.Equal(inRange, plan.HasAction);
+        if (inRange)
+            Assert.Equal(enemyX - 2f, plan.LandingPosXZ.X, precision: 2);
+    }
+
+    [Theory]
+    [InlineData(-6f, 10f, true)]
+    [InlineData(-6f, 15f, true)]
+    [InlineData(-8f, 10f, false)]
+    [InlineData(6f, 10f, false)]
+    [InlineData(0f, 10f, false)]
+    public void EnemyBackstepChecksCastRangeAndLandsDirectlyAwayFromTarget(float enemyX, float travel, bool canEscape)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(Vector2.Zero, 18f, 18f));
+        var cfg = SolverConfig.Default;
+        var player = SolverPlayerState.Standing(Vector2.Zero, 6f);
+        var hazard = HazardPrimitive.CreateRect(new Vector2(-5f, 0f), 0f, 18f, 13f, 18f, startSec: 0.9f, endSec: 2.5f, id: 703u);
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 1234u,
+            TargetEntityId = 501UL,
+            TargetMode = MobilityEdgeTargetMode.TargetEnemy,
+            FixedTargetPosXZ = new Vector2(enemyX, 0f),
+            TargetHitboxRadiusYalms = 2f,
+            MaxRangeYalms = 5f,
+            FixedDistanceYalms = travel,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            UsageFlags = MobilityEdgeUsageFlags.Backstep | MobilityEdgeUsageFlags.Evade
+        });
+
+        var plan = new HybridAvoidanceSolver().Solve(new SolverWorkspace(), in domain, [hazard],
+            HardConstraintBuffer.Empty, CombatValueField.None, in player, nowSec: 0f, in cfg, [], in options).PlannedMobility;
+        Assert.Equal(canEscape, plan.HasAction);
+        if (canEscape)
+        {
+            Assert.Equal(501UL, plan.TargetEntityId);
+            Assert.False(plan.RequiresPreFacing);
+            Assert.Equal(new Vector2(travel, 0f), plan.LandingPosXZ);
+        }
+    }
+
     [Fact]
     public void EvadeEdge_RescuesWalkingDeadEndWithSurvivalOnlySkill_AndDoesNotWasteOnLowCostWalk()
     {
@@ -267,6 +329,50 @@ public sealed class MobilityEdgePlannerTests
             Assert.True(bigChariot.SignedDistance(resDelayed.WaitPoint) >= cfg.SafetyMarginYalms - 0.01f,
                 $"WaitPoint {resDelayed.WaitPoint} must remain outside active Chariot.");
         }
+    }
+
+    [Theory]
+    [InlineData(0f, 10f, false)]
+    [InlineData(1f, 10f, false)]
+    [InlineData(0f, 0.3f, true)]
+    [InlineData(0f, 10f, true)]
+    public void DelayedReEngageUsesTheWaitPointBeforeWalkingBackIntoMeleeRange(
+        float extraClearance, float nowSec, bool followUpDonut)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(Vector2.Zero, 15f, 15f));
+        var cfg = SolverConfig.Default with { ExtraSafetyClearanceYalms = extraClearance, ArrivalDeadbandYalms = 0.30f };
+        var combat = CombatValueField.CreateMelee(Vector2.Zero, targetHitboxRadiusYalms: 2f, meleeReachYalms: 2.85f);
+        var player = SolverPlayerState.Standing(new Vector2(11f, 0f), 6f);
+        var hazard = HazardPrimitive.CreateCircle(Vector2.Zero, 8f, startSec: nowSec, endSec: nowSec + 1.2f);
+        ReadOnlySpan<HazardPrimitive> hazards = followUpDonut
+            ? [hazard, HazardPrimitive.CreateDonut(Vector2.Zero, 5.5f, 22f, startSec: nowSec + 3.2f, endSec: nowSec + 4.2f)]
+            : [hazard];
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 25762u,
+            TargetEntityId = 42UL,
+            FixedTargetPosXZ = Vector2.Zero,
+            TargetHitboxRadiusYalms = 2f,
+            TargetMode = MobilityEdgeTargetMode.TargetEnemy,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 20f,
+            AnimationLockSec = 0.8f,
+            UsageCostPenaltyYalms = 0.8f,
+            UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.ReEngage
+        });
+
+        var result = new HybridAvoidanceSolver().Solve(
+            new SolverWorkspace(), in domain, hazards, HardConstraintBuffer.Empty, in combat,
+            in player, nowSec, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in options, new StubComputeClock());
+
+        Assert.True(result.HasSippWait);
+        Assert.True(hazard.SignedDistance(result.WaitPoint) >= cfg.SafetyMarginYalms);
+        Assert.True(result.PlannedMobility.HasAction);
+        Assert.Equal(PlannedMobilityEdgeKind.ReEngage, result.PlannedMobility.EdgeKind);
+        Assert.Equal(nowSec + 1.28f, result.PlannedMobility.ExecuteAtSec, precision: 3);
+        Assert.Equal(result.WaitPoint.Length() - combat.EffectiveMaxAttackRangeYalms,
+            result.PlannedMobility.NetSavedWalkYalms, precision: 2);
     }
 
     [Fact]

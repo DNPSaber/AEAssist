@@ -18,58 +18,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows across P1-P4 plus P3/P4 Water Prison Hypercharged hold/release watches (maxDurationMs=56000ms, phaseBound=false).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/tools/specs/savage/m10s.mch/scripts/P3_P4_WaterPrison.cs"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 10 confirmed single-cast mitigation/utility watches across P1-P4 (4x tactician 90s, 4x dismantle 120s, 2x arms-length 120s) with 0 CD/exclusivity conflicts.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules. Water-prison burst-hold logic (delayPrison, entity 19292) in P03_p3_p4.cs preserved verbatim.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Combined p3 and p4 into P03_p3_p4.cs alongside P01_P1.cs and P02_P2.cs under TimelineScripts.M10S.Machinist namespace with actionKey confirmation.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mch.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms); arms-length on CD from p2@21257ms.",
-      "currentDefault": "Left uncovered; position for knockback."
-    },
-    {
-      "id": "uncovered-p3_46585_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '立式火浪' (p3@16262ms) and Lethal TankBuster '立式水浪' (p3@23615ms); dismantle recovering from p2@42743ms.",
-      "currentDefault": "Left uncovered; tank invuln/mitigation handles split busters."
-    },
-    {
-      "id": "uncovered-p3_46521_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '斗志昂扬' (p3@35645ms) and '火蛇夺浪'/'水蛇夺浪' (p3@51399ms); tactician recovering from p2@79789ms.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms, p3@135489ms); arms-length used on p3@112190ms.",
-      "currentDefault": "Left uncovered; position for knockback."
-    }
-  ]
+  "unresolved": []
 }

@@ -25,13 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "UWU Summoner (ai.smn) covering P1-P9 with 90s Addle, 60s 2-charge Radiant Aegis, 120s Surecast, 4s phase-bound confirmations, P4 Ultima raidwide shield, and P8 unordered primal roulette flag guard.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.smn (caster) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

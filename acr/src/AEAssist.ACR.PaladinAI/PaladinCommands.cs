@@ -45,13 +45,15 @@ internal static class PaladinCommands
         "Request Hallowed Ground invulnerability within the next oGCD weave window.",
         "mit.self.hallowed_ground");
 
-    public static readonly CommandSpec SpecMitAllyIntervention = AcrCommonCommands.MitigationSpec(
-        "Request Intervention on the current friendly target or lowest-HP reachable ally.",
-        "mit.ally.intervention");
+    public static readonly CommandSpec SpecMitAllyIntervention = AcrCommonCommands.AllyMitigationSpec(
+        "Request Intervention on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.intervention",
+        tankDefaultCoTank: true);
 
-    public static readonly CommandSpec SpecMitAllyCover = AcrCommonCommands.MitigationSpec(
-        "Request Cover on the current friendly target or lowest-HP reachable ally.",
-        "mit.ally.cover");
+    public static readonly CommandSpec SpecMitAllyCover = AcrCommonCommands.AllyMitigationSpec(
+        "Request Cover on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.cover",
+        tankDefaultCoTank: true);
 
     public static readonly CommandSpec SpecUtilAntiKb = AcrCommonCommands.UtilitySpec(
         "Request Arm's Length knockback immunity within the next oGCD weave window.",
@@ -60,6 +62,10 @@ internal static class PaladinCommands
     public static readonly CommandSpec SpecUtilInterrupt = AcrCommonCommands.UtilitySpec(
         "Interrupt the current or nearest interruptible hostile cast with Interject within the next oGCD weave window.",
         "util.interrupt");
+
+    public static readonly CommandSpec SpecUtilProvoke = AcrCommonCommands.UtilitySpec(
+        "Provoke the current or nearest admitted hostile target within range within the next oGCD weave window.",
+        "util.provoke");
 
     public static NamedCommandResult ShirkOtherTank(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteShirkCoTank(frame, Shirk, ShirkRange, JobId.Paladin);
@@ -89,14 +95,17 @@ internal static class PaladinCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, HallowedGround, JobId.Paladin);
 
     public static NamedCommandResult MitAllyIntervention(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Intervention, InterventionRange, JobId.Paladin, actionMinLevel: InterventionLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Intervention, InterventionRange, JobId.Paladin, actionMinLevel: InterventionLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult MitAllyCover(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Cover, CoverRange, JobId.Paladin, actionMinLevel: CoverLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Cover, CoverRange, JobId.Paladin, actionMinLevel: CoverLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, ArmsLength, JobId.Paladin);
 
     public static NamedCommandResult UtilInterrupt(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteInterrupt(frame, Interject, MeleeRange, JobId.Paladin);
+
+    public static NamedCommandResult UtilProvoke(ICombatFrame frame, INamedCommandContext context) =>
+        AcrCommonCommands.ExecuteProvoke(frame, Provoke, ProvokeRange, JobId.Paladin, minLevel: ProvokeLevel);
 }

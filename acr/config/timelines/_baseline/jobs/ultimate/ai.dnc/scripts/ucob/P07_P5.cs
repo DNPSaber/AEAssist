@@ -16,17 +16,23 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 210776, 230776);
         plan.AllowBurstWindow("p5", 250606, 258606);
 
-        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟 #1（黄金巴哈起手致命AOE交防守之桑巴）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [opener]")
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 无尽顿悟（Magical/Raidwide/Lethal）· 防守之桑巴团减（Lv56）", "[D3] P5 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mit, Lv56)")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P5 无尽顿悟 #2（致命全屏AOE交治疗之华尔兹抬血）", "P5 Morn Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 1500)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 无尽顿悟 · 治疗之华尔兹（Lv52）", "[D3] P5 Morn Afah - Curing Waltz (Lv52)")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟 #4（后期致命AOE交防守之桑巴）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba")
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 500, windowMs: 1500)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5 无尽顿悟 · 治疗之华尔兹（Lv52）", "[D3] P5 Morn Afah - Curing Waltz (Lv52)")
+            .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd();
     }
 }

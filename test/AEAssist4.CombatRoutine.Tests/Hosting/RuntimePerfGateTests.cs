@@ -10,6 +10,7 @@ using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Layout;
+using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using AEAssist4.TargetSelector;
 using AEAssist4.Scripting;
@@ -395,11 +396,7 @@ public sealed class RuntimePerfGateTests
                 ExcludeTrainingDummies = true
             }
         };
-        var selector = new TargetSelectorService(configuration, new StubMemApiTarget(), [], () =>
-        {
-            invincibleQueries++;
-            return new HashSet<uint> { 325 };
-        });
+        var selector = new TargetSelectorService(configuration, new StubMemApiTarget(), []);
 
         var friendlies = new EntitySnapshot[8];
         for (var i = 0; i < friendlies.Length; i++)
@@ -430,32 +427,42 @@ public sealed class RuntimePerfGateTests
         for (var i = 0; i < statuses.Length; i++)
             statuses[i] = new StatusSnapshot((ulong)(10 + (i % 8)), (uint)(300 + i), 1, 10_000, 0);
 
-        var frame = new CombatFrame
+        var world = new SimulatedCombatWorld();
+        world.SetHeader(70, 1);
+        world.SetCurrentTarget(null);
+        world.SetEnemyList([]);
+        world.SetEncounter(world.Encounter with { InCombat = false, DutyState = DutyState.None, IsPvp = false });
+        world.SetEntities(friendlies.Select(entity => new SimEntity(entity, "Friendly")).ToArray());
+        world.SetStatuses(statuses);
+        var publisher = new CombatFramePublisher(world, new TargetMemory())
         {
-            Header = new CombatFrameHeader(1_000, 70, 1),
-            Player = default(PlayerSnapshot) with { ObjectId = 1, InCombat = false },
-            Encounter = default(EncounterSnapshot) with { InCombat = false, DutyState = DutyState.None, IsPvp = false },
-            Entities = friendlies,
-            Statuses = statuses,
-            EnemyList = new(Availability.Available, default)
+            InvincibleStatus = () =>
+            {
+                invincibleQueries++;
+                return new HashSet<uint> { 325 };
+            }
         };
-
-        for (var i = 0; i < WarmupIterations; i++)
+        Assert.True(publisher.TryPublish(frame =>
         {
-            frame = frame with { Header = frame.Header with { SampledAtMs = 1_000 + i * 16L } };
-            _ = selector.TrySelectTarget(in frame, out _);
-        }
+            Assert.Equal(512, frame.Statuses.Length);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < MeasureIterations; i++)
-        {
-            frame = frame with { Header = frame.Header with { SampledAtMs = 1_000 + (WarmupIterations + i) * 16L } };
-            if (selector.TrySelectTarget(in frame, out _))
-                throw new InvalidOperationException("Unexpected target selection out of combat.");
-        }
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            for (var i = 0; i < WarmupIterations; i++)
+            {
+                frame = frame with { Header = frame.Header with { SampledAtMs = 1_000 + i * 16L } };
+                _ = selector.TrySelectTarget(in frame, out _);
+            }
 
-        Assert.Equal(0, allocated);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < MeasureIterations; i++)
+            {
+                frame = frame with { Header = frame.Header with { SampledAtMs = 1_000 + (WarmupIterations + i) * 16L } };
+                if (selector.TrySelectTarget(in frame, out _))
+                    throw new InvalidOperationException("Unexpected target selection out of combat.");
+            }
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(0, allocated);
+        }));
         Assert.Equal(0, invincibleQueries);
     }
 

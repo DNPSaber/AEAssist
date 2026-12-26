@@ -13,22 +13,19 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125_000, 140_000);
         plan.AllowBurstWindow("p1", 185_000, 193_000);
 
-        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 制裁之光1（致命全团AOE交天眼通）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 爆炸（Magical/MultiHit/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D1] P1 Explosion (Magical MultiHit / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
 
-        plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡2（致命死刑交天眼通）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 制裁之光（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D2] P1 Light of Judgment (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
+    }
 
-        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 制裁之光2（致命全团AOE交天眼通）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

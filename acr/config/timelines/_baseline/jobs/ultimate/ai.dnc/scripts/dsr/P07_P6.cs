@@ -4,6 +4,8 @@ namespace TimelineScripts.Dsr.Dancer;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
@@ -12,25 +14,36 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 116852, 124852);
         plan.AllowBurstWindow("p6", 151927, 158970);
 
-        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P6 无尽轮回 #1（冰火俯冲后致命AOE交治疗之华尔兹抬血）", "P6 Akh Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 无尽轮回 #2（十字吐息后致命AOE交防守之桑巴）", "P6 Akh Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
+        plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 无尽轮回（Magical/Raidwide/Lethal）· 防守之桑巴 · 远敏90s团减", "[D3] P6 Akh Afah (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_27972_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P6 无尽轮回 #2（连续致命AOE补治疗之华尔兹抬血）", "P6 Akh Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27974_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 死亡轮回（Magical/Raidwide/High）· 治疗之华尔兹", "[D3] P6 Akh Morn (Magical Raidwide / High) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_26810_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P6 苦闷怒嚎（俯冲后全屏AOE交治疗之华尔兹抬血）", "P6 Resentment (Magical Raidwide / High) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 异史终结（双龙转场致命AOE交防守之桑巴）", "P6 Alternative End (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [intermission]")
+            .RetryUntilWindowEnd()
+            .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 圣力俯冲（Magical/Raidwide/Lethal）· 防守之桑巴 · 远敏90s团减", "[D3] P6 Cauterize (Magical Raidwide / Lethal) - Shield Samba - ranged 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_27966_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 邪炎俯冲（Magical/Raidwide/High）· 即兴表演", "[D3] P6 Cauterize (Magical Raidwide / High) - Improvisation")
+            .Run(TryImprovisation);
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
     }
 }

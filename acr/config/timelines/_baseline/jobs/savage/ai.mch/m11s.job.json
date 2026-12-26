@@ -18,57 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 burst windows (0 minor) and 0 downtime holds across P1-P3 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D3 (11 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
         "acr/config/job-profiles/machinist.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 11 confirmed single-cast mitigation watches across P1-P3 (6x tactician 90s, 5x dismantle 120s), shifting P3 dismantle to Lethal MultiHit '重陨石' (222738ms) and High MultiHit '王者陨石震' (343711ms) with 0 CD/exclusivity conflicts.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase-scoped C# scripts covering p1, p2, p3 under TimelineScripts.M11S.Machinist namespace with actionKey confirmation.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mch.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 11
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击'/'重斩波' (p1@55404ms..55827ms); tactician and dismantle on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@24271ms, 129177ms, 139622ms) and '霸王飓风'/'统治的战舞' (p2@69762ms..69851ms); CDs aligned to P2/P3 Lethal raidwides and '火焰流'.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46138_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for '大火' / '夺命链' sequence (p3@75926ms..105906ms); tactician recovering for Lethal '绝命分断击' (137954ms) and dismantle recovering from '火焰流'.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46124_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '火焰流' (p3@267410ms), Lethal Raidwide '天顶的主宰' (p3@293636ms), High Raidwide '遮天陨石' (p3@312120ms), and Lethal TankBuster '轰击' (p3@329142ms); dismantle committed to '重陨石' and '王者陨石震'.",
-      "currentDefault": "Left uncovered; tank invuln/mitigation and co-healer mitigation cover."
-    }
-  ]
+  "unresolved": []
 }

@@ -79,7 +79,12 @@ public sealed class WildChargeComponent : EncounterComponent
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
             return;
         _active = true;
-        _sourceId = actor.EntityId;
+        // Headmarker 事件的 ActorObjectId 常是被点名队员而非 Boss，置 0 交由 Emit 回退 PrimaryBoss。
+        var isPartyLike = actor.PartySlot >= 0
+            || actor.IsPlayer
+            || actor.IsNpcBuddy
+            || actor.Category == CombatEntityCategory.PartyMember;
+        _sourceId = actor.EntityId == targetEntityId || isPartyLike ? 0UL : actor.EntityId;
         _targetId = targetEntityId;
         _startSec = nowSec;
         _endSec = nowSec + DefaultDurationSec;
@@ -104,7 +109,7 @@ public sealed class WildChargeComponent : EncounterComponent
     {
         if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target))
             return;
-        var srcPos = _sourceId != 0UL && world.TryFindActor(_sourceId, out var src)
+        var srcPos = _sourceId != 0UL && _sourceId != _targetId && world.TryFindActor(_sourceId, out var src)
             ? src.PosXZ
             : (world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : target.PosXZ);
 

@@ -10,18 +10,15 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82235, 99023);
 
-        plan.OnMechanic("p5_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 一运追踪射线（高伤死刑前开守护之光兼顾引爆炸弹）", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 寒风之啸（一运结束致命AOE交昏乱）", "P5 Mistral Shriek (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p5_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 魔导核爆 · 昏乱（魔法）", "[D4] Tank Purge - Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p5_11131_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 追踪射线（一运末高伤死刑交守护之光）", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield) [tank swap]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 寒风之啸 · 守护之光（AOE自保）", "[D4] Mistral Shriek - Radiant Aegis (AoE only)")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

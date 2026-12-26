@@ -14,18 +14,25 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 153733, 160516);
 
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟（光暗龙诗后致命分摊AOE交昏乱）", "P4 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 无尽顿悟（Magical/Raidwide/Lethal）· 昏乱", "[D4] P4 Morn Afah (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶（大圈转场致命AOE交守护之光）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [intermission]")
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 黑暗暴风（Magical/Raidwide/Lethal）· 守护之光", "[D4] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Radiant Aegis")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 神圣之翼（二连致命AOE及后续无尽顿悟开守护之光）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[D4] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+    }
+
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

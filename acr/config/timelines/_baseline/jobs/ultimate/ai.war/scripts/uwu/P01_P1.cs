@@ -13,32 +13,68 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("wind-end", 0, 6331);
 
         plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 寒风之歌（开场致命AOE交雪仇）", "P1 Mistral Song (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 寒风之歌 · 雪仇", "[MT] Mistral Song - Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11077_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 气旋（高伤死刑开原初的直觉）", "P1 Cyclone (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
+        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 大气爆发 · 雪仇", "[MT] Aerial Blast - Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11077_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 气旋（上天落地高伤死刑开铁壁）", "P1 Cyclone (Magical Tankbuster / High) - Rampart (20% personal mitigation) [post-retarget]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd();
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 寒风之啸（高伤全团AOE交摆脱护盾）", "P1 Mistral Shriek (Magical Raidwide / High) - Shake It Off (party shield)")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 寒风之啸 · 雪仇", "[ST] Mistral Shriek - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 寒风之歌 · 摆脱", "[MT] Mistral Song - mit.party.shake_it_off")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 大气爆发（觉醒致命AOE交雪仇）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
+        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大气爆发 · 摆脱", "[ST] Aerial Blast - mit.party.shake_it_off")
+            .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 下行突风（转场前高伤死刑开原初的直觉）", "P1 Downburst (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [pre-intermission]")
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11077_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 气旋 · 铁壁", "[MT] Cyclone - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 下行突风 · 戮罪/复仇", "[MT] Downburst - mit.self.vengeance")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11077_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 气旋 · 原初的血气/直觉 (Lv82+)", "[MT] Cyclone - mit.self.bloodwhetting (Lv82+)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11077_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 气旋 · 原初的勇猛支援搭档 (Lv76+)", "[ST] Cyclone - mit.ally.nascent_flash on cotank (Lv76+)")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 下行突风 · 原初的血气/直觉 (Lv82+)", "[MT] Downburst - mit.self.bloodwhetting (Lv82+)")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 下行突风 · 原初的勇猛支援搭档 (Lv76+)", "[ST] Downburst - mit.ally.nascent_flash on cotank (Lv76+)")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
     }
 }

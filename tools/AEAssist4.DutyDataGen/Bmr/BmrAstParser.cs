@@ -26,8 +26,11 @@ internal sealed class BmrAstParser
         "CriticalEngagement",
         "BozjaDuel",
         "ForayFATE",
+        "CrucibleOfTheUnbroken",
         "TheForkedTowerBlood",
-        "TheForkedTowerMagicNormal"
+        "TheForkedTowerMagicNormal",
+        "TheForkedTowerMagicExtreme",
+        "MaskedCarnivale"
     };
 
     private const int MaxEvalDepth = 16;
@@ -261,6 +264,7 @@ internal sealed class BmrAstParser
 
             if (IsForayModule(parsed))
             {
+                parsed.GroupId = ResolveForayBucketId(parsed.GroupType, parsed.GroupId);
                 forayResults.Add(parsed);
             }
             else if (string.Equals(parsed.GroupType, "CFC", StringComparison.Ordinal))
@@ -283,6 +287,13 @@ internal sealed class BmrAstParser
 
         return (cfcResults, forayResults);
     }
+
+    internal static uint ResolveForayBucketId(string groupType, uint groupId) => groupType switch
+    {
+        "TheForkedTowerMagicExtreme" => 1093u,
+        "MaskedCarnivale" => 610u,
+        _ => groupId
+    };
 
     internal static bool IsForayModule(BmrParsedModule parsed)
     {
@@ -1641,12 +1652,18 @@ internal sealed class BmrAstParser
                 var bwd = Aids(3, "statusBackward");
                 var lft = Aids(4, "statusLeft");
                 var rgt = Aids(5, "statusRight");
-                if (fwd.Length == 0) return false;
+                if (fwd.Length == 0 && bwd.Length == 0 && lft.Length == 0 && rgt.Length == 0) return false;
                 spec.Emissions.Add(new BmrEmission
                 {
                     Kind = "ForcedMarch",
                     SourceComponent = spec.ClassName,
-                    StatusIds = [fwd[0], bwd.Length > 0 ? bwd[0] : 0u, lft.Length > 0 ? lft[0] : 0u, rgt.Length > 0 ? rgt[0] : 0u],
+                    StatusIds =
+                    [
+                        fwd.Length > 0 ? fwd[0] : 0u,
+                        bwd.Length > 0 ? bwd[0] : 0u,
+                        lft.Length > 0 ? lft[0] : 0u,
+                        rgt.Length > 0 ? rgt[0] : 0u
+                    ],
                     Param1 = MathF.Max(4f, f)
                 });
                 return true;
@@ -1666,13 +1683,41 @@ internal sealed class BmrAstParser
             }
             case "TemporaryMisdirection":
             {
-                var sids = Aids(1, "sid", "statusID");
-                if (sids.Length == 0) return false;
+                // BMR ctor takes an ActionID in arg 1, NOT a StatusID. Resolve real misdirection SID from class body or default 1422u.
+                var sids = ExtractSidReferences(cls, index);
+                var sid = sids.FirstOrDefault(s => s is 1422u or 2936u or 3694u or 3909u);
+                if (sid == 0u) sid = 1422u;
                 spec.Emissions.Add(new BmrEmission
                 {
                     Kind = "Misdirection",
                     SourceComponent = spec.ClassName,
-                    StatusIds = [sids[0]]
+                    StatusIds = [sid]
+                });
+                return true;
+            }
+            case "CastHint":
+            case "SingleTargetInstant":
+            case "RaidwideInstant":
+            {
+                var aids = Aids(1, "aid", "aids");
+                if (aids.Length == 0) return false;
+                var hintText = Arg(2, "hint")?.ToString() ?? string.Empty;
+                var kind = spec.BaseTypeName switch
+                {
+                    "SingleTargetInstant" => "TankBuster",
+                    "RaidwideInstant" => "Raidwide",
+                    _ when hintText.Contains("Raidwide", StringComparison.OrdinalIgnoreCase) => "Raidwide",
+                    _ when hintText.Contains("Tankbuster", StringComparison.OrdinalIgnoreCase) => "TankBuster",
+                    _ when hintText.Contains("Interrupt", StringComparison.OrdinalIgnoreCase) => "Interrupt",
+                    _ => "Mitigation"
+                };
+                var code = kind.ToLowerInvariant();
+                var sev = kind is "TankBuster" or "Interrupt" ? (byte)4 : (byte)3;
+                spec.Emissions.Add(new BmrEmission
+                {
+                    Kind = "Hints",
+                    SourceComponent = spec.ClassName,
+                    Hints = aids.Select(id => new BmrHintEntry(kind, id, 0u, sev, code)).ToList()
                 });
                 return true;
             }

@@ -193,6 +193,7 @@ internal static class WhiteMageDamage
         foreach (ref readonly var entity in frame.Entities.Span)
         {
             if (entity.IsHostile == true
+                && !entity.IsInvincible
                 && entity.IsTargetable == true
                 && entity.IsDead != true
                 && entity.InCombat == true

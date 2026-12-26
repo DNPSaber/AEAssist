@@ -148,6 +148,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || target.IsHostile == false
             || target.IsTargetable == false
             || target.IsDead == true
+            || target.IsInvincible
             || target.IsOmnidirectional == true)
         {
             return null;
@@ -280,7 +281,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     {
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsHostile == true && entity.IsDead != true && entity.IsTargetable != false)
+            if (entity.IsHostile == true && entity.IsDead != true && entity.IsTargetable != false && !entity.IsInvincible)
                 return true;
         }
 

@@ -10,33 +10,42 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82362, 92170);
 
-        plan.OnMechanic("p5_29346_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 至天风枪穿天（运动会坦克保护交神祝祷）", "P5 Skyward Leap (Magical Tankbuster / Medium) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_27530_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 至天风枪螺旋枪（致命死刑交水流幕）", "P5 Spiral Pierce (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 至天风枪古代爆震（致命AOE交全大赦）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 纯洁心灵（Magical/Raidwide/Lethal）· 全大赦", "[H1] P5 Pure of Heart (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 天踵1（致命死刑交神祝祷）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 天踵（Physical/TankBuster/Lethal）· 水流幕(MT)", "[H1] P5 Heavenly Heel (Physical TankBuster / Lethal) - Aquaveil [target=mt]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_25553_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 死刻龙眼之邪（运动会坦克保护交神祝祷）", "P5 the Dragon's Gaze (Magical Tankbuster / Low) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
+
+        plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 天踵（Physical/TankBuster/Lethal）· 水流幕(ST)", "[H2] P5 Heavenly Heel (Physical TankBuster / Lethal) - Aquaveil [target=st]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 死刻后古代爆震（致命AOE交节制）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 古代爆震（Magical/Raidwide/Lethal）· 节制", "[H1] P5 Ancient Quaga (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 天踵2（高伤死刑交神祝祷）", "P5 Heavenly Heel (Physical Tankbuster / High) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5 天踵（Physical/TankBuster/High）· 神祝祷(MT)", "[H1] P5 Heavenly Heel (Physical TankBuster / High) - Divine Benison [target=mt]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5 天踵（Physical/TankBuster/High）· 神祝祷(ST)", "[H2] P5 Heavenly Heel (Physical TankBuster / High) - Divine Benison [target=st]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

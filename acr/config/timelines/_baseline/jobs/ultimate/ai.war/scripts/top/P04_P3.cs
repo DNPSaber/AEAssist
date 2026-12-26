@@ -11,15 +11,46 @@ public sealed class P04_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 41977, 49977);
         plan.AllowBurstWindow("p3", 104071, 119071);
 
+        plan.OnMechanic("p3_31573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 你好，世界（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P3 Hello, World (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p3_31574_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 严重错误：同步（一轮分摊连线AOE交雪仇）", "P3 Critical Synchronization Bug (Magical Raidwide / High) - Reprisal (party mitigation) [2 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 严重错误：同步（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[MT] P3 Critical Synchronization Bug (Magical Raidwide / High) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3_31574_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 严重错误：同步（Magical/Raidwide/Medium） · 雪仇 · 错峰雪仇", "[ST] P3 Critical Synchronization Bug (Magical Raidwide / Medium) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3_31574_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 严重错误：同步（Magical/Raidwide/Medium） · 摆脱 · 错峰90s团减", "[ST] P3 Critical Synchronization Bug (Magical Raidwide / Medium) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 严重错误（收尾致命全团AOE交雪仇）", "P3 Critical Error (Magical Raidwide / Lethal) - Reprisal (party mitigation) [finale]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 严重错误（Magical/Raidwide/Lethal） · 雪仇 · 错峰雪仇", "[MT] P3 Critical Error (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 严重错误（Magical/Raidwide/Lethal） · 摆脱 · 错峰90s团减", "[MT] P3 Critical Error (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

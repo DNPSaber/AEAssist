@@ -31,13 +31,20 @@
       ]
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 17 mitigation watches across P1-P7 (90s Troubadour, 120s Nature's Minne, 120s Arm's Length) covering P1 meteors/transition, P3 Nidhogg, P4 Eyes, P5 Thordan, P6 Double Dragons, and P7 Gigaflare/Akh Morn with shortest-path CD & exclusivity verification.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D3 Pos-based branch with staggered 90s party mitigation and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/bard.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

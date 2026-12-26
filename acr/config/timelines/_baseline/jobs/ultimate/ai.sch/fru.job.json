@@ -20,24 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled phase-scoped burst windows and downtime holds across P1-P5 (cycle=120000ms, potionPreferredMin=[0,6]), plus mut.heal.off on P1 entry.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['H1', 'H2']: 85 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/scholar.json"
       ],
-      "metrics": null
+      "metrics": {
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "watchCount": 85,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined P1-P5 mitigations including P1 Expedient, P2 Seraphism, P3 Dark Water/Darklit Sacred Soil, and P5 Pandora Summon Seraph coverage.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

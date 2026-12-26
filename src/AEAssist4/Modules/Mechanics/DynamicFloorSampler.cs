@@ -40,6 +40,9 @@ public sealed class DynamicFloorSampler
     private const float MidWaveConnectivityIntervalSec = 0.20f;
     private const int MapEffectRingCapacity = 16;
     private const int UnboundedResampleBorderCells = 2;
+    private const uint DirectorUpdateArenaChange = 0x8000000Du;
+    private const uint DirectorUpdateBarrierOpen = 0x40000001u;
+    private const uint DirectorUpdateBarrierClose = 0x40000006u;
     private const byte BarrierPosXQueuedBit = 1 << 0;
     private const byte BarrierPosZQueuedBit = 1 << 1;
     private const byte BarrierPosXCheckedBit = 1 << 2;
@@ -69,6 +72,7 @@ public sealed class DynamicFloorSampler
     private float _lastElevationProbeSec = float.NegativeInfinity;
     private bool _anchoredToBoundedArena;
     private Vector2 _lastBoundedCenterXZ;
+    private ulong _lastBoundedArenaFingerprint;
 
     private bool _delayedVerifyPending;
     private float _delayedVerifyScheduledAtSec;
@@ -117,6 +121,7 @@ public sealed class DynamicFloorSampler
         _lastElevationProbeSec = float.NegativeInfinity;
         _anchoredToBoundedArena = false;
         _lastBoundedCenterXZ = Vector2.Zero;
+        _lastBoundedArenaFingerprint = 0UL;
         _delayedVerifyPending = false;
         _delayedVerifyScheduledAtSec = 0f;
         _delayedVerifyAtSec = 0f;
@@ -194,10 +199,11 @@ public sealed class DynamicFloorSampler
         var startedNewWave = false;
         var forceConnectivityRecompute = false;
 
-        // 锚定策略：常规有限场地固定锚定场地中心；超大型有限场地（单轴超 60y 网格）按玩家位置在场内滚动锚定并保留重叠区；无界场地以玩家为中心滚动。
+        // 锚定策略：常规有限场地固定锚定场地中心；同中心形状/半径/挖洞变更即时触发重扫；超大型有限场地按玩家位置在场内滚动锚定并保留重叠区；无界场地以玩家为中心滚动。
         if (!arena.IsUnbounded)
         {
             var desiredBoundedCenter = ComputeBoundedAnchorCenter(in arena, playerXZ, out var isOversizedBounded);
+            var arenaFingerprint = ComputeBoundedArenaFingerprint(in arena);
             var centerChanged = !_anchoredToBoundedArena
                 || !_grid.HasAnchor
                 || Vector2.Distance(arena.Center, _lastBoundedCenterXZ) > ArenaReanchorDeltaYalms;
@@ -217,8 +223,29 @@ public sealed class DynamicFloorSampler
                 _recentMapEffectWriteIdx = 0;
                 _anchoredToBoundedArena = true;
                 _lastBoundedCenterXZ = arena.Center;
+                _lastBoundedArenaFingerprint = arenaFingerprint;
                 EnqueueBoundedArenaScan(in arena, playerXZ);
                 startedNewWave = _probeQueueCount > 0;
+            }
+            else if (arenaFingerprint != _lastBoundedArenaFingerprint)
+            {
+                _lastBoundedArenaFingerprint = arenaFingerprint;
+                if (Vector2.Distance(desiredBoundedCenter, _grid.CenterXZ) > ArenaReanchorDeltaYalms)
+                {
+                    var prevOrigin = _grid.AnchorOriginMinXZ;
+                    _grid.SetAnchorCenteredAt(desiredBoundedCenter, _referenceY, preserveOverlap: true);
+                    var nextOrigin = _grid.AnchorOriginMinXZ;
+                    var shiftX = (int)MathF.Round((nextOrigin.X - prevOrigin.X) / DynamicFloorGrid.CellSizeYalms);
+                    var shiftZ = (int)MathF.Round((nextOrigin.Y - prevOrigin.Y) / DynamicFloorGrid.CellSizeYalms);
+                    ShiftBarrierEdgeState(shiftX, shiftZ);
+                }
+                ClearProbeQueue();
+                ResetBarrierCheckedFlags();
+                _diffSnapshotArmed = false;
+                _emitDiffOnWaveComplete = false;
+                EnqueueBoundedArenaScan(in arena, playerXZ);
+                forceConnectivityRecompute = true;
+                startedNewWave = _probeQueueCount > 0 || _barrierQueueCount > 0;
             }
             else if (isOversizedBounded && Vector2.Distance(desiredBoundedCenter, _grid.CenterXZ) > UnboundedReanchorDistYalms)
             {
@@ -252,6 +279,7 @@ public sealed class DynamicFloorSampler
                 _recentMapEffectWriteIdx = 0;
                 _anchoredToBoundedArena = false;
                 _lastBoundedCenterXZ = Vector2.Zero;
+                _lastBoundedArenaFingerprint = 0UL;
                 EnqueueUnboundedSeed(playerXZ);
                 startedNewWave = _probeQueueCount > 0;
             }
@@ -387,7 +415,7 @@ public sealed class DynamicFloorSampler
             {
                 _unboundedSeedPending = false;
                 if (isUnbounded)
-                    EnqueueUnknownNeighbors4(gx, gz);
+                    EnqueueUnknownNeighbors8(gx, gz);
 
                 EnqueueBarrierNeighbors(gx, gz);
             }
@@ -609,16 +637,66 @@ public sealed class DynamicFloorSampler
         }
     }
 
+    private static bool IsTerrainRelevantDirectorUpdate(uint actionId) =>
+        actionId is DirectorUpdateArenaChange or DirectorUpdateBarrierOpen or DirectorUpdateBarrierClose;
+
+    private static ulong ComputeBoundedArenaFingerprint(in ArenaBounds arena) =>
+        MixArenaFingerprint(14695981039346656037UL, in arena, depth: 0);
+
+    private static ulong MixArenaFingerprint(ulong hash, in ArenaBounds arena, int depth)
+    {
+        hash = MixFnv64(hash, (ulong)arena.Kind);
+        hash = MixQuantizedFloat(hash, arena.Center.X);
+        hash = MixQuantizedFloat(hash, arena.Center.Y);
+        hash = MixQuantizedFloat(hash, arena.Param1);
+        hash = MixQuantizedFloat(hash, arena.Param2);
+        hash = MixQuantizedFloat(hash, arena.RotationRadians);
+
+        if (arena.Kind == ArenaBoundsKind.ConvexPolygon)
+        {
+            var verts = arena.Vertices;
+            hash = MixFnv64(hash, (ulong)verts.Length);
+            for (var i = 0; i < verts.Length; i++)
+            {
+                hash = MixQuantizedFloat(hash, verts[i].X);
+                hash = MixQuantizedFloat(hash, verts[i].Y);
+            }
+        }
+        else if (arena.Kind == ArenaBoundsKind.Composite && depth < 4)
+        {
+            var holes = arena.Holes;
+            hash = MixFnv64(hash, (ulong)holes.Length);
+            for (var i = 0; i < holes.Length; i++)
+            {
+                var child = holes[i];
+                hash = MixArenaFingerprint(hash, in child, depth + 1);
+            }
+        }
+
+        return hash;
+    }
+
+    private static ulong MixQuantizedFloat(ulong hash, float value)
+    {
+        var quantized = float.IsFinite(value)
+            ? (long)MathF.Round(value * 100f)
+            : long.MinValue;
+        return MixFnv64(hash, unchecked((ulong)quantized));
+    }
+
+    private static ulong MixFnv64(ulong hash, ulong value)
+    {
+        hash ^= value;
+        hash *= 1099511628211UL;
+        return hash;
+    }
+
     private bool CollectMapEffects(ReadOnlySpan<CombatEvent> events)
     {
         var any = false;
         for (var i = 0; i < events.Length; i++)
         {
             ref readonly var ev = ref events[i];
-            if (ev.Kind is not (CombatEventKind.MapEffect or CombatEventKind.LegacyMapEffect))
-                continue;
-
-            any = true;
             TerrainMapEffectEntry entry;
             if (ev.Kind == CombatEventKind.MapEffect)
             {
@@ -626,14 +704,26 @@ public sealed class DynamicFloorSampler
                 var s2 = (ushort)((ev.ActionId >> 16) & 0xFFFFu);
                 entry = new TerrainMapEffectEntry(ev.AuxiliaryValue, ev.ActionId, s1, s2);
             }
-            else
+            else if (ev.Kind == CombatEventKind.LegacyMapEffect)
             {
                 // 对齐 MemApiCombatEventCapture.TryDecodeLegacyMapEffect: actionId = sequence | (param << 8)。
                 var sequence = (ushort)(ev.ActionId & 0xFFu);
                 var param = (ushort)((ev.ActionId >> 8) & 0xFFu);
                 entry = new TerrainMapEffectEntry(sequence, ev.AuxiliaryValue, sequence, param);
             }
+            else if (ev.Kind == CombatEventKind.DirectorUpdate && IsTerrainRelevantDirectorUpdate(ev.ActionId))
+            {
+                // 仅监听通用地形/环境/屏障切换命令（如 0x8000000D），过滤 0x8000000C 量谱心跳与 0x80000027 音效等高频非地形指令。
+                var low = (ushort)(ev.AuxiliaryValue & 0xFFFFu);
+                var high = (ushort)((ev.AuxiliaryValue >> 16) & 0xFFFFu);
+                entry = new TerrainMapEffectEntry(ev.ActionId, ev.AuxiliaryValue, low, high);
+            }
+            else
+            {
+                continue;
+            }
 
+            any = true;
             _recentMapEffects[_recentMapEffectWriteIdx] = entry;
             _recentMapEffectWriteIdx = (_recentMapEffectWriteIdx + 1) % MapEffectRingCapacity;
             if (_recentMapEffectCount < MapEffectRingCapacity)
@@ -911,7 +1001,7 @@ public sealed class DynamicFloorSampler
             for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
             {
                 if (raw[row + gx] == DynamicFloorCellState.Walkable)
-                    EnqueueUnknownNeighbors4(gx, gz);
+                    EnqueueUnknownNeighbors8(gx, gz);
             }
         }
     }
@@ -926,6 +1016,27 @@ public sealed class DynamicFloorSampler
             EnqueueCell(gx, gz + 1);
         if (gz - 1 >= 0 && _grid.GetCellState(gx, gz - 1) == DynamicFloorCellState.Unknown)
             EnqueueCell(gx, gz - 1);
+    }
+
+    private void EnqueueUnknownNeighbors8(int gx, int gz)
+    {
+        for (var dz = -1; dz <= 1; dz++)
+        {
+            var nz = gz + dz;
+            if ((uint)nz >= DynamicFloorGrid.GridSide)
+                continue;
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0)
+                    continue;
+                var nx = gx + dx;
+                if ((uint)nx < DynamicFloorGrid.GridSide
+                    && _grid.GetCellState(nx, nz) == DynamicFloorCellState.Unknown)
+                {
+                    EnqueueCell(nx, nz);
+                }
+            }
+        }
     }
 
     private void EnqueueCell(int gx, int gz)

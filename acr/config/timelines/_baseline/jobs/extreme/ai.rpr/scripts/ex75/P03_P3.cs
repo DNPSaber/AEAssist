@@ -13,25 +13,22 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 113125, 133125);
         plan.AllowBurstWindow("p3", 173125, 181125);
 
-        plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("至高无上 (全屏魔法高伤AOE · 神秘纹护盾回复)", "P3 Almagest (Magical Raidwide / High) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_49984_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("回归重波动 (全屏魔法致死AOE · 神秘纹护盾回复)", "P3 Great Return to Nothing (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_50042_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("核心熔毁 (连续魔法多段高伤 · 神秘纹护盾回复)", "P3 Meltdown (Magical Multi-Hit / High) - Arcane Crest (personal shield) [8 hits]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_49972_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("至高无上 (全屏魔法高伤AOE · 神秘纹护盾回复)", "P3 Almagest (Magical Raidwide / High) - Arcane Crest (personal shield)")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 回归重波动 (魔法全屏/致命) · 牵制(条件5%魔减,D1错峰)", "[D1] P3 Great Return to Nothing (Magical Raidwide/Lethal) - Feint (conditional 5% magic mit, D1 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p3", "p3_50030_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 无光的世界 (魔法8连/中伤) · 牵制(条件5%魔减,D2错峰)", "[D2] P3 Lightless World (Magical MultiHit/Med, 8 hits) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+        plan.OnMechanic("p3", "p3_49972_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 至高无上2 (魔法全屏/高伤) · 牵制(条件5%魔减,D2错峰)", "[D2] P3 Almagest 2 (Magical Raidwide/High) - Feint (conditional 5% magic mit, D2 staggered)")
+            .Run(TryFeint);
+    }
+
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

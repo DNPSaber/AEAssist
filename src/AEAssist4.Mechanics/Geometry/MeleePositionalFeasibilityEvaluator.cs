@@ -706,7 +706,7 @@ public static class MeleePositionalFeasibilityEvaluator
         var travelSec = chord / speed;
         var blockedMid = false;
         var fg = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
-        if (fg is not null && !fg.IsSegmentClearOfWalls(startXZ, endXZ))
+        if (fg is not null && !fg.IsSegmentClearOfTerrain(startXZ, endXZ, domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded))
             blockedMid = true;
 
         if (!blockedMid)

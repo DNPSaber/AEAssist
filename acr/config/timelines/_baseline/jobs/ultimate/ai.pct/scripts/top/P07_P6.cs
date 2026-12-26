@@ -11,20 +11,22 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 160381, 178147);
         plan.HoldBurstWindow("p6", 241126, 245884);
 
-        plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛 代码：＊能＊（全团致命AOE，交坦培拉扩散团盾）", "P5 Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa")
-            .RetryUntilWindowEnd();
-
         plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 欧米茄 代码：＊能＊（全团致命魔法AOE，交昏乱）", "P5 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5-S/O 代码：＊能＊（欧米茄）（Magical/Raidwide/Lethal） · 昏乱(魔法) · 法系90s团减", "[D4] P5-S/O Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Addle (Magical) - caster 90s party mit")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 盲信（转场不可选中高伤AOE，交坦培拉扩散团盾）", "P5 Blind Faith (Magical Raidwide / High) - Tempera Grassa (party shield) [intermission]")
+        plan.OnMechanic("p6_32788_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5-S/O 代码：＊能＊（西格玛）（Magical/Raidwide/Lethal） · 坦培拉彩画(群体盾·Lv88可用)", "[D4] P5-S/O Run: ****mi* (Sigma Version) (Magical Raidwide / Lethal) - Tempera Grassa (party shield - Lv88)")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
+
+        plan.AtPhaseTime("p6", 33393, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5-S 能量放出 · 沉稳咏唱防击退踩塔", "[D4] P5 Sigma Discharger - Surecast anti-KB")
+            .UseCommand("util.anti_kb");
     }
 }

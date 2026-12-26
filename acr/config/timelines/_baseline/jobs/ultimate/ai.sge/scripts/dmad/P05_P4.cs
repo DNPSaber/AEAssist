@@ -4,6 +4,8 @@ namespace TimelineScripts.Dmad.Sage;
 
 public sealed class P05_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey KrasisKey = new("krasis");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -12,64 +14,137 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 193898, 213898);
 
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 群体AOE（双Boss开场高伤AOE交坚角清汁）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen) [opener]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 开场AOE（Magical/Raidwide/High）· 坚角清汁", "[H1] P4 Opener Raidwide (47858) (Magical Raidwide / High) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑（第1轮双Boss致命死刑交白牛清汁）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 多段AOE（第1轮连击致命AOE交坚角清汁）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [8 hits]")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("P4 死刑（第2轮双Boss致命死刑交白牛清汁）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑（第2轮双Boss补段死刑交输血）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield)")
-            .UseCommand("mit.ally.haima")
             .RetryUntilWindowEnd()
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47866_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 连续AOE（中段群体伤害交整体论）", "P4 _rsv_47866_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Medium) - Holos (party heal, shield & 10% mitigation)")
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 白牛清汁(MT) · 单减MT", "[H1] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Taurochole [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 白牛清汁(ST) · 单减ST", "[H2] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Taurochole [target=st] - spot mit ST")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 双体强死刑（Magical/TankBuster/Lethal）· 自生(MT) · 单减MT", "[H1] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Krasis [target=mt] - spot mit MT")
+            .Run(InvokeKrasisMtIfReady);
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 双体强死刑（Magical/TankBuster/Lethal）· 自生(ST) · 单减ST", "[H2] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Krasis [target=st] - spot mit ST")
+            .Run(InvokeKrasisStIfReady);
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命八段连击（Magical/MultiHit/Lethal）· 整体论", "[H1] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Holos")
             .UseCommand("mit.party.holos")
             .RetryUntilWindowEnd()
             .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 群体AOE（全屏致命AOE交坚角清汁）", "P4 _rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命八段连击（Magical/MultiHit/Lethal）· 坚角清汁", "[H2] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Kerachole")
             .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑（第3轮双Boss致命死刑交白牛清汁）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 多段AOE（第2轮连击致命AOE交坚角清汁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [3 hits]")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 多段AOE（第3轮连击致命AOE交坚角清汁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [3 hits]")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑（连击后致命死刑交白牛清汁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
-            .Note("P4 群体AOE（末尾全屏致命AOE交坚角清汁）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47856_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死刑（转场前连击死刑第1段交输血）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [pre-intermission]")
-            .UseCommand("mit.ally.haima")
             .RetryUntilWindowEnd()
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47856_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 群体AOE（转场前连击AOE交泛输血）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Panhaima (party multi-stack shield) [pre-intermission, 2 hits]")
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 白牛清汁(MT) · 单减MT", "[H1] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Taurochole [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 白牛清汁(ST) · 单减ST", "[H2] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Taurochole [target=st] - spot mit ST")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 坚角清汁", "[H1] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 泛输血", "[H2] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Panhaima")
             .UseCommand("mit.party.panhaima")
             .RetryUntilWindowEnd()
             .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 自生(MT) · 单减MT", "[H1] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Krasis [target=mt] - spot mit MT")
+            .Run(InvokeKrasisMtIfReady);
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 自生(ST) · 单减ST", "[H2] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Krasis [target=st] - spot mit ST")
+            .Run(InvokeKrasisStIfReady);
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 智慧之爱", "[H1] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Philosophia")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd()
+            .Confirm("philosophia", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 坚角清汁", "[H2] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 白牛清汁(MT) · 单减MT", "[H1] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Taurochole [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 白牛清汁(ST) · 单减ST", "[H2] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Taurochole [target=st] - spot mit ST")
+            .UseCommand("mit.ally.taurochole", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 坚角清汁", "[H1] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Kerachole")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd()
+            .Confirm("kerachole", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 结尾死刑（Magical/TankBuster/Lethal）· 自生(MT) · 单减MT", "[H1] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Krasis [target=mt] - spot mit MT")
+            .Run(InvokeKrasisMtIfReady);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 结尾死刑（Magical/TankBuster/Lethal）· 自生(ST) · 单减ST", "[H2] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Krasis [target=st] - spot mit ST")
+            .Run(InvokeKrasisStIfReady);
+    }
+
+    private static void InvokeKrasisMtIfReady(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void InvokeKrasisStIfReady(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, KrasisKey))
+            ctx.InvokeCommand("mit.ally.krasis", "target", TimelineValue.FromUtf8String("st"));
     }
 }

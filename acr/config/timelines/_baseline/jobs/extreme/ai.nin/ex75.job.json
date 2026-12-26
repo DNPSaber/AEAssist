@@ -19,37 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 allowed burst windows (120s/60s cycle) across p1-p4 with no downtime overlap.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.nin) to full Pos-based schedule covering [D1, D2] (11 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/ninja.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 11,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 3 confirmed mit.self.shade_shift (shade-shift) watches on High/Lethal Magical raidwides/multihits in p1 (p1_49984_1) and p3 (p3_49972_1, p3_50006_1); mit.party.feint is omitted because ninja.json declares effectiveDamageTypes=[Physical] and all ex75 damage events are Magical.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-ex75-feint-magical",
-      "kind": "uncovered-high-severity",
-      "detail": "All Raidwide/MultiHit/TankBuster events in ex75 are Magical while ninja.json constrains mit.party.feint to effectiveDamageTypes=[Physical].",
-      "currentDefault": "Feint omitted to avoid L3-DAMAGE-TYPE-MISMATCH; covered critical windows with Shade Shift (120s CD)."
-    },
-    {
-      "id": "uncovered-p1-p3-magical-raidwides",
-      "kind": "uncovered-high-severity",
-      "detail": "Other High/Lethal Magical mechanics in p1 (p1_49937_1, p1_49937_2, p1_50042_1, p1_50007_1, p1_50007_2, p1_50035_1, p1_50044_1, p1_50049_2) and p3 (p3_50046_1, p3_49984_1, p3_50048_1, p3_50042_1, p3_50006_2, p3_49972_2) occur during opener burst or while Shade Shift is on cooldown.",
-      "currentDefault": "Left uncovered; rely on healer/caster/tank party mitigation."
-    }
-  ]
+  "unresolved": []
 }

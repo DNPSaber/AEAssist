@@ -12,54 +12,168 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 106417, 114417);
         plan.AllowBurstWindow("p2", 166417, 168746);
 
-        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 终末双腕（开场致命死刑开原初的血气）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [opener]")
-            .UseCommand("mit.self.bloodwhetting")
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 终末双腕（Physical/TankBuster/Lethal）· 戮罪 · 可选死斗单吃", "[MT] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Damnation - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
             .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 遗弃末世（致命全团AOE交雪仇）", "P2 Forsaken (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
-            .UseCommand("mit.party.reprisal")
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 终末双腕（Physical/TankBuster/Lethal）· 戮罪 · 可选死斗单吃", "[ST] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Damnation - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
             .RetryUntilWindowEnd()
-            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 咏唱危机·散碎（首轮死刑开铁壁）", "P2 Spellscatter (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47810_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 咏唱危机·波动（首轮给搭档原初的闪光）", "P2 Spellwave (Magical Tankbuster / High) - Nascent Flash (co-tank mitigation)")
-            .UseCommand("mit.ally.nascent_flash")
-            .RetryUntilWindowEnd()
-            .Confirm("nascent-flash", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47831_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 过去终结（高伤死刑开战栗抬血线）", "P2 Past's End (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost)")
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 终末双腕（Physical/TankBuster/Lethal）· 战栗", "[MT] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Thrill of Battle")
             .UseCommand("mit.self.thrill")
             .RetryUntilWindowEnd()
             .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47810_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 咏唱危机·波动（中段死刑开原初的血气）", "P2 Spellwave (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [2 hits]")
+
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 终末双腕（Physical/TankBuster/Lethal）· 战栗", "[ST] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 终末双腕（Physical/TankBuster/Lethal）· 原初的血气", "[MT] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Bloodwhetting")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47810_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 咏唱危机·波动（末段死刑开原初的血气）", "P2 Spellwave (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd()
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 制裁之光（致命全团AOE交雪仇）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 终末双腕（Physical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 遗弃末世（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P2 Forsaken (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 破坏之翼（致命死刑开铁壁）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
+
+        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 遗弃末世（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P2 Forsaken (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 咏唱危机·散碎（Magical/TankBuster/High）· 铁壁", "[MT] P2 Spellscatter (Magical TankBuster / High) - Rampart")
             .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 破坏之翼（致命死刑补原初的血气）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
+
+        plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 咏唱危机·散碎（Magical/TankBuster/High）· 原初的血气", "[MT] P2 Spellscatter (Magical TankBuster / High) - Bloodwhetting")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 咏唱危机·散碎（Magical/TankBuster/High）· 原初的勇猛(COTANK) · 支援主T", "[ST] P2 Spellscatter (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_47810_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 咏唱危机·波动（Magical/TankBuster/High）· 原初的血气", "[MT] P2 Spellwave (Magical TankBuster / High) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47810_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 咏唱危机·波动（Magical/TankBuster/High）· 原初的血气", "[MT] P2 Spellwave (Magical TankBuster / High) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47810_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 咏唱危机·波动（Magical/TankBuster/High）· 原初的勇猛(COTANK) · 支援主T", "[ST] P2 Spellwave (Magical TankBuster / High) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 制裁之光（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P2 Light of Judgment (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 制裁之光（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P2 Light of Judgment (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 破坏之翼（Magical/TankBuster/Lethal）· 铁壁", "[MT] P2 Wings of Destruction (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 破坏之翼（Magical/TankBuster/Lethal）· 铁壁", "[ST] P2 Wings of Destruction (Magical TankBuster / Lethal) - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 破坏之翼（Magical/TankBuster/Lethal）· 原初的血气", "[MT] P2 Wings of Destruction (Magical TankBuster / Lethal) - Bloodwhetting")
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
+            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 破坏之翼（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P2 Wings of Destruction (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 终末双腕（Physical/TankBuster/Lethal）· 戮罪 · 可选死斗单吃", "[MT] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Damnation - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 终末双腕（Physical/TankBuster/Lethal）· 戮罪 · 可选死斗单吃", "[ST] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Damnation - optional Holmgang")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
+            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 终末双腕（Physical/TankBuster/Lethal）· 战栗", "[MT] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 终末双腕（Physical/TankBuster/Lethal）· 战栗", "[ST] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Thrill of Battle")
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
+            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -136,6 +136,48 @@ public sealed class AcrCommonTests
     }
 
     [Fact]
+    public void InvincibleCasterRemainsAvailableForInterruptsAndMitigation()
+    {
+        var caster = HostileEntity(TargetId, new(0, 0, 2)) with
+        {
+            IsInvincible = true,
+            IsCasting = true,
+            IsCastInterruptible = true,
+            CastActionId = 9001,
+            CastRemainingMs = 2_000,
+        };
+        var interject = PaladinActions.Interject;
+        var tank = BaseFrame() with
+        {
+            Player = BasePlayer(JobId.Paladin, 100, isDead: false),
+            CurrentTarget = new(TargetId),
+            Entities = new[] { caster },
+            ActionStates = new[] { ReadyState(interject, interject.CanonicalId) },
+        };
+        var target = ActionTarget.ForObjectId(TargetId);
+        Assert.False(TargetQuery.TryAttackTarget(tank, out _, out _));
+        Assert.True(TankMitigationQuery.CanReprisalHit(tank, casterObjectId: 0));
+        Assert.True(TankMitigationQuery.HasEnemyInReach(tank));
+        var interrupt = InterruptQuery.TryInterrupt(tank, interject, maxRangeYalms: 3f);
+        Assert.Equal(target, interrupt?.Intent.Target);
+        Assert.True(interrupt?.Intent.AllowInvincibleTarget);
+
+        var feint = ReaperActions.Feint;
+        var melee = tank with
+        {
+            Player = BasePlayer(JobId.Reaper, 100, isDead: false),
+            ActionStates = new[] { ReadyState(feint, feint.CanonicalId) },
+        };
+        var request = new MitigationRequest(TargetId, 9001, 3_000);
+        Assert.True(MeleeMitigationQuery.TrySelectFeint(melee, request, feint,
+            ReaperJobFacts.FeintRange, ReaperJobFacts.FeintStatus, out var mitigation));
+        Assert.Equal(target, mitigation.Target);
+        var command = MeleeMitigationQuery.TryExecuteFeintCommand(melee, feint, ReaperJobFacts.FeintRange);
+        Assert.Equal(NamedCommandOutcome.Execute, command.Outcome);
+        Assert.Equal(target, command.Intent.Target);
+    }
+
+    [Fact]
     public void CircleCountsEnemiesWithoutUsingDirectTargetAdmission()
     {
         var admittedEnemy = HostileEntity(20, new(0, 0, 3));
@@ -148,7 +190,8 @@ public sealed class AcrCommonTests
             CurrentTarget = new(20),
             Entities = new[] { admittedEnemy, blockedEnemy, unlistedEnemy, farEnemy,
                 HostileEntity(24, Vector3.Zero) with { IsDead = true },
-                HostileEntity(25, Vector3.Zero) with { IsTargetable = false } },
+                HostileEntity(25, Vector3.Zero) with { IsTargetable = false },
+                HostileEntity(26, Vector3.Zero) with { IsInvincible = true } },
             EnemyList = new EnemyListSnapshot(Availability.Available, new[]
             {
                 new EnemyListEntry(20, 100),

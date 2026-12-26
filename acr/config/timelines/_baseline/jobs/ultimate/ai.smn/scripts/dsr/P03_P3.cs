@@ -12,12 +12,15 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.HoldBurstWindow("p3", 64618, 84311);
 
         plan.OnMechanic("p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 苦闷怒嚎（开场全屏高伤AOE交昏乱）", "P3 Resentment (Magical Raidwide / High) - Addle (party magic mitigation) [opener]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 苦闷怒嚎（Magical/Raidwide/High）· 昏乱 · 法系昏乱(魔法)", "[D4] P3 Resentment (Magical Raidwide / High) - Addle - caster Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_26820_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 幻象冲（高伤点名交守护之光）", "P3 Mirage Dive (Physical Tankbuster / High) - Radiant Aegis (personal shield) [3 hits]")
+        plan.OnMechanic("p3_26815_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 耀星（Magical/MultiHit/High）· 守护之光", "[D4] P3 Flare Star (Magical MultiHit / High) - Radiant Aegis")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

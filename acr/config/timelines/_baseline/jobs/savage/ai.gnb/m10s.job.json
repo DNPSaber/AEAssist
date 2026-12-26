@@ -19,74 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to m10s encounter schedule (territoryId=1323, encounterHash=0655256ffb39e8c8, 4 phases).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows (P1-P4) and 0 downtime holds aligned to Gunbreaker 120s/60s No Mercy cycles.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 49 mitigation watches across P1-P4 with damage-type alignment, weave-safe CD margins, and single-cast Confirm bindings.",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms) while Arm's Length is on cooldown from '惊涛骇浪' (p2@14300ms).",
-      "currentDefault": "Left uncovered; manual knockback positioning required."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火蛇夺浪' (p3@51399ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '水蛇夺浪' (p3@51399ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '腾火踏浪' (p3@108106ms) occurs 6.2s after Nebula ('p3_47390_1') and 4.1s after Aurora ('p3_47391_1').",
-      "currentDefault": "Covered indirectly by active Nebula (15s) and Aurora (18s)."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms) while Arm's Length is on cooldown from p3@112200ms.",
-      "currentDefault": "Left uncovered; manual knockback positioning required."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms) while Arm's Length is on cooldown.",
-      "currentDefault": "Left uncovered; manual knockback positioning required."
-    },
-    {
-      "id": "uncovered-p4_46511_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '极限水蛇夺浪' (p4@122700ms) occurs simultaneously with '极限火蛇夺浪' (p4@122700ms) covered by Reprisal.",
-      "currentDefault": "Shared Reprisal coverage with simultaneous '极限火蛇夺浪'."
-    }
-  ]
+  "unresolved": []
 }

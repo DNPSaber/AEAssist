@@ -23,12 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "TOP Sage timeline covering P1-P6 with 30s Kerachole / 45s Taurochole / 120s Haima / 120s Panhaima / 120s Holos / 180s Philosophia / 120s Surecast.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.sge to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (68 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
         "acr/config/job-profiles/sage.json"
-      ]
+      ],
+      "metrics": {
+        "watchCount": 68
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

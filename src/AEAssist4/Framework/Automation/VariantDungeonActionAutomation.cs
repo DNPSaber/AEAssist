@@ -175,7 +175,8 @@ internal sealed class VariantDungeonActionAutomation(Configuration configuration
         }
         else if (rule.Kind == VariantActionKind.Rampart && live.ObjectId != frame.Player.ObjectId)
             return ErrorCode.TargetUnavailable;
-        if (rule.Kind is VariantActionKind.SpiritDart or VariantActionKind.EagleEyeShot && live.IsHostile != true)
+        if (rule.Kind is VariantActionKind.SpiritDart or VariantActionKind.EagleEyeShot
+            && (live.IsHostile != true || DutyActionAutomation.TargetsInvincibleEnemy(frame, live)))
             return ErrorCode.TargetUnavailable;
         if (rule.TargetsDead && !ActionTargetResolver.IsDeadPartyMember(frame, live))
             return ErrorCode.TargetUnavailable;
@@ -301,7 +302,7 @@ internal sealed class VariantDungeonActionAutomation(Configuration configuration
     {
         if (frame.CurrentTarget.ObjectId is not { } targetId
             || !TargetSelection.TryFindEntity(frame, targetId, out var target)
-            || target is not { IsHostile: true, IsTargetable: true, IsDead: false, InCombat: true })
+            || target is not { IsHostile: true, IsTargetable: true, IsDead: false, InCombat: true, IsInvincible: false })
             return null;
 
         return Lock(frame, actionId, target);

@@ -18,110 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to m11s encounter schedule (territoryId=1325, encounterHash=46e634dd1d5857f9, 3 phases).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor) and 0 downtime holds aligned to Gunbreaker 120s/60s No Mercy cycles.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering MT,ST (41 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits). Includes tank_swap option with MT<->ST swaps on p3_46124_1 and p3_46124_2.",
       "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/gunbreaker.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 39 mitigation watches across P1-P3 with strict damage-type alignment (Heart of Light moved to Magical '大火'/'王者陨石震'/'遮天陨石', Reprisal covering Physical Lethal '绝命分断击', Rampart/Nebula covering Magical Lethal tankbusters) and single-cast Confirm bindings.",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 41
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p1@55400ms) is Physical; Heart of Light only mitigates Magical and Reprisal is on cooldown from p1@5900ms.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p1_46109_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重斩波' (p1@55800ms) is Physical while Reprisal is on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@24271ms) while saving Reprisal for Lethal '天顶的主宰' (p2@41600ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_47082_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '统治的战舞' (p2@69851ms) is Physical and occurs simultaneously with Magical '霸王飓风' covered by Heart of Light.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_46107_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@129177ms) while saving Reprisal for P3 opener '举世无双的霸王'.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@139622ms) while saving Reprisal for P3 opener '举世无双的霸王'.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46138_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@75926ms) while saving Heart of Light for Lethal '大火' (p3@85900ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46138_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '大火' (p3@95900ms) occurs within 15s Heart of Light duration from '大火' (p3@85900ms).",
-      "currentDefault": "Covered indirectly by Heart of Light 15s aura."
-    },
-    {
-      "id": "uncovered-p3_46138_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@105906ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@212215ms) while Heart of Light is on cooldown and Reprisal is saved for Lethal '重陨石' (p3@222700ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46086_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '天顶的主宰' (p3@251000ms) is Physical; Heart of Light only mitigates Magical and Reprisal is on cooldown from '重陨石' (p3@222700ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@343711ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46086_3",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '天顶的主宰' (p3@351400ms) is Physical; Heart of Light only mitigates Magical and Reprisal is on cooldown from p3@293600ms (57.8s apart).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    }
-  ]
+  "unresolved": []
 }

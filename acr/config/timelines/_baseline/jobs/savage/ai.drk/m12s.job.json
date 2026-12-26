@@ -18,105 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 m12s 阶段轴与暗黑骑士 120s/60s 爆发周期排定 19 个爆发窗口（含 P1/P2/P3 分支对齐）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "按跨分支（P1->P2->P3 与 P1->P3）最短路径冷却校验与物理/魔法伤害类型约束排定减伤监听，补全 P1/P2 溅血弃明投暗覆盖并移除物理普攻上的魔法减伤。",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (MT+ST branches, 4 tank_swap-gated Provoke/Shirk pairs, targeted cotank ally mits, no invuln UseCommand); 104 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 个阶段脚本（P1–P3）均已配置中文机制注释与直连单发技能确认（Confirm）。",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drk.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 104,
+        "swapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_46376_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '境中奇焰' (p3@0ms); party mitigations on CD across transition.",
-      "currentDefault": "Left uncovered; coordinate co-tank/healer mitigation on P3 transition."
-    },
-    {
-      "id": "uncovered-p3_46304_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '强力魔法' (p3@51728ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48733_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@154500ms).",
-      "currentDefault": "Left uncovered; Dark Missionary from p3_46384_1 still active."
-    },
-    {
-      "id": "uncovered-p3_48733_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@162591ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46334_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔力扩散' (p3@190596ms).",
-      "currentDefault": "Left uncovered; Reprisal held for Lethal p3_46376_2."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴界波' (p3@219316ms).",
-      "currentDefault": "Left uncovered; Reprisal scheduled on p3_46376_2."
-    },
-    {
-      "id": "uncovered-p3_46367_16",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@227882ms).",
-      "currentDefault": "Left uncovered; coordinate tank swap / co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_17",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@245853ms).",
-      "currentDefault": "Left uncovered; Rampart from p3_46374_1 active."
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '林德布鲁姆震雷' (p3@399200ms); Reprisal covers simultaneous p3_46328_1.",
-      "currentDefault": "Covered in-fight by Reprisal on simultaneous p3_46328_1."
-    },
-    {
-      "id": "uncovered-p3_46367_38",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@470861ms).",
-      "currentDefault": "Left uncovered; Shadow Wall from p3_46367_37 active."
-    },
-    {
-      "id": "uncovered-p3_46367_39",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@473943ms).",
-      "currentDefault": "Left uncovered; Shadow Wall from p3_46367_37 active."
-    },
-    {
-      "id": "uncovered-p3_46367_41",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@491168ms).",
-      "currentDefault": "Left uncovered; Rampart from p3_46367_40 active."
-    }
-  ]
+  "unresolved": []
 }

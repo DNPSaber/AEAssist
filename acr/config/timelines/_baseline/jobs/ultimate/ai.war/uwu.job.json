@@ -25,53 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 23 phase burst/hold windows (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]) across 14 phases.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.war (tank) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Refined 39 mitigation/utility watches including P8 roulette flag-gated reprisal across p8-wind/p8-fire/p8-earth and shake_it_off on p7_11147_1 covering Aetheric Boom.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 10 phase-scoped C# scripts in TimelineScripts.Uwu.Warrior covering 14 phases.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p5_11130_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '引爆吸附式炸弹' (p5@93775ms); holmgang + bloodwhetting on p5_11131_2 covers the sequence.",
-      "currentDefault": "Left uncovered; holmgang invulnerability carryover."
-    },
-    {
-      "id": "uncovered-p5_11129_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '吸附式以太炸弹' (p5@6123ms); rampart/bloodwhetting triggered for p5_11131_1 right after.",
-      "currentDefault": "Left uncovered; covered by rampart lead."
-    },
-    {
-      "id": "uncovered-p3_11152_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '大地之怒' (p3@5446ms) without war-shake-personal overlap with p3_11107_1.",
-      "currentDefault": "Left uncovered; co-tank/party mitigations."
-    }
-  ]
+  "unresolved": []
 }

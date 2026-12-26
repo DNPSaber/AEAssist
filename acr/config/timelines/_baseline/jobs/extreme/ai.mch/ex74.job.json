@@ -20,70 +20,34 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 allowed burst windows across p1/p3/p4/p5 and 1 downtime hold in p3 (cycle=120000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D3) with 8 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 7 confirmed mitigation/utility watches across p1/p3/p5 with shortest-path CD & exclusivity verification; moved P3 dismantle to lethal raidwide 无控急行 before untargetable.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 5 phase scripts covering p1..p5 under TimelineScripts.Ex74.Machinist.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D3"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Arm's Length on CD from p1_45670_1 for Medium Knockback '超增压抽雾' (p1@33999ms).",
-      "currentDefault": "Left uncovered; handle via positioning or Surecast/other knockback immunity."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45715_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Dismantle prioritized on Lethal Raidwide p3_45680_1 over Lethal TankBuster '雷电爆发' (p3@5080ms).",
-      "currentDefault": "Left uncovered; rely on tank mitigations/invuln."
-    },
-    {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Arm's Length on CD from p1_45670_1 for Medium Knockback '雷转质射线' (p3@7293ms).",
-      "currentDefault": "Left uncovered; handle via positioning."
-    },
-    {
-      "id": "uncovered-p3_45699_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Tactician on CD from p3_45645_1 and Dismantle reserved for Lethal p3_45715_3; High Raidwide '冲击波' (p3@152528ms) left to co-mitigation.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Tactician and Dismantle on CD from late P3 for High Raidwide '脱轨捶打' (p4@9047ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_45669_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Tactician on CD from p5_45669_1 (15.1s prior) for High MultiHit '掉落' (p5@45655ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

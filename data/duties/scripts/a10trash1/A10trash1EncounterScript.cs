@@ -1,0 +1,311 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.A10trash1;
+
+/// <summary>
+/// Generated ECS encounter script from BossModReborn CFC 92 for duty 'a10trash1' (Territory 174).
+/// </summary>
+public sealed class A10trash1EncounterScript : MultiBossEncounterScript
+{
+    public const string Key = "a10trash1";
+    public const uint MapTerritoryId = 174u;
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public A10trash1EncounterScript()
+    {
+        RegisterBoss(new A11BoneDragonModule(), [0x92Bu]);
+        RegisterBoss(new A12ThanatosModule(), [0x92Eu]);
+        RegisterBoss(new A13KingBehemothModule(), [0x932u]);
+        RegisterBoss(new A14PhlegethonModule(), [0x938u]);
+        RegisterBoss(new A12AtomosModule(), [0x963u]);
+        RegisterBoss(new A14AllaganBombModule(), [0x967u]);
+        RegisterBoss(new A10Trash1Module(), [0x95Eu]);
+        RegisterBoss(new A10Trash2Module(), [0x960u]);
+        RegisterBoss(new A10Trash3Module(), [0x962u]);
+    }
+
+    private sealed class A11BoneDragonModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A11BoneDragonModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-451.2f, 23.93f), 49.4f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A11BoneDragon/A11BoneDragon.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-451.2f, 23.93f), 49.4f));
+            b.Oid(0x92Bu, 10, isBoss: true);
+            b.SimpleAoe(735u, HazardShape.Cone, 13f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1828u, HazardShape.Cone, 7.8f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(750u, HazardShape.Cone, 105f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(749u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 970u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x92Du], priority: 10));
+        }
+    }
+
+    private sealed class A12ThanatosModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A12ThanatosModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A12Thanatos/A12Thanatos.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.Oid(0x92Eu, 10, isBoss: true);
+            b.SimpleAoe(489u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1833u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(762u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1759u, HazardShape.Circle, 6.8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1829u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(760u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 762u, statusId: 0u, severity: 4, hintCode: "interrupt");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x930u, 0x983u], priority: 10));
+        }
+    }
+
+    private sealed class A13KingBehemothModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A13KingBehemothModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-110f, -380f), 35f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A13KingBehemoth/A13KingBehemoth.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-110f, -380f), 35f));
+            b.Oid(0x932u, 10, isBoss: true);
+            b.SimpleAoe(1785u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1753u, HazardShape.Cone, 18.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1755u, HazardShape.Cone, 108.7f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1789u, HazardShape.Circle, 8.4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2444u, dropActionId: 1752u));
+            ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1756u, 60f, [0x936u], mode: LineOfSightMode.Radial));
+        }
+    }
+
+    private sealed class A14PhlegethonModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A14PhlegethonModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A14Phlegethon/A14Phlegethon.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.Oid(0x938u, 10, isBoss: true);
+            b.SimpleAoe(1725u, HazardShape.Rect, 15f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1785u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1738u, HazardShape.DonutSector, 12.5f, 7.5f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1739u, HazardShape.DonutSector, 17.5f, 12.5f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1737u, HazardShape.DonutSector, 7.5f, 2.2f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1736u, HazardShape.Cone, 80f, 0.454f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1780u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1744u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1743u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1742u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1741u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x984u, 0x93Au], priority: 10));
+        }
+    }
+
+    private sealed class A12AtomosModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A12AtomosModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A12Atomos/A12Atomos.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.Oid(0x963u, 10, isBoss: true);
+            b.SimpleAoe(1770u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1791u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1831u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1844u, HazardShape.Cone, 13f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1790u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1833u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1829u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x966u, 0x964u, 0x965u], priority: 10));
+        }
+    }
+
+    private sealed class A14AllaganBombModule : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A14AllaganBombModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-110f, -165.6f), 33.2f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A14AllaganBomb/A14AllaganBomb.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-110f, -165.6f), 33.2f));
+            b.Oid(0x967u, 10, isBoss: true);
+            b.SimpleAoe(1775u, HazardShape.Cone, 12.6f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1758u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1774u, HazardShape.Rect, 59.6f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x96Au, 0x968u, 0x969u], priority: 10));
+        }
+    }
+
+    private sealed class A10Trash1Module : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A10Trash1Module()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-395f, 285f), 45f))
+        {
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A10Trash/A10Trash1.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-395f, 285f), 45f));
+            b.Oid(0x95Eu, 10, isBoss: true);
+            b.SimpleAoe(1791u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1792u, HazardShape.Cone, 35f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1790u, HazardShape.Cone, 11f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+    }
+
+    private sealed class A10Trash2Module : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A10Trash2Module()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-450f, 285f), 40f))
+        {
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A10Trash/A10Trash2.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-450f, 285f), 40f));
+            b.Oid(0x960u, 10, isBoss: true);
+            b.SimpleAoe(1770u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 1830u, statusId: 0u, severity: 4, hintCode: "interrupt");
+        }
+    }
+
+    private sealed class A10Trash3Module : EcsEncounterModule
+    {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        public A10Trash3Module()
+            : base(ArenaBoundsSpec.Circle(new Vector2(-455f, 195f), 40f))
+        {
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A10Trash/A10Trash3.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-455f, 195f), 40f));
+            b.Oid(0x962u, 10, isBoss: true);
+            b.SimpleAoe(489u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(1833u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1829u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1828u, HazardShape.Cone, 7.8f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+    }
+}

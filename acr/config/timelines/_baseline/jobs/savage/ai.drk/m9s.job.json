@@ -19,63 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 m9s 阶段轴与暗黑骑士 120s/60s 爆发周期排定 8 个爆发窗口（含 3 个 60s 小爆发）。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 67 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "按伤害类型（物理/魔法）与最短路径冷却校验排定 4 个阶段的减伤与死刑/AOE 监听。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "4 个阶段脚本（P1–P4）均已配置明确中文注释与直连单发技能确认（Confirm）。",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drk.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 67,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_45970_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '以太流失' (p3@46994ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p4_45956_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@29152ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p4@67190ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@126600ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
-      "id": "uncovered-p4_45983_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@142024ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    }
-  ]
+  "unresolved": []
 }

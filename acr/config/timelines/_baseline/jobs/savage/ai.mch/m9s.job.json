@@ -19,93 +19,21 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 5 burst windows (0 minor) and 0 downtime holds across P1-P4 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D3) with 9 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/machinist.json"
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 8 confirmed single-cast mitigation watches across P1-P4 (5x tactician 90s, 3x dismantle 120s) with 0 CD/exclusivity conflicts.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase-scoped C# scripts covering p1, p2, p3, p4 with TimelineScripts.M9S.Machinist namespace and actionKey confirmation.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mch.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 9,
+        "positions": [
+          "D3"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_48039_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p1@4006ms); dismantle reserved for Lethal TankBuster '硬核之声' (p1@21291ms).",
-      "currentDefault": "Left uncovered; tank mitigation handles opener auto-attack."
-    },
-    {
-      "id": "uncovered-p1_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p1@61857ms); tactician and dismantle on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p2@75310ms); CDs reserved for P3 Lethal Raidwide '致命的闭幕曲' and Lethal TB '硬核之声'.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_45933_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '全场杀伤' (p3@5968ms); tactician reserved for P3 Lethal '致命的闭幕曲' (p3@24950ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_45970_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster/MultiHit '以太流失' (p3@45000ms..46994ms); dismantle reserved for Lethal '硬核之声' (p3@73413ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p3@137220ms); tactician and dismantle on CD.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45956_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魅亡之音' (p4@11015ms, p4@29152ms); tactician and dismantle recovering from P3.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45926_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '施虐的尖啸' (p4@67190ms) and '全场杀伤' (p4@81626ms); CDs reserved for Lethal '致命的闭幕曲' (p4@100623ms) and '音速流散' (p4@119491ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '音速集聚' (p4@126579ms, p4@142024ms) and Lethal TankBuster '音速流散' (p4@148959ms); note dismantle on 'p4_47235_1' (119491ms) covers 'p4_45982_1' and overlaps into 126579ms.",
-      "currentDefault": "Left uncovered after 10s dismantle window; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_45985_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '血锁牢狱' (p4@159450ms) and High TankBuster '爆炸' (p4@200337ms); CDs on cooldown.",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

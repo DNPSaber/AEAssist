@@ -4,45 +4,77 @@ namespace TimelineScripts.Uwu.Paladin;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
 
         plan.AllowBurstWindow("p6", 50029, 57928);
 
-        plan.OnMechanic("p6_11137_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 以太炸弹（二运撞球全团高伤开神圣幕帘）", "P6 Aetheroplasm (Magical Raidwide / High) - Divine Veil (party shield)")
+        plan.OnMechanic("p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 魔导核爆 · 雪仇", "[ST] Tank Purge - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 魔导核爆 · 圣光幕帘", "[ST] Tank Purge - mit.party.divine_veil")
             .UseCommand("mit.party.divine_veil")
-            .RetryUntilWindowEnd()
-            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_11081_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 中高压（点名死刑交圣盾阵）", "P6 Mesohigh (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_11099_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 灼热咆哮（支援搭档交干预）", "P6 Inferno Howl (Magical Tankbuster / Low) - Intervention (co-tank mitigation)")
-            .UseCommand("mit.ally.intervention")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_11137_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 以太炸弹（二运撞球死刑交圣盾阵）", "P6 Aetheroplasm (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p6_11131_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 追踪射线 · 换T挑衅（tank_swap=on）", "[ST] Homing Lasers - Provoke swap in (tank_swap=on)")
+            .Run(TryProvokeForSwap);
+        plan.OnMechanic("p6_11131_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 追踪射线 · 换T退避给 ST（tank_swap=on）", "[MT] Homing Lasers - Shirk to ST (tank_swap=on)")
+            .Run(TryShirkForSwap);
         plan.OnMechanic("p6_11137_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 以太炸弹（二运三连球死刑交圣盾阵）", "P6 Aetheroplasm (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_11081_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 中高压（死刑开警戒）", "P6 Mesohigh (Magical Tankbuster / Medium) - Guardian (major personal mitigation)")
-            .UseCommand("mit.self.sentinel")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 以太炸弹 · 铁壁", "[MT] Aetheroplasm - Rampart")
+            .UseCommand("mit.self.rampart")
             .RetryUntilWindowEnd()
-            .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_11137_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 以太炸弹（支援搭档交干预）", "P6 Aetheroplasm (Magical Tankbuster / Low) - Intervention (co-tank mitigation)")
-            .UseCommand("mit.ally.intervention")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6_11131_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 追踪射线（二运收尾死刑交圣盾阵）", "P6 Homing Lasers (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation) [finale]")
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p6_11137_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 以太炸弹 · 圣盾阵", "[MT] Aetheroplasm - mit.self.sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p6_11137_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 以太炸弹 · 干预支援搭档", "[ST] Aetheroplasm - mit.ally.intervention on cotank")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p6_11131_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 追踪射线 · 圣盾阵", "[ST] Homing Lasers - mit.self.sheltron")
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p6_11131_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 追踪射线 · 干预支援搭档", "[MT] Homing Lasers - mit.ally.intervention on cotank")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdProvoke);
+    }
+
+    private static void TryShirkForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdShirk);
     }
 }

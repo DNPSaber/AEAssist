@@ -45,13 +45,15 @@ internal static class GunbreakerCommands
         "Use Superbolide invulnerability on self.",
         "mit.self.superbolide");
 
-    public static readonly CommandSpec SpecMitAllyHeartOfCorundum = AcrCommonCommands.MitigationSpec(
-        "Use Heart of Stone or Heart of Corundum on the current ally target or lowest-HP reachable party member.",
-        "mit.ally.heart_of_corundum");
+    public static readonly CommandSpec SpecMitAllyHeartOfCorundum = AcrCommonCommands.AllyMitigationSpec(
+        "Use Heart of Stone or Heart of Corundum on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.heart_of_corundum",
+        tankDefaultCoTank: true);
 
-    public static readonly CommandSpec SpecMitAllyAurora = AcrCommonCommands.MitigationSpec(
-        "Use Aurora regeneration on the current ally target or lowest-HP reachable party member.",
-        "mit.ally.aurora");
+    public static readonly CommandSpec SpecMitAllyAurora = AcrCommonCommands.AllyMitigationSpec(
+        "Use Aurora regeneration on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.aurora",
+        tankDefaultCoTank: true);
 
     public static readonly CommandSpec SpecUtilAntiKb = AcrCommonCommands.UtilitySpec(
         "Use Arm's Length knockback immunity.",
@@ -60,6 +62,10 @@ internal static class GunbreakerCommands
     public static readonly CommandSpec SpecUtilInterrupt = AcrCommonCommands.UtilitySpec(
         "Interrupt the current or nearest interruptible hostile cast with Interject within the next oGCD weave window.",
         "util.interrupt");
+
+    public static readonly CommandSpec SpecUtilProvoke = AcrCommonCommands.UtilitySpec(
+        "Provoke the current or nearest admitted hostile target within range within the next oGCD weave window.",
+        "util.provoke");
 
     public static NamedCommandResult ShirkOtherTank(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteShirkCoTank(frame, Shirk, ShirkRange, JobId.Gunbreaker);
@@ -89,14 +95,17 @@ internal static class GunbreakerCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, Superbolide, JobId.Gunbreaker);
 
     public static NamedCommandResult MitAllyHeartOfCorundum(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, HeartOfStone, FriendlyRange, JobId.Gunbreaker, actionMinLevel: HeartOfStoneLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, HeartOfStone, FriendlyRange, JobId.Gunbreaker, actionMinLevel: HeartOfStoneLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult MitAllyAurora(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Aurora, FriendlyRange, JobId.Gunbreaker, actionMinLevel: AuroraLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Aurora, FriendlyRange, JobId.Gunbreaker, actionMinLevel: AuroraLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, ArmsLength, JobId.Gunbreaker);
 
     public static NamedCommandResult UtilInterrupt(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteInterrupt(frame, Interject, MeleeRange, JobId.Gunbreaker);
+
+    public static NamedCommandResult UtilProvoke(ICombatFrame frame, INamedCommandContext context) =>
+        AcrCommonCommands.ExecuteProvoke(frame, Provoke, ProvokeRange, JobId.Gunbreaker, minLevel: ProvokeLevel);
 }

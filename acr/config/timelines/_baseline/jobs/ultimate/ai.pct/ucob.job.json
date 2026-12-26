@@ -22,21 +22,16 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to ucob.encounter.json (territoryId=733, encounterHash=bfe2c3375f3fd051) across 7 phase scripts.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.pct ucob timeline to 8-position Pos-based plan (14 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile (Addle 90s + Tempera Grassa 120s + Surecast 120s, 120s/60s burst alignment).",
-      "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 14
+      }
     }
   ],
   "unresolved": []

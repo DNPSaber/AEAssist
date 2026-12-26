@@ -246,6 +246,9 @@ public enum DutyCycleState : byte
 /// <summary>进退本外层循环宿主端口契约。</summary>
 public interface IDutyCyclePort
 {
+    /// <summary>仅当确认是练级随机中的迷宫时返回 true。</summary>
+    bool IsLevelingDungeon(uint contentFinderConditionId) => false;
+
     /// <summary>打开指定入口模式的副本面板。</summary>
     DutyFlowPortResult OpenDutyPanel(DutyEntryMode entryMode);
 
@@ -657,6 +660,14 @@ public sealed class DutyCycleOrchestrator
             return true;
         }
 
+        if (ReachedLevelCap(plan, playerLevel))
+        {
+            document = null!;
+            conditionId = 0u;
+            errorDetail = $"Automatic leveling stops at the level cap (player level {playerLevel}).";
+            return false;
+        }
+
         for (var i = 0; i < plan.LevelBandRules.Count; i++)
         {
             var rule = plan.LevelBandRules[i];
@@ -672,6 +683,12 @@ public sealed class DutyCycleOrchestrator
             if (matched is null)
                 continue;
 
+            var ruleConditionId = rule.ContentFinderConditionId != 0u
+                ? rule.ContentFinderConditionId
+                : matched.ContentFinderConditionId;
+            if (playerLevel < matched.MinLevel || !IsLevelingDuty(matched, ruleConditionId))
+                continue;
+
             if (!SupportsEntryMode(matched, plan.EntryMode))
             {
                 document = null!;
@@ -680,9 +697,7 @@ public sealed class DutyCycleOrchestrator
                 return false;
             }
 
-            conditionId = rule.ContentFinderConditionId != 0u
-                ? rule.ContentFinderConditionId
-                : matched.ContentFinderConditionId;
+            conditionId = ruleConditionId;
             if (conditionId == 0u)
             {
                 document = null!;
@@ -699,7 +714,8 @@ public sealed class DutyCycleOrchestrator
         for (var i = 0; i < all.Count; i++)
         {
             var doc = all[i];
-            if (playerLevel < doc.MinLevel || !SupportsEntryMode(doc, plan.EntryMode))
+            if (playerLevel < doc.MinLevel || !SupportsEntryMode(doc, plan.EntryMode)
+                || !IsLevelingDuty(doc, doc.ContentFinderConditionId))
                 continue;
             // 装等不够进不去的副本跳过，避免自动匹配选到最高等却卡在入口。
             if (playerItemLevel > 0 && dutyItemLevelRequired is not null
@@ -782,6 +798,15 @@ public sealed class DutyCycleOrchestrator
 
         if (_isPaused || !float.IsFinite(nowSec) || _state is DutyCycleState.Stopped or DutyCycleState.Finished or DutyCycleState.Error)
             return BuildResult(default);
+
+        // 满级后不再发起新一轮，已进本的流程仍正常通关、拾取和退出。
+        if (!inDuty && ReachedLevelCap(_plan, ctx.PlayerLevel)
+            && _state is DutyCycleState.SelectingDuty or DutyCycleState.Preparing
+                or DutyCycleState.OpeningPanel or DutyCycleState.Queueing or DutyCycleState.CooldownBetweenRuns)
+        {
+            TransitionTo(DutyCycleState.Finished, nowSec);
+            return BuildResult(default);
+        }
 
         switch (_state)
         {
@@ -1048,7 +1073,7 @@ public sealed class DutyCycleOrchestrator
             {
                 if (!inDuty)
                 {
-                    OnDutyExited(nowSec);
+                    OnDutyExited(nowSec, ctx.PlayerLevel);
                     return BuildResult(default);
                 }
 
@@ -1063,7 +1088,7 @@ public sealed class DutyCycleOrchestrator
             {
                 if (!inDuty)
                 {
-                    OnDutyExited(nowSec);
+                    OnDutyExited(nowSec, ctx.PlayerLevel);
                     return BuildResult(default);
                 }
 
@@ -1079,7 +1104,7 @@ public sealed class DutyCycleOrchestrator
             {
                 if (!inDuty)
                 {
-                    OnDutyExited(nowSec);
+                    OnDutyExited(nowSec, ctx.PlayerLevel);
                     return BuildResult(default);
                 }
 
@@ -1203,7 +1228,10 @@ public sealed class DutyCycleOrchestrator
         return bestIdx;
     }
 
-    private void OnDutyExited(float nowSec)
+    private static bool ReachedLevelCap(DutyCyclePlan plan, byte playerLevel)
+        => plan.SelectionMode == DutySelectionMode.AutoByLevel && playerLevel >= 100;
+
+    private void OnDutyExited(float nowSec, byte playerLevel)
     {
         _flowEngine.Stop();
         if (_abortedCurrentRun)
@@ -1223,7 +1251,7 @@ public sealed class DutyCycleOrchestrator
             return;
         }
 
-        if (_plan.TargetRunCount > 0 && _completedRuns >= _plan.TargetRunCount)
+        if (ReachedLevelCap(_plan, playerLevel) || (_plan.TargetRunCount > 0 && _completedRuns >= _plan.TargetRunCount))
             TransitionTo(DutyCycleState.Finished, nowSec);
         else
             TransitionTo(DutyCycleState.CooldownBetweenRuns, nowSec);
@@ -1325,6 +1353,14 @@ public sealed class DutyCycleOrchestrator
             _errorDetail,
             _lastPrepStatus,
             flowOut);
+
+    private bool IsLevelingDuty(DutyFlowDocument doc, uint conditionId)
+    {
+        // 究极神兵破坏作战是练级保留的 50 级四人讨伐战。
+        if (doc.TerritoryId == 1048u && conditionId == 830u)
+            return true;
+        return doc.MinLevel is not (>= 50 and < 67) && _port.IsLevelingDungeon(conditionId);
+    }
 
     private static bool SupportsEntryMode(DutyFlowDocument doc, DutyEntryMode mode) => mode switch
     {

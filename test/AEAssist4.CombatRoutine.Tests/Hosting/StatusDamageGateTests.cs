@@ -272,7 +272,7 @@ public sealed class StatusDamageGateTests
         var world = GateWorld();
         world.SetStatuses([Status(PlayerId, 4194), Status(10, 4193), Status(11, 4195), Status(12, 4197)]);
 
-        var selector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [], null, null, gate);
+        var selector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [], statusDamageGate: gate);
         var publisher = new CombatFramePublisher(world, new TargetMemory());
         ulong picked = 0;
         var switched = false;
@@ -296,7 +296,7 @@ public sealed class StatusDamageGateTests
         world.SetStatuses([Status(PlayerId, 4194), Status(10, 4193), Status(11, 4195), Status(12, 4197)]);
 
         // 无逐实体豁免时，通用 StatusDamageGate 依然生效：选中满足要求的 11，排除 10 与 12。
-        var selector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999)], null, null, gate);
+        var selector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999)], statusDamageGate: gate);
         ulong picked = 0;
         var switched = false;
         Assert.True(new CombatFramePublisher(world, new TargetMemory()).TryPublish(
@@ -307,7 +307,7 @@ public sealed class StatusDamageGateTests
         // 显式逐实体豁免 10 时（将 11 与 12 均挂阻断状态 4197）：仅 10 跳过 StatusDamageGate 被选中，11/12 仍被阻断。
         world.SetStatuses([Status(PlayerId, 4194), Status(10, 4193), Status(11, 4197), Status(12, 4197)]);
         world.Advance(300);
-        var bypassSelector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999, bypassEntityId: 10UL)], null, null, gate);
+        var bypassSelector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999, bypassEntityId: 10UL)], statusDamageGate: gate);
         ulong bypassedPicked = 0;
         var bypassSwitched = false;
         Assert.True(new CombatFramePublisher(world, new TargetMemory()).TryPublish(
@@ -316,7 +316,7 @@ public sealed class StatusDamageGateTests
         Assert.Equal(10UL, bypassedPicked);
 
         // 无豁免时，10、11、12 均被阻断，不会选中任何目标。
-        var strictSelector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999)], null, null, gate);
+        var strictSelector = new TargetSelectorService(EnabledConfiguration(), AcceptingTargets, [new NeutralRule(999)], statusDamageGate: gate);
         ulong strictPicked = 0;
         var strictSelected = false;
         Assert.True(new CombatFramePublisher(world, new TargetMemory()).TryPublish(

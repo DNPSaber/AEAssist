@@ -60,6 +60,8 @@ public readonly ref struct UnplannedHitContext
     public ReadOnlySpan<HazardPrimitive> ActiveHazards { get; init; }
     /// <summary>与活跃危险原语成对的元数据。</summary>
     public ReadOnlySpan<HazardMetadata> ActiveHazardMeta { get; init; }
+    /// <summary>已换算到战斗帧时钟的凝视读条。</summary>
+    public ReadOnlySpan<KinematicsSpec> ActiveGazes { get; init; }
     /// <summary>脚本/引擎已声明归属的 ActionId 列表。</summary>
     public ReadOnlySpan<uint> EngineOwnedActionIds { get; init; }
     /// <summary>脚本/引擎已声明全屏伤害（Raidwide）的 ActionId 列表。</summary>
@@ -124,6 +126,7 @@ public sealed class MechanicsUnplannedHitTracker
         public float CastRot;
         public long CastStartMs;
         public long CastTotalMs;
+        public KinematicsSpec Gaze;
     }
 
     private readonly IMemApiData? _data;
@@ -222,11 +225,11 @@ public sealed class MechanicsUnplannedHitTracker
 
             if (ev.Kind == CombatEventKind.ActionEffect)
             {
-                var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                var hasCastTelegraph = TryGetObservedCast(ev.ActorObjectId, ev.ActionId, out var cast);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    // 仅记录有咏唱预告的敌方零数值机制命中（如石化等纯状态机制）；忽略普通零值事件与队友/友方宠物治疗或辅助读条。
-                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame))
+                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
+                        || IsAvoidedGaze(in frame, in ev, in cast.Gaze))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
@@ -268,6 +271,17 @@ public sealed class MechanicsUnplannedHitTracker
     /// </summary>
     public void ObserveFrame(in CombatFrame frame, in UnplannedHitContext context)
     {
+        // 技能效果到达前，CastFinished 可能已经清掉凝视组件。
+        foreach (ref readonly var gaze in context.ActiveGazes)
+        {
+            if (gaze.Kind != KinematicsKind.Gaze || gaze.ActionId == 0 || gaze.SourceEntityId == 0)
+                continue;
+            ref var entry = ref _recentCasts[FindOrAllocateCastSlot(gaze.SourceEntityId, gaze.ActionId)];
+            entry.SourceEntityId = gaze.SourceEntityId;
+            entry.ActionId = gaze.ActionId;
+            entry.Gaze = gaze;
+        }
+
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length; i++)
         {
@@ -297,10 +311,11 @@ public sealed class MechanicsUnplannedHitTracker
 
             if (ev.Kind == CombatEventKind.ActionEffect)
             {
-                var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                var hasCastTelegraph = TryGetObservedCast(ev.ActorObjectId, ev.ActionId, out var cast);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame))
+                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
+                        || IsAvoidedGaze(in frame, in ev, in cast.Gaze))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
@@ -330,6 +345,26 @@ public sealed class MechanicsUnplannedHitTracker
                 RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied", sameFrameSpreadHits: 1);
             }
         }
+    }
+
+    private static bool IsAvoidedGaze(in CombatFrame frame, in CombatEvent ev, in KinematicsSpec gaze)
+    {
+        // 零伤害效果本身无法证明凝视命中，负面状态由 StatusApplied 单独记录。
+        if (gaze.Kind != KinematicsKind.Gaze || gaze.SourceEntityId != ev.ActorObjectId
+            || gaze.ActionId != ev.ActionId || !float.IsFinite(gaze.EndSec)
+            || MathF.Abs(ev.ObservedAtMs / 1000f - gaze.EndSec) > 0.5f
+            || frame.Player.PositionYalms is not { } pos
+            || frame.Player.FacingRadians is not { } facing || !float.IsFinite(facing))
+            return false;
+
+        var playerXZ = new Vector2(pos.X, pos.Z);
+        var distanceSq = Vector2.DistanceSquared(gaze.OriginXZ, playerXZ);
+        if (!float.IsFinite(distanceSq) || distanceSq <= 1e-6f)
+            return false;
+
+        Span<ForbiddenFacingArc> arc = stackalloc ForbiddenFacingArc[1];
+        CombatObjectiveBuilder.BuildGazeForbiddenArcs(new ReadOnlySpan<KinematicsSpec>(in gaze), playerXZ, arc);
+        return MathF.Abs(MechanicsMath.AngleDelta(arc[0].CenterAngleRad, facing)) > arc[0].HalfAngleRad;
     }
 
     private void RecordHit(in CombatFrame frame, uint actionId, ulong sourceEntityId, long damage, string hint)

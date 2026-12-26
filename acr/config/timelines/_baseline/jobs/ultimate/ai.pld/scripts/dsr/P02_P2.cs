@@ -12,36 +12,42 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 73845, 88845);
         plan.AllowBurstWindow("p2", 106317, 114317);
 
-        plan.OnMechanic("p2_26382_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 黑暗高跳（麻将阶段死刑交圣盾阵）", "P2 Dark High Jump (Physical Tankbuster / Medium) - Holy Sheltron (personal mitigation)")
+        plan.OnMechanic("p2_26382_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 黑暗高跳（Physical/TankBuster/Medium）· 圣盾阵", "[MT] P2 Dark High Jump (Physical TankBuster / Medium) - Holy Sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_26383_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 黑暗破碎冲（麻将阶段死刑开铁壁）", "P2 Dark Spineshatter Dive (Physical Tankbuster / Medium) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
+
+        plan.OnMechanic("p2_26388_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 暴君之瞳（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_26388_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 暴君之瞳（一轮塔分摊致命AOE开武装戍卫）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Passage of Arms (party mitigation)")
-            .UseCommand("mit.party.passage_of_arms")
-            .RetryUntilWindowEnd()
-            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_26384_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 黑暗回避跳跃（二轮物理冲锋死刑开壁垒）", "P2 Dark Elusive Jump (Physical Tankbuster / Medium) - Bulwark (guaranteed block)")
-            .UseCommand("mit.self.bulwark")
-            .RetryUntilWindowEnd()
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_26385_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 黑暗龙炎冲（二轮连线伤害交圣盾阵）", "P2 Darkdragon Dive (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 追魂炮（致命双T分摊死刑开警戒）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [2 hits]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 追魂炮（Magical/TankBuster/Lethal）· 警戒(Lv90同步无Lv92强化) · 可选无敌单吃/防死", "[MT] P2 Soul Tether (Magical TankBuster / Lethal) - Sentinel (no Lv92 Guardian trait synced Lv90) - optional invuln")
             .UseCommand("mit.self.sentinel")
             .RetryUntilWindowEnd()
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 追魂炮（致命双T分摊死刑叠圣盾阵）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 追魂炮（Magical/TankBuster/Lethal）· 警戒(Lv90同步无Lv92强化) · 可选无敌单吃/防死", "[ST] P2 Soul Tether (Magical TankBuster / Lethal) - Sentinel (no Lv92 Guardian trait synced Lv90) - optional invuln")
+            .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd()
+            .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P2 追魂炮（Magical/TankBuster/Lethal）· 圣盾阵", "[MT] P2 Soul Tether (Magical TankBuster / Lethal) - Holy Sheltron")
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P2 追魂炮（Magical/TankBuster/Lethal）· 圣盾阵", "[ST] P2 Soul Tether (Magical TankBuster / Lethal) - Holy Sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
     }

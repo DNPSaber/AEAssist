@@ -13,16 +13,17 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 166417, 168746);
 
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 遗弃末世（双腕后致命全屏AOE交防守之桑巴）", "P2 Forsaken (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 遗弃末世（Magical/Raidwide/Lethal）· 防守之桑巴 · 90s团减", "[D3] P2 Forsaken (Magical Raidwide / Lethal) - Shield Samba - 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_47832_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 未来终结（咏唱危机中段高伤多段交治疗之华尔兹抬血）", "P2 Future's End (Magical Multi-Hit / High) - Curing Waltz (party heal) [5 hits]")
-            .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 制裁之光（双体尾段致命AOE交防守之桑巴）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [finale]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 制裁之光（Magical/Raidwide/Lethal）· 防守之桑巴 · 90s团减", "[D3] P2 Light of Judgment (Magical Raidwide / Lethal) - Shield Samba - 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
     }
 }

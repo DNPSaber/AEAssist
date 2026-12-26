@@ -12,21 +12,32 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 84_086, 99_086);
         plan.AllowBurstWindow("p7", 204_086, 219_086);
 
-        plan.OnMechanic("p7", "p7_28063_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体 #1（天龙开场三连死刑交武装解除）", "P7 Trinity (Magical Tankbuster / High) - Dismantle (party mitigation) [opener, tank swap]")
+        plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 武装解除", "[D3] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7", "p7_28115_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 十亿核爆剑 #1（首轮致命全屏AOE交策动）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p7_28114_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 策动 · 远敏90s团减", "[D3] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7", "p7_28055_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 死亡轮回剑 #3（尾段致命多段机制交武装解除）", "P7 Akh Morn's Edge (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [finale, tank swap, 6 hits]")
+        plan.OnMechanic("p7_29453_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P7 死亡轮回剑（Magical/Raidwide/Medium）· 武装解除", "[D3] P7 Akh Morn's Edge (Magical Raidwide / Medium) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_29453_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P7 死亡轮回剑（Magical/Raidwide/Medium）· 策动 · 远敏90s团减", "[D3] P7 Akh Morn's Edge (Magical Raidwide / Medium) - Tactician - ranged 90s party mit")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

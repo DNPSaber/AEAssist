@@ -11,18 +11,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 0, 8125);
         plan.AllowBurstWindow("p3", 113125, 128125);
 
-        plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("至高无上 (全屏AOE/魔法/高)：读条期挂武装解除降伤10%", "P3 Almagest (Magical Raidwide / High) - Dismantle (party mitigation)")
-            .UseCommand("mit.party.dismantle")
-            .RetryUntilWindowEnd()
-            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("回归重波动 (全屏AOE/魔法/致命)：判定前开策动提供15%群体减伤", "P3 Great Return to Nothing (Magical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 回归重波动 (魔法全屏/致命) · 策动90s团减", "[D3] P3 Great Return to Nothing (Magical Raidwide/Lethal) - Tactician")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_50006_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("爆炸 (连击分摊AOE/魔法/高)：挂武装解除覆盖连发爆炸降伤10%", "P3 Burst (Magical Multi-Hit / High) - Dismantle (party mitigation) [3 hits]")
+        plan.OnMechanic("p3", "p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 至高无上1 (魔法全屏/高伤) · 武装解除10%团减", "[D3] P3 Almagest 1 (Magical Raidwide/High) - Dismantle")
+            .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_50006_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 爆炸1 (魔法3连/高伤) · 武装解除10%团减", "[D3] P3 Burst 1 (Magical MultiHit/High, 3 hits) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);

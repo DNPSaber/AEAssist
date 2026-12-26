@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.WhiteMage;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey LiturgyKey = new("liturgy-of-the-bell");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -13,16 +15,61 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 123384, 138384);
 
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 双体开场太阳射线（致命死刑交神祝祷）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [opener]")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_31528_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 盾连击S（二运前死刑交神祝祷）", "P2 Beyond Defense (Physical Tankbuster / Low) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 欧米茄陨石流星（致命多段AOE交节制覆盖宇宙记忆）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Temperance (party mitigation & healing boost) [3 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 太阳射线（Magical/TankBuster/Lethal） · 水流幕(mt)", "[H1] P2 Solar Ray (Magical TankBuster / Lethal) - Aquaveil [target=mt]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("aquaveil", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 太阳射线（Magical/TankBuster/Lethal） · 水流幕(mt)", "[H2] P2 Solar Ray (Magical TankBuster / Lethal) - Aquaveil [target=mt]")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("aquaveil", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 太阳射线（Magical/TankBuster/Lethal） · 神祝祷(st)", "[H1] P2 Solar Ray (Magical TankBuster / Lethal) - Divine Benison [target=st]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 太阳射线（Magical/TankBuster/Lethal） · 神祝祷(st)", "[H2] P2 Solar Ray (Magical TankBuster / Lethal) - Divine Benison [target=st]")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 礼赞之铃", "[H1] P2 Optimized Meteor (Magical MultiHit / Lethal) - Liturgy of the Bell")
+            .Run(TryLiturgy);
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 礼赞之铃", "[H2] P2 Optimized Meteor (Magical MultiHit / Lethal) - Liturgy of the Bell")
+            .Run(TryLiturgy);
+
+        plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 宇宙记忆（Magical/Raidwide/Lethal） · 节制", "[H1] P2 Cosmo Memory (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 宇宙记忆（Magical/Raidwide/Lethal） · 节制", "[H2] P2 Cosmo Memory (Magical Raidwide / Lethal) - Temperance")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, LiturgyKey))
+            ctx.InvokeCommand("mit.party.liturgy");
     }
 }

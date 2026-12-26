@@ -19,76 +19,24 @@
   "evidence": [
     {
       "kind": "encounter-reference",
-      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases including p1->p2->p3 and p1->p3 graph edges).",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled 19 burst windows (120s/60s cycles) and 49 mitigation watches covering Lethal Raidwides (p1_46295_2, p3_46345_1) and TankBusters across all phase paths with 0 exclusivity overlaps and single-cast actionKey confirmations.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (MT+ST branches, 4 tank_swap-gated Provoke/Shirk pairs, targeted cotank ally mits, no invuln UseCommand); 80 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 80,
+        "swapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p1@98160ms): reprisal used 9s earlier on p1_46254_1 (15s duration covers 98s in-flight).",
-      "currentDefault": "Covered in-flight by p1_46254_1 reprisal."
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '溅血' (p1@189136ms): reprisal preserved for p2_46295_1 Lethal / p1->p3 transition.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '溅血' (p2@80567ms): party mitigations reserved for Lethal p2_46237_1 and p2_44489_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46376_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '境中奇焰' (p3@0ms): reprisal and shake_it_off on CD from p2_44489_1 / p2_44489_2 right before phase transition.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation at P3 entry."
-    },
-    {
-      "id": "uncovered-p3_46304_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '强力魔法' (p3@51728ms): party mitigations on CD from p3_46304_1 / p2_44489_2.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46312_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重猛击' (p3@125136ms): covered in-flight by p3_46311_1 reprisal (15s duration).",
-      "currentDefault": "Covered in-flight by p3_46311_1 reprisal."
-    },
-    {
-      "id": "uncovered-p3_46334_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '魔力扩散' (p3@190596ms): party mitigations on CD from p3_46384_1 / p3_46311_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '阴界波' (p3@219316ms): party mitigations reserved for Lethal p3_46376_2 (221189ms).",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_46361_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重猛击' (p3@374801ms): party mitigations reserved for p3_46322_1 / p3_46328_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    }
-  ]
+  "unresolved": []
 }

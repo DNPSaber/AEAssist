@@ -14,24 +14,30 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 190606, 208606);
         plan.AllowBurstWindow("p5", 250606, 258606);
 
-        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟（开场致命分摊AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（魔法AOE）· 昏乱（Lv8）", "[D4] P5 Morn Afah (Magical AoE) - Addle (Lv8)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 无尽顿悟（第二轮致命分摊AOE交守护之光）", "P5 Morn Afah (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（魔法AOE）· 昏乱（Lv8）", "[D4] P5 Morn Afah (Magical AoE) - Addle (Lv8)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（AOE自保）· 守护之光（Lv2）", "[D4] P5 Morn Afah (AoE personal) - Radiant Aegis (Lv2)")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p5_9962_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 死亡轮回（高伤死刑交守护之光）", "P5 Akh Morn (Magical Tankbuster / High) - Radiant Aegis (personal shield) [tank swap]")
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（AOE自保）· 守护之光（Lv2）", "[D4] P5 Morn Afah (AoE personal) - Radiant Aegis (Lv2)")
             .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟（第四轮致命分摊AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }
 }

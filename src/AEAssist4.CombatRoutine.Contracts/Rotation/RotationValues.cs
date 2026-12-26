@@ -284,6 +284,8 @@ public readonly record struct ActionIntent(
 {
     /// <summary>迷宫小怪仇恨动作（含自身中心 AoE）。坦克自动拉怪独立于主动攻击开关；显式敌对目标按迷宫小怪规则准入。</summary>
     public bool DungeonTrash { get; init; }
+    /// <summary>Allow a hostile target for an effect independent of damage, such as party healing.</summary>
+    public bool AllowInvincibleTarget { get; init; }
     /// <summary>允许姿态或挑衅等能力技在 GCD 空闲时立即提交。</summary>
     public bool AllowIdleOgcd { get; init; }
 }

@@ -10,30 +10,59 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 96591, 116591);
 
-        plan.OnMechanic("p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致死级全屏AOE「致命的闭幕曲」(Magical/Lethal)：命运之轮开启群体减伤与HOT", "P3 Finale Fatale (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
-            .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd()
-            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("点名死刑「以太流失」(Magical/High)：对受击坦克施放天星交错", "P3 Aetherletting (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("两段魔法死刑「硬核之声」(Magical/Lethal)：对目标T施放擢升覆盖减伤", "P3 Hardcore (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45938_1", TimelineAnchor.Impact, leadMs: 8000, windowMs: 2000)
-            .Note("P3大伤害「贪欲无厌」(Magical/High)：提前开中间学派并覆盖后续AOE", "P3 Insatiable Thirst (Magical Raidwide / High) - Neutral Sect (party shield & healing boost)")
+        plan.OnMechanic("p3", "p3_45938_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 贪欲无厌 (魔法全屏/高伤) · 中间学派群盾与增疗", "[H1] P3 Insatiable Thirst (Magical Raidwide/High) - Neutral Sect")
             .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3末尾全屏AOE「施虐的尖啸」(Magical/High)：命运之轮覆盖减伤", "P3 Sadistic Screech (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p3", "p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命的闭幕曲 (魔法全屏/致命) · 命运之轮群减与缓回", "[H1] P3 Finale Fatale (Magical Raidwide/Lethal) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 施虐的尖啸 (魔法全屏/高伤) · 命运之轮群减与缓回", "[H1] P3 Sadistic Screech (Magical Raidwide/High) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命的闭幕曲 (魔法全屏/致命) · 中间学派群盾与增疗", "[H2] P3 Finale Fatale (Magical Raidwide/Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 共振波 (魔法多段/中伤) · 命运之轮群减与缓回", "[H2] P3 Blast Beat (Magical MultiHit/Med, 8 hits) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 硬核之声 (魔法二连死刑/致命) · 擢升单体减伤(MT)", "[H1] P3 Hardcore (Magical TB/Lethal, 2 hits) - Exaltation (MT)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 以太流失 (魔法死刑/高伤) · 天星交错单盾(MT)", "[H1] P3 Aetherletting (Magical TB/High, 2 hits) - Celestial Intersection (MT)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 硬核之声 (魔法二连死刑/致命) · 擢升单体减伤(ST)", "[H2] P3 Hardcore (Magical TB/Lethal, 2 hits) - Exaltation (ST)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3", "p3_45970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 以太流失 (魔法死刑/高伤) · 天星交错单盾(ST)", "[H2] P3 Aetherletting (Magical TB/High, 2 hits) - Celestial Intersection (ST)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
     }
 }

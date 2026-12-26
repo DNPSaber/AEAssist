@@ -4,6 +4,10 @@ namespace TimelineScripts.Uwu.DarkKnight;
 
 public sealed class P03_P3Script : ITimelineJobScript
 {
+    private const string OptTankSwap = "tank_swap";
+    private const string OptOn = "on";
+    private const string CmdProvoke = "util.provoke";
+    private const string CmdShirk = "ShirkOtherTank";
     private static readonly ActionCatalogKey TbnKey = new("the-blackest-night");
 
     public void Configure(ITimelineJobPlan plan)
@@ -15,35 +19,96 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 70830, 78830);
         plan.AllowBurstWindow("p3", 130830, 138492);
 
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地之怒（土神落地致命AOE交暗黑布道）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation) [post-retarget]")
-            .UseCommand("mit.party.dark_missionary")
-            .RetryUntilWindowEnd()
-            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P3 山崩（覆盖碎岩与掀桌死刑提前开奉献）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
-            .UseCommand("mit.self.oblation")
-            .RetryUntilWindowEnd()
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 山崩（掀桌致命死刑魔力充足时叠加黑盾）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大怒震（跳石头AOE交雪仇）", "P3 Upheaval (Magical Raidwide / Medium) - Reprisal (party mitigation)")
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 怒震 · 雪仇", "[MT] Tumult - Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
-            .Note("P3 山崩（二次掀桌前开奉献）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
-            .UseCommand("mit.self.oblation")
+        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大地之怒 · 雪仇", "[ST] Earthen Fury - Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 怒震 · 雪仇", "[ST] Tumult - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 怒震 · 暗黑布道 (Lv76+)", "[MT] Tumult - mit.party.dark_missionary (Lv76+)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大地粉碎 · 暗黑布道 (Lv76+)", "[ST] Geocrush - mit.party.dark_missionary (Lv76+)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 碎岩 · 换T挑衅（tank_swap=on）", "[MT] Rock Buster - Provoke swap in (tank_swap=on)")
+            .Run(TryProvokeForSwap);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 碎岩 · 换T退避给 MT（tank_swap=on）", "[ST] Rock Buster - Shirk to MT (tank_swap=on)")
+            .Run(TryShirkForSwap);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 铁壁", "[MT] Mountain Buster - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 铁壁", "[MT] Mountain Buster - Rampart")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11106_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 碎岩 · 暗影墙", "[MT] Rock Buster - mit.self.shadow_wall")
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
+            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 至黑之夜（MP>=3000）", "[MT] Mountain Buster - TBN (MP>=3000)")
+            .Poll(TryBlackestNight);
+        plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 山崩 · 奉献支援搭档 (Lv82+)", "[ST] Mountain Buster - mit.ally.oblation on cotank (Lv82+)")
+            .UseCommand("mit.ally.oblation", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 山崩（二次掀桌魔力充足时叠加黑盾）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 山崩 · 至黑之夜（MP>=3000）", "[MT] Mountain Buster - TBN (MP>=3000)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_11106_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 碎岩（高伤物理死刑魔力充足时开启黑盾）", "P3 Rock Buster (Physical Tankbuster / High) - The Blackest Night (poll until MP ready)")
-            .Poll(TryBlackestNight);
+        plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 山崩 · 奉献支援搭档 (Lv82+)", "[ST] Mountain Buster - mit.ally.oblation on cotank (Lv82+)")
+            .UseCommand("mit.ally.oblation", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryProvokeForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdProvoke);
+    }
+
+    private static void TryShirkForSwap(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals(OptTankSwap, OptOn))
+            return;
+
+        ctx.InvokeCommand(CmdShirk);
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

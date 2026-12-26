@@ -15,51 +15,127 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 4500, 24500);
         plan.AllowBurstWindow("p1", 124500, 135645);
 
-        plan.OnMechanic("p1_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 垂直下落（开场单目标死刑交天星交错）", "P1 Plummet (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield) [opener]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 中间学派（Lv80+，70级同步不可用）", "[H1] P1 Fireball - Neutral Sect (Lv80+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.neutral_sect")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球（分摊致命AOE交命运之轮）", "P1 Fireball (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 命运之轮10%减伤（Lv58）", "[H1] P1 Fireball - Collective Unconscious (Lv58)")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 死刑（换T顺劈死刑交擢升）", "P1 Death Sentence (Physical Tankbuster / High) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation")
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 命运之轮10%减伤（Lv58）", "[H1] P1 Fireball - Collective Unconscious (Lv58)")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 中间学派（Lv80+，70级同步不可用）", "[H2] P1 Fireball - Neutral Sect (Lv80+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 命运之轮10%减伤（Lv58）", "[H2] P1 Fireball - Collective Unconscious (Lv58)")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 大宇宙（Lv90+，70级同步不可用）", "[H1] P1 Fireball - Macrocosmos (Lv90+, unavailable at Lv70 sync)")
+            .Run(TryCastMacrocosmos);
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 擢升（Lv86+，70级同步不可用）", "[H1] P1 Death Sentence - Exaltation [target=mt] (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9897_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑（第二次死刑交天星交错）", "P1 Death Sentence (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 擢升（Lv86+，70级同步不可用）", "[H2] P1 Death Sentence - Exaltation [target=st] (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 擢升（Lv86+，70级同步不可用）", "[H1] P1 Death Sentence - Exaltation [target=mt] (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 擢升（Lv86+，70级同步不可用）", "[H2] P1 Death Sentence - Exaltation [target=st] (Lv86+)")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 垂直下落 · 天星交错（Lv74+，70级同步不可用）", "[H1] P1 Plummet - Celestial Intersection [target=mt] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球（第二次分摊AOE交命运之轮）", "P1 Fireball (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
-            .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd()
-            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑（第三次致命死刑交天星交错，保留擢升至P2）", "P1 Death Sentence (Physical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1", "p1_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 垂直下落 · 天星交错（Lv74+，70级同步不可用）", "[H2] P1 Plummet - Celestial Intersection [target=st] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9896_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 垂直下落（拘束器前死刑交天星交错第二层）", "P1 Plummet (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H1] P1 Death Sentence - Celestial Intersection [target=mt] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9897_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑（慢打分支第四次死刑交天星交错）", "P1 Death Sentence (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H2] P1 Death Sentence - Celestial Intersection [target=st] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H1] P1 Death Sentence - Celestial Intersection [target=mt] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H2] P1 Death Sentence - Celestial Intersection [target=st] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H1] P1 Death Sentence - Celestial Intersection [target=mt] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd()
+            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 天星交错（Lv74+，70级同步不可用）", "[H2] P1 Death Sentence - Celestial Intersection [target=st] (Lv74+)")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
     }
@@ -68,5 +144,10 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         ctx.ApplyMutation("mut.heal.off");
         ctx.ApplyMutation("mut.divination_star.off");
+    }
+
+    private static void TryCastMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.macrocosmos");
     }
 }

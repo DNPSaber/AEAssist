@@ -12,18 +12,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 34163, 49163);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("无控急行 (全屏AOE/物理/致命)：离场前读条期挂武装解除降伤10%", "P3 Unlimited Express (Physical Raidwide / Lethal) - Dismantle (party mitigation)")
+        plan.OnMechanic("p3", "p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 无控急行 (物理全屏/致命) · 武装解除10%减伤", "[D3] P3 Unlimited Express (Physical Raidwide/Lethal) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔 (全屏AOE/物理/致命)：判定前开策动提供15%群体减伤", "P3 Runaway Train (Physical Raidwide / Lethal) - Tactician (party mitigation)")
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 无尽狂奔 (物理全屏/致命) · 策动90s团减", "[D3] P3 Runaway Train (Physical Raidwide/Lethal) - Tactician")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发 (死刑双段/魔法/致命)：挂武装解除覆盖死刑与后续伤害", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [2 hits]")
+        plan.OnMechanic("p3", "p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P3 冲击波 (魔法全屏/高伤) · 武装解除10%减伤", "[D3] P3 Shockwave (Magical Raidwide/High) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);

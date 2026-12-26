@@ -16,36 +16,39 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 319312, 327312);
         plan.AllowBurstWindow("p3", 379312, 396312);
 
-        plan.OnMechanic("p3_46138_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火 #1 (魔法AOE/高伤) · 昏乱", "P3 Fearsome Fireball (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 大火 #2 · 昏乱（魔法团减）", "[D4] P3 Fearsome Fireball #2 - Addle (magic mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火 #2 (魔法AOE/致命) · 抗死", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 大火 #2 · 抗死（魔法团减）", "[D4] P3 Fearsome Fireball #2 - Magick Barrier (magic mit)")
             .UseCommand("mit.party.magick_barrier")
             .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p3_46147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震 #1 (魔法多段/高伤) · 昏乱", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Addle (party magic mitigation) [4 hits]")
+        plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 重陨石 · 昏乱（魔法团减）", "[D4] P3 Massive Meteor - Addle (magic mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石 (魔法多段/致命) · 抗死", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Magick Barrier (party magic mitigation & heal boost) [8 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 重陨石 · 抗死（魔法团减）", "[D4] P3 Massive Meteor - Magick Barrier (magic mit)")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
-
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46163_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("遮天陨石 (魔法AOE/高伤) · 昏乱", "P3 Mammoth Meteor (Magical Raidwide / High) - Addle (party magic mitigation) [2 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 遮天陨石 · 昏乱（魔法团减）", "[D4] P3 Mammoth Meteor - Addle (magic mit)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震 (魔法多段/高伤) · 抗死", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Magick Barrier (party magic mitigation & heal boost) [4 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 王者陨石震 #3 · 抗死（魔法团减）", "[D4] P3 Majestic Meteowrath #3 - Magick Barrier (magic mit)")
             .UseCommand("mit.party.magick_barrier")
             .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);

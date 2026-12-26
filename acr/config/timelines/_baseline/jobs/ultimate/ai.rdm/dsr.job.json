@@ -31,12 +31,20 @@
       ]
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 16 mitigation watches across P1-P7 (90s Addle, 120s Magick Barrier, 120s Surecast) with confirm gates and untargetable-safe Addle placement.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D4 Pos-based branch with Addle/Magick Barrier/Tempera Grassa on targetable Magical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
-        "acr/config/job-profiles/redmage.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/redmage.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

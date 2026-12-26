@@ -8,9 +8,11 @@ public sealed class P04_P2EndScript : ITimelineJobScript
     {
         plan.Phases("p2-end");
 
-        plan.OnMechanic("p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2-end 灵灾之焰（巴哈转场连续致命AOE交行吟）", "P2-end Calamitous Blaze (Magical Raidwide / Lethal) - Troubadour (party mitigation) [intermission]")
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2-END 灵灾之焰（Magical/Raidwide/Lethal）· 行吟团减（Lv56）", "[D3] P2-END Calamitous Blaze (Magical Raidwide / Lethal) - Troubadour (party mit, Lv56)")
             .UseCommand("mit.party.troubadour")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -5,9 +5,9 @@ rem
 rem  Thin double-click launcher; the whole flow lives in
 rem  tools\publish-release.ps1:
 rem    1. preflight git/gh/commit notes -> Output\Release\ReleaseNotes-<ver>.md
-rem    2. build-release.bat -> Output\Release\AEAssist4.zip + pluginmaster.json
+rem    2. build-release.bat release -> Output\Release\AEAssist4.zip + AEAssist4-Tools.zip + pluginmaster.json
 rem    3. update version.json, commit, tag v<ver>, push
-rem    4. gh release create v<ver> uploading AEAssist4.zip + pluginmaster.json
+rem    4. gh release create v<ver> uploading AEAssist4.zip + AEAssist4-Tools.zip + pluginmaster.json
 rem    5. show a final dialog: published / failed (with the error excerpt)
 rem
 rem  Usage:

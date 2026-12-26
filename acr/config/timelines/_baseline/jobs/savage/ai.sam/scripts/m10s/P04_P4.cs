@@ -12,34 +12,52 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 82397, 90397);
         plan.AllowBurstWindow("p4", 142397, 157397);
 
-        plan.OnMechanic("p4_46546_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("连续浪波 · 极限浪波 (TankBuster/Magical/Low) - 天眼通", "P4 Xtreme Wave (Magical Tankbuster / Low) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46546_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("连续浪波 · 极限浪波 (TankBuster/Magical/Medium) - 天眼通", "P4 Xtreme Wave (Magical Tankbuster / Medium) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46510_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("致命双蛇AOE · 极限火蛇夺浪 (Raidwide/Magical/Lethal) - 天眼通", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("致命双体死刑 · 立式水浪 (TankBuster/Magical/Lethal) - 天眼通", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46577_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("急转死刑 · 火浪急转 (TankBuster/Magical/Medium) - 天眼通", "P4 Blasting Snap (Magical Tankbuster / Medium) - Tengentsu (personal mitigation) [4 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb")
-            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 惊涛骇浪（Magical/Knockback/Medium）· 亲疏自行防击退", "[D1] P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 惊涛骇浪（Magical/Knockback/Medium）· 亲疏自行防击退", "[D2] P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p4", "p4_44487_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 混合爆破（Magical/Raidwide/Medium）· 天眼通减伤（就绪时）", "[D1] P4 Scathing Steam (Magical Raidwide / Medium) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
+
+        plan.OnMechanic("p4", "p4_46529_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 空中旋火（Magical/MultiHit/Medium）· 天眼通减伤（就绪时）", "[D1] P4 Alley-oop Inferno (Magical MultiHit / Medium) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
+
+        plan.OnMechanic("p4", "p4_46510_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 极限火蛇夺浪（Magical/Raidwide/Lethal）· 天眼通减伤（就绪时）", "[D1] P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
+
+        plan.OnMechanic("p4", "p4_44487_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 混合爆破（Magical/Raidwide/Medium）· 天眼通减伤（就绪时）", "[D2] P4 Scathing Steam (Magical Raidwide / Medium) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
+
+        plan.OnMechanic("p4", "p4_46529_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 空中旋火（Magical/MultiHit/Medium）· 天眼通减伤（就绪时）", "[D2] P4 Alley-oop Inferno (Magical MultiHit / Medium) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
+
+        plan.OnMechanic("p4", "p4_46510_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 极限火蛇夺浪（Magical/Raidwide/Lethal）· 天眼通减伤（就绪时）", "[D2] P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tengentsu if ready (personal mitigation)")
+            .Run(TryTengentsuIfReady);
     }
+
+    private static void TryTengentsuIfReady(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.Action(in frame, ThirdEyeKey) is { Availability: Availability.Available, IsUnlocked: true, IsOffCooldown: true })
+            ctx.InvokeCommand("mit.self.tengentsu");
+    }
+
+    private static readonly ActionCatalogKey ThirdEyeKey = new("third-eye");
 }

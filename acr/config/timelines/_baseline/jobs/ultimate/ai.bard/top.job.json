@@ -23,21 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 17 burst windows across P1-P6 (cycle=120000ms) with P1-end/P2/P6 downtime holds.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.bard to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (15 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
         "acr/config/job-profiles/bard.json"
-      ]
+      ],
+      "metrics": {
+        "watchCount": 15
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 14 mitigation watches across P1-P6 (90s Troubadour and 120s Nature's Minne) covering P2 Meteor/Cosmo Memory, P3 Critical Error, P4 Blue Screen, P5 Trio Dynamis, and P6 Alpha Omega Wave Cannon/Magic Number with shortest-path CD & exclusivity verification.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

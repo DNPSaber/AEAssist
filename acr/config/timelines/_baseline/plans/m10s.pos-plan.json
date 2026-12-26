@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "slug": "m10s",
+  "tier": "savage",
+  "title": "阿卡狄亚零式登天斗技场 重量级2 (Red Hot & Deep Blue)",
+  "sources": {
+    "fflogsV2SampleCount": 9,
+    "evidenceFile": "artifacts/pos-evidence/m10s.evidence.md",
+    "guides": [
+      "CN NGA / Game-8 / 近优式 (M10S P1/P2/P3/P4 dual-boss & tank positioning)",
+      "Icy Veins / Thaliak / ConsoleGamesWiki (AAC Heavyweight M2 Savage Red Hot & Deep Blue)"
+    ]
+  },
+  "positions": [
+    "MT",
+    "ST",
+    "H1",
+    "H2",
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "tankSwaps": [
+    {
+      "phaseId": "p3",
+      "eventId": "p3_45953_1",
+      "swapType": "dual-boss-debuff-reassign",
+      "provoker": "ST",
+      "shirker": null,
+      "shirkOptional": true,
+      "triggerAnchor": "Impact",
+      "leadMs": 1000,
+      "fflogsMedian": {
+        "provokeRate": 0.33,
+        "shirkRate": 0.0,
+        "provokeAtCastMs": 7265,
+        "provokeAtImpactMs": 2270
+      },
+      "note": "Dual-boss Firesnaking/Watersnaking (51399..56394ms): tanks swap boss targets based on fire/water debuff; shirk is optional because both bosses remain active."
+    },
+    {
+      "phaseId": "p3",
+      "eventId": "p3_46520_2",
+      "swapType": "post-tb-tank-swap",
+      "provoker": "MT",
+      "shirker": "ST",
+      "shirkOptional": false,
+      "triggerAnchor": "Impact",
+      "leadMs": 1500,
+      "shirkLeadMs": 500,
+      "fflogsMedian": {
+        "provokeRate": 0.44,
+        "shirkRate": 0.11,
+        "provokeAtCastMs": 3796,
+        "provokeAtImpactMs": -1195
+      },
+      "note": "Post-Deep-Impact (125381ms) paired tank swap during Divers' Dare cast (127492..132483ms): MT provokes @-1500ms impact, ST shirks @-500ms impact."
+    },
+    {
+      "phaseId": "p4",
+      "eventId": "p4_46520_1",
+      "swapType": "post-intermission-pickup",
+      "provoker": "MT",
+      "shirker": null,
+      "shirkOptional": true,
+      "triggerAnchor": "Start",
+      "leadMs": 1300,
+      "fflogsMedian": {
+        "provokeRate": 0.22,
+        "shirkRate": 0.0,
+        "provokeAtCastMs": -1315,
+        "provokeAtImpactMs": -6291
+      },
+      "note": "Post-Xtreme-Wave untargetable window (48879..50148ms): MT re-engages boss with Provoke; shirk is optional."
+    }
+  ],
+  "preservedSpecialLogic": [
+    {
+      "acrId": "ai.bard",
+      "script": "scripts/m10s/P03_p3_p4.cs",
+      "detail": "Preserved delayPrison option, burstObserved/prisonHoldArmed flags, entity 19292 (Watery Grave), Army's Paeon 2218 check, 56s HoldBurst, and ReleaseBurstAtP4Split verbatim."
+    },
+    {
+      "acrId": "ai.mch",
+      "script": "scripts/m10s/P03_p3_p4.cs",
+      "detail": "Preserved delayPrison option, burstObserved/prisonHoldArmed/prisonHoldStartMs, entity 19292 (Watery Grave), Hypercharged 3864 check, 56s HoldBurst, and ReleaseBurstWhenPrisonGone verbatim."
+    }
+  ],
+  "phases": {
+    "p1": {
+      "MT": [
+        "p1_46518_1:rampart+short(+phys)",
+        "p1_46523_1:major(+sec)",
+        "p1_46529_1:tank_party_90s",
+        "p1_46538_1:reprisal"
+      ],
+      "ST": [
+        "p1_46518_1:rampart+short(+phys)",
+        "p1_46523_1/p1_46526_1:ally(cotank)",
+        "p1_46538_1:tank_party_90s",
+        "p1_46520_1:reprisal"
+      ],
+      "H1": [
+        "p1_46518_1:ally(mt)",
+        "p1_46525_1:ally(mt)",
+        "p1_46529_1:120s_party",
+        "p1_46538_1:180s_party",
+        "p1_46520_1:60s_party"
+      ],
+      "H2": [
+        "p1_46518_1:ally(st)",
+        "p1_46525_1:ally(mt)",
+        "p1_46529_1:fey/panhaima",
+        "p1_46538_1:soil/kera",
+        "p1_46520_1:seraph/holos"
+      ],
+      "D1": [
+        "p1_46518_1:feint",
+        "raidwide_multi:personal_mit"
+      ],
+      "D2": [
+        "p1_46538_1:feint",
+        "raidwide_multi:personal_mit"
+      ],
+      "D3": [
+        "p1_46518_1:dismantle(mch)",
+        "p1_46529_1:minne/improv",
+        "p1_46538_1:ranged_90s",
+        "p1_46520_1:curing_waltz(dnc)"
+      ],
+      "D4": [
+        "p1_46529_1:magick_barrier/tempera_grassa/manaward",
+        "p1_46538_1:addle+radiant_aegis(smn)"
+      ],
+      "All": [
+        "burst:5000..25000 (job-specific end), 65000..73000"
+      ]
+    },
+    "p2": {
+      "MT": [
+        "p2_46519_1:anti_kb",
+        "p2_44486_1:ally(cotank)",
+        "p2_47050_1:tank_party_90s"
+      ],
+      "ST": [
+        "p2_46519_1:anti_kb",
+        "p2_44486_1:rampart+short(+phys,invuln_note)",
+        "p2_46521_1:reprisal",
+        "p2_47050_1:tank_party_90s"
+      ],
+      "H1": [
+        "p2_46540_1:anti_kb",
+        "p2_44486_1:ally(st)",
+        "p2_46521_1:60s_party",
+        "p2_47050_1:120s_party"
+      ],
+      "H2": [
+        "p2_46540_1:anti_kb",
+        "p2_44486_1:ally(st)",
+        "p2_46521_1:180s_party",
+        "p2_47050_1:soil/kera+fey(sch)"
+      ],
+      "D1": [
+        "p2_46540_1:anti_kb",
+        "raidwide:personal_mit"
+      ],
+      "D2": [
+        "p2_46540_1:anti_kb",
+        "p2_44486_1:feint",
+        "raidwide:personal_mit"
+      ],
+      "D3": [
+        "p2_46540_1:anti_kb",
+        "p2_44486_1:dismantle(mch)",
+        "p2_46521_1:curing_waltz(dnc)",
+        "p2_47050_1:ranged_90s+improv(dnc)"
+      ],
+      "D4": [
+        "p2_46540_1:anti_kb",
+        "p2_47050_1:magick_barrier/tempera_grassa/radiant_aegis"
+      ],
+      "All": [
+        "p2_47050_1 untargetable(68029..83529ms): self/party buffs only",
+        "burst:30386..50386, 90386..94889"
+      ]
+    },
+    "p3": {
+      "MT": [
+        "p3_46585_1:rampart+short(+sec)",
+        "p3_46521_1:reprisal",
+        "p3_45953_1:poa(pld)",
+        "p3_46464_1:short(invuln_note)",
+        "p3_46529_2:tank_party_90s",
+        "p3_47390_1:major(+sec)",
+        "p3_46538_1:reprisal",
+        "p3_46519_1:anti_kb",
+        "p3_44486_1:ally(cotank)",
+        "p3_46520_2:provoke(swap)",
+        "p3_46564_1:rampart"
+      ],
+      "ST": [
+        "p3_46586_1:major+short(+sec)",
+        "p3_45953_1:reprisal+provoke(swap,shirkOptional)+poa(pld)",
+        "p3_46464_1:short(invuln_note)",
+        "p3_47390_1:ally(cotank)/thrill",
+        "p3_46538_1:tank_party_90s",
+        "p3_46519_1:anti_kb",
+        "p3_44486_1:rampart+short(+phys,invuln_note)",
+        "p3_46520_2:reprisal+shirk(swap)"
+      ],
+      "H1": [
+        "p3_46585_1:ally(mt)",
+        "p3_46586_1:ally(st)",
+        "p3_46521_1:60s_party",
+        "p3_45953_1:180s_party",
+        "p3_47390_1:ally(mt)",
+        "p3_46540_1:anti_kb",
+        "p3_46538_1:120s_party",
+        "p3_44486_1:ally(st)"
+      ],
+      "H2": [
+        "p3_46577_1:expedient/panhaima",
+        "p3_46585_1:ally(mt)",
+        "p3_46586_1:ally(st)",
+        "p3_46581_1:soil(sch)",
+        "p3_46521_1:seraph/holos",
+        "p3_45953_1:kera(sge)",
+        "p3_46529_1:soil(sch)",
+        "p3_47390_1:ally(mt)",
+        "p3_46540_1:anti_kb",
+        "p3_46538_1:soil+fey(sch)/kera(sge)",
+        "p3_44486_1:ally(st)"
+      ],
+      "D1": [
+        "p3_46540_1:anti_kb",
+        "p3_46464_1:feint",
+        "raidwide:personal_mit"
+      ],
+      "D2": [
+        "p3_46540_1:anti_kb",
+        "p3_44486_1:feint",
+        "raidwide:personal_mit"
+      ],
+      "D3": [
+        "p3_46521_1:minne(brd)/waltz(dnc)",
+        "p3_46540_1:anti_kb",
+        "p3_46538_1:ranged_90s+waltz/improv(dnc)",
+        "p3_44486_1:dismantle(mch)",
+        "brd/mch:delayPrison"
+      ],
+      "D4": [
+        "p3_46521_1:addle",
+        "p3_46540_1:anti_kb",
+        "p3_45953_1:manaward(blm)/radiant_aegis(smn)",
+        "p3_46538_1:magick_barrier/tempera_grassa/radiant_aegis",
+        "p3_46520_2:addle"
+      ],
+      "All": [
+        "burst:0..3497, 55497..75497, 115497..123497 (brd/mch P3->P4 water-prison hold preserved)"
+      ]
+    },
+    "p4": {
+      "MT": [
+        "p4_46545_1:short",
+        "p4_46545_4:reprisal",
+        "p4_46546_5:short",
+        "p4_46520_1:provoke(swap,shirkOptional)",
+        "p4_46529_1:tank_party_90s",
+        "p4_46540_1:anti_kb",
+        "p4_46510_1:reprisal+poa(pld)",
+        "p4_46585_1:major+short(+sec)[skip]",
+        "p4_46577_2:short[skip]"
+      ],
+      "ST": [
+        "p4_46546_1:short",
+        "p4_46546_5:short",
+        "p4_46520_1:reprisal",
+        "p4_46540_1:anti_kb",
+        "p4_46510_1:tank_party_90s+poa(pld)",
+        "p4_46586_1:major+short(+sec)[skip]",
+        "p4_46577_2:short[skip]",
+        "p4_46581_1:reprisal[skip]"
+      ],
+      "H1": [
+        "p4_44487_1:60s_party",
+        "p4_46546_5:ally(mt)",
+        "p4_46529_1:180s_party",
+        "p4_46540_1:anti_kb",
+        "p4_46521_2:60s_party",
+        "p4_46510_1:120s_party",
+        "p4_46585_1:ally(mt)[skip]",
+        "p4_46586_1:ally(st)[skip]"
+      ],
+      "H2": [
+        "p4_44487_1:soil/kera",
+        "p4_44487_3:seraphism/holos",
+        "p4_46546_5:ally(st)",
+        "p4_46520_1:panhaima(sge)",
+        "p4_46529_1:soil/kera",
+        "p4_46540_1:anti_kb",
+        "p4_46521_2:expedient(sch)",
+        "p4_46510_1:soil/kera+seraph/philosophia",
+        "p4_46585_1:ally(mt)[skip]",
+        "p4_46586_1:ally(st)[skip]",
+        "p4_46581_1:soil/kera[skip]"
+      ],
+      "D1": [
+        "p4_46540_1:anti_kb",
+        "raidwide:personal_mit"
+      ],
+      "D2": [
+        "p4_46540_1:anti_kb",
+        "raidwide:personal_mit"
+      ],
+      "D3": [
+        "p4_44487_2:minne(brd)",
+        "p4_44487_5:curing_waltz(dnc)",
+        "p4_46540_1:anti_kb",
+        "p4_46510_1:ranged_90s+improv(dnc)",
+        "p4_46586_1:dismantle(mch)[skip]",
+        "p4_46581_1:minne(brd)[skip]"
+      ],
+      "D4": [
+        "p4_46540_1:anti_kb",
+        "p4_46510_1:addle+magick_barrier/tempera_grassa/manaward/radiant_aegis"
+      ],
+      "All": [
+        "burst:22397..42397, 82397..90397, 142397..162397"
+      ]
+    }
+  }
+}

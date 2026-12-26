@@ -19,30 +19,22 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-binding",
-      "claim": "Bound to m9s encounter schedule (ac125c548cd074db, territoryId=1321, 4 phases).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 46 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json"
+        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "job-profile-and-guide",
-      "claim": "Mitigation rotation, burst alignment (120s cycle), and Aetherflow-safe TankBuster allocation follow scholar profile and ai.sch guide.",
-      "sources": [
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/ACR/ScholarAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 46,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p4_45983_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide p4_45983_1 (p4@126579ms) lands 7.1s after p4_45982_1 covered by mit.party.expedient (20s window).",
-      "currentDefault": "Shared coverage from p4_45982_1 expedient window."
-    }
-  ]
+  "unresolved": []
 }

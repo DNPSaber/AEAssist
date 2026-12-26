@@ -4,6 +4,8 @@ namespace TimelineScripts.Tea.Dancer;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ImprovisationKey = new("improvisation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -11,17 +13,36 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 32805, 40805);
         plan.AllowBurstWindow("p2", 92805, 112805);
 
-        plan.OnMechanic("p2_18882_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 龙卷风 #1（双体开场AOE交治疗之华尔兹抬血）", "P2 Whirlwind (Magical Raidwide / High) - Curing Waltz (party heal) [opener]")
+        plan.OnMechanic("p2_18487_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 光子炮（Magical/MultiHit/Lethal）· 治疗之华尔兹", "[D3] P2 Photon (Magical MultiHit / Lethal) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_18487_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光子炮（水雷分摊致命多段交防守之桑巴）", "P2 Photon (Magical Multi-Hit / Lethal) - Shield Samba (party mitigation) [8 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 龙卷风（Magical/Raidwide/High）· 防守之桑巴 · 远敏90s团减", "[D3] P2 Whirlwind (Magical Raidwide / High) - Shield Samba - ranged 90s party mit")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2_18496_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 冲击波 #2（全屏AOE交治疗之华尔兹抬血）", "P2 Crashing Wave (Magical Raidwide / High) - Curing Waltz (party heal)")
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 龙卷风（Magical/Raidwide/High）· 即兴表演", "[D3] P2 Whirlwind (Magical Raidwide / High) - Improvisation")
+            .Run(TryImprovisation);
+
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 龙卷风（Magical/Raidwide/High）· 治疗之华尔兹", "[D3] P2 Whirlwind (Magical Raidwide / High) - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryImprovisation(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ImprovisationKey))
+            ctx.InvokeCommand("mit.party.improvisation");
     }
 }

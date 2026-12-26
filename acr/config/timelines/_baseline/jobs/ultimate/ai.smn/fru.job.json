@@ -20,13 +20,30 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "FRU Summoner (ai.smn) covering P1-P5 with 90s Addle strictly on Magical raidwides (fixing P5 Physical Fulgent Blade L3 mismatch), 60s 2-charge Radiant Aegis, and 120s Surecast.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D4']: 21 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/summoner.json"
+      ],
+      "metrics": {
+        "positions": [
+          "D4"
+        ],
+        "watchCount": 21,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

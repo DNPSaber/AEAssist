@@ -32,14 +32,17 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Refined phase-scoped mitigation watches across P1-P5 covering Lethal/High Raidwide, MultiHit, TankBuster, and P4 Lethal Knockback with shortest-path CD & L5 verification.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.sch ucob timeline to 8-position Pos-based plan (106 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md"
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 106
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

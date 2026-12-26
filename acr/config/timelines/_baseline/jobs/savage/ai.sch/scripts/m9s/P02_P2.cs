@@ -10,17 +10,10 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 60866, 75866);
 
-        plan.OnMechanic("p2_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("施虐的尖啸 (全场AOE/高伤魔法) - 预铺野战治疗阵", "P2 Sadistic Screech (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p2", "p2_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 施虐的尖啸 (魔法全屏/高伤) · 野战治疗阵10%群减与缓回", "[H2] P2 Sadistic Screech (Magical Raidwide/High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-    }
-
-    private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
-        {
-            ctx.InvokeCommand("mit.ally.excogitation");
-        }
     }
 }

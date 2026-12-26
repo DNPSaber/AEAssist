@@ -1,0 +1,1416 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "uwu",
+  "tier": "ultimate",
+  "titleZh": "究极神兵绝境战 · 八位置总计划",
+  "titleEn": "The Weapon's Refrain (Ultimate) · 8-Position Master Plan",
+  "encounterHash": "7829759fb3377dcc",
+  "sources": {
+    "fflogsV2SampleCount": 40,
+    "fflogsEvidence": "artifacts/pos-evidence/uwu.evidence.md",
+    "guides": [
+      "The Balance / LPDU / Icy Veins UWU tank swap & mitigation guides",
+      "CN NGA / Huiji Wiki 究极神兵绝境战 (绝神兵) 减伤轴与换T攻略"
+    ]
+  },
+  "level70SyncNotes": [
+    "UWU 游戏内为 70 级同步副本（L5 离线模拟器以 100 级运行）。",
+    "部分高版本技能命令在 70 级同步下不可用或自动降级（如 Bloodwhetting→Raw Intuition、Heart of Corundum→Heart of Stone、Tengentsu→Third Eye；Temperance/Liturgy/Aquaveil/Seraph/Expedient/Protraction/Neutral Sect/Exaltation/Macrocosmos/Kerachole/Panhaima/Holos/Philosophia/Dark Missionary/Oblation/Nascent Flash/Improvisation/Magick Barrier/Tempera Grassa 等已在 Note 中标注 LvXX+）。"
+  ],
+  "p8RouletteIsolation": {
+    "phases": [
+      "p8-wind",
+      "p8-fire",
+      "p8-earth"
+    ],
+    "strategy": "双T按位置隔离（MT reprisal 仅绑 p8-wind_11093_1，ST reprisal 仅绑 p8-fire_11102_1；ST party90s 仅绑 p8-wind_11093_1，ST PLD Passage 仅绑 p8-fire_11102_1），避免 L3 在乱序池边上报 CD 冲突且杜绝双T重叠。单位置职业（D4 addle、AST macrocosmos）保留 monotonic `rouletteMitUsed` 标志仅在首轮蛮神触发。"
+  },
+  "damageProfile": {
+    "default": "Magical",
+    "physicalEvents": [
+      "p1_11088_1",
+      "p1_11088_2",
+      "p3_11106_1",
+      "p3_11107_1",
+      "p3_11106_2",
+      "p3_11107_2",
+      "p3_11106_3"
+    ],
+    "notes": "除 P1 下行突风 (11088) 与 P3 泰坦碎岩/山崩 (11106/11107) 为 Physical（以及狂暴点名机制），其余全部关键 AOE/死刑均为 Magical。Feint/Bulwark/Camouflage 仅绑定物理事件；Addle/Magick Barrier/Dark Missionary/Heart of Light/Dark Mind/Fey Illumination 仅绑定魔法事件。"
+  },
+  "tankSwaps": [
+    {
+      "id": "swap_p2_incinerate_2",
+      "phaseId": "p2",
+      "eventId": "p2_11094_2",
+      "actionId": 11094,
+      "nameZh": "烈焰焚烧 #2（火神顺劈死刑）",
+      "nameEn": "Incinerate #2",
+      "swapType": "tank-swap",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": 1500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.9,
+        "shirkRate": 0.4,
+        "pairedRate": 0.32,
+        "provokeMedianFromImpactMs": 5900,
+        "shirkMedianFromImpactMs": 6662,
+        "invulnRate": 1.0,
+        "invulnMedianLeadMs": 3925
+      },
+      "note": "默认 tank_swap=on 时由 ST 在 p2_11094_2 前挑衅接管、MT 退避；国服/LPDU 常见单 T 无敌硬吃三连烈焰焚烧（此时可将 tank_swap 设为 off）。"
+    },
+    {
+      "id": "swap_p3_rock_buster_2",
+      "phaseId": "p3",
+      "eventId": "p3_11106_2",
+      "actionId": 11106,
+      "nameZh": "碎岩 #2（泰坦二轮物理死刑连击）",
+      "nameEn": "Rock Buster #2",
+      "swapType": "tank-swap",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": 1500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.47,
+        "shirkRate": 0.24,
+        "pairedRate": 0.18,
+        "provokeMedianFromImpactMs": 5358,
+        "shirkMedianFromImpactMs": 5623,
+        "relatedMountainBuster2": "p3_11107_2 (skippable): P=56%, S=33%, Pair=33%, P@+1475ms, S@+3706ms"
+      },
+      "note": "绑定在不可跳过的 p3_11106_2 上，MT 挑衅换回、ST 退避；紧随其后的 p3_11107_2 (Mountain Buster #2, skippable) 处于同一死刑窗口。"
+    },
+    {
+      "id": "swap_p5_viscous_1",
+      "phaseId": "p5",
+      "eventId": "p5_11129_1",
+      "actionId": 11129,
+      "nameZh": "吸附式以太炸弹 #1（开场二仇控制）",
+      "nameEn": "Viscous Aetheroplasm #1",
+      "swapType": "provoke-only-swap",
+      "provoker": "ST",
+      "shirker": null,
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 1500,
+      "shirkLeadMs": null,
+      "windowMs": 2500,
+      "shirkOptional": true,
+      "fflogsEvidence": {
+        "provokeRate": 0.48,
+        "shirkRate": 0.05,
+        "pairedRate": 0.0,
+        "provokeMedianFromImpactMs": -2990,
+        "shirkMedianFromImpactMs": 1183
+      },
+      "note": "一运开场 ST 仅挑衅调整一/二仇归属以衔接 p5_11131_1 追踪射线（40 场日志成对退避率 0%，且退避 120s CD 需留给 p5_11129_2），标记 shirkOptional=true。"
+    },
+    {
+      "id": "swap_p5_viscous_2",
+      "phaseId": "p5",
+      "eventId": "p5_11129_2",
+      "actionId": 11129,
+      "nameZh": "吸附式以太炸弹 #2（一运后必换T）",
+      "nameEn": "Viscous Aetheroplasm #2",
+      "swapType": "tank-swap",
+      "provoker": "MT",
+      "shirker": "ST",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 2500,
+      "shirkLeadMs": 1500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.98,
+        "shirkRate": 0.68,
+        "pairedRate": 0.65,
+        "provokeMedianFromImpactMs": 1828,
+        "shirkMedianFromImpactMs": 3303
+      },
+      "note": "UWU 标志性必换T（98% 挑衅 / 68% 退避 / 65% 成对）：MT 挑衅接管、ST 退避，以承接后续寒风之啸与追踪射线/炸弹引爆。"
+    },
+    {
+      "id": "swap_p6_homing_1",
+      "phaseId": "p6",
+      "eventId": "p6_11131_1",
+      "actionId": 11131,
+      "nameZh": "追踪射线（二运收尾换T）",
+      "nameEn": "Homing Lasers (Annihilation End)",
+      "swapType": "tank-swap",
+      "provoker": "ST",
+      "shirker": "MT",
+      "triggerAnchor": "Impact",
+      "provokeLeadMs": 3500,
+      "shirkLeadMs": 2500,
+      "windowMs": 2500,
+      "shirkOptional": false,
+      "fflogsEvidence": {
+        "provokeRate": 0.7,
+        "shirkRate": 0.42,
+        "pairedRate": 0.38,
+        "provokeMedianFromImpactMs": 3864,
+        "shirkMedianFromImpactMs": 4892,
+        "invulnRate": 0.7,
+        "invulnMedianLeadMs": 2297
+      },
+      "note": "二运收尾追踪射线：ST 挑衅（3500ms 提前）、MT 退避（2500ms 提前；距 p2_11094_2 约 466s 退避完全就绪）。70% 队伍在二运收尾使用无敌（仅写 Note，脚本不自动调用无敌）。"
+    }
+  ],
+  "knockbackWindows": [
+    {
+      "phaseId": "p2",
+      "eventId": "p2_11095_1",
+      "actionId": 11095,
+      "nameZh": "火神爆裂",
+      "nameEn": "Vulcan Burst",
+      "leadMs": 2500,
+      "fflogsAntiKbRate": 0.62
+    },
+    {
+      "phaseId": "p7",
+      "eventId": "p7_11144_1",
+      "actionId": 11144,
+      "nameZh": "以太波动",
+      "nameEn": "Aetheric Boom",
+      "leadMs": 2500,
+      "fflogsAntiKbRate": 0.78
+    }
+  ],
+  "staggeredCooldowns": {
+    "reprisal": {
+      "cooldownMs": 60000,
+      "MT": [
+        "p1_11074_1",
+        "p1_11093_1",
+        "p2_11102_2",
+        "p3_11288_1",
+        "p5_11143_1",
+        "p5_11092_1",
+        "p7_11101_1",
+        "p8-wind_11093_1"
+      ],
+      "ST": [
+        "p1_11092_1",
+        "p2_11102_1",
+        "p3_11152_1",
+        "p3_11288_2",
+        "p5_11130_1",
+        "p6_11143_1",
+        "p8-fire_11102_1"
+      ]
+    },
+    "tankParty90s": {
+      "cooldownMs": 90000,
+      "MT": [
+        "p1_11074_1",
+        "p2_11102_1",
+        "p3_11288_1",
+        "p4_11147_1",
+        "p5_11092_1",
+        "p7_11147_1"
+      ],
+      "ST": [
+        "p1_11093_1",
+        "p2_11102_2",
+        "p3_11110_1",
+        "p5_11143_1",
+        "p6_11143_1",
+        "p8-wind_11093_1"
+      ]
+    },
+    "pldPassage120s": {
+      "cooldownMs": 120000,
+      "MT": [
+        "p1_11080_1",
+        "p3_11152_1",
+        "p4_11147_1",
+        "p7_11145_1"
+      ],
+      "ST": [
+        "p1_11093_1",
+        "p3_11110_1",
+        "p5_11092_1",
+        "p8-fire_11102_1"
+      ]
+    },
+    "feint": {
+      "cooldownMs": 90000,
+      "D1": [
+        "p1_11088_1",
+        "p3_11106_1"
+      ],
+      "D2": [
+        "p1_11088_2",
+        "p3_11106_2"
+      ]
+    },
+    "ranged90s": {
+      "cooldownMs": 90000,
+      "D3": [
+        "p1_11074_1",
+        "p2_11102_1",
+        "p3_11288_1",
+        "p4_11147_1",
+        "p5_11092_1",
+        "p7_11145_1"
+      ]
+    },
+    "addle": {
+      "cooldownMs": 90000,
+      "D4": [
+        "p1_11074_1",
+        "p2_11102_1",
+        "p3_11288_1",
+        "p5_11143_1",
+        "p6_11143_1",
+        "p8-roulette(once)"
+      ]
+    }
+  },
+  "phaseMatrix": {
+    "p1": {
+      "nameZh": "P1 风神 迦楼罗",
+      "nameEn": "P1 Garuda",
+      "expectedDurationMs": 132344,
+      "events": {
+        "p1_11074_1": {
+          "nameZh": "寒风之歌",
+          "nameEn": "Mistral Song",
+          "offsetMs": 11000,
+          "impactMs": 11000,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "reprisal",
+            "party90s"
+          ],
+          "H1": [
+            "plenary/collective_unconscious"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D3": [
+            "ranged90s"
+          ],
+          "D4": [
+            "addle(Magical)",
+            "blm:manaward(AoE)",
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p1_11088_1": {
+          "nameZh": "下行突风",
+          "nameEn": "Downburst",
+          "offsetMs": 27280,
+          "impactMs": 27280,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "D1": [
+            "feint(Physical)"
+          ]
+        },
+        "p1_11077_1": {
+          "nameZh": "气旋",
+          "nameEn": "Cyclone",
+          "offsetMs": 27413,
+          "impactMs": 27413,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p1_11077_2": {
+          "nameZh": "气旋",
+          "nameEn": "Cyclone",
+          "offsetMs": 36510,
+          "impactMs": 36510,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ]
+        },
+        "p1_11092_1": {
+          "nameZh": "寒风之啸",
+          "nameEn": "Mistral Shriek",
+          "offsetMs": 39004,
+          "impactMs": 41982,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "ST": [
+            "reprisal"
+          ],
+          "H1": [
+            "temperance/neutral_sect"
+          ],
+          "H2": [
+            "seraph/holos"
+          ],
+          "D3": [
+            "dnc:curing_waltz"
+          ]
+        },
+        "p1_11080_1": {
+          "nameZh": "烈风刃",
+          "nameEn": "Friction",
+          "offsetMs": 49374,
+          "impactMs": 51338,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "whm:liturgy",
+            "ast:macrocosmos"
+          ],
+          "H2": [
+            "expedient/panhaima"
+          ]
+        },
+        "p1_11093_1": {
+          "nameZh": "大气爆发",
+          "nameEn": "Aerial Blast",
+          "offsetMs": 73928,
+          "impactMs": 76912,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "reprisal"
+          ],
+          "ST": [
+            "party90s",
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "plenary/collective_unconscious"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D3": [
+            "minne/dismantle/improvisation"
+          ],
+          "D4": [
+            "magick_barrier/tempera_grassa",
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p1_11083_1": {
+          "nameZh": "寒风之歌",
+          "nameEn": "Mistral Song",
+          "offsetMs": 99953,
+          "impactMs": 99953,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "H2": [
+            "sge:philosophia"
+          ]
+        },
+        "p1_11088_2": {
+          "nameZh": "下行突风",
+          "nameEn": "Downburst",
+          "offsetMs": 125462,
+          "impactMs": 125462,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "High",
+          "skippable": true,
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "D2": [
+            "feint(Physical)"
+          ]
+        }
+      }
+    },
+    "wind-end": {
+      "nameZh": "风神退场",
+      "nameEn": "Garuda Exit",
+      "expectedDurationMs": 6331,
+      "events": {}
+    },
+    "p2": {
+      "nameZh": "P2 火神 伊弗利特",
+      "nameEn": "P2 Ifrit",
+      "expectedDurationMs": 101826,
+      "events": {
+        "p2_11102_1": {
+          "nameZh": "地狱之火炎",
+          "nameEn": "Hellfire",
+          "offsetMs": 7282,
+          "impactMs": 10272,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "party90s"
+          ],
+          "ST": [
+            "reprisal"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D3": [
+            "ranged90s"
+          ],
+          "D4": [
+            "addle(Magical)"
+          ]
+        },
+        "p2_11095_1": {
+          "nameZh": "火神爆裂",
+          "nameEn": "Vulcan Burst",
+          "offsetMs": 18470,
+          "impactMs": 18470,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "MT": [
+            "util.anti_kb"
+          ],
+          "ST": [
+            "util.anti_kb"
+          ],
+          "H1": [
+            "util.anti_kb"
+          ],
+          "H2": [
+            "util.anti_kb"
+          ],
+          "D1": [
+            "util.anti_kb"
+          ],
+          "D2": [
+            "util.anti_kb"
+          ],
+          "D3": [
+            "util.anti_kb"
+          ],
+          "D4": [
+            "util.anti_kb"
+          ]
+        },
+        "p2_11094_1": {
+          "nameZh": "烈焰焚烧",
+          "nameEn": "Incinerate",
+          "offsetMs": 21281,
+          "impactMs": 21281,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p2_11094_2": {
+          "nameZh": "烈焰焚烧",
+          "nameEn": "Incinerate",
+          "offsetMs": 24437,
+          "impactMs": 24437,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "ShirkOtherTank(tank_swap)",
+            "ally(cotank)"
+          ],
+          "ST": [
+            "util.provoke(tank_swap)",
+            "self-mit"
+          ]
+        },
+        "p2_11289_1": {
+          "nameZh": "火狱之锁",
+          "nameEn": "Infernal Fetters",
+          "offsetMs": 40756,
+          "impactMs": 40756,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        },
+        "p2_11096_1": {
+          "nameZh": "火狱之炎",
+          "nameEn": "Infernal Surge",
+          "offsetMs": 54471,
+          "impactMs": 54471,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "D3": [
+            "dnc:curing_waltz"
+          ]
+        },
+        "p2_11102_2": {
+          "nameZh": "地狱之火炎",
+          "nameEn": "Hellfire",
+          "offsetMs": 70309,
+          "impactMs": 73300,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "reprisal"
+          ],
+          "ST": [
+            "party90s"
+          ],
+          "H1": [
+            "plenary/collective_unconscious"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D4": [
+            "blm:manaward(AoE)",
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p2_11099_2": {
+          "nameZh": "灼热咆哮",
+          "nameEn": "Inferno Howl",
+          "offsetMs": 79671,
+          "impactMs": 81636,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        },
+        "p2_11099_3": {
+          "nameZh": "灼热咆哮",
+          "nameEn": "Inferno Howl",
+          "offsetMs": 97786,
+          "impactMs": 99753,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        }
+      }
+    },
+    "fire-end": {
+      "nameZh": "火神退场",
+      "nameEn": "Ifrit Exit",
+      "expectedDurationMs": 2232,
+      "events": {}
+    },
+    "p3": {
+      "nameZh": "P3 土神 泰坦",
+      "nameEn": "P3 Titan",
+      "expectedDurationMs": 138492,
+      "events": {
+        "p3_11152_1": {
+          "nameZh": "大地之怒",
+          "nameEn": "Earthen Fury",
+          "offsetMs": 5446,
+          "impactMs": 8436,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "pld:passage_of_arms"
+          ],
+          "ST": [
+            "reprisal"
+          ],
+          "H1": [
+            "temperance/neutral_sect"
+          ],
+          "H2": [
+            "seraph/holos"
+          ],
+          "D3": [
+            "minne/dismantle/improvisation"
+          ],
+          "D4": [
+            "magick_barrier/tempera_grassa"
+          ]
+        },
+        "p3_11106_1": {
+          "nameZh": "碎岩",
+          "nameEn": "Rock Buster",
+          "offsetMs": 16620,
+          "impactMs": 16620,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "D1": [
+            "feint(Physical)"
+          ]
+        },
+        "p3_11107_1": {
+          "nameZh": "山崩",
+          "nameEn": "Mountain Buster",
+          "offsetMs": 19742,
+          "impactMs": 19742,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p3_11111_1": {
+          "nameZh": "大怒震",
+          "nameEn": "Upheaval",
+          "offsetMs": 37650,
+          "impactMs": 41624,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "H2": [
+            "sacred_soil/kerachole"
+          ]
+        },
+        "p3_11288_1": {
+          "nameZh": "怒震",
+          "nameEn": "Tumult",
+          "offsetMs": 54730,
+          "impactMs": 54730,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "MT": [
+            "reprisal",
+            "party90s"
+          ],
+          "H1": [
+            "plenary/collective_unconscious",
+            "whm:liturgy",
+            "ast:macrocosmos"
+          ],
+          "H2": [
+            "expedient/panhaima"
+          ],
+          "D3": [
+            "ranged90s"
+          ],
+          "D4": [
+            "addle(Magical)",
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p3_11110_1": {
+          "nameZh": "大地粉碎",
+          "nameEn": "Geocrush",
+          "offsetMs": 84153,
+          "impactMs": 87146,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "ST": [
+            "party90s",
+            "pld:passage_of_arms"
+          ]
+        },
+        "p3_11288_2": {
+          "nameZh": "怒震",
+          "nameEn": "Tumult",
+          "offsetMs": 109245,
+          "impactMs": 109245,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "ST": [
+            "reprisal"
+          ],
+          "H2": [
+            "sacred_soil/kerachole",
+            "sge:philosophia"
+          ]
+        },
+        "p3_11106_2": {
+          "nameZh": "碎岩",
+          "nameEn": "Rock Buster",
+          "offsetMs": 116964,
+          "impactMs": 116964,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "MT": [
+            "util.provoke(tank_swap)",
+            "self-mit"
+          ],
+          "ST": [
+            "ShirkOtherTank(tank_swap)",
+            "ally(cotank)"
+          ],
+          "D2": [
+            "feint(Physical)"
+          ]
+        },
+        "p3_11107_2": {
+          "nameZh": "山崩",
+          "nameEn": "Mountain Buster",
+          "offsetMs": 121261,
+          "impactMs": 121261,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "skippable": true,
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p3_11106_3": {
+          "nameZh": "碎岩",
+          "nameEn": "Rock Buster",
+          "offsetMs": 141913,
+          "impactMs": 141913,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "High",
+          "skippable": true,
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ]
+        }
+      }
+    },
+    "earth-end": {
+      "nameZh": "泰坦退场与追踪爆炸",
+      "nameEn": "Titan Exit & Homing Lasers",
+      "expectedDurationMs": 12119,
+      "events": {}
+    },
+    "p4": {
+      "nameZh": "P4 转场（LB3）",
+      "nameEn": "P4 Intermission (LB3)",
+      "expectedDurationMs": 83286,
+      "events": {
+        "p4_11147_1": {
+          "nameZh": "究极",
+          "nameEn": "Ultima",
+          "offsetMs": 38482,
+          "impactMs": 43477,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "party90s",
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "plenary/collective_unconscious",
+            "temperance/neutral_sect"
+          ],
+          "H2": [
+            "sacred_soil/kerachole",
+            "seraph/holos"
+          ],
+          "D3": [
+            "ranged90s"
+          ],
+          "D4": [
+            "magick_barrier/tempera_grassa",
+            "blm:manaward(AoE)",
+            "smn:radiant_aegis(AoE)"
+          ]
+        }
+      }
+    },
+    "p5": {
+      "nameZh": "P5 一运",
+      "nameEn": "P5 Predation",
+      "expectedDurationMs": 99023,
+      "events": {
+        "p5_11143_1": {
+          "nameZh": "魔导核爆",
+          "nameEn": "Tank Purge",
+          "offsetMs": 0,
+          "impactMs": 3971,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "reprisal"
+          ],
+          "ST": [
+            "party90s"
+          ],
+          "H2": [
+            "sacred_soil/kerachole",
+            "expedient/panhaima"
+          ],
+          "D3": [
+            "minne/dismantle/improvisation"
+          ],
+          "D4": [
+            "addle(Magical)"
+          ]
+        },
+        "p5_11129_1": {
+          "nameZh": "吸附式以太炸弹",
+          "nameEn": "Viscous Aetheroplasm",
+          "offsetMs": 6123,
+          "impactMs": 6123,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "util.provoke(tank_swap)",
+            "self-mit"
+          ]
+        },
+        "p5_11131_1": {
+          "nameZh": "追踪射线",
+          "nameEn": "Homing Lasers",
+          "offsetMs": 9376,
+          "impactMs": 12370,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p5_11130_1": {
+          "nameZh": "引爆吸附式炸弹",
+          "nameEn": "Viscous Aetheroplasm",
+          "offsetMs": 17293,
+          "impactMs": 17293,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "ST": [
+            "reprisal"
+          ],
+          "D3": [
+            "dnc:curing_waltz"
+          ]
+        },
+        "p5_11289_1": {
+          "nameZh": "火狱之锁",
+          "nameEn": "Infernal Fetters",
+          "offsetMs": 65143,
+          "impactMs": 65143,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        },
+        "p5_11129_2": {
+          "nameZh": "吸附式以太炸弹",
+          "nameEn": "Viscous Aetheroplasm",
+          "offsetMs": 82598,
+          "impactMs": 82598,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "util.provoke(tank_swap)",
+            "self-mit"
+          ],
+          "ST": [
+            "ShirkOtherTank(tank_swap)",
+            "ally(cotank)"
+          ],
+          "H1": [
+            "ally(mt)"
+          ],
+          "H2": [
+            "ally(mt)"
+          ]
+        },
+        "p5_11092_1": {
+          "nameZh": "寒风之啸",
+          "nameEn": "Mistral Shriek",
+          "offsetMs": 86738,
+          "impactMs": 89731,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "reprisal",
+            "party90s"
+          ],
+          "ST": [
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "plenary/collective_unconscious"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D3": [
+            "ranged90s"
+          ],
+          "D4": [
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p5_11131_2": {
+          "nameZh": "追踪射线",
+          "nameEn": "Homing Lasers",
+          "offsetMs": 91860,
+          "impactMs": 94854,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        },
+        "p5_11130_2": {
+          "nameZh": "引爆吸附式炸弹",
+          "nameEn": "Viscous Aetheroplasm",
+          "offsetMs": 93775,
+          "impactMs": 93775,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        }
+      }
+    },
+    "p6": {
+      "nameZh": "P6 二运",
+      "nameEn": "P6 Annihilation",
+      "expectedDurationMs": 57928,
+      "events": {
+        "p6_11137_1": {
+          "nameZh": "以太炸弹",
+          "nameEn": "Aetheroplasm",
+          "offsetMs": 19483,
+          "impactMs": 19483,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "D3": [
+            "dnc:curing_waltz"
+          ]
+        },
+        "p6_11137_2": {
+          "nameZh": "以太炸弹",
+          "nameEn": "Aetheroplasm",
+          "offsetMs": 25120,
+          "impactMs": 25120,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ]
+        },
+        "p6_11137_3": {
+          "nameZh": "以太炸弹",
+          "nameEn": "Aetheroplasm",
+          "offsetMs": 33179,
+          "impactMs": 33179,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ]
+        },
+        "p6_11143_1": {
+          "nameZh": "魔导核爆",
+          "nameEn": "Tank Purge",
+          "offsetMs": 36299,
+          "impactMs": 40272,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "ST": [
+            "reprisal",
+            "party90s"
+          ],
+          "H2": [
+            "sacred_soil/kerachole",
+            "sge:philosophia"
+          ],
+          "D4": [
+            "addle(Magical)"
+          ]
+        },
+        "p6_11081_2": {
+          "nameZh": "中高压",
+          "nameEn": "Mesohigh",
+          "offsetMs": 37417,
+          "impactMs": 37417,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "MT": [
+            "self-mit"
+          ],
+          "ST": [
+            "ally(cotank)"
+          ]
+        },
+        "p6_11131_1": {
+          "nameZh": "追踪射线",
+          "nameEn": "Homing Lasers",
+          "offsetMs": 52755,
+          "impactMs": 55746,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "MT": [
+            "ShirkOtherTank(tank_swap)",
+            "ally(cotank)"
+          ],
+          "ST": [
+            "util.provoke(tank_swap)",
+            "self-mit"
+          ]
+        }
+      }
+    },
+    "p7": {
+      "nameZh": "P7 三运",
+      "nameEn": "P7 Suppression",
+      "expectedDurationMs": 86330,
+      "events": {
+        "p7_11081_1": {
+          "nameZh": "中高压",
+          "nameEn": "Mesohigh",
+          "offsetMs": 35330,
+          "impactMs": 35330,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ]
+        },
+        "p7_11101_1": {
+          "nameZh": "烈焰碎击",
+          "nameEn": "Flaming Crush",
+          "offsetMs": 36087,
+          "impactMs": 36087,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "reprisal"
+          ],
+          "H1": [
+            "plenary/collective_unconscious"
+          ]
+        },
+        "p7_11075_1": {
+          "nameZh": "羽枪",
+          "nameEn": "Featherlance",
+          "offsetMs": 38388,
+          "impactMs": 38388,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "MT": [
+            "ally(cotank)"
+          ],
+          "ST": [
+            "self-mit"
+          ],
+          "H1": [
+            "ally(st)"
+          ],
+          "H2": [
+            "ally(st)"
+          ]
+        },
+        "p7_11147_1": {
+          "nameZh": "究极",
+          "nameEn": "Ultima",
+          "offsetMs": 47818,
+          "impactMs": 52809,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "party90s"
+          ],
+          "H1": [
+            "temperance/neutral_sect"
+          ],
+          "H2": [
+            "sacred_soil/kerachole",
+            "expedient/panhaima"
+          ],
+          "D3": [
+            "minne/dismantle/improvisation"
+          ],
+          "D4": [
+            "magick_barrier/tempera_grassa",
+            "blm:manaward(AoE)",
+            "smn:radiant_aegis(AoE)"
+          ]
+        },
+        "p7_11144_1": {
+          "nameZh": "以太波动",
+          "nameEn": "Aetheric Boom",
+          "offsetMs": 59045,
+          "impactMs": 63021,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "MT": [
+            "util.anti_kb"
+          ],
+          "ST": [
+            "util.anti_kb"
+          ],
+          "H1": [
+            "util.anti_kb"
+          ],
+          "H2": [
+            "util.anti_kb"
+          ],
+          "D1": [
+            "util.anti_kb"
+          ],
+          "D2": [
+            "util.anti_kb"
+          ],
+          "D3": [
+            "util.anti_kb"
+          ],
+          "D4": [
+            "util.anti_kb"
+          ]
+        },
+        "p7_11145_1": {
+          "nameZh": "以太炸弹",
+          "nameEn": "Aetheroplasm",
+          "offsetMs": 66222,
+          "impactMs": 66222,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "whm:liturgy"
+          ],
+          "H2": [
+            "seraph/holos"
+          ],
+          "D3": [
+            "ranged90s",
+            "dnc:curing_waltz"
+          ]
+        }
+      }
+    },
+    "p8-wind": {
+      "nameZh": "P8 轮盘·风神",
+      "nameEn": "P8 Primal Roulette · Garuda",
+      "expectedDurationMs": 20142,
+      "events": {
+        "p8-wind_11093_1": {
+          "nameZh": "大气爆发",
+          "nameEn": "Aerial Blast",
+          "offsetMs": 13111,
+          "impactMs": 16108,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "MT": [
+            "reprisal"
+          ],
+          "ST": [
+            "party90s"
+          ],
+          "H1": [
+            "plenary/collective_unconscious",
+            "ast:macrocosmos(rouletteMitUsed)"
+          ],
+          "H2": [
+            "sacred_soil/kerachole"
+          ],
+          "D4": [
+            "addle(rouletteMitUsed)"
+          ]
+        }
+      }
+    },
+    "p8-fire": {
+      "nameZh": "P8 轮盘·火神",
+      "nameEn": "P8 Primal Roulette · Ifrit",
+      "expectedDurationMs": 20124,
+      "events": {
+        "p8-fire_11102_1": {
+          "nameZh": "地狱之火炎",
+          "nameEn": "Hellfire",
+          "offsetMs": 14218,
+          "impactMs": 17210,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "ST": [
+            "reprisal",
+            "pld:passage_of_arms"
+          ],
+          "H1": [
+            "ast:macrocosmos(rouletteMitUsed)"
+          ],
+          "D4": [
+            "addle(rouletteMitUsed)"
+          ]
+        }
+      }
+    },
+    "p8-earth": {
+      "nameZh": "P8 轮盘·土神",
+      "nameEn": "P8 Primal Roulette · Titan",
+      "expectedDurationMs": 20112,
+      "events": {
+        "p8-earth_11152_1": {
+          "nameZh": "大地之怒",
+          "nameEn": "Earthen Fury",
+          "offsetMs": 13268,
+          "impactMs": 13268,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "H1": [
+            "ast:macrocosmos(rouletteMitUsed)"
+          ],
+          "D4": [
+            "addle(rouletteMitUsed)"
+          ]
+        }
+      }
+    },
+    "p9-enrage": {
+      "nameZh": "P9 狂暴",
+      "nameEn": "P9 Enrage",
+      "expectedDurationMs": 13352,
+      "events": {}
+    }
+  }
+}

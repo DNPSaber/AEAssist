@@ -149,9 +149,6 @@ internal readonly ref struct PictomancerContext
     public long RawStarryCd => StarryCooldown(Frame);
     public long StarryCd => Policy.EffectiveStarryCooldown(RawStarryCd, NowMs, FightRemainingMs);
     public bool StarryReady => !Frame.BurstDisabled && Ready(Frame, StarryMuse);
-    public bool WaitForAllyStarry =>
-        !Frame.BurstDisabled
-        && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, Starry, _isOgcd ? (StarryReady ? 0 : RawStarryCd) : StarryCd);
 
     public bool PrepareLandscape =>
         (!Frame.BurstDisabled || TimelineBurstHold)
@@ -317,8 +314,7 @@ internal readonly ref struct PictomancerContext
         }
     }
 
-    // 避让期间照常打能独立使用的爆发动作，自身星空状态仍单独判定。
-    public bool SpendBurst => StarryLeft > 0 || WaitForAllyStarry || FightEnding;
+    public bool SpendBurst => StarryLeft > 0 || FightEnding;
     public ActionCatalogEntry? CreatureMuse => PictomancerPolicy.CreatureMuse(Gauge.CanvasFlags);
     public ActionCatalogEntry Portrait => (Gauge.CreatureFlags & PictomancerCreatureFlags.MadeenPortrait) != 0 ? Madeen : Moogle;
     public bool HasPortrait => (Gauge.CreatureFlags & PortraitMask) != 0;

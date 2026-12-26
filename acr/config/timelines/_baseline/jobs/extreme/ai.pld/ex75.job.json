@@ -19,51 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to ex75 encounter schedule (territoryId=1362, 4 phases p1..p4, 507000ms).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.pld) to full Pos-based schedule covering [MT, ST] (45 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 45,
+        "positions": [
+          "MT",
+          "ST"
+        ]
+      }
     },
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 9 burst windows (4 minor) aligned with Paladin 60s/120s FoF cycle.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Refined phase-scoped mitigation watches with Physical/Magical checks, Reprisal added on P1 Meltdown, and verified actionKey confirmations.",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.pld.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Party mitigations (Divine Veil 90s CD, Passage 120s CD, Reprisal 60s CD) are on cooldown from p3_49972_1/p3_50046_1/p3_49984_1 for High MultiHit '零次元' (p3@99527ms).",
-      "currentDefault": "Cover via co-tank Reprisal and healer AoE mitigation/shields."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "First hit of '爆炸' (p3@147760ms) is 59s after p3_49984_1 Reprisal; Reprisal covers the subsequent hit p3_50006_2 (p3@154482ms) while Divine Veil covers p3_50042_1.",
-      "currentDefault": "Cover via co-tank party mitigation and healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "All 3 party mitigations (Reprisal, Divine Veil, Passage of Arms) are on cooldown for High Raidwide '至高无上' (p3@165543ms).",
-      "currentDefault": "Cover via co-tank party mitigation and healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

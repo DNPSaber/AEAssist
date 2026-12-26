@@ -46,7 +46,7 @@ internal static class TargetedMitigationHelper
         float rangeYalms)
     {
         if (!ActionReadyQuery.IsOffCooldownForCommand(frame, action)
-            || !TargetQuery.TryAttackTarget(frame, out var target, out var native)
+            || !TargetQuery.TryHostileTarget(frame, out var target, out var native)
             || !TargetQuery.CanReach(frame, action.Key, target, rangeYalms)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, action.Key), native))
         {

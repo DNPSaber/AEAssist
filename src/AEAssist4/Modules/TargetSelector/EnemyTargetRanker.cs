@@ -141,17 +141,16 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
             var unlistedAttackableNpc = attackableNpc && !onEnemyList;
             var canSelect = hostile || mechanicTarget || unlistedAttackableNpc;
             var isParried = parriedTargets?.Contains(id) == true;
-            var undamageable = blocked.Contains(id)
+            var excluded = entity.IsInvincible || blocked.Contains(id)
                 || entity.CurrentHp == 1
-                || excludedTargets?.Contains(id) == true
-                || isParried;
+                || excludedTargets?.Contains(id) == true;
             if (id == current)
             {
                 // 保留玩家选中的队友、友方或交互物，也不为它们推送AoE建议。
                 if (!canSelect && automaticTargetId != id)
                     return null;
                 // 手动点选保留仅适用于存活、可伤且未被副本规则排除或定向格挡的目标，不阻塞强制转火。
-                if (preserveCurrent && alive && !undamageable && TryGetDutyPriority(rules, frame, entity, out _, out _, out _))
+                if (preserveCurrent && alive && !excluded && !isParried && TryGetDutyPriority(rules, frame, entity, out _, out _, out _))
                     keepCurrent = true;
             }
 
@@ -161,9 +160,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
             var partyCombatTarget = inActiveFixedDuty && !onEnemyList && hostile && entity.InCombat == true
                 && IsPartyTarget(frame, entity.CurrentTargetObjectId);
             var treasureEnemy = SmartTargetContext.IsFieldTreasureHuntEnemy(frame, entity);
-            var preDutyExcluded = blocked.Contains(id)
-                || entity.CurrentHp == 1
-                || excludedTargets?.Contains(id) == true
+            var preDutyExcluded = excluded
                 || settings.ExcludeTrainingDummies && entity.IsDummy == true
                 || exclusiveTarget is { } required && id != required
                 || !treasureEnemy && treasureHuntOnly;

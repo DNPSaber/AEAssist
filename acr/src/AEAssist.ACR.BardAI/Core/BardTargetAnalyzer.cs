@@ -90,7 +90,7 @@ public static class BardTargetAnalyzer
             var bossCount = 0;
             foreach (ref readonly var entity in entities)
             {
-                if (entity.IsHostile == true && entity.IsTargetable == true && entity.IsDead == false && entity.IsBoss == true)
+                if (entity.IsBoss == true && TargetQuery.CanBeHitByAoe(entity))
                     bossCount++;
             }
 

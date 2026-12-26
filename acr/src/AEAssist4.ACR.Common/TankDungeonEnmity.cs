@@ -94,7 +94,7 @@ public static class TankDungeonEnmity
         foreach (ref readonly var entry in frame.EnemyList.Entries.Span)
         {
             if (entry.HasTopEnmity != true || !TargetSelection.TryFindEntity(frame, entry.ObjectId, out var enemy)
-                || !TargetSelection.IsDungeonTrash(enemy)
+                || enemy.IsInvincible || !TargetSelection.IsDungeonTrash(enemy)
                 || TargetSelection.Admit(frame, entry.ObjectId) != TargetAdmission.Admitted
                 || FrameQuery.HitboxDistanceYalms(frame.Player, enemy) is not { } distance
                 || !float.IsFinite(distance)
@@ -142,7 +142,7 @@ public static class TankDungeonEnmity
         (int Priority, bool Area, float Distance, ulong Id) bestRank = default;
         foreach (ref readonly var enemy in frame.Entities.Span)
         {
-            if (!TargetSelection.IsDungeonTrash(enemy))
+            if (enemy.IsInvincible || !TargetSelection.IsDungeonTrash(enemy))
                 continue;
 
             var nearby = IsNearby(frame, enemy, spec.CircleRadius);
@@ -213,7 +213,7 @@ public static class TankDungeonEnmity
             bestRank = rank;
         }
 
-        return bestId != 0 ? TargetedIntent(spec.Provoke, bestId) : ResolverResult.NoDecision;
+        return bestId != 0 ? TargetedIntent(spec.Provoke, bestId, allowInvincibleTarget: true) : ResolverResult.NoDecision;
     }
 
     private static int Priority(ICombatFrame frame, in EntitySnapshot enemy, bool near)
@@ -286,7 +286,7 @@ public static class TankDungeonEnmity
                 && state.CooldownRemainingMs is >= 0 and { } remaining
                 && remaining <= frame.ExecutionWindow.GcdQueueOpenMs));
 
-    private static ResolverResult TargetedIntent(in ActionCatalogEntry action, ulong id) =>
+    private static ResolverResult TargetedIntent(in ActionCatalogEntry action, ulong id, bool allowInvincibleTarget = false) =>
         ResolverResult.Execute(new(
             action.Key,
             action.Kind,
@@ -294,6 +294,7 @@ public static class TankDungeonEnmity
             ActionTarget.ForObjectId(id))
         {
             DungeonTrash = true,
+            AllowInvincibleTarget = allowInvincibleTarget,
             AllowIdleOgcd = action.Kind == ActionKind.Ogcd
         });
 }

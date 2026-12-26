@@ -84,11 +84,14 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         b.Action(AidLoomingEmptinessKillzone, TagLoomingEmptiness);
         b.Action(AidLightlessWorldCastbar, TagPhase3ArenaReset);
         b.Action(AidAlmagest, TagPhase3ArenaReset);
+        b.MapEffect(0, 0x00080004u, TagPhase3ArenaReset);
         b.Oid(OidBeaconInTheDark, TagBeaconInTheDark, priorityHint: 25);
 
         b.On(MechEventKind.CastStarted, TagLoomingEmptiness)
             .SetArenaModifier(ModIdAddPhaseArena, ModPrioAddPhaseArena, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 40f));
         b.On(MechEventKind.CastStarted, TagPhase3ArenaReset)
+            .ClearArenaModifier(ModIdAddPhaseArena);
+        b.On(MechEventKind.MapEffect, TagPhase3ArenaReset)
             .ClearArenaModifier(ModIdAddPhaseArena);
         b.On(MechEventKind.ActorDeath, TagBeaconInTheDark)
             .ClearArenaModifier(ModIdAddPhaseArena);
@@ -324,6 +327,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             if (!isDash && halfAngle <= 0f)
                 return;
 
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
             for (var i = 0; i < MaxCasts; i++)
             {
                 if (!_casts[i].Active)
@@ -333,12 +337,13 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         Active = true,
                         CasterId = caster.EntityId,
                         ActionId = cast.ActionId,
-                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        // Self-cast DonutSector arcs center on caster.PosXZ (100,100); dash telegraphs use cast.LocationXZ.
+                        OriginXZ = isDash && cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         FacingRad = cast.RotationRad,
                         HalfAngleRad = halfAngle,
                         IsArc = !isDash,
-                        StartSec = nowSec,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f
+                        StartSec = MathF.Max(nowSec, endSec - 0.35f),
+                        EndSec = endSec
                     };
                     return;
                 }
@@ -1404,8 +1409,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private struct ChaserEntry
         {
             public bool Active;
+            public ulong SourceId;
             public ulong TargetId;
             public Vector2 PosXZ;
+            public bool IsInitialCast;
             public int CastsDone;
             public float NextAtSec;
         }
@@ -1419,7 +1426,6 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         private readonly ChaserEntry[] _chasers = new ChaserEntry[MaxChasers];
         private readonly JumpEntry[] _jumps = new JumpEntry[MaxJumps];
-        private int _tetherCount;
         private PartyBitMask _markedTargets;
 
         public Ex75NaughtHuntsComponent(EncounterModule module) : base(module) { }
@@ -1428,7 +1434,6 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             Array.Clear(_chasers, 0, _chasers.Length);
             Array.Clear(_jumps, 0, _jumps.Length);
-            _tetherCount = 0;
             _markedTargets = PartyBitMask.Empty;
         }
 
@@ -1453,8 +1458,18 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             if (tether.TetherId == TetherNaughtHuntFirst)
             {
-                if (_tetherCount == 2)
-                    Array.Clear(_chasers, 0, _chasers.Length);
+                for (var i = 0; i < MaxChasers; i++)
+                {
+                    if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId)
+                    {
+                        _chasers[i].TargetId = tether.TargetEntityId;
+                        _chasers[i].PosXZ = source.PosXZ;
+                        _chasers[i].IsInitialCast = false;
+                        _chasers[i].CastsDone = 0;
+                        _chasers[i].NextAtSec = nowSec + StepSec;
+                        return;
+                    }
+                }
 
                 for (var i = 0; i < MaxChasers; i++)
                 {
@@ -1463,14 +1478,13 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         _chasers[i] = new ChaserEntry
                         {
                             Active = true,
+                            SourceId = source.EntityId,
                             TargetId = tether.TargetEntityId,
                             PosXZ = source.PosXZ,
+                            IsInitialCast = true,
                             CastsDone = 0,
                             NextAtSec = nowSec + ActivationDelay
                         };
-                        _tetherCount++;
-                        if (_tetherCount >= 4)
-                            _tetherCount = 0;
                         return;
                     }
                 }
@@ -1490,17 +1504,84 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId == TetherNaughtHuntJump)
-                Array.Clear(_jumps, 0, _jumps.Length);
+            // TetherBroken can arrive with TetherId == 0u; match by source entity id.
+            for (var i = 0; i < MaxJumps; i++)
+            {
+                if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId)
+                    _jumps[i].Active = false;
+            }
+            for (var i = 0; i < MaxChasers; i++)
+            {
+                if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId)
+                    _chasers[i].Active = false;
+            }
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidEndlessChaseCast)
+                return;
+
+            var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + ActivationDelay;
+            for (var i = 0; i < MaxChasers; i++)
+            {
+                if (_chasers[i].Active && _chasers[i].SourceId == caster.EntityId)
+                {
+                    _chasers[i].PosXZ = pos;
+                    _chasers[i].IsInitialCast = true;
+                    _chasers[i].NextAtSec = endSec;
+                    return;
+                }
+            }
+            for (var i = 0; i < MaxChasers; i++)
+            {
+                if (!_chasers[i].Active)
+                {
+                    _chasers[i] = new ChaserEntry
+                    {
+                        Active = true,
+                        SourceId = caster.EntityId,
+                        TargetId = 0UL,
+                        PosXZ = pos,
+                        IsInitialCast = true,
+                        CastsDone = 0,
+                        NextAtSec = endSec
+                    };
+                    return;
+                }
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidEndlessChaseCast)
+                return;
+            for (var i = 0; i < MaxChasers; i++)
+            {
+                if (_chasers[i].Active && _chasers[i].SourceId == caster.EntityId)
+                {
+                    _chasers[i].IsInitialCast = false;
+                    _chasers[i].NextAtSec = nowSec + StepSec;
+                    return;
+                }
+            }
         }
 
         public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
         {
-            if (actor.DataId == OidNaughtHuntChaser)
+            var remaining = 0;
+            for (var i = 0; i < MaxChasers; i++)
             {
-                Array.Clear(_chasers, 0, _chasers.Length);
-                _markedTargets = PartyBitMask.Empty;
+                if (!_chasers[i].Active)
+                    continue;
+                if (_chasers[i].SourceId == actor.EntityId)
+                    _chasers[i].Active = false;
+                else
+                    remaining++;
             }
+            if (remaining == 0 && actor.DataId == OidNaughtHuntChaser)
+                _markedTargets = PartyBitMask.Empty;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1510,25 +1591,69 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
             var hitPos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             var bestIdx = -1;
-            var bestDistSq = float.MaxValue;
-            for (var i = 0; i < MaxChasers; i++)
+            if (caster.EntityId != 0UL)
             {
-                if (!_chasers[i].Active)
-                    continue;
-                var dSq = Vector2.DistanceSquared(_chasers[i].PosXZ, hitPos);
-                if (dSq < bestDistSq)
+                for (var i = 0; i < MaxChasers; i++)
                 {
-                    bestDistSq = dSq;
-                    bestIdx = i;
+                    if (_chasers[i].Active && _chasers[i].SourceId == caster.EntityId)
+                    {
+                        bestIdx = i;
+                        break;
+                    }
+                }
+            }
+            if (bestIdx < 0)
+            {
+                var bestDistSq = float.MaxValue;
+                for (var i = 0; i < MaxChasers; i++)
+                {
+                    if (!_chasers[i].Active)
+                        continue;
+                    var dSq = Vector2.DistanceSquared(_chasers[i].PosXZ, hitPos);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = i;
+                    }
                 }
             }
             if (bestIdx >= 0)
             {
                 _chasers[bestIdx].PosXZ = hitPos;
+                _chasers[bestIdx].IsInitialCast = false;
                 _chasers[bestIdx].CastsDone++;
                 _chasers[bestIdx].NextAtSec = nowSec + StepSec;
                 if (_chasers[bestIdx].CastsDone >= MaxSteps)
                     _chasers[bestIdx].Active = false;
+            }
+            else if (caster.EntityId != 0UL)
+            {
+                for (var i = 0; i < MaxChasers; i++)
+                {
+                    if (!_chasers[i].Active)
+                    {
+                        _chasers[i] = new ChaserEntry
+                        {
+                            Active = true,
+                            SourceId = caster.EntityId,
+                            TargetId = 0UL,
+                            PosXZ = hitPos,
+                            IsInitialCast = false,
+                            CastsDone = 1,
+                            NextAtSec = nowSec + StepSec
+                        };
+                        return;
+                    }
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = 0; i < MaxChasers; i++)
+            {
+                if (_chasers[i].Active && world.NowSec > _chasers[i].NextAtSec + 2.0f)
+                    _chasers[i].Active = false;
             }
         }
 
@@ -1539,44 +1664,62 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 if (!_chasers[i].Active)
                     continue;
                 ref readonly var c = ref _chasers[i];
+                if (c.IsInitialCast)
+                {
+                    var endSec = MathF.Max(world.NowSec + 0.2f, c.NextAtSec);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        c.PosXZ,
+                        ChaseRadius,
+                        MathF.Max(world.NowSec, endSec - 0.35f),
+                        endSec,
+                        id: AidEndlessChaseCast + (uint)i,
+                        dangerWeight: 2.5f,
+                        actionId: AidEndlessChaseCast));
+                    continue;
+                }
+
                 var idBase = AidEndlessChaseInstant + (uint)(i * 10);
                 sink.SubmitHazard(HazardSpec.Circle(
                     c.PosXZ,
                     ChaseRadius,
                     world.NowSec,
-                    MathF.Max(world.NowSec + 0.5f, c.NextAtSec),
+                    MathF.Max(world.NowSec + 0.35f, c.NextAtSec),
                     id: idBase,
-                    dangerWeight: 2.0f,
+                    dangerWeight: 3.0f,
                     isTrailingWave: true,
                     actionId: AidEndlessChaseInstant));
 
-                if (world.TryFindActor(c.TargetId, out var tgt))
+                if (world.TryFindActor(c.TargetId, out var tgt) && !tgt.IsDead)
                 {
-                    var dir = MechanicsMath.NormalizeOrDefault(tgt.PosXZ - c.PosXZ, Vector2.Zero);
-                    if (dir != Vector2.Zero)
+                    var toTgt = tgt.PosXZ - c.PosXZ;
+                    var dist = toTgt.Length();
+                    if (dist > 0.1f)
                     {
+                        var dir = toTgt / dist;
                         var remaining = MaxSteps - c.CastsDone;
                         if (remaining >= 2)
                         {
-                            sink.SubmitFutureHazard(HazardSpec.Circle(
-                                c.PosXZ + (dir * MoveDistance),
+                            var step1Pos = c.PosXZ + (dir * MathF.Min(MoveDistance, dist));
+                            sink.SubmitHazard(HazardSpec.Circle(
+                                step1Pos,
                                 ChaseRadius,
-                                c.NextAtSec,
-                                c.NextAtSec + StepSec,
+                                MathF.Max(world.NowSec, c.NextAtSec - 0.35f),
+                                MathF.Max(world.NowSec + 0.5f, c.NextAtSec + StepSec),
                                 id: idBase + 1u,
-                                dangerWeight: 1.5f,
+                                dangerWeight: 3.0f,
                                 isTrailingWave: true,
                                 actionId: AidEndlessChaseInstant));
                         }
-                        if (remaining >= 3)
+                        if (remaining >= 3 && dist > MoveDistance)
                         {
+                            var step2Pos = c.PosXZ + (dir * MathF.Min(MoveDistance * 2f, dist));
                             sink.SubmitFutureHazard(HazardSpec.Circle(
-                                c.PosXZ + (dir * (MoveDistance * 2f)),
+                                step2Pos,
                                 ChaseRadius,
-                                c.NextAtSec + StepSec,
+                                c.NextAtSec,
                                 c.NextAtSec + (StepSec * 2f),
                                 id: idBase + 2u,
-                                dangerWeight: 1.0f,
+                                dangerWeight: 2.0f,
                                 isTrailingWave: true,
                                 actionId: AidEndlessChaseInstant));
                         }

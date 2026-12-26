@@ -18,42 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-source",
-      "claim": "Aligned phases, transitions, and mechanic anchors to m11s encounter timeline (hash 46e634dd1d5857f9).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile",
-      "claim": "Prioritized Lethal raidwides/multi-hits and tankbusters with collective_unconscious, neutral_sect, exaltation, and celestial_intersection per Astrologian profile and ACR capabilities.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering H1,H2 (25 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/job-profiles/astrologian.json",
-        "Output/Release/ACR/AstrologianAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.ast.json"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/astrologian.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 25
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重打击' (p2@24300ms) and '霸王飓风'/'统治的战舞' (p2@69800ms) occur around Lethal '天顶的主宰' (p2@41600ms).",
-      "currentDefault": "collective_unconscious prioritized for Lethal '天顶的主宰' and P2-end '重打击'."
-    },
-    {
-      "id": "uncovered-p3_46138_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwides '大火' (p3@75900ms, p3@95900ms, p3@105900ms) surround Lethal '大火' (p3@85900ms).",
-      "currentDefault": "collective_unconscious reserved for Lethal '大火' (p3@85900ms); coordinate co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46147_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '王者陨石震' (p3@180100ms, p3@212200ms, p3@343700ms) and '遮天陨石' (p3@312100ms) fall within cooldown windows reserved for Lethal checks.",
-      "currentDefault": "Prioritized Lethal '重陨石' and three Lethal '天顶的主宰' checks; earthly_star/macrocosmos left to ACR rotation."
-    }
-  ]
+  "unresolved": []
 }

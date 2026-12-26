@@ -18,140 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "Bound to m12s encounter schedule (territoryId=1327, encounterHash=fb8ee2e98d1a7513, 3 phases).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows (P1/P2/P3) and 0 downtime holds aligned to Gunbreaker 120s/60s No Mercy cycles.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (MT+ST branches, 4 tank_swap-gated Provoke/Shirk pairs, targeted cotank ally mits, no invuln UseCommand); 94 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 64 mitigation watches across P1-P3 with damage-type alignment, Camouflage covering High Physical '攻击' (p3_46367_39), weave-safe CD margins, and single-cast Confirm bindings.",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 94,
+        "swapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_46376_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '境中奇焰' (p3@0ms) when transitioning from P2 where Reprisal and Heart of Light are on cooldown from '喋血' (p2@133200ms/162100ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p1@98200ms) occurs inside Reprisal 15s duration from '细胞轰炸' (p1@89000ms).",
-      "currentDefault": "Covered indirectly by Reprisal."
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p1@189136ms) while saving Reprisal for P2/P3 Lethal mechanics.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p2@80567ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p2_46293_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p2@141800ms) occurs inside Reprisal 15s duration from '喋血' (p2@133200ms).",
-      "currentDefault": "Covered indirectly by Reprisal."
-    },
-    {
-      "id": "uncovered-p2_46292_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '细胞爆炸' (p2@170800ms) occurs inside Heart of Light 15s duration from '喋血' (p2@162100ms).",
-      "currentDefault": "Covered indirectly by Heart of Light."
-    },
-    {
-      "id": "uncovered-p2_46293_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p2@170800ms) occurs inside Heart of Light 15s duration from '喋血' (p2@162100ms).",
-      "currentDefault": "Covered indirectly by Heart of Light."
-    },
-    {
-      "id": "uncovered-p3_46304_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '强力魔法' (p3@51728ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46312_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@125100ms) while saving Heart of Light for '阴怒波' (p3@150200ms).",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_48733_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重猛击' (p3@154500ms) occurs inside Heart of Light 15s duration from '阴怒波' (p3@150200ms).",
-      "currentDefault": "Covered indirectly by Heart of Light."
-    },
-    {
-      "id": "uncovered-p3_48733_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@162591ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46334_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔力扩散' (p3@190596ms) while party mitigations are on cooldown.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46367_14",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@208768ms) while saving major CDs for Lethal '双重飞踢'/'魔力连击'.",
-      "currentDefault": "Left uncovered; co-tank/healer covers."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴界波' (p3@219316ms); Reprisal triggers on '境中奇焰' 1.9s later.",
-      "currentDefault": "Left uncovered; co-tank/co-healer covers."
-    },
-    {
-      "id": "uncovered-p3_46367_15",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@219828ms) while saving HoC for Lethal '双重飞踢'.",
-      "currentDefault": "Left uncovered; co-tank/healer covers."
-    },
-    {
-      "id": "uncovered-p3_46367_16",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster '攻击' (p3@227882ms) while saving major CDs for Lethal '双重飞踢'/'魔力连击'.",
-      "currentDefault": "Left uncovered; co-tank/healer covers."
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '林德布鲁姆震雷' (p3@399200ms) occurs simultaneously with '林德布鲁姆闪耀' covered by Reprisal.",
-      "currentDefault": "Shared Reprisal coverage with simultaneous '林德布鲁姆闪耀'."
-    },
-    {
-      "id": "uncovered-p3_46367_41",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@491168ms) occurs 7.0s after '攻击' (p3@484100ms) while Rampart (20s) and Nebula (15s) remain active.",
-      "currentDefault": "Covered indirectly by active Rampart and Nebula."
-    }
-  ]
+  "unresolved": []
 }

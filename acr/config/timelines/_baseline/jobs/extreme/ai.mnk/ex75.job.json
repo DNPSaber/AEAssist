@@ -19,69 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 allowed burst windows (including minor 60s windows) across P1-P4 avoiding untargetable windows (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.mnk) to full Pos-based schedule covering [D1, D2] (14 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/monk.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 14,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 6 verified single-cast mitigation watches (mantra, riddle-of-earth) across P1 and P3; Feint omitted because all ex75 Raidwide/MultiHit/TankBuster events are Magical while monk profile restricts Feint to Physical.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/monk.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.mnk.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 4 phase-scoped ITimelineJobScript classes under TimelineScripts.Ex75.Monk covering phases p1-p4.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '核心熔毁' (p1@45728ms); Mantra on CD from p1_49984_1 and Riddle of Earth reserved for Lethal p1_50049_2.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '集束波动' (p1@123269ms); Mantra and Riddle of Earth reserved for back-to-back Lethal '深度冻结'+'流星雨'.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '暗影神圣' (p3@66467ms); Mantra reserved for Lethal '回归重波动' (p3@88730ms) and Riddle of Earth on CD from p3_49972_1.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '零次元' (p3@99527ms); Mantra on CD from p3_49984_1 and Riddle of Earth on CD.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '核心熔毁' (p3@119157ms); Mantra and Riddle of Earth on CD.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '至高无上' (p3@165543ms); Mantra and Riddle of Earth on CD from p3_49984_1 / p3_50006_1.",
-      "currentDefault": "Left uncovered; handle via healer/co-DPS mitigations."
-    }
-  ]
+  "unresolved": []
 }

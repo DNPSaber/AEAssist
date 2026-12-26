@@ -115,8 +115,7 @@ internal static class DancerOgcdRules
         ctx.Level >= DevilmentLevel && !ctx.Frame.BurstDisabled && !ctx.DowntimeBurstHold
         && !ctx.TimelineBurstHold && !ctx.SaveDying && ctx.FightRemainingMs > 10_000
         && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Devilment.Key, TransitionGraceMs)
-        && (ctx.Level < TechnicalStepLevel || ctx.TechBuffLeft > 0
-            || HasActivePartyTechnicalFinish(ctx.Frame, 5_000) || ctx.RawTechCd > 95_000);
+        && (ctx.Level < TechnicalStepLevel || ctx.TechBuffLeft > 0 || ctx.RawTechCd > 95_000);
 
     private static bool CanPlanFlourish(in DancerOgcdContext ctx)
     {

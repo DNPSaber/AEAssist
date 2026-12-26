@@ -232,7 +232,7 @@ internal static class ScholarDamage
         && ctx.NextDowntimeInMs > 6_000
         && !ctx.DelayOpenerChain
         && !ctx.WillOpenerDissipation
-        && !HasStatus(ctx.Frame, ctx.Target.ObjectId, ChainStratagemStatus, 2_000)
+        && (FrameQuery.OwnedStatusRemaining(ctx.Frame, ctx.Target.ObjectId, ChainStratagemStatus) ?? 0) <= 2_000
             ? IntentBuild.Ogcd(ChainStratagem.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
 

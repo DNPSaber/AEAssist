@@ -8,14 +8,16 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-
-        plan.OnMechanic("p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1转场 天崩地裂（高伤AOE交泛输血覆盖后续陨石流）", "P1 Heavensfall (Magical Raidwide / High) - Panhaima (party multi-stack shield) [intermission]")
-            .UseCommand("mit.party.panhaima")
+        plan.OnMechanic("p1-end", "p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1-END 天崩地裂 · 坚角清汁10%减伤（Lv50）", "[H1] P1-END Heavensfall - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1-end_9920_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1转场 陨石流（连续点名高伤交整体论）", "P1 Meteor Stream (Physical Multi-Hit / High) - Holos (party heal, shield & 10% mitigation) [intermission, 4 hits]")
-            .UseCommand("mit.party.holos")
+
+        plan.OnMechanic("p1-end", "p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1-END 天崩地裂 · 坚角清汁10%减伤（Lv50）", "[H2] P1-END Heavensfall - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
     }
 }

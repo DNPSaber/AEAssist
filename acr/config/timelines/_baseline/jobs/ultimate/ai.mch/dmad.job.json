@@ -22,22 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows and 1 downtime hold across P1-P6 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.mch to 8-position (MT..D4) Pos-based timeline with 12 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/machinist.json"
+      ],
+      "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 single-cast mitigation watches across P1-P6 with 90s Tactician and 120s Dismantle cooldown reachability and ActionKey confirmation.",
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/machinist.json"
+      ],
+      "metrics": null
     }
   ]
 }

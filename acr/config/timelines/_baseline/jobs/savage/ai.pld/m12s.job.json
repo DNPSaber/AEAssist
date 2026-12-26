@@ -18,70 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows across p1-p3 aligned to 60s/120s Paladin Fight or Flight cycles.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 101 mitigation watches across p1-p3 with verified .Confirm() bindings, Magical-safe Bulwark cleanup, Sheltron moved to High TankBuster p1_46260_3, and Passage of Arms added on p3_46328_1.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 phase-scoped ITimelineJobScript files under namespace TimelineScripts.M12S.Paladin.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (MT+ST branches, 4 tank_swap-gated Provoke/Shirk pairs, targeted cotank ally mits, no invuln UseCommand); 103 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 103,
+        "swapPairs": 4
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p1@98200ms) occurs 5s before Lethal '补天之手' (Reprisal) while Passage of Arms is reserved for p3_46376_1 on the p1->p3 branch.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal / healer shields."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '溅血' (p2@80567ms) has Reprisal/Divine Veil on cooldown and Passage of Arms reserved for p3_46376_1.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal / healer shields."
-    },
-    {
-      "id": "uncovered-p2_46293_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p2@141800ms) and p2@170800ms pair occur while Reprisal and Divine Veil cover Lethal '喋血'.",
-      "currentDefault": "Left uncovered; rely on co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '强力魔法' (p3@30257ms) occurs while Reprisal is on p1->p3 cooldown and Passage was spent on p3_46376_1.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '阴界波' (p3@219316ms) occurs 1.9s before Lethal '境中奇焰' (Reprisal) with Divine Veil and Passage on cooldown.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal / healer shields."
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '林德布鲁姆震雷' (p3@399200ms) occurs simultaneously with '林德布鲁姆闪耀' (p3_46328_1) which carries Passage of Arms.",
-      "currentDefault": "Covered in-fight by the simultaneous Passage of Arms on p3_46328_1."
-    }
-  ]
+  "unresolved": []
 }

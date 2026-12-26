@@ -27,69 +27,15 @@
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled 10 burst windows (120s/60s cycles) and 37 mitigation watches covering Lethal untargetable raidwide p2_47050_1 via shake_it_off, avoiding enemy-targeted debuffs during untargetable windows.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_48639_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p1@17955ms): covered in-flight by p1_46518_1 Rampart 20s window.",
-      "currentDefault": "Covered by preceding Rampart window."
-    },
-    {
-      "id": "uncovered-p1_46525_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '浪顶炽火' (p1@37466ms): covered in-flight by p1_46523_1 Vengeance 15s window.",
-      "currentDefault": "Covered by preceding Vengeance window."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '深海冲击' (p2@37601ms): Arm's Length on CD from p2_46540_1 (21s earlier).",
-      "currentDefault": "Resolve with positioning or Onslaught gap-closer."
-    },
-    {
-      "id": "uncovered-p3_46585_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '立式火浪' (p3@16262ms): co-tank buster (MT takes Water p3_46586_1).",
-      "currentDefault": "Handled by co-tank."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '火蛇夺浪/水蛇夺浪' (p3@51399ms): party mitigations on CD from p3_46521_1 / p2_47050_1.",
-      "currentDefault": "Assign co-tank reprisal or healer party mitigation."
-    },
-    {
-      "id": "uncovered-p3_47391_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '腾火踏浪' (p3@103968ms & 108106ms): covered in-flight by p3_47390_1 Vengeance 15s window.",
-      "currentDefault": "Covered by preceding Vengeance window."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '攻击' (p3@121703ms & 135489ms): Arm's Length used on p3_48639_8.",
-      "currentDefault": "Resolve with positioning or Onslaught."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@126099ms): covered in-flight by p3_44486_1 Rampart + Bloodwhetting.",
-      "currentDefault": "Covered by preceding Rampart + Bloodwhetting."
-    },
-    {
-      "id": "uncovered-p4_46511_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '极限水蛇夺浪' (p4@122676ms): simultaneous with Lethal p4_46510_1 (covered by reprisal + p4_46521_2 shake_it_off shield).",
-      "currentDefault": "Covered simultaneously by p4_46510_1 reprisal and p4_46521_2 shake_it_off."
-    }
-  ]
+  "unresolved": []
 }

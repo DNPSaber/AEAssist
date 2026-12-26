@@ -19,90 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-binding",
-      "claim": "Bound to m10s encounter schedule (0655256ffb39e8c8, territoryId=1323, 4 phases).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Mitigation rotation, burst alignment (120s cycle), anti-knockback, and Aetherflow-safe TankBuster allocation follow scholar profile and ai.sch guide.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/job-profiles/scholar.json",
-        "acr/config/timelines/_baseline/guides/ai.sch.md",
-        "Output/Release/ACR/ScholarAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_48639_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_48639_2 (p1@17955ms) falls while protraction/excogitation are on cooldown or reserved for Lethal p1_46518_1.",
-      "currentDefault": "Left to tank mitigation and fairy/H1 healing."
-    },
-    {
-      "id": "uncovered-p1_46523_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_46523_1 (p1@30866ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p1_46525_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_46525_1 (p1@37466ms) occurs while single-target mitigations are on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p1_48639_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p1_48639_3 (p1@44995ms) occurs while protraction is on cooldown.",
-      "currentDefault": "Left to tank mitigation and co-healer."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback p2_46519_1 (p2@37601ms) occurs 23.3s after util.anti_kb on p2_46540_1 (120s CD).",
-      "currentDefault": "Resolve via knockback positioning."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide p3_45954_1 (p3@51400ms) lands simultaneously with p3_45953_1 covered by mit.party.seraph (30s window).",
-      "currentDefault": "Shared coverage from p3_45953_1 seraph window."
-    },
-    {
-      "id": "uncovered-p3_47391_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_47391_1 (p3@103968ms) lands inside p3_47390_1 protraction 10s window.",
-      "currentDefault": "Covered in-combat by p3_47390_1 protraction."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_47393_1 (p3@108106ms) lands inside p3_47390_1 protraction 10s window.",
-      "currentDefault": "Covered in-combat by p3_47390_1 protraction."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback p3_48639_9 (p3@121703ms) occurs while util.anti_kb (120s CD from p3_48639_8) is on cooldown.",
-      "currentDefault": "Resolve via knockback positioning."
-    },
-    {
-      "id": "uncovered-p3_48640_8",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster p3_48640_8 (p3@126099ms) lands 0.7s after Lethal p3_44486_1.",
-      "currentDefault": "Left to off-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback p3_48639_10 (p3@135489ms) occurs while util.anti_kb (120s CD from p3_48639_8) is on cooldown.",
-      "currentDefault": "Resolve via knockback positioning."
-    }
-  ]
+  "unresolved": []
 }

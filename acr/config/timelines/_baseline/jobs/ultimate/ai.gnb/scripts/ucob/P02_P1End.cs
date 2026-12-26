@@ -8,15 +8,11 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-
-        plan.OnMechanic("p1-end", "p1-end_9921_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1退场 月华冲（双T死刑交星云）", "P1 Dalamud Dive (Physical Tankbuster / High) - Great Nebula (major personal mitigation)")
-            .UseCommand("mit.self.nebula")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p1-end", "p1-end_9909_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1退场 巴哈姆特之爪（连续死刑交极光）", "P1 Bahamut's Claw (Physical Tankbuster / High) - Aurora (regen) [tank swap, 5 hits]")
-            .UseCommand("mit.self.aurora")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1-end", "p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1-END 天崩地裂（魔法AOE）· 光之心（Lv64）", "[ST] P1-END Heavensfall (Magical AoE) - Heart of Light (Lv64)")
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
+            .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
     }
 }

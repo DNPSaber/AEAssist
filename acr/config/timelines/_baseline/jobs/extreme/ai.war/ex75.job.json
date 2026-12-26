@@ -19,59 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 主爆发 / 60s 小爆发节奏在 P1–P4 开放 10 个爆发窗口，完整避开 P1 末 (155478..169605ms) 与 P2 初 (0..6102ms) 不可选中窗口，零停手重叠。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.war) to full Pos-based schedule covering [MT, ST] (40 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 40,
+        "positions": [
+          "MT",
+          "ST"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "按战士 25s 血气 + 90s 铁壁 / 120s 戮罪 / 240s 死斗轮转覆盖 P1–P4 全部 High 死刑，并用摆脱与雪仇错峰覆盖核心熔毁、暗影神圣及全部 Lethal AOE，消除 P3->P4 war-shake-personal 互斥重叠。",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "action-confirmation",
-      "claim": "对全部单发直接减伤命令绑定经 acr-capabilities.ai.war.json 核验的 Confirm actionKey。",
-      "sources": [
-        "Output/Release/ACR/WarriorAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.war.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "uncovered-cd-limit",
-      "detail": "High Raidwide '集束波动' (p1@123269ms) 紧邻 Lethal '深度冻结' (134498ms) 与 '流星雨' (141674ms)，雪仇与摆脱需优先保住两段 Lethal AOE。",
-      "currentDefault": "留由搭档坦克/治疗减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-cd-limit",
-      "detail": "High MultiHit '零次元' (p3@99527ms) 距 p3_49984_1 雪仇仅 10.8s 且距 p3_50046_1 摆脱仅 27s，两项团减均处于冷却/持续覆盖中。",
-      "currentDefault": "P3 暗影神圣的摆脱 30s 护盾实际仍覆盖至零次元附近，其余留由搭档减伤。"
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "uncovered-cd-limit",
-      "detail": "High MultiHit '核心熔毁' (p3@124643ms) 距前段雪仇仅 36s、摆脱仅 52s，两项团减均未转好。",
-      "currentDefault": "留由搭档坦克/治疗减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-cd-limit",
-      "detail": "High MultiHit '爆炸' (p3@147760ms) 距前段雪仇仅 59.0s（差 1s 转好），雪仇延后 6.7s 覆盖第二段爆炸 (p3_50006_2)。",
-      "currentDefault": "由第二段爆炸雪仇及搭档减伤共同覆盖。"
-    }
-  ]
+  "unresolved": []
 }

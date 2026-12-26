@@ -13,60 +13,152 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 197913, 212913);
         plan.AllowBurstWindow("p6", 317913, 332913);
 
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 群体断罪（Magical/MultiHit/Low）· 野战治疗阵", "[H2] P6 Collective Reprobation (Magical MultiHit / Low) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
 
+        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 连带神判（Magical/Raidwide/High）· 野战治疗阵", "[H1] P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p6", "p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来α污名神判（死刑交生命回生法）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来α连带神判（全屏AOE交野战治疗阵）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 连带神判（Magical/Raidwide/High）· 野战治疗阵", "[H2] P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚 #1（致命死刑交深谋远虑之策）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/High）· 生命回生法(MT) · Lv86技能，Lv80同步不可用", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / High) - Protraction [target=mt] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来β连带神判（全屏AOE交野战治疗阵）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/High）· 生命回生法(ST) · Lv86技能，Lv80同步不可用", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / High) - Protraction [target=st] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 诛罚（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 豆子就绪时深谋远虑(MT)", "[H1] P6 Ordained Punishment (Magical TankBuster / Lethal) - Excogitation [target=mt] - Excogitation if Aetherflow ready (MT)")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 诛罚（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 豆子就绪时深谋远虑(ST)", "[H2] P6 Ordained Punishment (Magical TankBuster / Lethal) - Excogitation [target=st] - Excogitation if Aetherflow ready (ST)")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 连带神判（Magical/Raidwide/High）· 野战治疗阵", "[H1] P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来β正义之跃（多段伤害前召唤炽天铺慰藉盾）", "P6 J Jump (Physical Multi-Hit / High) - Summon Seraph (party Consolation shields) [3 hits]")
-            .UseCommand("mit.party.seraph")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 加重诛罚 #2（致命死刑交深谋远虑之策）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18577_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚 #2（致命死刑交生命回生法）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连 #1（致命全屏AOE交野战治疗阵）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 连带神判（Magical/Raidwide/High）· 野战治疗阵", "[H2] P6 Plaint of Solidarity (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18580_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 株连 #1（叠加异想的幻光减魔伤+增疗）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/Lethal）· 生命回生法(MT) · Lv86技能，Lv80同步不可用", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Protraction [target=mt] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/Lethal）· 生命回生法(ST) · Lv86技能，Lv80同步不可用", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Protraction [target=st] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 异想的幻光", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 加重诛罚 #3（致命死刑交深谋远虑之策）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连 #2（致命全屏AOE交野战治疗阵）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18580_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 株连 #2（开启疾风怒涛之计减伤）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 疾风怒涛之计 · Lv90技能，Lv80同步不可用", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Expedient - Lv90 skill, N/A synced Lv80")
             .UseCommand("mit.party.expedient")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p6", "p6_18580_2", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
-            .Note("P6 株连 #2（开启炽天附体全队HoT+瞬发盾）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Seraphism (party instant shields & HoT)")
-            .UseCommand("mit.party.seraphism")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
 
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 炽天召唤", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/Lethal）· 深谋远虑之策(MT) · 豆子就绪时深谋远虑(MT)", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Excogitation [target=mt] - Excogitation if Aetherflow ready (MT)")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/Lethal）· 深谋远虑之策(ST) · 豆子就绪时深谋远虑(ST)", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Excogitation [target=st] - Excogitation if Aetherflow ready (ST)")
+            .Run(TryExcogitationSt);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 疾风怒涛之计 · Lv90技能，Lv80同步不可用", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Expedient - Lv90 skill, N/A synced Lv80")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 炽天召唤", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 异想的幻光", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Fey Illumination")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"));
     }
 }

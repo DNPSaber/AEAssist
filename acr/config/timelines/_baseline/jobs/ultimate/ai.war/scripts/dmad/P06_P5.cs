@@ -13,17 +13,45 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 72470, 80470);
 
         plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 致命全团AOE（开场连续AOE交摆脱护盾）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Shake It Off (party shield) [opener]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 究极连击 #1（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P5 Ultima Raidwide #1 (47892) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 机制AOE #2（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P5 Mech Raidwide #2 (47905) (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 致命全团AOE（机制收尾致命AOE交雪仇）", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Reprisal (party mitigation) [finale]")
+
+        plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 扑腾腾究极（P5转场前致命AOE交雪仇）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal (party mitigation) [pre-intermission]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P5 扑腾腾究极（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P5 Ultima Upsurge (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

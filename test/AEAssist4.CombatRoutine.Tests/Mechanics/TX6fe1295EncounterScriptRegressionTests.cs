@@ -198,7 +198,8 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
             Assert.Equal(tankId, cone.OwnerEntityId);
             Assert.Equal(AidEx73BlueShockwave, sink.HazardMeta[0].ActionId);
-            Assert.InRange(cone.EndSec - cone.StartSec, 0.34f, 0.36f);
+            Assert.Equal(world.NowSec + 5.4f, cone.StartSec, precision: 3);
+            Assert.Equal(world.NowSec + 7.2f, cone.EndSec, precision: 3);
         }
         finally
         {

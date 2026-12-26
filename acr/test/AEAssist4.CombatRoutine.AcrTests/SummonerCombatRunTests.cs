@@ -189,7 +189,7 @@ public sealed class SummonerCombatRunTests
     }
 
     [Fact]
-    public void DualSummonerWaitsForPartySearingLightBeforeActivatingOwn()
+    public void DualSummonerDoesNotDelaySearingLightWhenAllyHasActiveBuff()
     {
         const ulong allySummoner = 23;
         const int expiresAt = 16_000;
@@ -201,7 +201,8 @@ public sealed class SummonerCombatRunTests
         });
 
         var searing = Assert.Single(attempts, x => x.ActualId == 25801);
-        Assert.InRange(searing.SubmittedAtMs, expiresAt, expiresAt + 5_000);
+        Assert.True(searing.SubmittedAtMs < expiresAt,
+            $"Searing Light should not wait for ally Searing Light; submitted at {searing.SubmittedAtMs}ms.");
     }
 
     [Fact]

@@ -2653,8 +2653,12 @@ public sealed class HybridAvoidanceSolver
         if (hasCommitted)
         {
             committedClamped = domain.ClampWalkable(_lastEmergencyTarget, evalSec);
-            var prevSdf = AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg);
-            if (!float.IsNaN(prevSdf) && prevSdf >= bestSdf - 0.15f)
+            var committedValid = domain.ContainsWalkable(committedClamped, evalSec)
+                && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, committedClamped, nowSec, evalSec);
+            var prevSdf = committedValid
+                ? AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg)
+                : float.NaN;
+            if (committedValid && !float.IsNaN(prevSdf) && prevSdf >= bestSdf - 0.15f)
             {
                 best = committedClamped;
                 bestSdf = prevSdf;
@@ -2681,12 +2685,8 @@ public sealed class HybridAvoidanceSolver
             var count = h.AtTime(evalSec).EmitEscapeProjections(selfPos, escapeMargin, proj);
             for (var k = 0; k < count; k++)
             {
-                var c = domain.ClampWalkable(proj[k], evalSec);
-                if (!domain.ContainsWalkable(c, evalSec))
-                {
-                    if (!TryFindNearbyWalkable(in domain, c, evalSec, out c))
-                        continue;
-                }
+                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, proj[k], nowSec, evalSec, out var c))
+                    continue;
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf))
                     continue;
@@ -2724,12 +2724,8 @@ public sealed class HybridAvoidanceSolver
             var trappedCount = EmitTrappedFallbackCandidates(ws, evalSec, escapeMargin, cfg.SnapshotCushionSec, trapped);
             for (var k = 0; k < trappedCount; k++)
             {
-                var c = domain.ClampWalkable(trapped[k], evalSec);
-                if (!domain.ContainsWalkable(c, evalSec))
-                {
-                    if (!TryFindNearbyWalkable(in domain, c, evalSec, out c))
-                        continue;
-                }
+                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, trapped[k], nowSec, evalSec, out var c))
+                    continue;
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf))
                     continue;
@@ -2759,20 +2755,67 @@ public sealed class HybridAvoidanceSolver
             }
         }
         _ = minMoveDist;
-        if (!domain.ContainsWalkable(best, evalSec))
+        if (!domain.ContainsWalkable(best, evalSec)
+            || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, best, nowSec, evalSec))
         {
-            if (TryFindNearbyWalkable(in domain, best, evalSec, out var safeBest))
+            if (AnalyticRefiner.TryClampSegmentToWalkable(in domain, selfPos, best, nowSec, evalSec, out var safePrefix)
+                && domain.ContainsWalkable(safePrefix, evalSec))
+            {
+                best = safePrefix;
+            }
+            else if (TryFindNearbyWalkable(in domain, selfPos, best, nowSec, evalSec, out var safeBest))
             {
                 best = safeBest;
             }
-            else if (!domain.Arena.IsUnbounded)
+            else
             {
                 var clampedBest = domain.ClampWalkable(best, evalSec);
-                if (domain.ContainsWalkable(clampedBest, evalSec))
+                if (domain.ContainsWalkable(clampedBest, evalSec)
+                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, clampedBest, nowSec, evalSec))
+                {
                     best = clampedBest;
+                }
+                else
+                {
+                    best = selfPos;
+                }
             }
         }
         return best;
+    }
+
+    private static bool TryResolveEmergencyWalkableCandidate(
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 rawCandidate,
+        float nowSec,
+        float evalSec,
+        out Vector2 resolved)
+    {
+        var c = domain.ClampWalkable(rawCandidate, evalSec);
+        if (domain.ContainsWalkable(c, evalSec)
+            && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, c, nowSec, evalSec))
+        {
+            resolved = c;
+            return true;
+        }
+
+        if (AnalyticRefiner.TryClampSegmentToWalkable(in domain, selfPos, rawCandidate, nowSec, evalSec, out var prefix)
+            && Vector2.DistanceSquared(selfPos, prefix) > 0.04f
+            && domain.ContainsWalkable(prefix, evalSec))
+        {
+            resolved = prefix;
+            return true;
+        }
+
+        if (TryFindNearbyWalkable(in domain, selfPos, c, nowSec, evalSec, out var nearby))
+        {
+            resolved = nearby;
+            return true;
+        }
+
+        resolved = selfPos;
+        return false;
     }
 
     private static int EmitTrappedFallbackCandidates(
@@ -2836,7 +2879,13 @@ public sealed class HybridAvoidanceSolver
         return count;
     }
 
-    private static bool TryFindNearbyWalkable(in WalkableDomain domain, Vector2 origin, float nowSec, out Vector2 walkable)
+    private static bool TryFindNearbyWalkable(
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 origin,
+        float startSec,
+        float evalSec,
+        out Vector2 walkable)
     {
         Span<float> radii = [0.75f, 1.5f, 3.0f, 5.0f, 7.5f];
         for (var rIdx = 0; rIdx < radii.Length; rIdx++)
@@ -2846,7 +2895,8 @@ public sealed class HybridAvoidanceSolver
             {
                 var angle = d * (MathF.PI * 0.25f);
                 var cand = origin + new Vector2(MathF.Cos(angle) * r, MathF.Sin(angle) * r);
-                if (domain.ContainsWalkable(cand, nowSec))
+                if (domain.ContainsWalkable(cand, evalSec)
+                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, startSec, evalSec))
                 {
                     walkable = cand;
                     return true;

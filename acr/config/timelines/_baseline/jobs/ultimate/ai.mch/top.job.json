@@ -23,22 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst windows and 2 downtime holds across P1-P6 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.mch to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (15 watches across 8 scripts, Lv90-safe).",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/machinist.json"
+      ],
+      "metrics": {
+        "watchCount": 15
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 single-cast mitigation watches across P1-P6 with 90s Tactician and 120s Dismantle cooldown reachability and ActionKey confirmation.",
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
       "sources": [
-        "acr/config/job-profiles/machinist.json",
-        "acr/config/timelines/_baseline/guides/ai.mch.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json"
-      ]
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

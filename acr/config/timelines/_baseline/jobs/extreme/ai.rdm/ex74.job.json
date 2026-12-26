@@ -20,52 +20,34 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 9 burst windows (4 minor) and 1 downtime hold across 5 phases (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D4) with 4 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 3 confirmed watches (surecast on p1_45670_1, addle on p3_45699_1, magick-barrier on p4_45714_1); Physical raidwides and TankBusters left to tank/healer/physical mitigation per redmage.json effectiveDamageTypes=[Magical].",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/redmage.json",
-        "Output/Release/ACR/RedMageAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Authored 5 phase script(s) under TimelineScripts.Ex74.RedMage covering p1..p5.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rdm.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 4,
+        "positions": [
+          "D4"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Surecast on 120s cooldown from p1_45670_1 for Medium Knockback '超增压抽雾' (p1@33999ms).",
-      "currentDefault": "Left uncovered; resolve via knockback positioning."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Surecast on 120s cooldown from p1_45670_1 for Medium Knockback '雷转质射线' (p3@7293ms).",
-      "currentDefault": "Left uncovered; resolve via knockback positioning."
-    },
-    {
-      "id": "uncovered-physical-raidwides",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical raidwides/multihits ('无控急行' p1_45680_1/p3_45680_1, '无尽狂奔' p3_45645_1, '脱轨捶打' p4_45707_1, '掉落' p5_45669_1/p5_45669_2) are excluded from Addle/Magick Barrier per redmage.json effectiveDamageTypes=[Magical].",
-      "currentDefault": "Left to tank/melee/healer mitigation (Reprisal/Feint/party shields)."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

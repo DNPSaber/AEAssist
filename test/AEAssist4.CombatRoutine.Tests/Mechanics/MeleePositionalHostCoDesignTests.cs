@@ -417,6 +417,41 @@ public sealed class MeleePositionalHostCoDesignTests
     }
 
     [Fact]
+    public void InvincibleTargetIgnoresPendingPlanAndSnapshotUntilDamageResumes()
+    {
+        var config = CreateEnabledConfig();
+        var plans = new MeleePositionalPlanChannel();
+        var snapshots = new MeleePositionalSnapshotChannel();
+        using var host = new EncounterHost(config, computeClock: new ZeroClock());
+        var perception = new EncounterPerceptionPipeline(config, host,
+            new AutoHazardSensor(new PositionalTestGeometry()), new MechanicsWorldHintsChannel());
+        var builder = new CombatObjectiveBuilder(config, host, snapshots, positionalPlanChannel: plans);
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var position = new Vector3(3.5f, 0f, -2f);
+        plans.Publish(MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear,
+            etaMs: 1_800, missedPotency: 50, publishedAtMs: 10_000));
+        var snapshot = new MeleePositionalSnapshot(MeleePositionalAdvisor.Rear, BossId, 0u, false, true, 10_016);
+        snapshots.Publish(in snapshot);
+
+        var frame = MakeSamFrame(10_016, position, 0f, gcdRemainingMs: 1_784, remainingWeaveCapacity: 1);
+        var immune = frame with { Entities = new[] { frame.Entities.Span[0] with { IsInvincible = true } } };
+        var scene = MakePerception(in immune, in arena);
+        perception.Sink.BeginFrame(scene.NowSec);
+        var held = builder.Build(in immune, perception, in scene, false, false, true, default);
+        Assert.True(held.HasValidTarget);
+        Assert.Equal(PositionalSide.Any, held.EffectiveCombatValue.DesiredPositional);
+        Assert.False(held.IsCalmPositionalSteer);
+        Assert.False(held.MeleePositionalFeedback.IsAvailable);
+
+        var resumed = MakeSamFrame(10_032, position, 0f, gcdRemainingMs: 1_768, remainingWeaveCapacity: 1);
+        scene = MakePerception(in resumed, in arena);
+        perception.Sink.BeginFrame(scene.NowSec);
+        var active = builder.Build(in resumed, perception, in scene, false, false, true, default);
+        Assert.Equal(PositionalSide.Rear, active.EffectiveCombatValue.DesiredPositional);
+        Assert.True(active.IsCalmPositionalSteer);
+    }
+
+    [Fact]
     public void LegacyOneByteAndControlMovementOff_PreserveBmrCompatibility_AndPreConsumerFix()
     {
         var config = CreateEnabledConfig();
@@ -497,6 +532,9 @@ public sealed class MeleePositionalHostCoDesignTests
         var earlyChoice = decision.SelectTrueNorth(in earlyFrame, JobActionPositional.Rear, hasSubmittedAction: null, emergencyWindow: false, allowEarlyWeave: true);
         Assert.NotNull(earlyChoice);
         Assert.Equal(JobActionPositional.TrueNorthActionId, earlyChoice.Value.ActionId);
+
+        var immune = earlyFrame with { Entities = new[] { earlyFrame.Entities.Span[0] with { IsInvincible = true } } };
+        Assert.Null(decision.SelectTrueNorth(in immune, JobActionPositional.None, allowEarlyWeave: true, trustPlannerDirective: true));
     }
 
     [Fact]

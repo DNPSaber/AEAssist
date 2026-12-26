@@ -4,16 +4,46 @@ namespace TimelineScripts.Top.Reaper;
 
 public sealed class P05_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey FeintKey = new("feint");
+
+    private static readonly ActionCatalogKey ArcaneCrestKey = new("arcane-crest");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
 
         plan.AllowBurstWindow("p4", 22_555, 30_555);
 
-        plan.OnMechanic("p4", "p4_31612_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 蓝屏（转场不可选中前开神秘纹覆盖致命AOE）", "P4 Blue Screen (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [intermission]")
-            .UseCommand("mit.self.arcane_crest")
-            .RetryUntilWindowEnd()
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 蓝屏（Magical/Raidwide/Lethal） · 牵制(魔法5% · 错峰条件触发)", "[D2] P4 Blue Screen (Magical Raidwide / Lethal) - Feint (5% Magical - conditional stagger)")
+            .Poll(TryUseFeint);
+
+        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P4 蓝屏（Magical/Raidwide/Lethal） · 神秘纹", "[D1] P4 Blue Screen (Magical Raidwide / Lethal) - Arcane Crest")
+            .Poll(TryArcaneCrest);
+
+        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P4 蓝屏（Magical/Raidwide/Lethal） · 神秘纹", "[D2] P4 Blue Screen (Magical Raidwide / Lethal) - Arcane Crest")
+            .Poll(TryArcaneCrest);
+    }
+
+    private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!FrameQuery.HasAttackableTarget(in frame)
+            || FrameQuery.ActionOffCooldown(in frame, FeintKey) != true)
+            return false;
+        ctx.InvokeCommand("mit.party.feint");
+        return true;
+    }
+
+    private static bool TryArcaneCrest(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionOffCooldown(in frame, ArcaneCrestKey) != true)
+            return false;
+        ctx.InvokeCommand("mit.self.arcane_crest");
+        return true;
     }
 }

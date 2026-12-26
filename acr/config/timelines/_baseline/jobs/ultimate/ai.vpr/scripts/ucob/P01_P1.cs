@@ -12,14 +12,23 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65_000, 73_000);
         plan.AllowBurstWindow("p1", 125_000, 135_645);
 
-        plan.OnMechanic("p1_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 双塔尼亚·垂直下落（物理死刑前摇交牵制）", "P1 Plummet (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
+        plan.OnMechanic("p1", "p1_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 垂直下落（物理）· 牵制错峰", "[D1] P1 Plummet (Physical) - Feint (staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 双塔尼亚·死刑（致命物理死刑交牵制）", "P1 Death Sentence (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 死刑（物理）· 牵制错峰", "[D1] P1 Death Sentence (Physical) - Feint (staggered)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 死刑（物理）· 牵制错峰", "[D2] P1 Death Sentence (Physical) - Feint (staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);

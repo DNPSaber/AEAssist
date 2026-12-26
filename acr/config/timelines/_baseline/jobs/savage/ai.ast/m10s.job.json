@@ -19,54 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-source",
-      "claim": "Aligned phases, transitions, and mechanic anchors to m10s encounter timeline (hash 0655256ffb39e8c8).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "job-profile",
-      "claim": "Scheduled 120s burst windows and defensive/anti-KB mitigations (collective_unconscious, neutral_sect, exaltation, celestial_intersection, anti_kb) per Astrologian profile and ACR capabilities.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/job-profiles/astrologian.json",
-        "Output/Release/ACR/AstrologianAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.ast.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46523_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '浪顶炽火' (p1@30866ms) and '攻击' (p1@44995ms) occur between celestial_intersection charge windows.",
-      "currentDefault": "Covered adjacent High '浪顶炽火' (p1@37466ms); remaining hits rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '深海冲击' (p2@37601ms) occurs 23.3s after '惊涛骇浪' while surecast is on 120s cooldown.",
-      "currentDefault": "Left uncovered; handle knockback via positioning."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Simultaneous High Raidwides '火蛇夺浪'/'水蛇夺浪' (p3@51400ms) occur 15.8s after '斗志昂扬' while collective_unconscious and neutral_sect are on cooldown.",
-      "currentDefault": "Left uncovered; coordinate co-healer/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_47393_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '腾火踏浪' (p3@108106ms) and '攻击' (p3@126099ms) occur after both celestial_intersection charges are spent on p3_47390_1/p3_47391_1.",
-      "currentDefault": "Left uncovered; exaltation reserved for Lethal '深海冲击' (p3@125400ms)."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockbacks '攻击' (p3@121703ms, p3@135489ms) occur while surecast is on cooldown from p3_48639_8.",
-      "currentDefault": "Left uncovered; handle knockback via positioning."
-    }
-  ]
+  "unresolved": []
 }

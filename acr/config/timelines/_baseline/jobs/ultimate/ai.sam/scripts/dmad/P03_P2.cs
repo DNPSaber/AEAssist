@@ -12,40 +12,33 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 106_417, 114_417);
         plan.AllowBurstWindow("p2", 166_417, 168_746);
 
-        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 遗弃末世（致命全团AOE交天眼通）", "P2 Forsaken (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
+        plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 终末双腕（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D1] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_47833_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 过去终结（高伤多段伤害交天眼通）", "P2 Past's End (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [5 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 遗弃末世（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D2] P2 Forsaken (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
 
-        plan.OnMechanic("p2_47832_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 未来终结1（高伤多段伤害交天眼通）", "P2 Future's End (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [5 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 制裁之光（Magical/Raidwide/Lethal）· 牵制 · 错峰牵制(条件5%魔减)", "[D1] P2 Light of Judgment (Magical Raidwide / Lethal) - Feint - staggered Feint (conditional 5% magic mit)")
+            .Run(TryFeint);
 
-        plan.OnMechanic("p2_47832_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 未来终结2（高伤多段伤害交天眼通）", "P2 Future's End (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [5 hits]")
-            .UseCommand("mit.self.tengentsu")
+        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 终末双腕（Physical/TankBuster/Lethal）· 牵制 · 错峰牵制(物理)", "[D2] P2 Ultimate Embrace (Physical TankBuster / Lethal) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+    }
 
-        plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 制裁之光（致命全团AOE交天眼通）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 终末双腕2（物理致命死刑交天眼通）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+    private static void TryFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.feint");
     }
 }

@@ -18,210 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 8 burst windows (0 minor) and 0 downtime holds aligned to 120000ms Presence of Mind cycle across p1->p2->p3 and p1->p3 branches.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 44 mitigation watches across 3 phases covering all Lethal Raidwides and TankBusters across p1->p2->p3 and p1->p3 branches; guarded Liturgy of the Bell via TryCastLiturgy.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (H1+H2 branches with targeted mt/st/boss_target ally mits); 44 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts under TimelineScripts.M12S.WhiteMage covering p1..p3.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 44,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46230_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '致命灾变' (p1@44440ms) occurs 3s after '致命灾变' covered by 15s Divine Benison shield.",
-      "currentDefault": "Rely on active Benison shield and Aquaveil on Lethal follow-up at 47.2s."
-    },
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p1@98200ms) occurs 9.2s after Liturgy of the Bell placed on Lethal '细胞轰炸' (p1@89000ms).",
-      "currentDefault": "Effectively covered by active 20s Liturgy of the Bell."
-    },
-    {
-      "id": "uncovered-p1_46260_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '细胞爆炸' (p1@165824ms) occurs 4.8s after Benison and 15.2s after Aquaveil.",
-      "currentDefault": "Left uncovered; rely on active Benison shield and tank personal mitigation."
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p1@189136ms); Plenary held for p3 opener Lethal '境中奇焰' across p1->p3 branch.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p2@80567ms); Plenary on CD from '极饿伸展' and Liturgy held for Lethal '喋血'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_46230_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '致命灾变' (p2@115457ms) occurs 6s after '致命灾变' covered by 15s Benison shield and 3.1s after Aquaveil.",
-      "currentDefault": "Rely on active Benison/Aquaveil and tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_46293_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '细胞轰炸' (p2@141800ms); Plenary held for p3 opener Lethal '境中奇焰' across p2->p3 transition.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_46292_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '细胞爆炸' (p2@170800ms) occurs 8.7s after Lethal '喋血' covered by 20s Temperance.",
-      "currentDefault": "Effectively co-covered by active Temperance."
-    },
-    {
-      "id": "uncovered-p2_46293_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '细胞轰炸' (p2@170800ms) occurs 8.7s after Lethal '喋血' covered by 20s Temperance.",
-      "currentDefault": "Effectively co-covered by active Temperance."
-    },
-    {
-      "id": "uncovered-p3_46367_3",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@19103ms); Benison and Aquaveil on CD from p3 opener.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46302_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '天顶猛击' (p3@29229ms); Benison 8s short of 30s CD.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '强力魔法' (p3@30257ms); Plenary on CD from p3 opener Lethal '境中奇焰'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46304_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '强力魔法' (p3@51728ms); Plenary 8.3s short of 60s CD.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and Lily AoE healing."
-    },
-    {
-      "id": "uncovered-p3_46312_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重猛击' (p3@125100ms) occurs 5.5s after '魔力爆发' covered by 10s Plenary Indulgence.",
-      "currentDefault": "Effectively co-covered by active Plenary Indulgence."
-    },
-    {
-      "id": "uncovered-p3_46384_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴怒波' (p3@150240ms); Temperance/Liturgy held for Lethal '境中奇焰'/'境中奇梦'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_48733_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@154522ms); Temperance/Liturgy held for Lethal mechanics.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_48733_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@162591ms); Temperance/Liturgy held for Lethal mechanics.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_13",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@196642ms); Benison 16s short of CD after p3@182.6s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_14",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@208768ms); Aquaveil and Benison held for Lethal '双重飞踢' and '魔力连击'.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '阴界波' (p3@219316ms) occurs 1.9s before Lethal '境中奇焰' covered by Temperance.",
-      "currentDefault": "Rely on co-healer mitigation and immediate Temperance window."
-    },
-    {
-      "id": "uncovered-p3_46367_15",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@219828ms); Aquaveil and Benison held for Lethal TBs at p3@236s-243s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_16",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@227882ms); Aquaveil and Benison held for Lethal TBs at p3@236s-243s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_17",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@245853ms); Benison/Aquaveil used on Lethal TBs 3s-10s earlier.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46361_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@374801ms); Plenary held 24s for '林德布鲁姆闪耀'.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46330_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Simultaneous High MultiHit '林德布鲁姆震雷' (p3@399200ms) occurs at same timestamp as '林德布鲁姆闪耀' covered by Plenary Indulgence.",
-      "currentDefault": "Effectively co-covered by Plenary Indulgence."
-    },
-    {
-      "id": "uncovered-p3_46367_37",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@462807ms); Aquaveil and Benison held for Lethal '魔力连击' and '攻击'.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_38",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@470861ms); Aquaveil and Benison held for Lethal TBs at p3@477s-484s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_39",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@473943ms); Aquaveil and Benison held for Lethal TBs at p3@477s-484s.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46367_41",
-      "kind": "uncovered-high-severity",
-      "detail": "High TankBuster '攻击' (p3@491168ms); Aquaveil and Benison on CD from Lethal TBs.",
-      "currentDefault": "Left uncovered; rely on tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

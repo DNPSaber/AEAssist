@@ -11,9 +11,11 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.HoldBurstWindow("p5-end", 6_670, 77_913);
         plan.AllowBurstWindow("p5-end", 77_913, 81_430);
 
-        plan.OnMechanic("p5-end", "p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 神圣审判（大审判转场致命AOE交策动）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Tactician (party mitigation) [intermission]")
+        plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P5-END 神圣审判（Magical/Raidwide/Lethal）· 策动 · 远敏90s团减", "[D3] P5-END Divine Judgment (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -20,13 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "FRU Ninja job timeline covering P1-P5 with downtime burst holds, Physical-only 90s Feint, 120s Shade Shift on Lethal raidwides and tankbusters, and P4 Arm's Length knockback immunity.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D1', 'D2']: 21 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/ninja.json"
+      ],
+      "metrics": {
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "watchCount": 21,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

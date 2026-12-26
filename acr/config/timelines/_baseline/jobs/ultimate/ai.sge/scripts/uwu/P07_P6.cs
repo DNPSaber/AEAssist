@@ -10,14 +10,22 @@ public sealed class P07_P6Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p6", 0, 3212);
 
-        plan.OnMechanic("p6_11137_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 以太炸弹（二运爆破高伤AOE交整体论）", "P6 Aetheroplasm (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation)")
-            .UseCommand("mit.party.holos")
-            .RetryUntilWindowEnd()
-            .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 魔导核爆（二运末尾高伤AOE交坚角清汁）", "P6 Tank Purge (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
+        plan.OnMechanic("p6", "p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔导核爆 · 坚角清汁 (Lv78+)", "[H2] Tank Purge - Kerachole (Lv78+)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
+        plan.OnMechanic("p6", "p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 魔导核爆 · 智慧之爱 (Lv100)", "[H2] Tank Purge - Philosophia (Lv100)")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd()
+            .Confirm("philosophia", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p6", "p6_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 魔导核爆 · 智慧之爱 (Lv100)", "[H1] Tank Purge - Philosophia (Lv100)")
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd()
+            .Confirm("philosophia", timeoutMs: 4000, phaseBound: true);
     }
 }

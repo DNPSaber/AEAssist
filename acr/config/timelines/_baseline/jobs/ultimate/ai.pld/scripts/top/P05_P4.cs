@@ -11,13 +11,24 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 22555, 30555);
 
         plan.OnMechanic("p4_31615_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 波动炮（一轮全团高伤AOE开武装戍卫）", "P4 Wave Cannon (Magical Raidwide / High) - Passage of Arms (party mitigation) [2 hits]")
-            .UseCommand("mit.party.passage_of_arms")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 波动炮（Magical/Raidwide/High） · 雪仇 · 错峰雪仇", "[ST] P4 Wave Cannon (Magical Raidwide / High) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
-            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 蓝屏（转P5致命全屏AOE开神圣幕帘，避免不可选中交雪仇）", "P4 Blue Screen (Magical Raidwide / Lethal) - Divine Veil (party shield)")
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 蓝屏（Magical/Raidwide/Lethal） · 雪仇 · 提前交错峰雪仇(避开45.7s不可选中)", "[MT] P4 Blue Screen (Magical Raidwide / Lethal) - Reprisal - early staggered Reprisal before untargetable")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 蓝屏（Magical/Raidwide/Lethal） · 圣光幕帘 · 错峰90s团减", "[ST] P4 Blue Screen (Magical Raidwide / Lethal) - Divine Veil - staggered 90s party mit")
             .UseCommand("mit.party.divine_veil")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
     }
 }

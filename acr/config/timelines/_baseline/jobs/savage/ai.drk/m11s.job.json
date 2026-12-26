@@ -18,75 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 m11s 阶段轴与暗黑骑士 120s/60s 爆发周期排定 11 个爆发窗口（含小爆发）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering MT,ST (47 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits). Includes tank_swap option with MT<->ST swaps on p3_46124_1 and p3_46124_2.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
         "acr/config/job-profiles/darkknight.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "修正物理/魔法团减与减伤错配（避免将暗黑布道/弃明投暗排入物理 AoE 或普攻），并按冷却排定 P1–P3 减伤监听。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 个阶段脚本（P1–P3）均已配置中文机制注释与直连单发技能确认（Confirm）。",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drk.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 47
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Physical Raidwide '重打击' (p1@55400ms); Reprisal on CD from p1_46086_1.",
-      "currentDefault": "Left uncovered; consider co-tank Reprisal or healer mitigation."
-    },
-    {
-      "id": "uncovered-p1_46109_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Physical Raidwide '重斩波' (p1@55800ms).",
-      "currentDefault": "Left uncovered; consider co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Physical Raidwide '重打击' (p2@24271ms).",
-      "currentDefault": "Left uncovered; consider co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_47082_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Physical Raidwide '统治的战舞' (p2@69851ms).",
-      "currentDefault": "Left uncovered; consider co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Physical Raidwide '重打击' (p2@129177ms); Reprisal held for p3_46122_1.",
-      "currentDefault": "Left uncovered; consider co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Physical Raidwide '重打击' (p2@139622ms).",
-      "currentDefault": "Left uncovered; consider co-tank/healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46086_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Physical Raidwide '天顶的主宰' (p3@293600ms); Reprisal on CD from p3_46086_1.",
-      "currentDefault": "Left uncovered; coordinate co-tank Reprisal."
-    }
-  ]
+  "unresolved": []
 }

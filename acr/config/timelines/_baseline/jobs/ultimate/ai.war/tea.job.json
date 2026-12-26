@@ -33,48 +33,30 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Refined 50 mitigation/utility watches across 7 phases for Lv80 TEA (added shake_it_off on p6_18580_2 Lethal Raidwide, polished Chinese notes, added .Confirm actionKey checks on targetable single-cast commands).",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering MT,ST (86 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes. Includes tank_swap-gated callbacks (11 provoke/shirk watches).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 86,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "swapWatchCount": 11
+      }
     },
     {
       "kind": "script-scaffold",
-      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Warrior covering 7 phases.",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Warrior covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_19074_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '圣炎' (p3@32621ms); co-tank handles second target while bloodwhetting/holmgang covers 19072_1.",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_19074_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '圣炎' (p4@82048ms); co-tank handles second target.",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_19075_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '百万神圣' (p4@152244ms); reprisal 15s duration from p4_19075_1 covers both hits.",
-      "currentDefault": "Left uncovered; reprisal carryover from p4_19075_1."
-    },
-    {
-      "id": "uncovered-p6_18577_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '诛罚' (p6@254067ms); covered by bloodwhetting 8s duration from p6_18579_3.",
-      "currentDefault": "Left uncovered; bloodwhetting carryover."
-    }
-  ]
+  "unresolved": []
 }

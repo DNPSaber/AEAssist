@@ -12,11 +12,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 · 物理全屏致命 → 守卫之桑巴", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Shield Samba (party mitigation)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 天顶的主宰 · 守卫之桑巴", "[D3] P1 Crown of Arcadia - Shield Samba (party mit)")
             .UseCommand("mit.party.shield_samba")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("重打击 · 物理全屏高伤 → 治疗之华尔兹", "P1 Heavy Weight (Physical Raidwide / High) - Curing Waltz (party heal)")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 重打击 · 治疗之华尔兹", "[D3] P1 Heavy Weight - Curing Waltz")
             .UseCommand("mit.party.curing_waltz")
             .RetryUntilWindowEnd()
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);

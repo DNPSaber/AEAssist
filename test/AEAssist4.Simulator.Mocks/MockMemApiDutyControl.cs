@@ -9,6 +9,11 @@ namespace AEAssist4.Simulator.Mocks;
 /// </summary>
 public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiDutyControl
 {
+    /// <summary>模拟游戏表中已确认的练级迷宫编号。</summary>
+    public HashSet<uint> LevelingDungeons { get; } = [];
+
+    public bool IsLevelingDungeon(uint contentFinderConditionId) => LevelingDungeons.Contains(contentFinderConditionId);
+
     private readonly List<PendingLootItem> _pendingLoot = [];
     private readonly List<(int Index, LootRollAction Action)> _lootRolls = [];
     private byte[] _queuedTrustMembers = [];

@@ -65,6 +65,7 @@ public sealed class GunbreakerPackageEntry : IRoutinePackage, ICombatRoutinePack
             .Command("mit.ally.aurora", GunbreakerCommands.MitAllyAurora, GunbreakerCommands.SpecMitAllyAurora)
             .Command("util.anti_kb", GunbreakerCommands.UtilAntiKb, GunbreakerCommands.SpecUtilAntiKb)
             .Command("util.interrupt", GunbreakerCommands.UtilInterrupt, GunbreakerCommands.SpecUtilInterrupt)
+            .Command("util.provoke", GunbreakerCommands.UtilProvoke, GunbreakerCommands.SpecUtilProvoke)
             .Mitigation(GunbreakerDefense.Mitigation)
             .TankBusterMitigation(
                 (frame, context, request) => GunbreakerDefense.TankBusterMitigation(frame, context, request, _timeline),

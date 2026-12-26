@@ -28,6 +28,7 @@ internal static class Program
     private static readonly HashSet<string> EncounterSampleBooleanFlags = new(StringComparer.Ordinal) { "resample" };
     private static readonly HashSet<string> SyncEncounterBooleanFlags = new(StringComparer.Ordinal) { "dry-run" };
     private static readonly HashSet<string> EnrichEncounterBooleanFlags = new(StringComparer.Ordinal) { "write" };
+    private static readonly HashSet<string> ValidateBooleanFlags = new(StringComparer.Ordinal) { "fast" };
 
     private const string Usage = """
         usage:
@@ -43,7 +44,7 @@ internal static class Program
           AEAssist4.Timeline.Validator audit-acr --job <job> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--scenario free-390|m1s] [--horizon-sec 150] [--beam-width 96] [--potion true|false] [--grid] [--grid-suite <default|stress|all>] [--workers <N>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
           AEAssist4.Timeline.Validator eval-worker --job <job> --acr-dir <dir> --suite <fast|full|grid-full|stress> [--schedules-dir <dir>] [--fflogs-dir <dir>] [--tuning-json <path>] [--residual-json <path>] [--setting <key>=<value>] [--out <path.json>]
           AEAssist4.Timeline.Validator optimize-acr --job <job> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
-          AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--json <report.json>]
+          AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--fast] [--json <report.json>]
           AEAssist4.Timeline.Validator replay-encounter --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator replay-simulator --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--step-ms <100>] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
@@ -1628,7 +1629,7 @@ internal static class Program
 
     private static int RunValidateSubcommand(string[] args)
     {
-        if (!TryParseOptions(args, out var opts, out var err))
+        if (!TryParseOptions(args, out var opts, out var err, ValidateBooleanFlags))
         {
             Console.Error.WriteLine(err);
             return 2;
@@ -1679,6 +1680,7 @@ internal static class Program
         opts.TryGetValue("acr-dir", out var acrDir);
         opts.TryGetValue("profile", out var profile);
         opts.TryGetValue("json", out var jsonPath);
+        var fastSimulation = opts.ContainsKey("fast");
 
         try
         {
@@ -1691,6 +1693,7 @@ internal static class Program
                 AcrDirectory = acrDir,
                 ProfileNameOrPath = profile,
                 JsonReportPath = jsonPath,
+                FastSimulation = fastSimulation,
             });
 
             foreach (var f in report.Findings)

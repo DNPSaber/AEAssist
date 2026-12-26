@@ -19,39 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 phase-local burst entries (4 minor, with p2->p3 split at 03:05..03:13) and 0 downtime overlaps.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/viper.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 4 Physical mit.party.feint and 2 util.anti_kb watches across p1-p4 with action confirmation and zero CD conflicts.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/viper.json",
-        "Output/Release/ACR/ViperAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase script(s) under TimelineScripts.M10S.Viper covering 4 phase(s).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
+      ],
+      "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-cooldown-and-magical",
-      "kind": "kit-limitation",
-      "detail": "Remaining Raidwides/Magical TBs and closely spaced Physical hits/KBs occur while feint (90s) or arms-length (120s) is on cooldown or are Magical.",
-      "currentDefault": "Left for co-tank invulns, caster Addle, tank Reprisal, and healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

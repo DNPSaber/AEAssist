@@ -107,12 +107,36 @@ public static partial class DutyDataValidator
 
     /// <summary>Runs full strict offline validation on <paramref name="rootDir"/>.</summary>
     public static DutyDataValidationReport ValidateDirectory(string rootDir, string? scriptCacheDir = null, bool bypassScriptCache = false)
+        => ValidateDirectory(rootDir, scriptCacheDir, bypassScriptCache, dutyFilter: null);
+
+    /// <summary>
+    /// Runs strict offline validation on <paramref name="rootDir"/>. When <paramref name="dutyFilter"/>
+    /// is non-empty, only matching duty keys (and their strategies, waymarks, flows, and scripts) are validated.
+    /// </summary>
+    public static DutyDataValidationReport ValidateDirectory(
+        string rootDir,
+        string? scriptCacheDir,
+        bool bypassScriptCache,
+        IReadOnlyCollection<string>? dutyFilter)
     {
         var report = new DutyDataValidationReport();
         if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
         {
             report.Errors.Add($"Data directory not found: {rootDir}");
             return report;
+        }
+
+        HashSet<string>? filterSet = null;
+        if (dutyFilter is { Count: > 0 })
+        {
+            filterSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in dutyFilter)
+            {
+                if (!string.IsNullOrWhiteSpace(raw))
+                    filterSet.Add(raw.Trim());
+            }
+            if (filterSet.Count == 0)
+                filterSet = null;
         }
 
         var fullRoot = Path.GetFullPath(rootDir);
@@ -162,6 +186,8 @@ public static partial class DutyDataValidator
         var seenManifestCfc = new HashSet<uint>();
         var manifestByKey = new Dictionary<string, DutyManifestEntry>(StringComparer.OrdinalIgnoreCase);
         var manifestByScriptDir = new Dictionary<string, DutyManifestEntry>(StringComparer.OrdinalIgnoreCase);
+        var matchedTerritories = filterSet is not null ? new HashSet<uint>() : null;
+        var matchedKeys = filterSet is not null ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
 
         foreach (var entry in manifest.Entries)
         {
@@ -184,6 +210,14 @@ public static partial class DutyDataValidator
 
             if (entry.ContentFinderConditionId != 0u && !seenManifestCfc.Add(entry.ContentFinderConditionId))
                 report.Errors.Add($"Duplicate manifest contentFinderConditionId: {entry.ContentFinderConditionId} ({entry.DutyKey})");
+
+            var isSelected = filterSet is null || filterSet.Contains(entry.DutyKey);
+            if (!isSelected)
+                continue;
+
+            matchedKeys?.Add(entry.DutyKey);
+            if (entry.TerritoryId != 0u)
+                matchedTerritories?.Add(entry.TerritoryId);
 
             if (!metaByKey.TryGetValue(entry.DutyKey, out var meta))
             {
@@ -212,18 +246,31 @@ public static partial class DutyDataValidator
                 ValidateWaymarksFile(fullRoot, entry, meta, stratIds, report);
         }
 
-        // Reverse parity: every duty in duties.json must be indexed in manifest.json.
-        foreach (var d in dutiesDoc.Duties)
+        if (filterSet is not null && matchedKeys is not null)
         {
-            if (!string.IsNullOrWhiteSpace(d.DutyKey) && !seenManifestKeys.Contains(d.DutyKey))
-                report.Errors.Add($"[{d.DutyKey}] Metadata entry missing in manifest.json.");
+            var unknownKeys = filterSet.Where(k => !matchedKeys.Contains(k)).OrderBy(static k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (unknownKeys.Length > 0)
+                report.Errors.Add($"[validate] Unknown --duty key(s) not found in manifest.json: {string.Join(", ", unknownKeys)}");
+            report.DutyCount = matchedKeys.Count;
+            if (matchedKeys.Count == 0)
+                return report;
+        }
+        else
+        {
+            // Reverse parity: every duty in duties.json must be indexed in manifest.json.
+            foreach (var d in dutiesDoc.Duties)
+            {
+                if (!string.IsNullOrWhiteSpace(d.DutyKey) && !seenManifestKeys.Contains(d.DutyKey))
+                    report.Errors.Add($"[{d.DutyKey}] Metadata entry missing in manifest.json.");
+            }
         }
 
-        var referencedFlowScripts = ValidateFlows(fullRoot, Path.Combine(fullRoot, "flows"), metaByTerr, report);
-        RejectLegacyFactsArtifacts(fullRoot, report);
+        var referencedFlowScripts = ValidateFlows(fullRoot, Path.Combine(fullRoot, "flows"), metaByTerr, matchedTerritories, report);
+        if (filterSet is null)
+            RejectLegacyFactsArtifacts(fullRoot, report);
         var resolvedCacheDir = ResolveDefaultCacheDir(fullRoot, scriptCacheDir);
-        ValidateEncounterScriptsRoslyn(Path.Combine(fullRoot, "scripts"), manifestByScriptDir, manifestByKey, resolvedCacheDir, bypassScriptCache, report);
-        ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, report);
+        ValidateEncounterScriptsRoslyn(Path.Combine(fullRoot, "scripts"), manifestByScriptDir, manifestByKey, matchedKeys, resolvedCacheDir, bypassScriptCache, report);
+        ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, filterSet is not null, report);
 
         return report;
     }
@@ -448,6 +495,7 @@ public static partial class DutyDataValidator
         string rootDir,
         string flowsDir,
         Dictionary<uint, DutyMetadataEntry> metaByTerr,
+        HashSet<uint>? territoryFilter,
         DutyDataValidationReport report)
     {
         var referencedScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -460,13 +508,25 @@ public static partial class DutyDataValidator
         var flowScriptsDir = Path.Combine(rootDir, "flow-scripts");
         foreach (var file in files)
         {
-            report.FlowFileCount++;
             var fileName = Path.GetFileName(file);
+            const string suffix = ".flow.json";
+            if (territoryFilter is not null
+                && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                && uint.TryParse(fileName.AsSpan(0, fileName.Length - suffix.Length), out var quickTerrId)
+                && !territoryFilter.Contains(quickTerrId))
+            {
+                continue;
+            }
+
             var doc = TryDeserialize(file, DutyFlowJsonContext.Default.DutyFlowDocument, $"flow:{fileName}", report);
             if (doc is null)
                 continue;
 
-            const string suffix = ".flow.json";
+            if (territoryFilter is not null && !territoryFilter.Contains(doc.TerritoryId))
+                continue;
+
+            report.FlowFileCount++;
+
             if (fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
                 && uint.TryParse(fileName.AsSpan(0, fileName.Length - suffix.Length), out var fileTerrId)
                 && doc.TerritoryId != fileTerrId)
@@ -520,6 +580,7 @@ public static partial class DutyDataValidator
         string scriptsDir,
         Dictionary<string, DutyManifestEntry> manifestByScriptDir,
         Dictionary<string, DutyManifestEntry> manifestByKey,
+        HashSet<string>? dutyKeyFilter,
         string cacheDir,
         bool bypassCache,
         DutyDataValidationReport report)
@@ -534,6 +595,15 @@ public static partial class DutyDataValidator
         var totalFiles = 0;
         foreach (var dir in subDirs)
         {
+            var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+            var groupKey = Path.GetFileName(dir);
+            if (dutyKeyFilter is not null
+                && !manifestByScriptDir.ContainsKey(fullDir)
+                && !dutyKeyFilter.Contains(groupKey))
+            {
+                continue;
+            }
+
             var csFiles = Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories);
             if (csFiles.Length == 0)
                 continue;
@@ -542,8 +612,7 @@ public static partial class DutyDataValidator
                 var byName = StringComparer.Ordinal.Compare(Path.GetFileName(a), Path.GetFileName(b));
                 return byName != 0 ? byName : StringComparer.Ordinal.Compare(a, b);
             });
-            var groupKey = Path.GetFileName(dir);
-            groups.Add((groupKey, Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)), csFiles));
+            groups.Add((groupKey, fullDir, csFiles));
             totalFiles += csFiles.Length;
         }
 
@@ -695,10 +764,23 @@ public static partial class DutyDataValidator
         report.Warnings.AddRange(sortedWarnings);
     }
 
-    private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, DutyDataValidationReport report)
+    private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, bool onlyReferenced, DutyDataValidationReport report)
     {
         if (!Directory.Exists(flowScriptsDir))
             return;
+
+        if (onlyReferenced)
+        {
+            if (referencedScripts.Count == 0)
+                return;
+            foreach (var rel in referencedScripts.OrderBy(static r => r, StringComparer.OrdinalIgnoreCase))
+            {
+                var full = TryResolveContainedPath(flowScriptsDir, rel);
+                if (full is not null && File.Exists(full))
+                    ValidateSingleScriptPreScan(flowScriptsDir, full, report);
+            }
+            return;
+        }
 
         var files = ValidateScriptsPreScan(flowScriptsDir, report);
         foreach (var file in files)
@@ -718,39 +800,42 @@ public static partial class DutyDataValidator
         Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in files)
-        {
-            report.ScriptFileCount++;
-            string raw;
-            try
-            {
-                raw = File.ReadAllText(file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                var errName = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
-                report.Errors.Add($"[script:{errName}] Failed to read file: {ex.Message}");
-                continue;
-            }
-
-            var name = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
-            var stripped = StripCommentsAndLiterals(raw);
-            var compact = CollapseDotWhitespace(stripped);
-
-            foreach (var token in ForbiddenScriptNamespacesAndTypes)
-            {
-                if (ContainsTokenBoundary(compact, token))
-                    report.Errors.Add($"[script:{name}] Forbidden token '{token}' found.");
-            }
-
-            for (var i = 0; i < ForbiddenScriptPatterns.Length; i++)
-            {
-                var match = ForbiddenScriptPatterns[i].Match(stripped);
-                if (match.Success)
-                    report.Errors.Add($"[script:{name}] Forbidden syntax '{match.Value.Trim()}' found.");
-            }
-        }
+            ValidateSingleScriptPreScan(scriptsDir, file, report);
 
         return files;
+    }
+
+    private static void ValidateSingleScriptPreScan(string scriptsDir, string file, DutyDataValidationReport report)
+    {
+        report.ScriptFileCount++;
+        string raw;
+        try
+        {
+            raw = File.ReadAllText(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var errName = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
+            report.Errors.Add($"[script:{errName}] Failed to read file: {ex.Message}");
+            return;
+        }
+
+        var name = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
+        var stripped = StripCommentsAndLiterals(raw);
+        var compact = CollapseDotWhitespace(stripped);
+
+        foreach (var token in ForbiddenScriptNamespacesAndTypes)
+        {
+            if (ContainsTokenBoundary(compact, token))
+                report.Errors.Add($"[script:{name}] Forbidden token '{token}' found.");
+        }
+
+        for (var i = 0; i < ForbiddenScriptPatterns.Length; i++)
+        {
+            var match = ForbiddenScriptPatterns[i].Match(stripped);
+            if (match.Success)
+                report.Errors.Add($"[script:{name}] Forbidden syntax '{match.Value.Trim()}' found.");
+        }
     }
 
     private static bool ContainsTokenBoundary(string text, string token)

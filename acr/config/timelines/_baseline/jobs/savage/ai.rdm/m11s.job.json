@@ -18,57 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 大爆发与 60s 小爆发周期在 P1–P3 编排 11 个允许爆发窗口（无停手冲突）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "跨 P2–P3 编排 8 个纯魔法全团减伤监听（昏乱/抗死），移除与魔法伤害限制冲突的物理事件绑定，覆盖全部可覆盖的魔法高危/致命机制。",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D4 (8 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
         "acr/config/job-profiles/redmage.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "按阶段拆分为 3 个静态可分析 C# 脚本（P01_P1–P03_P3），无闭包含 lambda。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/redmage.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46086_1",
-      "kind": "physical-raidwide-not-in-profile",
-      "detail": "P1 天顶的主宰 (p1@5929ms) 与重打击/重斩波均为物理AOE，redmage.json 仅声明魔法减伤。",
-      "currentDefault": "留给双坦/近战牵制或物理团减覆盖。"
-    },
-    {
-      "id": "uncovered-p2_46086_1",
-      "kind": "physical-raidwide-not-in-profile",
-      "detail": "P2 天顶的主宰、重打击与统治的战舞为物理AOE，redmage.json 仅声明魔法减伤。",
-      "currentDefault": "留给双坦/近战牵制或物理团减覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46138_3",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 大火第3/4段 (p3@95901ms, p3@105906ms) 期间昏乱与抗死均处于冷却。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 王者陨石震 (p3@212215ms) 距离随后的致命重陨石仅 10.5s，抗死优先保留给重陨石 (Lethal)。",
-      "currentDefault": "留给双治疗/坦克减伤覆盖。"
-    }
-  ]
+  "unresolved": []
 }

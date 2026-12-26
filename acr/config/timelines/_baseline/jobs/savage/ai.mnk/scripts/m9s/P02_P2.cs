@@ -9,6 +9,5 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.Phases("p2");
 
         plan.AllowBurstWindow("p2", 60866, 80866);
-
     }
 }

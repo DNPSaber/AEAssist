@@ -33,37 +33,20 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 53 mitigation watches across 9 phases using Temperance, Plenary Indulgence, Aquaveil, Divine Benison, and Surecast with L3 cooldown verification.",
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full H1/H2 Pos-based branches with targeted mit.ally.* (mt/st) and staggered AoE mitigation across P1-P7 (Lv100 caveats noted for seraphism/philosophia). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/whitemage.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 8 phase scripts under TimelineScripts.Dsr.WhiteMage covering all 9 encounter phases.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p5_25541_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '阿斯卡隆之威' (p5@74688ms); Benison/Aquaveil on cooldown from p5_25543_1/p5_27530_1.",
-      "currentDefault": "Left uncovered; rely on second Benison charge or tank invuln."
-    },
-    {
-      "id": "uncovered-p7_28064_16",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '三剑一体' (p7@204716ms); Benison used on p7_28064_15.",
-      "currentDefault": "Left uncovered; rely on second Benison charge or tank invuln."
-    }
-  ]
+  "unresolved": []
 }

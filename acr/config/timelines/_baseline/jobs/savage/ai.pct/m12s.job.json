@@ -18,43 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows (9 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/pictomancer.json"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 mitigation watches (8 Addle, 6 Tempera Grassa, 1 Surecast anti-KB) across 3 phases covering all Lethal Raidwides in P3 and preserving CD across both p1->p2->p3 and direct p1->p3 transitions.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D4 Magical Addle + extras, zero personal mit on TankBusters); 15 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 15,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_47545_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Raidwide '细胞轰炸' (p1@98160ms) occurs 9s after Lethal '细胞轰炸' and 10s before Lethal '补天之手'; covered partly by 15s Addle or co-healer mitigation.",
-      "currentDefault": "Left to co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_44489_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '喋血' (p2@162076ms) occurs while Addle is on CD from '喋血' #1 and Tempera Grassa is saved for P3 opening '境中奇焰'.",
-      "currentDefault": "Left to co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Raidwide '强力魔法' (p3@30257ms) occurs while Addle recovers from P2 '喋血'.",
-      "currentDefault": "Left to co-healer/co-tank mitigation."
-    }
-  ]
+  "unresolved": []
 }

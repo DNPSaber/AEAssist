@@ -20,51 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 allowed burst windows and 1 downtime hold (p3@28344..34163ms) aligned to 120s Divination cycle with zero downtime overlap.",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 31 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/astrologian.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 25 mitigation watches across p1..p5 using L5-verified instant oGCD commands (exaltation, celestial_intersection 2-charge, collective_unconscious, neutral_sect, anti_kb), resolving all P5 Lethal/High TankBusters and branch-p2-opt1 entry offset.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/astrologian.json",
-        "Output/Release/ACR/AstrologianAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 5 phase scripts (TimelineScripts.Ex74.Astrologian) with Chinese notes, verified single-cast Confirm() checks, and zero L1-L5 errors/warnings.",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.ast.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 31,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '超增压抽雾' (p1@33999ms) left uncovered: util.anti_kb (120s CD) is on cooldown after p1_45670_1 (p1@14968ms).",
-      "currentDefault": "Handle knockback positioning manually or via co-healer/party utility."
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '雷转质射线' (p3@7293ms) left uncovered: util.anti_kb (120s CD) is still on cooldown from p1_45670_1.",
-      "currentDefault": "Handle knockback positioning manually."
-    },
-    {
-      "id": "uncovered-p3_45699_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '冲击波' (p3@152528ms) left uncovered: collective_unconscious is on CD from Lethal p3_45645_1 and neutral_sect is reserved for p4_45707_1; macrocosmos/earthly_star are avoided to prevent L5 auto-rotation conflict.",
-      "currentDefault": "Rely on co-healer / tank party mitigation or natural HoT recovery before p4."
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

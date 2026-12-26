@@ -24,17 +24,20 @@ internal static class SageCommands
         "Cast Philosophia to boost healing magic and grant party Eudaimonia healing.",
         "mit.party.philosophia");
 
-    public static readonly CommandSpec SpecTaurochole = AcrCommonCommands.MitigationSpec(
-        "Cast Taurochole on target ally (or lowest HP tank) for single-target heal and 10% mitigation.",
-        "mit.ally.taurochole");
+    public static readonly CommandSpec SpecTaurochole = AcrCommonCommands.AllyMitigationSpec(
+        "Cast Taurochole on the explicit party target, boss target, or specified target mode.",
+        "mit.ally.taurochole",
+        tankDefaultCoTank: false);
 
-    public static readonly CommandSpec SpecHaima = AcrCommonCommands.MitigationSpec(
-        "Cast Haima on target ally (or lowest HP tank) for multi-stack single-target barrier.",
-        "mit.ally.haima");
+    public static readonly CommandSpec SpecHaima = AcrCommonCommands.AllyMitigationSpec(
+        "Cast Haima on the explicit party target, boss target, or specified target mode.",
+        "mit.ally.haima",
+        tankDefaultCoTank: false);
 
-    public static readonly CommandSpec SpecKrasis = AcrCommonCommands.MitigationSpec(
-        "Cast Krasis on target ally (or lowest HP tank) to increase healing received by 20%.",
-        "mit.ally.krasis");
+    public static readonly CommandSpec SpecKrasis = AcrCommonCommands.AllyMitigationSpec(
+        "Cast Krasis on the explicit party target, boss target, or specified target mode.",
+        "mit.ally.krasis",
+        tankDefaultCoTank: false);
 
     public static readonly CommandSpec SpecAntiKb = AcrCommonCommands.UtilitySpec(
         "Cast Surecast for knockback and draw-in immunity.",
@@ -53,13 +56,13 @@ internal static class SageCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, Philosophia, JobId.Sage);
 
     public static NamedCommandResult MitAllyTaurochole(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Taurochole, HealRange, JobId.Sage, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Taurochole, HealRange, JobId.Sage, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult MitAllyHaima(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Haima, HealRange, JobId.Sage, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Haima, HealRange, JobId.Sage, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult MitAllyKrasis(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, Krasis, HealRange, JobId.Sage, preferTankAndSelfFallback: true);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, Krasis, HealRange, JobId.Sage, preferTankAndSelfFallback: true, context: context);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, Surecast, JobId.Sage);

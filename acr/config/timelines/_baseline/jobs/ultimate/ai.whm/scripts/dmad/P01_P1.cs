@@ -4,6 +4,8 @@ namespace TimelineScripts.Dmad.WhiteMage;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey LiturgyKey = new("liturgy-of-the-bell");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p1");
@@ -12,42 +14,109 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 140000);
 
         plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡1（致命死刑交水流幕）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 水流幕(MT) · 单减MT", "[H1] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Aquaveil [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 水流幕(ST) · 单减ST", "[H2] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Aquaveil [target=st] - spot mit ST")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_50401_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡1（致命死刑交神祝祷）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_50401_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆炸（致命多段AOE交节制）", "P1 Explosion (Magical Multi-Hit / Lethal) - Temperance (party mitigation & healing boost) [4 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 爆炸（Magical/MultiHit/Lethal）· 节制", "[H1] P1 Explosion (Magical MultiHit / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 制裁之光1（致命全屏AOE交全大赦）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+
+        plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 爆炸（Magical/MultiHit/Lethal）· 全大赦", "[H2] P1 Explosion (Magical MultiHit / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 超驱动1（致命死刑交神祝祷）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.benison")
             .RetryUntilWindowEnd()
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡2（致命死刑交水流幕）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_50401_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡2（致命死刑交神祝祷）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 制裁之光2（致命全屏AOE交全大赦）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 制裁之光（Magical/Raidwide/Lethal）· 全大赦", "[H1] P1 Light of Judgment (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 制裁之光（Magical/Raidwide/Lethal）· 节制", "[H2] P1 Light of Judgment (Magical Raidwide / Lethal) - Temperance")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd()
+            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 超驱动（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P1 Hyperdrive (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 超驱动（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P1 Hyperdrive (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 水流幕(MT) · 单减MT", "[H1] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Aquaveil [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 恶狠狠毁荡（Magical/TankBuster/Lethal）· 水流幕(ST) · 单减ST", "[H2] P1 Revolting Ruin III (Magical TankBuster / Lethal) - Aquaveil [target=st] - spot mit ST")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 制裁之光（Magical/Raidwide/Lethal）· 全大赦", "[H1] P1 Light of Judgment (Magical Raidwide / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 制裁之光（Magical/Raidwide/Lethal）· 礼仪之铃", "[H2] P1 Light of Judgment (Magical Raidwide / Lethal) - Liturgy of the Bell")
+            .Run(TryLiturgy);
+
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 超驱动2（致命死刑交神祝祷）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 超驱动（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P1 Hyperdrive (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 超驱动（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P1 Hyperdrive (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, LiturgyKey))
+            ctx.InvokeCommand("mit.party.liturgy");
     }
 }

@@ -19,69 +19,29 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 allowed burst windows across p1-p4 (cycle=120000ms, minorCycle=60000ms, zero downtime overlaps).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.smn) to full Pos-based schedule covering [D4] (9 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/summoner.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 9,
+        "positions": [
+          "D4"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 9 confirmed mitigation watches across p1/p3/p4 (mit.party.addle x4, mit.self.radiant_aegis x5) with positive CD margins and 30s/15s duration coverage across clustered Raidwide/MultiHit sequences.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts under TimelineScripts.Ex75.Summoner covering p1-p4 with .Confirm(..., timeoutMs: 4000, phaseBound: true).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_50049_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Lethal Magical Raidwide '流星雨' (p1@136673ms, impact 141674ms): covered by p1_50044_1 addle (15s duration from 131498ms) and p1_50035_1 radiant_aegis (30s duration from 112269ms).",
-      "currentDefault": "Covered by preceding watches' active buff/debuff durations."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '暗影神圣' (p3@66467ms, impact 72443ms): radiant_aegis prioritized on Lethal Raidwide p3_49984_1 (88730ms) to avoid 5m Demi-summon window conflict.",
-      "currentDefault": "Handled by co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '零次元' (p3@99527ms): covered by p3_49984_1 radiant_aegis (30s duration from 86230ms).",
-      "currentDefault": "Covered by p3_49984_1 radiant_aegis duration."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical MultiHit '爆炸' (p3@147760ms): addle spent on p3_50042_1; radiant_aegis scheduled on second hit p3_50006_2 (154482ms, +5.8s CD margin) covering through p3_49972_2.",
-      "currentDefault": "Handled by co-party mitigation; p3_50006_2 radiant_aegis covers follow-up hits."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "uncovered-high-severity",
-      "detail": "High Magical Raidwide '至高无上' (p3@165543ms, impact 170536ms): covered by p3_50006_2 radiant_aegis (30s duration from 151982ms).",
-      "currentDefault": "Covered by p3_50006_2 radiant_aegis duration."
-    },
-    {
-      "id": "uncovered-tankbusters",
-      "kind": "uncovered-high-severity",
-      "detail": "Tank-targeted High Magical TankBusters (p1_49937_1/2, p1_50007_1/2).",
-      "currentDefault": "Handled by tank cooldowns; Summoner personal barrier prioritized for Raidwide/MultiHit."
-    }
-  ]
+  "unresolved": []
 }

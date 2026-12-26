@@ -8,15 +8,48 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.OnMechanic("p3_18529_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 重罚神判（时间停止后高伤死刑开战栗抬血线）", "P3 Plaint of Severity (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.self.thrill")
-            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 神罚射线（Magical/TankBuster/Lethal）· 铁壁 · 可选无敌连吃神罚+圣炎", "[MT] P3 Chastening Heat (Magical TankBuster / Lethal) - Rampart - optional invuln for Chastening+Divine Spear")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 神罚射线（多段致命死刑开原初的勇猛）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 神罚射线（Magical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援副T", "[MT] P3 Chastening Heat (Magical TankBuster / Lethal) - Nascent Flash [target=cotank] - support co-tank")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P3 神罚射线（Magical/TankBuster/Lethal）· 退避 · 换T退避给ST（受 tank_swap 控制）", "[MT] P3 Chastening Heat (Magical TankBuster / Lethal) - Shirk - tank swap Shirk to ST (gated by tank_swap)")
+            .Run(TrySwapShirk);
+
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 神罚射线（Magical/TankBuster/Lethal）· 挑衅 · 换T挑衅（full-swap，受 tank_swap 控制）", "[ST] P3 Chastening Heat (Magical TankBuster / Lethal) - Provoke - tank swap Provoke (full-swap; gated by tank_swap)")
+            .Run(TrySwapProvoke);
+
+        plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P3 神罚射线（Magical/TankBuster/Lethal）· 原初的血气 · 可选无敌连吃神罚+圣炎 · Lv80为原初的直觉", "[ST] P3 Chastening Heat (Magical TankBuster / Lethal) - Bloodwhetting - optional invuln for Chastening+Divine Spear - Lv80: Raw Intuition")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+    }
 
+    private static void TrySwapProvoke(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("util.provoke");
+    }
+
+    private static void TrySwapShirk(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!ctx.GetOptionEquals("tank_swap", "on"))
+            return;
+        ctx.InvokeCommand("ShirkOtherTank");
     }
 }

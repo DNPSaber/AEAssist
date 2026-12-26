@@ -19,64 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按武士 60s 小爆发 / 120s 大爆发与 0/6 分钟药水节奏排布 10 个允许爆发窗口，零停手重叠。",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.sam) to full Pos-based schedule covering [D1, D2] (8 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "恩欧歼殛战全部全屏/多段/死刑事件均为魔法伤害，依能力档案不排布仅物理生效的牵制；天眼通优先覆盖 P1/P3 致命与高危全屏、多段及关键死刑，所有直接指令均配置单次施法确认。",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "4 个分阶段 C# 脚本（TimelineScripts.Ex75.Samurai）覆盖 p1-p4 全阶段。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_49937_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 第二次死刑攻击 (p1_49937_2, High Magical TankBuster @ 17911ms) 后 13.6s 即为致命全屏回归重波动 (31549ms)，天眼通优先保留给全屏。",
-      "currentDefault": "死刑由坦克换嘲与治疗减伤处理。"
-    },
-    {
-      "id": "uncovered-p1_50007_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 第二次强爆炸 (p1_50007_2, High Magical TankBuster @ 101075ms) 距离第一次强爆炸 (94748ms) 仅 6.3s，天眼通仍在 15s 冷却中。",
-      "currentDefault": "由坦克与治疗减伤覆盖第二段。"
-    },
-    {
-      "id": "uncovered-p1_50044_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 深度冻结 (p1_50044_1, Lethal Magical Raidwide @ 128524ms/impact 134498ms) 位于集束波动 (123269ms) 与流星雨 (141674ms) 之间，天眼通按 15s CD 覆盖集束波动与流星雨。",
-      "currentDefault": "深度冻结依赖团队魔减（牵制仅物理生效）。"
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 零次元 (p3_50048_1, High Magical MultiHit @ 99527ms) 距离回归重波动 (88730ms) 约 10.8s，天眼通仍在冷却中。",
-      "currentDefault": "依赖团队魔减与治疗抬血。"
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 第二次爆炸 (p3_50006_2, High Magical MultiHit @ 154482ms) 距离第一次爆炸 (147760ms) 仅 6.7s，天眼通仍在冷却中。",
-      "currentDefault": "依赖团队减伤与治疗抬血。"
-    }
-  ]
+  "unresolved": []
 }

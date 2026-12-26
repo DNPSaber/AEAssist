@@ -12,13 +12,15 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 92805, 112805);
 
         plan.OnMechanic("p2_18487_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光子炮（全员1血判定前后交昏乱减伤）", "P2 Photon (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [8 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P2 光子炮（Magical/MultiHit/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P2 Photon (Magical MultiHit / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_18496_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 二次冲击波（传毒水雷期间AOE交抗魔振奋）", "P2 Crashing Wave (Magical Raidwide / High) - Magick Barrier (party magic mitigation & heal boost)")
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P2 龙卷风（Magical/Raidwide/High）· 抗死 · Lv86技能，Lv80同步不可用", "[D4] P2 Whirlwind (Magical Raidwide / High) - Magick Barrier - Lv86 skill, N/A synced Lv80")
             .UseCommand("mit.party.magick_barrier")
             .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);

@@ -63,6 +63,7 @@ public sealed class WarriorPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .Command("mit.ally.nascent_flash", WarriorCommands.MitAllyNascentFlash, WarriorCommands.SpecMitAllyNascentFlash)
             .Command("util.anti_kb", WarriorCommands.UtilAntiKb, WarriorCommands.SpecUtilAntiKb)
             .Command("util.interrupt", WarriorCommands.UtilInterrupt, WarriorCommands.SpecUtilInterrupt)
+            .Command("util.provoke", WarriorCommands.UtilProvoke, WarriorCommands.SpecUtilProvoke)
             .Mitigation(WarriorDefense.Mitigation)
             .TankBusterMitigation(
                 (frame, context, request) => WarriorDefense.TankBusterMitigation(frame, context, request, _timeline),

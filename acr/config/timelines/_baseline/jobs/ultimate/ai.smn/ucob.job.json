@@ -22,13 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-refinement",
-      "claim": "UCOB Summoner (ai.smn) P1-P5 schedule with 90s Addle, 60s 2-charge Radiant Aegis, 120s Surecast, 4s phase-bound confirmations, and targetable-guarded P3 Gigaflare Addle watches.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.smn ucob timeline to 8-position Pos-based plan (19 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/summoner.json",
-        "Output/Release/ACR/SummonerAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 19
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

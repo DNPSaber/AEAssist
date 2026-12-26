@@ -20,57 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-schedule",
-      "claim": "对 ex74 (格莱杨拉波尔歼殛战) 5 个阶段与分支路径进行爆发对齐与无敌/不可选中窗口避让。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 48 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
+        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "burst-schedule",
-      "claim": "规划 11 个允许爆发窗口与 1 个 P3 不可选中停手窗 (cycle=120000ms, minorCycle=60000ms)。",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "在 5 个阶段配置 35 条减伤/防击退监听，修正魔法/物理伤害类型匹配，使用伪装覆盖 P5 脱轨捶打高伤死刑，并完成 L5 全轨迹确认验证。",
-      "sources": [
-        "acr/config/job-profiles/gunbreaker.json",
-        "Output/Release/ACR/GunbreakerAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.gnb.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 48,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 00:34.0 超增压抽雾 (Knockback/Medium) 时防击退 (120s CD) 仍因 00:15.0 超增压急行处于冷却。",
-      "currentDefault": "保留防击退于首次击退，本轮走位或防击退替代方案处理。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 00:07.3 雷转质射线 (Knockback/Magical/Medium) 时防击退 (120s CD) 仍在冷却窗口内。",
-      "currentDefault": "由走位处理，不强行占用 P1 防击退。"
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P4 00:09.0 脱轨捶打 (Raidwide/Physical/High) 时雪仇仍在 P3 无尽狂奔冷却内，且光之心仅减免魔法伤害。",
-      "currentDefault": "交由搭档坦克雪仇或治疗盾覆写。"
-    },
-    {
-      "id": "uncovered-p5_45669_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 00:45.7 掉落 (MultiHit/Physical/High) 为物理多段分摊，雪仇已在 15s 前的第一次掉落进入冷却且光之心对物理无效。",
-      "currentDefault": "交由搭档坦克雪仇或团队物理减伤处理。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

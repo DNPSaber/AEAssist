@@ -20,19 +20,27 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-reference",
-      "claim": "Aligned to fru.encounter.json (territoryId=1238, encounterHash=e47bc3a6d6a1190c) across 5 phase scripts covering 7 phases.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D4']: 15 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/pictomancer.json"
       ],
-      "metrics": null
+      "metrics": {
+        "positions": [
+          "D4"
+        ],
+        "watchCount": 15,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "profile-and-api",
-      "claim": "Built for ai.pct using PictomancerAI timeline-api and pictomancer.json profile; physical Fulgent Blade (p5_40306) covered with Tempera Grassa instead of Addle.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
       ],
       "metrics": null
     }

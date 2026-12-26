@@ -12,46 +12,28 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1", 125_000, 132_344);
         plan.HoldBurstWindow("wind-end", 0, 6_331);
 
-        plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 寒风之歌1（开场致命全团AOE交天眼通）", "P1 Mistral Song (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [opener]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_11088_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 下行突风1（物理顺劈死刑交牵制）", "P1 Downburst (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 下行突风 · 牵制（物理死刑）", "[D1] Downburst - Feint (Physical TB)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_11092_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 寒风之啸（落地高伤全团AOE交天眼通）", "P1 Mistral Shriek (Magical Raidwide / High) - Tengentsu (personal mitigation) [post-retarget]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_11189_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 超级气旋2（高伤多段AOE交天眼通）", "P1 Super Cyclone (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [3 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 大气爆发（大招落地致命全团AOE交天眼通）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [post-retarget]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_11083_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 寒风之歌2（高伤全团AOE交天眼通）", "P1 Mistral Song (Magical Raidwide / High) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 下行突风2（物理顺劈死刑交牵制）", "P1 Downburst (Physical Tankbuster / High) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 下行突风 · 牵制（物理死刑）", "[D2] Downburst - Feint (Physical TB)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .Note("[D1/D2] 寒风之歌 · 天眼通/心眼（就绪兜底, AOE自保）(Lv82+)", "[D1/D2] Mistral Song - Tengentsu fallback if ready (AoE only, Lv82+)")
+            .Run(TryTengentsuFallback);
+        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .Note("[D1/D2] 大气爆发 · 天眼通/心眼（就绪兜底, AOE自保）(Lv82+)", "[D1/D2] Aerial Blast - Tengentsu fallback if ready (AoE only, Lv82+)")
+            .Run(TryTengentsuFallback);
+    }
+
+    private static void TryTengentsuFallback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.self.tengentsu");
     }
 }

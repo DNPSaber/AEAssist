@@ -65,6 +65,7 @@ public sealed class DutyFlowHostTests : IDisposable
         _duty = _provider.GetRequiredService<DutyFlowService>();
         _movement = _provider.GetRequiredService<MovementService>();
         _control = (MockMemApiDutyControl)_provider.GetRequiredService<IMemApiDutyControl>();
+        _control.LevelingDungeons.Add(6); // 静语庄园
         _navigation = (MockMemApiNavigation)_provider.GetRequiredService<IMemApiNavigation>();
         _repair = (MockMemApiNpcRepair)_provider.GetRequiredService<IMemApiNpcRepair>();
         // 直线移动由模拟世界积分，便于让角色真的走到节点。

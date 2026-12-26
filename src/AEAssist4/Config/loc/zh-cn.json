@@ -944,7 +944,7 @@
   "target_selector.scenes.hunt": "4. 野外精英狩猎：靠近 20 雅尔姆内精英狩猎怪时进入，只选狩猎怪（已选中保留至 25 雅尔姆）。",
   "target_selector.scenes.open_world": "5. 野外与住宅区：优先仇恨列表内攻击自己的敌人；为空时可选未排除的训练假人。",
   "target_selector.guardrails.card_title": "通用护栏与 AoE 协同",
-  "target_selector.guardrails.range_desc": "距离与失效释放：上限 30 雅尔姆，自动排除死亡、不可选、视线受阻、无敌及 1 HP 目标，失效时自动切换或释放。",
+  "target_selector.guardrails.range_desc": "选敌范围为 30 雅尔姆，跳过死亡、不可选、视线受阻、无敌及 1 HP 目标。当前目标无敌时暂停对其输出，无其他可攻击目标时保持选中。",
   "target_selector.guardrails.manual_desc": "手动保护与暂停：手动切到有效敌对目标后保留 1.2 秒，保留手动友方与交互目标；倒计时、PvP、死亡与读图时暂停。",
   "target_selector.guardrails.aoe_desc": "AoE 选优：开启「启用 AoE」后，副本战斗中即使关闭自动选敌，ACR 仍会独立计算最佳范围目标并描边提示。",
   "combat.tab_timeline_repositories": "时间轴仓库",

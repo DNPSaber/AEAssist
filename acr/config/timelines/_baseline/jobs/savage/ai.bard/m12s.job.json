@@ -18,112 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 burst window declarations across P1, P2, and P3 on 120000ms cycle (covering both P1->P2->P3 and direct P1->P3 checkpoint branches) with 0 downtime overlap.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 confirmed mitigation/utility watches (7x Troubadour, 7x Nature's Minne, 1x Arm's Length) across P1-P3 with shortest-path CD, exclusivity, and action confirmation.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 phase-scoped C# scripts covering p1, p2, and p3.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D3 ranged party mits, zero personal mit on TankBusters); 15 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 15,
+        "swapPairs": 0
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_44489_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '喋血' (p2@162076ms); Troubadour used on '喋血' 28.9s earlier and Nature's Minne on CD from '极饿伸展'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p1_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p1@189136ms); Troubadour and Nature's Minne on CD from '补天之手' and '细胞轰炸'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_47558_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '溅血' (p2@80567ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46292_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '细胞爆炸' (p2@170787ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46293_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '细胞轰炸' (p2@170787ms); simultaneous with '细胞爆炸'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46304_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '强力魔法' (p3@30257ms); Nature's Minne used on P3 opener '境中奇焰' and Troubadour saved for 51.7s MultiHit.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46311_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '魔力爆发' (p3@119626ms); Nature's Minne used 5.5s later on '重猛击' (covering both windows).",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46384_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴怒波' (p3@150240ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_48733_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@154522ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_48733_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@162591ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46334_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '魔力扩散' (p3@190596ms); Troubadour reserved for Lethal '境中奇焰' 30s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46381_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '阴界波' (p3@219316ms); simultaneous window with '境中奇焰' 1.9s later (covered by Troubadour).",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46361_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重猛击' (p3@374801ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    }
-  ]
+  "unresolved": []
 }

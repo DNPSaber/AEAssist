@@ -11,22 +11,49 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 0, 5088);
         plan.AllowBurstWindow("p4", 47703, 55703);
 
-        plan.OnMechanic("p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打 (Raidwide/High) · 武装戍卫团减", "P4 Derailment Siege (Physical Raidwide / High) - Passage of Arms (party mitigation)")
-            .UseCommand("mit.party.passage_of_arms")
+        plan.OnMechanic("p4", "p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 脱轨捶打 (物理全屏/高伤) · 神圣幕帘团盾", "[ST] P4 Derailment Siege (Physical Raidwide/High) - Divine Veil")
+            .UseCommand("mit.party.divine_veil")
             .RetryUntilWindowEnd()
-            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_45713_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷光雨 (TankBuster/Medium) · 圣盾阵自保", "P4 Hail of Thunder (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation)")
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45714_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 重雷 (魔法多段/轻伤) · 神圣幕帘团盾", "[MT] P4 Hyperconductive Plasma (Magical MultiHit/Low) - Divine Veil")
+            .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45714_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 重雷 (魔法多段/轻伤) · 雪仇团减", "[MT] P4 Hyperconductive Plasma (Magical MultiHit/Low) - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45713_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷光雨 (魔法死刑/中伤) · 圣盾阵", "[MT] P4 Hail of Thunder (Magical TB/Medium) - Holy Sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Lethal) · 铁壁长减伤", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
+        plan.OnMechanic("p4", "p4_45713_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷光雨 (魔法死刑/中伤) · 干预援护MT", "[ST] P4 Hail of Thunder (Magical TB/Medium) - Intervention (cotank)")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
             .RetryUntilWindowEnd()
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发 (TankBuster/Lethal) · 圣盾阵叠加自保", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
+            .Confirm("intervention", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45714_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 重雷 (魔法多段/轻伤) · 雪仇团减", "[ST] P4 Hyperconductive Plasma (Magical MultiHit/Low) - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 雷电爆发 (魔法2连死刑/致命) · 圣盾阵", "[MT] P4 Lightning Burst (Magical TB/Lethal, 2 hits) - Holy Sheltron")
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p4", "p4_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 雷电爆发 (魔法2连死刑/致命) · 圣盾阵", "[ST] P4 Lightning Burst (Magical TB/Lethal, 2 hits) - Holy Sheltron")
             .UseCommand("mit.self.sheltron")
             .RetryUntilWindowEnd();
     }

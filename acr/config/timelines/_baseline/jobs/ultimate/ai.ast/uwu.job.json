@@ -25,12 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "UWU Astrologian P1-P9 timeline covering raidwides, tankbusters, and knockback, including P8 unordered primal roulette flag-guarded Macrocosmos.",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.ast (healer) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
-        "acr/config/job-profiles/astrologian.json"
-      ]
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

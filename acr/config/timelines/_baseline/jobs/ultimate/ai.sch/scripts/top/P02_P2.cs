@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.Scholar;
 
 public sealed class P02_P2Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey ExcogitationKey = new("excogitation");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p2");
@@ -12,24 +14,70 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 3384, 18384);
         plan.AllowBurstWindow("p2", 123384, 138384);
 
-        plan.OnMechanic("p2", "p2_32362_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 双体太阳射线 #1（双T死刑交生命回生法）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2", "p2_31528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 盾连击S（死刑单保交生命回生法）", "P2 Beyond Defense (Physical Tankbuster / Low) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2", "p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 欧米茄陨石流星（致命多段分摊交野战治疗阵）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
+        plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(mt)", "[H2] P2 Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 太阳射线（Magical/TankBuster/Lethal） · 深谋远虑(mt)", "[H1] P2 Solar Ray (Magical TankBuster / Lethal) - Excogitation [target=mt]")
+            .Run(TryExcogitationMt);
+
+        plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 太阳射线（Magical/TankBuster/Lethal） · 生命回生法(st)", "[H2] P2 Solar Ray (Magical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 太阳射线（Magical/TankBuster/Lethal） · 生命回生法(st)", "[H1] P2 Solar Ray (Magical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 野战治疗阵", "[H2] P2 Optimized Meteor (Magical MultiHit / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2", "p2_31524_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 宇宙记忆（双体转场致命AOE交异想的幻光）", "P2 Cosmo Memory (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost) [intermission]")
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 野战治疗阵", "[H1] P2 Optimized Meteor (Magical MultiHit / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 异想的幻光", "[H2] P2 Optimized Meteor (Magical MultiHit / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 欧米茄陨石流星（Magical/MultiHit/Lethal） · 异想的幻光", "[H1] P2 Optimized Meteor (Magical MultiHit / Lethal) - Fey Illumination")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2 宇宙记忆（Magical/Raidwide/Lethal） · 疾风怒涛之计", "[H2] P2 Cosmo Memory (Magical Raidwide / Lethal) - Expedient")
+            .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd()
-            .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2 宇宙记忆（Magical/Raidwide/Lethal） · 疾风怒涛之计", "[H1] P2 Cosmo Memory (Magical Raidwide / Lethal) - Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, ExcogitationKey))
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"));
     }
 }

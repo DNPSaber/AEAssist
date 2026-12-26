@@ -10,13 +10,16 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
 
-        plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("炽焰冲击：高危单体/点名判定，开启魔罩吸收 30% 最大生命伤害", "P1 Hot Impact (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火浪回切：高伤魔法全屏 AOE，提前挂昏乱减轻团队减伤压力", "P1 Cutback Blaze (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p1", "p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 火浪回切（Magical/Raidwide/High）· 昏乱魔法团减", "[D4] P1 Cutback Blaze (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_46529_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 空中旋火（Magical/MultiHit/Medium）· 魔罩个人护盾", "[D4] P1 Alley-oop Inferno (Magical MultiHit / Medium) - Manaward (personal shield)")
+            .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }
 }

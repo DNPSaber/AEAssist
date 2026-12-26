@@ -31,14 +31,17 @@
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 18 mitigation watches across P1-P5 (Shield Samba 90s/120s, Curing Waltz 60s, Arm's Length 120s) with single-cast Confirm guards and zero L3/L5 rejections.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.dnc ucob timeline to 8-position Pos-based plan (20 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/ACR/DancerAI/timeline-api.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 20
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

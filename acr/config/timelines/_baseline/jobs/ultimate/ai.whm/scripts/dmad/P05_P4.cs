@@ -4,6 +4,8 @@ namespace TimelineScripts.Dmad.WhiteMage;
 
 public sealed class P05_P4Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey LiturgyKey = new("liturgy-of-the-bell");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p4");
@@ -11,63 +13,136 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 73898, 88898);
         plan.AllowBurstWindow("p4", 193898, 208898);
 
-        plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双王开场AOE（高伤全屏交全大赦）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Plenary Indulgence (party AoE heal boost) [opener]")
+        plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 开场AOE（Magical/Raidwide/High）· 全大赦", "[H1] P4 Opener Raidwide (47858) (Magical Raidwide / High) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑1A（致命死刑交水流幕）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑1B（致命死刑交神祝祷）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
+
+        plan.OnMechanic("p4_47884_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #1a（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P4 Thunder TB #1a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 双体强死刑（Magical/TankBuster/Lethal）· 水流幕(MT) · 单减MT", "[H1] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Aquaveil [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47861_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 双体强死刑（Magical/TankBuster/Lethal）· 水流幕(ST) · 单减ST", "[H2] P4 Dual Heavy TB (47861) (Magical TankBuster / Lethal) - Aquaveil [target=st] - spot mit ST")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
         plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 连段多段AOE1（致命伤害交节制）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Temperance (party mitigation & healing boost) [8 hits]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命八段连击（Magical/MultiHit/Lethal）· 节制", "[H1] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命八段连击（Magical/MultiHit/Lethal）· 全大赦", "[H2] P4 Lethal 8-Hit Multi (47864) (Magical MultiHit / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑2A（致命死刑交神祝祷）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑2B（致命死刑交水流幕）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+
+        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #2a（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P4 Thunder TB #2a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑3A（致命死刑交神祝祷）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 连续多段AOE2（致命伤害交全大赦）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Plenary Indulgence (party AoE heal boost) [3 hits]")
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 全大赦", "[H1] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑4A（致命死刑交水流幕）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47884_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 死刑4B（致命死刑交神祝祷）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 连续多段AOE3（致命伤害交节制）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Temperance (party mitigation & healing boost) [3 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命全屏AOE（Magical/Raidwide/Lethal）· 节制", "[H2] P4 Lethal Raidwide (47850) (Magical Raidwide / Lethal) - Temperance")
             .UseCommand("mit.party.temperance")
             .RetryUntilWindowEnd()
             .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 末段死刑（致命伤害交神祝祷）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 水流幕(MT) · 单减MT", "[H1] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Aquaveil [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47875_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 软狂暴致命AOE（全屏伤害交全大赦）", "P4 _rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
+
+        plan.OnMechanic("p4_47884_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #4a（Magical/TankBuster/Lethal）· 水流幕(ST) · 单减ST", "[H2] P4 Thunder TB #4a (47884) (Magical TankBuster / Lethal) - Aquaveil [target=st] - spot mit ST")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 礼仪之铃", "[H1] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Liturgy of the Bell")
+            .Run(TryLiturgy);
+
+        plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 致命三段AOE #1（Magical/MultiHit/Lethal）· 全大赦", "[H2] P4 Lethal 3-Hit Multi #1 (47868) (Magical MultiHit / Lethal) - Plenary Indulgence")
             .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 神祝祷(MT) · 单减MT", "[H1] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_47856_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 软狂暴致命死刑（坦克保护交水流幕）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil")
+
+        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 雷暴死刑 #5a（Magical/TankBuster/Lethal）· 神祝祷(ST) · 单减ST", "[H2] P4 Thunder TB #5a (47884) (Magical TankBuster / Lethal) - Divine Benison [target=st] - spot mit ST")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 致命三段AOE #2（Magical/MultiHit/Lethal）· 全大赦", "[H1] P4 Lethal 3-Hit Multi #2 (47868) (Magical MultiHit / Lethal) - Plenary Indulgence")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd()
+            .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 结尾死刑（Magical/TankBuster/Lethal）· 水流幕(MT) · 单减MT", "[H1] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Aquaveil [target=mt] - spot mit MT")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_47868_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 结尾死刑（Magical/TankBuster/Lethal）· 水流幕(ST) · 单减ST", "[H2] P4 Finale TB (47868) (Magical TankBuster / Lethal) - Aquaveil [target=st] - spot mit ST")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, LiturgyKey))
+            ctx.InvokeCommand("mit.party.liturgy");
     }
 }

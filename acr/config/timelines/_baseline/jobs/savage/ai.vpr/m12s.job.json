@@ -18,45 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 phase-local burst windows (8 minor) and 0 downtime holds across p1-p3 (p1->p2->p3 and p1->p3 paths).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/viper.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 5 Physical mit.party.feint watches in p3 (including both Lethal Physical TankBusters) and 1 util.anti_kb watch in p2 with action confirmation and >=20.7s CD margin.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/viper.json",
-        "Output/Release/ACR/ViperAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase script(s) under TimelineScripts.M12S.Viper covering 3 phase(s).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
-    }
-  ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1-p2-magical",
-      "kind": "kit-limitation",
-      "detail": "All M12S P1 and P2 Lethal/High Raidwide and TankBuster events are Magical; ai.vpr mit.party.feint is profiled for Physical damage only.",
-      "currentDefault": "Left for caster Addle, tank Reprisal, and healer mitigation."
     },
     {
-      "id": "uncovered-p3-magical-and-on-cd",
-      "kind": "kit-limitation",
-      "detail": "Remaining M12S P3 uncovered High/Lethal events are either Magical or Physical TankBusters occurring during mit.party.feint 90s cooldown.",
-      "currentDefault": "Left for tank invulns/cooldowns and healer mitigation."
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D1+D2 staggered Feint, zero personal mit on TankBusters); 11 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 11,
+        "swapPairs": 0
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

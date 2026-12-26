@@ -22,47 +22,24 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 13 phase-local burst windows and downtime holds across p1..p6 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.whm to 8-position (MT..D4) Pos-based timeline with 73 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
       "sources": [
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
         "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 50 mitigation watches across 8 phases using Temperance, Plenary Indulgence, Aquaveil, and Divine Benison with L3 cooldown verification.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
+        "acr/config/job-profiles/whitemage.json"
       ],
       "metrics": null
     },
     {
       "kind": "script-scaffold",
-      "claim": "Refined 7 phase scripts under TimelineScripts.Dmad.WhiteMage covering all 8 encounter phases.",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/whitemage.json"
       ],
       "metrics": null
-    }
-  ],
-  "unresolved": [
-    {
-      "id": "uncovered-p4_47850_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide (p4@150600ms); Plenary/Temperance on cooldown between p4_47864_1 and p4_47868_2.",
-      "currentDefault": "Left uncovered; coordinate with party/co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p5_47892_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide (p5@25000ms); Plenary reserved for p5_47905_1.",
-      "currentDefault": "Left uncovered; coordinate with party/co-healer mitigation."
     }
   ]
 }

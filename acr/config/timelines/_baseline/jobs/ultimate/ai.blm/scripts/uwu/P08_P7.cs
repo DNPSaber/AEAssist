@@ -12,11 +12,13 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 73112, 86330);
 
         plan.OnMechanic("p7_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三运究极（落地致命AOE交昏乱）", "P7 Ultima (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
-            .UseCommand("mit.party.addle")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 究极 · 魔罩（AOE自保）", "[D4] Ultima - Manaward (AoE only)")
+            .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p7_11144_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 以太波动（击退前开沉稳咏唱防击退）", "P7 Aetheric Boom (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 以太波动 · 沉稳咏唱防击退", "[D4] Aetheric Boom - Surecast (anti-KB)")
             .UseCommand("util.anti_kb");
     }
 }

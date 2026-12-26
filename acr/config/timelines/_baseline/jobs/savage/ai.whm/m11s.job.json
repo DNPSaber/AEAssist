@@ -18,96 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 burst windows (0 minor) and 0 downtime holds aligned to 120000ms Presence of Mind cycle.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 32 mitigation watches across 3 phases; re-aligned Temperance/Liturgy/Plenary in p3 to achieve 100% coverage of all Lethal Raidwides and TankBusters and guarded Liturgy via TryCastLiturgy.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering H1,H2 (28 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/whitemage.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts under TimelineScripts.M11S.WhiteMage covering p1..p3.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 28
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46109_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '重斩波' (p1@55827ms) occurs 0.4s after '重打击' covered by Plenary Indulgence.",
-      "currentDefault": "Effectively co-covered by Plenary Indulgence 10s window."
-    },
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@24271ms); Plenary Indulgence on CD from p1 and Liturgy held for Lethal '天顶的主宰' 17s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/tank party mitigation."
-    },
-    {
-      "id": "uncovered-p2_47082_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '统治的战舞' (p2@69851ms) occurs 0.1s after '霸王飓风' covered by Plenary Indulgence.",
-      "currentDefault": "Effectively co-covered by Plenary Indulgence 10s window."
-    },
-    {
-      "id": "uncovered-p2_46107_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@129177ms); Plenary Indulgence 0.6s short of 60s CD and assigned to next '重打击' at p2@139.6s.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46138_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@95900ms); Liturgy placed on Lethal '大火' 10s earlier remains active for 20s.",
-      "currentDefault": "Partially covered by active Liturgy of the Bell and co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46138_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@105906ms); Temperance held for Lethal '绝命分断击' 26s later.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation and GCD/Lily recovery."
-    },
-    {
-      "id": "uncovered-p3_46147_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@180084ms); Plenary held for Lethal '重陨石' 42.6s later.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@212215ms); Plenary held for Lethal '重陨石' 10.5s later.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46163_1",
-      "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '遮天陨石' (p3@312120ms) left uncovered so Plenary Indulgence covers Lethal '天顶的主宰' 39s later.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    },
-    {
-      "id": "uncovered-p3_46169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@343711ms); Plenary held 7.6s for Lethal '天顶的主宰' at p3@351.4s.",
-      "currentDefault": "Left uncovered; rely on co-healer mitigation."
-    }
-  ]
+  "unresolved": []
 }

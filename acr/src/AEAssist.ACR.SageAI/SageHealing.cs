@@ -113,11 +113,12 @@ internal static class SageHealing
         {
             var hasPneumaTarget = aimedAt is { } explicitPneuma
                 ? TrySetExplicitTarget(explicitPneuma, out var pneumaTarget, out var pneumaNative)
-                : TargetQuery.TryAttackTarget(frame, out pneumaTarget, out pneumaNative, PneumaRange);
+                : TargetQuery.TryHostileTarget(frame, out pneumaTarget, out pneumaNative, PneumaRange);
             if (hasPneumaTarget
                 && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Pneuma.Key), pneumaNative))
             {
-                return IntentBuild.Gcd(Pneuma.Key, ActionTarget.ForObjectId(pneumaTarget.ObjectId));
+                var heal = IntentBuild.Gcd(Pneuma.Key, ActionTarget.ForObjectId(pneumaTarget.ObjectId)).Intent;
+                return ResolverResult.Execute(heal with { AllowInvincibleTarget = true });
             }
         }
 
@@ -239,7 +240,7 @@ internal static class SageHealing
                     && Ready(frame, Zoe)
                     && !HasStatus(frame, self, ZoeStatus)
                     && !PendingEffectQuery.IsActionOnDebounce(frame, Zoe.Key, 1_500)
-                    && TargetQuery.TryAttackTarget(frame, out _, out var pneumaNative, PneumaRange)
+                    && TargetQuery.TryHostileTarget(frame, out _, out var pneumaNative, PneumaRange)
                     && Ready(frame, Pneuma)
                     && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Pneuma.Key), pneumaNative))
                 {
@@ -472,7 +473,7 @@ internal static class SageHealing
         return dungeonSaveBurst
             && frame.Encounter.IsDungeon == true
             && frame.Encounter.InBossBattle != true
-            && TargetQuery.TryAttackTarget(frame, out var target, out _, AttackRange)
+            && TargetQuery.TryHostileTarget(frame, out var target, out _, AttackRange)
             && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
     }
 

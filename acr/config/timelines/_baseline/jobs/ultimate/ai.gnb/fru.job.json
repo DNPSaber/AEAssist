@@ -20,12 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "FRU Gunbreaker P1-P5 schedule with 60s Reprisal / 90s Heart of Light / 90s Rampart / 120s Nebula / 90s Camouflage (Physical only) / 25s Heart of Stone / 60s(2) Aurora / 360s Superbolide / 120s Arm's Length cooldown reachability.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['MT', 'ST']: 100 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
         "acr/config/job-profiles/gunbreaker.json"
-      ]
+      ],
+      "metrics": {
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "watchCount": 100,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

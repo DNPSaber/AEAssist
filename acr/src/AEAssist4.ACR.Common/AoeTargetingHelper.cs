@@ -228,7 +228,7 @@ public static class AoeTargetingHelper
         in EntitySnapshot candidate,
         ActionCatalogKey key,
         float maxRange) =>
-        TargetSelection.Admit(frame, candidate.ObjectId) == TargetAdmission.Admitted
+        !candidate.IsInvincible && TargetSelection.Admit(frame, candidate.ObjectId) == TargetAdmission.Admitted
         && TargetQuery.CanReach(frame, key, in candidate, maxRange);
 
     /// <summary>
@@ -258,7 +258,8 @@ public static class AoeTargetingHelper
             || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
             || FrameQuery.Action(frame, advice.ActionKey) is not { } actionState
             || actionState.TargetCompatibility is not (ActionTargetCompatibility.Hostile or ActionTargetCompatibility.Any or ActionTargetCompatibility.Ground)
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate))
+            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
+            || candidate.IsInvincible)
         {
             return false;
         }

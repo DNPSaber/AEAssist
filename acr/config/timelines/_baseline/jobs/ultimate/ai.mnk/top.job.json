@@ -23,12 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "job-pilot",
-      "claim": "TOP Monk multi-script timeline covering P1-P7 with 90s physical Feint, 90s Mantra, 120s Riddle of Earth, and confirmed single-cast mitigation watches.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.mnk to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (42 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
         "acr/config/job-profiles/monk.json"
-      ]
+      ],
+      "metrics": {
+        "watchCount": 42
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

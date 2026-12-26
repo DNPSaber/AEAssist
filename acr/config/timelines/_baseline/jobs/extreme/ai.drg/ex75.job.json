@@ -19,123 +19,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 10 allowed burst segments (covering 5 major and 4 minor windows across P1-P4) avoiding P1 tail and P2 opener untargetable windows (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.drg) to full Pos-based schedule covering [D1, D2] (8 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/dragoon.json"
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 0 mitigation watches: all Raidwide/MultiHit/TankBuster events in ex75 are Magical and no Knockback events exist, while dragoon.json limits mit.party.feint to Physical and util.anti_kb to Knockback.",
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
-        "acr/config/job-profiles/dragoon.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drg.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 4 phase scripts under TimelineScripts.Ex75.Dragoon with zero L3/L4 errors or warnings.",
-      "sources": [
-        "Output/Release/ACR/DragoonAI/timeline-api.md"
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_49937_2",
-      "kind": "damage-type-mismatch",
-      "detail": "High TankBuster '攻击' (p1@17911ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on tank/caster mitigation."
-    },
-    {
-      "id": "uncovered-p1_49984_1",
-      "kind": "damage-type-mismatch",
-      "detail": "Lethal Raidwide '回归重波动' (p1@31549ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on caster Addle / healer & tank party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50042_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High MultiHit '核心熔毁' (p1@45728ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50007_2",
-      "kind": "damage-type-mismatch",
-      "detail": "High TankBuster '强爆炸' (p1@101075ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on tank/caster mitigation."
-    },
-    {
-      "id": "uncovered-p1_50035_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High Raidwide '集束波动' (p1@123269ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50044_1",
-      "kind": "damage-type-mismatch",
-      "detail": "Lethal Raidwide '深度冻结' (p1@128524ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on caster Addle / healer & tank party mitigation."
-    },
-    {
-      "id": "uncovered-p1_50049_2",
-      "kind": "damage-type-mismatch",
-      "detail": "Lethal Raidwide '流星雨' (p1@136673ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on caster Addle / healer & tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_49972_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High Raidwide '至高无上' (p3@20182ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50046_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High Raidwide '暗影神圣' (p3@66467ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_49984_1",
-      "kind": "damage-type-mismatch",
-      "detail": "Lethal Raidwide '回归重波动' (p3@88730ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on caster Addle / healer & tank party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50048_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High MultiHit '零次元' (p3@99527ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50042_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High MultiHit '核心熔毁' (p3@119157ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_1",
-      "kind": "damage-type-mismatch",
-      "detail": "High MultiHit '爆炸' (p3@147760ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_50006_2",
-      "kind": "damage-type-mismatch",
-      "detail": "High MultiHit '爆炸' (p3@154482ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    },
-    {
-      "id": "uncovered-p3_49972_2",
-      "kind": "damage-type-mismatch",
-      "detail": "High Raidwide '至高无上' (p3@165543ms) is Magical; dragoon.json restricts mit.party.feint to Physical.",
-      "currentDefault": "Left uncovered per L3 damageType constraint; rely on co-party mitigation."
-    }
-  ]
+  "unresolved": []
 }

@@ -9,6 +9,7 @@ acr/config/timelines/          # 源码侧（本仓库）
     encounters/<zone>/<slug>.encounter.json
     jobs/<zone>/<acrId>/<slug>.job.json
     jobs/<zone>/<acrId>/scripts/*.cs
+    plans/<slug>.pos-plan.{md,json}
     guides/  reports/  fights.json  fights.tsv
   tools/                       # 再生成与校验脚本（不属于任何仓库）
   README.md                    # 本文件
@@ -58,7 +59,7 @@ Timelines/
 
 ## 官方基线数据
 
-官方数据（13 份副本轴 + 8 份职业攻略 + 13 份可读报告；职业对策轴采用精简 `.job.json` + 阶段化 `scripts/*.cs` `ITimelineJobScript` 架构）的覆盖范围、数据来源、生成流程、校验口径与已知限制见 [`_baseline/README.md`](_baseline/README.md)。再生成与回放脚本见 [`tools/`](tools/README.md)。
+官方数据（13 份副本轴 + 13 对八位置主计划 `plans/<slug>.pos-plan.{md,json}` + 8 份职业攻略 + 13 份可读报告；职业对策轴采用精简 `.job.json` + 阶段化 `scripts/*.cs` `ITimelineJobScript` 架构）的覆盖范围、数据来源、生成流程、校验口径与已知限制见 [`_baseline/README.md`](_baseline/README.md)。再生成与回放脚本见 [`tools/`](tools/README.md)（含八位置证据分析 `tools/analyze_pos_evidence.py` 与 4 组八人阵容审计 `tools/audit_pos_matrix.py`）。
 
 校验与解析：
 

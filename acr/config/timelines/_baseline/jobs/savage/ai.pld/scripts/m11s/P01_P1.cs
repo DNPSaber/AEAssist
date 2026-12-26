@@ -12,14 +12,34 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰 (致命物理全屏) - 雪仇", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 天顶的主宰 · 雪仇团减", "[MT] P1 Crown of Arcadia - Reprisal (party mit)")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 天顶的主宰 · 神圣幕帘", "[MT] P1 Crown of Arcadia - Divine Veil (party shield)")
+            .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 天顶的主宰 · 武装戍卫", "[ST] P1 Crown of Arcadia - Passage of Arms")
+            .UseCommand("mit.party.passage_of_arms")
+            .RetryUntilWindowEnd()
+            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 重打击 · 雪仇团减", "[ST] P1 Heavy Weight - Reprisal (party mit)")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重打击 (高伤物理全屏) - 武装戍卫", "P1 Heavy Weight (Physical Raidwide / High) - Passage of Arms (party mitigation)")
-            .UseCommand("mit.party.passage_of_arms")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 重打击 · 神圣幕帘", "[ST] P1 Heavy Weight - Divine Veil (party shield)")
+            .UseCommand("mit.party.divine_veil")
             .RetryUntilWindowEnd()
-            .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
     }
 }

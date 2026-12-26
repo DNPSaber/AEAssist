@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Mechanics;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 
@@ -25,6 +26,7 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<JobId, IReadOnlyList<JobActionInfo>> _jobActionsByJob = new();
     private readonly Dictionary<uint, ActionTargetInfo?> _actionTargetInfoCache = new();
     private readonly Dictionary<uint, ActionGeometryInfo?> _actionGeometryCache = new();
+    private readonly Dictionary<ushort, OmenGeometryInfo> _omenGeometryCache = new();
     private readonly Dictionary<uint, string?> _cfcNameCache = new();
     private readonly Dictionary<uint, string?> _territoryDutyNameCache = new();
     private readonly Dictionary<uint, byte?> _territoryExVersionCache = new();
@@ -438,19 +440,43 @@ internal sealed class MemApiData : IMemApiData
             return cached.HasValue;
         }
 
-        ActionGeometryInfo? resolved = _dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is { } sheet
-            && sheet.TryGetRow(actionId, out var row)
-            ? new ActionGeometryInfo(
+        ActionGeometryInfo? resolved = null;
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is { } sheet
+            && sheet.TryGetRow(actionId, out var row))
+        {
+            var omenId = (ushort)row.Omen.RowId;
+            var omenGeom = omenId != 0 ? ResolveOmenGeometry(omenId) : default;
+            resolved = new ActionGeometryInfo(
                 CastType: row.CastType,
                 EffectRange: row.EffectRange,
                 XAxisModifier: row.XAxisModifier,
                 Range: row.Range,
                 TargetArea: row.TargetArea,
-                OmenId: (ushort)row.Omen.RowId)
-            : null;
+                OmenId: omenId,
+                ConeHalfAngleRad: omenGeom.ConeHalfAngleRad,
+                DonutInnerRatio: omenGeom.DonutInnerRatio,
+                IsBidirectionalRect: omenGeom.IsBidirectionalRect,
+                HasOmenPath: omenGeom.HasOmenPath);
+        }
         _actionGeometryCache[actionId] = resolved;
         info = resolved ?? default;
         return resolved.HasValue;
+    }
+
+    private OmenGeometryInfo ResolveOmenGeometry(ushort omenId)
+    {
+        if (_omenGeometryCache.TryGetValue(omenId, out var cached))
+            return cached;
+
+        OmenGeometryInfo parsed = default;
+        if (_dataManager.GetExcelSheet<Omen>() is { } omenSheet
+            && omenSheet.TryGetRow(omenId, out var omenRow))
+        {
+            parsed = OmenGeometryParser.Parse(omenRow.Path.ToString());
+        }
+
+        _omenGeometryCache[omenId] = parsed;
+        return parsed;
     }
 
     private static ActionTargetInfo CreateTargetInfo(in global::Lumina.Excel.Sheets.Action row) => new(

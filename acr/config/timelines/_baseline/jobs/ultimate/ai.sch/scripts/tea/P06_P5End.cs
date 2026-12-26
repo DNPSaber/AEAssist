@@ -11,10 +11,16 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.HoldBurstWindow("p5-end", 6670, 77913);
         plan.AllowBurstWindow("p5-end", 77913, 81430);
 
-        plan.OnMechanic("p5-end", "p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5转P6 神圣审判（绝望AOE交野战治疗阵）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+        plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P5-END 神圣审判（Magical/Raidwide/Lethal）· 野战治疗阵", "[H1] P5-END Divine Judgment (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
 
+        plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P5-END 神圣审判（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P5-END Divine Judgment (Magical Raidwide / Lethal) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
     }
 }

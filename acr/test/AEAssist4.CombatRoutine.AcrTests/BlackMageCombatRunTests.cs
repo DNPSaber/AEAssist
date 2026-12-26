@@ -1474,6 +1474,33 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void Level50InvincibleBossAllowsTransposeAndUmbralSoulWithoutDroppingTarget()
+    {
+        var attempts = Run(50, enemyCount: 1, duration: 22_300, dutyTargeting: true, prepare: world =>
+        {
+            world.SetPlayer(world.Player with { CurrentMp = 5_200 });
+            world.SetGauge(new(JobGaugeKind.BlackMage, 1, null)
+            {
+                BlackMage = new(0, 0, 3, 0, 0, 15_000, false, false, true, true)
+            });
+            var boss = world.Entities[1];
+            world.SetEntities([world.Entities[0], boss with
+            {
+                Snapshot = boss.Snapshot with { IsBoss = true, IsInvincible = true }
+            }]);
+        }, inspect: world =>
+        {
+            Assert.Equal(Dummy, world.CurrentTargetObjectId);
+            Assert.Equal(10_000u, world.Player.CurrentMp);
+            Assert.Empty(world.DamageLog);
+        });
+
+        Assert.DoesNotContain(attempts, action => action.TargetObjectId == Dummy);
+        Assert.Contains(attempts, action => action.ActualId == BlackMageActions.Transpose.CanonicalId);
+        Assert.Contains(attempts, action => action.ActualId == BlackMageActions.UmbralSoul.CanonicalId);
+    }
+
+    [Fact]
     public void TargetLostTransposeDebouncesTransientTargetLossInCombatAndTriggersAfterThreshold()
     {
         var frozen = LoadFrozenRotation();

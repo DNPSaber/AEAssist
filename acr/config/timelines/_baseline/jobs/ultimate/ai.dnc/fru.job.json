@@ -20,23 +20,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 20 allowed burst windows and 2 downtime holds across P1-P5 (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D3']: 22 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/dancer.json"
       ],
-      "metrics": null
+      "metrics": {
+        "positions": [
+          "D3"
+        ],
+        "watchCount": 22,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled P1-P5 mitigation watches (Shield Samba, Curing Waltz, Arm's Length) covering P3 Ultimate Relativity, Shockwave Pulsar #1, and Memory's End with zero L3/L5 conflicts.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/ACR/DancerAI/timeline-api.md",
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

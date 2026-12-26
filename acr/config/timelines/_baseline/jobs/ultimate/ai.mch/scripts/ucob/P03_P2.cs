@@ -10,5 +10,12 @@ public sealed class P03_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 0, 4_355);
         plan.AllowBurstWindow("p2", 109_355, 124_355);
+
+        plan.OnMechanic("p2", "p2_9925_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 烈火球 · 武装解除（Lv62）", "[D3] P2 Fireball - Dismantle (Lv62)")
+            .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -70,11 +70,11 @@ public sealed partial class PictomancerCombatRunTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void WaitsForPartyStarryToExpireWhileSpendingPersonalBurst(bool playerReceivedBuff)
+    public void DoesNotDelayStarryMuseWhenPartyPictomancerHasActiveStarry(bool playerReceivedBuff)
     {
         const ulong partyPictomancer = 23;
         const int allyStarryExpiresAt = 18_000;
-        var attempts = Run(100, enemyCount: 1, duration: 42_000, prepare: world =>
+        var attempts = Run(100, enemyCount: 1, duration: 25_000, prepare: world =>
         {
             world.SetParty([new(2, partyPictomancer, JobId.Pictomancer, 100, 100, 100, 10_000, 10_000, false)]);
             world.SetGauge(new(JobGaugeKind.Pictomancer, 1, null)
@@ -88,17 +88,11 @@ public sealed partial class PictomancerCombatRunTests
         });
 
         var starry = Assert.Single(attempts, action => action.ActualId == 34675);
-        Assert.InRange(starry.SubmittedAtMs, allyStarryExpiresAt, allyStarryExpiresAt + 4_000);
-        var duringAllyStarry = attempts.Where(action => action.SubmittedAtMs < allyStarryExpiresAt)
-            .Select(action => action.ActualId).ToArray();
-        Assert.Contains(34683u, duringAllyStarry);
-        Assert.Contains(34663u, duringAllyStarry);
-        Assert.Contains(34677u, duringAllyStarry);
-        Assert.Contains(34671u, duringAllyStarry);
-        Assert.Contains(34674u, duringAllyStarry);
-        Assert.Contains(34678u, duringAllyStarry);
-        Assert.DoesNotContain(34681u, duringAllyStarry);
-        Assert.True(attempts.Any(action => action.ActualId == 34681 && action.SubmittedAtMs > starry.SubmittedAtMs),
+        Assert.True(starry.SubmittedAtMs < 6_000,
+            $"StarryMuse should not wait for ally Starry; submitted at {starry.SubmittedAtMs}ms.");
+        Assert.True(attempts.Any(action => action.ActualId == 34681
+                && action.SubmittedAtMs > starry.SubmittedAtMs
+                && action.SubmittedAtMs < allyStarryExpiresAt),
             string.Join(", ", attempts.Select(action => $"{action.ActualId}@{action.SubmittedAtMs}")));
     }
 

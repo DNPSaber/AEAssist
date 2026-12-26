@@ -23,13 +23,29 @@
   ],
   "evidence": [
     {
-      "kind": "job-timeline",
-      "claim": "TOP Ninja job timeline covering P1-P6 with downtime burst holds, Physical-only 90s Feint, and 120s Shade Shift on Lethal/High tankbusters and raidwides.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.nin to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (28 watches across 8 scripts, Lv90-safe).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ]
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/ninja.json"
+      ],
+      "metrics": {
+        "watchCount": 28
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
     }
-  ]
-}
+  ],
+  "unresolved": []
+}

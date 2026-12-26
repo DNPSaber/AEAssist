@@ -13,15 +13,21 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 145000);
 
         plan.OnMechanic("p1_18870_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 万变水波（全团致命连击，交昏乱）", "P1 Protean Wave (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [3 hits]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 万变水波（Magical/MultiHit/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P1 Protean Wave (Magical MultiHit / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_18470_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 倾泻#2（全团致命魔法AOE，交坦培拉扩散团盾）", "P1 Cascade (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 倾泻（Magical/Raidwide/Lethal）· 绒绒盾 · Lv88技能，Lv80同步不可用", "[D4] P1 Cascade (Magical Raidwide / Lethal) - Tempera Grassa - Lv88 skill, N/A synced Lv80")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
 
+        plan.OnMechanic("p1_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P1 阿尔法之剑（Physical/Knockback/Medium）· 防击退 · 运动会防击退（按数字号时机微调）", "[D4] P1 Alpha Sword (Physical Knockback / Medium) - Anti-KB - anti-KB (adjust per LC/Wormhole number)")
+            .UseCommand("util.anti_kb");
     }
 }

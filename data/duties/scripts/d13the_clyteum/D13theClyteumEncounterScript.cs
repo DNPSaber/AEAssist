@@ -11,6 +11,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
 {
     public const string Key = "d13the_clyteum";
     public const uint MapTerritoryId = 1345u;
+    private const uint ChortDataId = 0x4C3Fu;
 
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
@@ -18,7 +19,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
     public D13theClyteumEncounterScript()
     {
         RegisterBoss(new D131EyeOfTheScorpionModule(), [0x4C2Cu]);
-        RegisterBoss(new D132ChortModule(), [0x4C3Fu]);
+        RegisterBoss(new D132ChortModule(), [ChortDataId]);
         RegisterBoss(new D133MalphasModule(), [0x4C28u]);
     }
 
@@ -142,8 +143,14 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
 
     private sealed class D132ChortModule : EncounterModule
     {
+        private static readonly Vector2 ArenaCenter = new(660f, -141f);
+        private const float FloorRadius = 20f;
+        private const float SafeRadius = 15f;
+
+        // Admit pulls on the outer floor while keeping planned positions inside the bleed ring.
         public D132ChortModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(660f, -141f), 15f))
+            : base(ArenaBoundsSpec.Circle(ArenaCenter, FloorRadius,
+                edgeInsetYalms: FloorRadius - SafeRadius + ArenaBoundsSpec.DefaultEdgeInsetYalms))
         {
             RegisterComponents();
         }
@@ -153,6 +160,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Dawntrail/Dungeon/D13TheClyteum/D132Chort.cs
+            ActivatePersistentComponent(new BleedingRingComponent(this));
             ActivatePersistentComponent(new BodyWeightExorcismGoalComponent(this));
             ActivatePersistentComponent(new BodyweightTowerComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 558u, 5f, durationSec: 5f, clearActionId: 48885u));
@@ -165,6 +173,63 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 50408u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+        }
+
+        private sealed class BleedingRingComponent : EncounterComponent
+        {
+            private const byte RingIndex = 0x0B;
+            private const uint StandingInBleed = 3077u;
+            private bool _ringActive;
+            private bool _enteredFloor;
+
+            public BleedingRingComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset() => _ringActive = _enteredFloor = false;
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index != RingIndex)
+                    return;
+
+                if (mapEffect.State == 0x00020001u)
+                    _ringActive = true;
+                else if (mapEffect.State == 0x00080004u)
+                {
+                    _ringActive = false;
+                    Module.ClearArenaModifier(RingIndex);
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (!world.Player.InCombat)
+                {
+                    if (_enteredFloor)
+                    {
+                        _enteredFloor = false;
+                        Module.ClearArenaModifier(RingIndex);
+                    }
+
+                    // The ring can remain active while the rest of the party is fighting.
+                    if (world.HasPrimaryBoss && world.PrimaryBoss is { DataId: ChortDataId, InCombat: false })
+                        _ringActive = false;
+                    return;
+                }
+
+                if (Module.CurrentBounds.HalfWidthOrRadius <= SafeRadius)
+                    return;
+
+                // Late arrivals need one frame on the full floor before the arena gate can follow a shrink.
+                var distanceSq = Vector2.DistanceSquared(world.Player.PosXZ, ArenaCenter);
+                if (!_enteredFloor)
+                {
+                    _enteredFloor = distanceSq <= FloorRadius * FloorRadius;
+                    return;
+                }
+
+                if (_ringActive || (distanceSq >= SafeRadius * SafeRadius && world.HasStatus(world.Player.EntityId, StandingInBleed)))
+                    Module.SetArenaModifier(RingIndex, 10, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, SafeRadius));
+            }
         }
 
         private sealed class BodyWeightExorcismGoalComponent : EncounterComponent

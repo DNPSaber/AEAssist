@@ -18,33 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 burst windows across P1-P3 avoiding P2 untargetable downtime and respecting P1->P3 checkpoint branch.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m12s encounter schedule (territoryId=1327, lengthMs=911000, 3 phases p1->p2->p3 and p1->p3; p3 is checkpoint Lindwurm II where CDs reset in-game while cross-phase edges stay CD-valid).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
+        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 12 confirmed mitigation/utility watches across P1-P3 respecting P1->P2->P3 and P1->P3 phaseGraph shortest paths: Feint on P3 Physical TBs, Shade Shift on Lethal/High Raidwides, and Arm's Length on P2 Knockback.",
+      "kind": "pos-master-plan",
+      "claim": "Pos-based 8-player refactor (D1+D2 staggered Feint, zero personal mit on TankBusters); 17 watches across p1-p3 aligned with m12s.pos-plan.json and 18 FFLogs v2 logs.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "acr/config/job-profiles/ninja.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.nin.json"
+        "acr/config/timelines/_baseline/plans/m12s.pos-plan.json",
+        "artifacts/pos-evidence/m12s.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts (TimelineScripts.M12S.Ninja) with Chinese mechanic notes and single-cast .Confirm bindings.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m12s.encounter.json",
-        "Output/Release/ACR/NinjaAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 17,
+        "swapPairs": 0
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

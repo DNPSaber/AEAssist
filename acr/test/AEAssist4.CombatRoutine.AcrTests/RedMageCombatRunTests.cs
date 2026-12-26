@@ -315,7 +315,7 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
-    public void WaitsForPartyEmboldenToExpireBeforeUsingOwnEmbolden()
+    public void DoesNotDelayEmboldenWhenPartyRedMageHasActiveEmbolden()
     {
         const ulong partyRedMage = 23;
         const int allyEmboldenExpiresAt = 16_000;
@@ -326,7 +326,8 @@ public sealed class RedMageCombatRunTests
         });
 
         var embolden = Assert.Single(attempts, action => action.ActualId == EmboldenId);
-        Assert.InRange(embolden.SubmittedAtMs, allyEmboldenExpiresAt, allyEmboldenExpiresAt + 7_000);
+        Assert.True(embolden.SubmittedAtMs < allyEmboldenExpiresAt,
+            $"Embolden should not wait for ally Embolden; submitted at {embolden.SubmittedAtMs}ms.");
     }
 
     [Fact]

@@ -62,14 +62,22 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("P4 返场释放限制并优先站桩", "P4 final burn: release holds and PreferStay")
             .Run(FinalBurnP4);
 
-        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 真夜舞蹈（高伤点名死刑开魔罩自保）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 首次无尽顿悟（群体致命魔法AOE交昏乱）", "P4 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 无尽顿悟（Magical/Raidwide/Lethal）· 昏乱", "[D4] P4 Morn Afah (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 黑暗暴风（Magical/Raidwide/Lethal）· 魔罩", "[D4] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Manaward")
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[D4] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
     }
 
     private static void InitPhase4(in CombatFrame frame, ITimelineJobContext ctx)
@@ -153,5 +161,10 @@ public sealed class P04_P4Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(30_000)));
+    }
+
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

@@ -11,21 +11,18 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5_000, 20_000);
         plan.AllowBurstWindow("p1", 125_000, 140_000);
 
-        plan.OnMechanic("p1", "p1_50179_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡 #1（开场高伤死刑交武装解除）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [opener, tank swap]")
-            .UseCommand("mit.party.dismantle")
-            .RetryUntilWindowEnd()
-            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆炸 #1（致命多段全屏机制交策动）", "P1 Explosion (Magical Multi-Hit / Lethal) - Tactician (party mitigation) [4 hits]")
+        plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 爆炸（Magical/MultiHit/Lethal）· 策动 · 90s团减", "[D3] P1 Explosion (Magical MultiHit / Lethal) - Tactician - 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_49739_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 超驱动 #2（高伤死刑交武装解除）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap, 3 hits]")
+        plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P1 制裁之光（Magical/Raidwide/Lethal）· 武装解除", "[D3] P1 Light of Judgment (Magical Raidwide / Lethal) - Dismantle")
             .UseCommand("mit.party.dismantle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
     }
 }

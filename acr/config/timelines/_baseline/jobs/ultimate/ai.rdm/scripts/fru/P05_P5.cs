@@ -17,18 +17,27 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 323552, 331552);
         plan.AllowBurstWindow("p5", 353217, 363552);
 
-        plan.OnMechanic("p5_40326_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 潘多拉魔盒（致命全屏魔法AOE交昏乱）", "P5 Pandora's Box (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p5_40311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p5_40311_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 二次死亡轮回（连续分摊魔法AOE交抗魔振奋）", "P5 Akh Morn (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+        plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 抗死", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p5_40311_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 三次死亡轮回（连续分摊魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p5_40312_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 死亡轮回（Magical/Raidwide/Lethal）· 昏乱", "[D4] P5 Akh Morn (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }

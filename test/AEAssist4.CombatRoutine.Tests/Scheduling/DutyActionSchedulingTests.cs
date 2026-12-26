@@ -152,6 +152,71 @@ public sealed class DutyActionSchedulingTests
     }
 
     [Theory]
+    [InlineData(29732u)]
+    [InlineData(46942u)]
+    [InlineData(Shuriken)]
+    [InlineData(49086u)]
+    [InlineData(49094u)]
+    [InlineData(49098u)]
+    [InlineData(46593u)]
+    [InlineData(41599u)]
+    [InlineData(46597u)]
+    [InlineData(41640u)]
+    [InlineData(41636u)]
+    [InlineData(Dance)]
+    public void InvincibilityBlocksDutyOffenseAtSelectionAndSubmission(uint id)
+    {
+        var variant = VariantActionCatalog.TryGet(id, out var rule);
+        var config = variant ? VariantEnabled(rule.SettingsId) : Enabled(id, 41637, SwordDance);
+        var automation = CreateAutomation(config, [id], variant ? VariantDuty() : null);
+        var frame = Frame(North);
+        var enemy = frame.Entities.Span[1] with { IsBoss = false, CurrentHp = 100, MaxHp = 100, PositionYalms = new(4, 0, 0) };
+        frame = frame with { Entities = new[] { frame.Entities.Span[0], enemy } };
+        var choice = Select(frame);
+        Assert.NotNull(choice);
+        var attack = choice!.Value;
+        Assert.Equal(id, attack.ActionId);
+        Assert.True(TargetSelection.TryFindEntity(frame, attack.Target.ObjectId, out var live));
+        var source = LiveTarget(live);
+
+        var immune = frame with { Entities = new[] { frame.Entities.Span[0], enemy with { IsInvincible = true } } };
+        Assert.Null(Select(immune));
+        Assert.Equal(ErrorCode.TargetUnavailable, automation.Validate(immune, attack.Intent.ActionKey, id, attack.Target, source));
+        Assert.Equal(ErrorCode.None, automation.Validate(frame, attack.Intent.ActionKey, id, attack.Target, source));
+
+        DutyActionChoice? Select(CombatFrame value) => automation.Select(value, true, true, 0, static _ => false)
+            ?? automation.SelectAfterRotation(value, true, static _ => false, default);
+    }
+
+    [Theory]
+    [InlineData(41603u, Enemy)]
+    [InlineData(41609u, Player)]
+    [InlineData(41624u, Enemy)]
+    [InlineData(41610u, Player)]
+    [InlineData(41650u, Player)]
+    [InlineData(41636u, Player)]
+    [InlineData(49097u, Enemy)]
+    [InlineData(49077u, Enemy)]
+    public void InvincibleCasterStillAllowsControlHealingAndDefensiveActions(uint id, ulong expectedTarget)
+    {
+        var automation = CreateAutomation(Enabled(id, 41639), [id]);
+        var frame = DamageFrame(42, 1500, Player);
+        frame = frame with
+        {
+            Player = frame.Player with { CurrentHp = 40 },
+            CurrentTarget = new(Enemy),
+            Entities = new[] { frame.Entities.Span[0], frame.Entities.Span[1] with { IsBoss = false, IsInvincible = true } }
+        };
+        MitigationRequest? damage = id == 49077 ? new MitigationRequest(Enemy, 42, 2500) : null;
+        var choice = automation.Select(frame, true, true, 0, static _ => false, damage);
+        Assert.NotNull(choice);
+        var action = choice!.Value;
+        Assert.Equal(expectedTarget, action.Target.ObjectId);
+        Assert.True(TargetSelection.TryFindEntity(frame, expectedTarget, out var live));
+        Assert.Equal(ErrorCode.None, automation.Validate(frame, action.Intent.ActionKey, id, action.Target, LiveTarget(live)));
+    }
+
+    [Theory]
     [InlineData(5322u, 49072u)] // 魔爆炎
     [InlineData(5323u, 49073u)] // 魔冰封
     [InlineData(5324u, 49074u)] // 魔暴雷
@@ -765,7 +830,7 @@ public sealed class DutyActionSchedulingTests
         var config = VariantEnabled(rampart);
         config.DutyActions.VariantRampartHpPercent = 0;
         config.DutyActions.VariantRampartUseOnAoe = true;
-        var automation = CreateVariantAutomation(config, [rampart]);
+        var automation = CreateAutomation(config, [rampart], VariantDuty());
         var baseFrame = Frame(North);
         var frame = baseFrame with { Player = baseFrame.Player with { Role = role } };
         var request = new MitigationRequest(30, 42, 2_800) { TargetObjectId = target };
@@ -787,7 +852,7 @@ public sealed class DutyActionSchedulingTests
         var config = VariantEnabled(rampart);
         config.DutyActions.VariantRampartHpPercent = 60;
         config.DutyActions.VariantRampartUseOnAoe = true;
-        var automation = CreateVariantAutomation(config, [rampart]);
+        var automation = CreateAutomation(config, [rampart], VariantDuty());
         var baseFrame = Frame(North);
         var frame = baseFrame with
         {
@@ -805,7 +870,7 @@ public sealed class DutyActionSchedulingTests
         var config = VariantEnabled(rampart);
         config.DutyActions.VariantRampartHpPercent = 0;
         config.DutyActions.VariantRampartUseOnAoe = false;
-        var automation = CreateVariantAutomation(config, [rampart]);
+        var automation = CreateAutomation(config, [rampart], VariantDuty());
         var request = new MitigationRequest(30, 42, 2_800);
 
         Assert.Null(automation.Select(Frame(North), true, true, 0, static _ => false, request));
@@ -1147,15 +1212,7 @@ public sealed class DutyActionSchedulingTests
             nameof(IMemApiAction.CanQueueGcd) => false,
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-        var source = DispatchProxyStub.Create<ICombatFrameSnapshotSource>((method, args) =>
-        {
-            if (method.Name == nameof(ICombatFrameSnapshotSource.TryReadLiveEntity) && (ulong)args![0]! == targetId)
-            {
-                args[1] = targetEntity;
-                return true;
-            }
-            return DispatchProxyStub.Default(method.ReturnType);
-        });
+        var source = LiveTarget(targetEntity);
         var automation = new DutyActionAutomation(config, actions, null);
 
         var code = automation.Validate(frame, new ActionCatalogKey($"{DutyActionAutomation.KeyPrefix}{actionId}"), actionId, frozen, source);
@@ -1297,7 +1354,18 @@ public sealed class DutyActionSchedulingTests
         }
     }
 
-    private static DutyActionAutomation CreateVariantAutomation(Configuration config, uint[] equipped)
+    private static ICombatFrameSnapshotSource LiveTarget(EntitySnapshot target) =>
+        DispatchProxyStub.Create<ICombatFrameSnapshotSource>((method, args) =>
+        {
+            if (method.Name == nameof(ICombatFrameSnapshotSource.TryReadLiveEntity) && (ulong)args![0]! == target.ObjectId)
+            {
+                args[1] = target;
+                return true;
+            }
+            return DispatchProxyStub.Default(method.ReturnType);
+        });
+
+    private static DutyActionAutomation CreateAutomation(Configuration config, uint[] equipped, IMemApiDuty? duty = null)
     {
         PhantomActionSlots slots = default;
         for (var index = 0; index < equipped.Length; index++)
@@ -1312,7 +1380,7 @@ public sealed class DutyActionSchedulingTests
             nameof(IMemApiAction.GetCastTimeMs) => 0L,
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-        return new(config, actions, null, VariantDuty());
+        return new(config, actions, null, duty);
     }
 
     private static ExecutionHostState State(long now = 1000, float gcdRemaining = 1200) =>

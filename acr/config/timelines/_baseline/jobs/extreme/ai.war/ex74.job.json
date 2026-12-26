@@ -20,59 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "按 120s 主爆发 / 60s 小爆发节奏在 P1–P5 开放 11 个爆发窗口，并在 P3 上天不可选中时段 (28344..34163ms) 保持 HoldBurstWindow，实现零停手重叠。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (MT/ST) with 41 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "按战士 25s 血气骨架 + 90s 铁壁 / 120s 戮罪 / 240s 死斗轮转覆盖 P1–P5 全部 Lethal 与 High 死刑，雪仇与摆脱错峰覆盖团血并消除 war-shake-personal 互斥重叠。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/warrior.json",
-        "acr/config/timelines/_baseline/guides/ai.war.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "action-confirmation",
-      "claim": "对全部单发直接减伤/防击退命令绑定经 acr-capabilities.ai.war.json 核验的 Confirm actionKey。",
-      "sources": [
-        "Output/Release/ACR/WarriorAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.war.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 41,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
+      "id": "uncovered-p1_45670_1",
       "kind": "uncovered-cd-limit",
-      "detail": "Medium Knockback '超增压抽雾' (p1@33999ms) 距 p1_45670_1 亲疏自行仅 19s，120s CD 未转好。",
-      "currentDefault": "留由走位或猛攻突进回位处理。"
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
+      "id": "uncovered-p3_45677_1",
       "kind": "uncovered-cd-limit",
-      "detail": "Medium Knockback '雷转质射线' (p3@7293ms) 距 p1 亲疏自行不足 120s CD，未覆盖。",
-      "currentDefault": "留由走位或搭档处理。"
-    },
-    {
-      "id": "uncovered-p4_45707_1",
-      "kind": "uncovered-cd-limit",
-      "detail": "High Raidwide '脱轨捶打' (p4@9047ms) 距 p3 摆脱/雪仇均在冷却中，无可用团减。",
-      "currentDefault": "留由搭档坦克/治疗减伤覆盖。"
-    },
-    {
-      "id": "uncovered-p5_45669_2",
-      "kind": "uncovered-cd-limit",
-      "detail": "High MultiHit '掉落' (p5@45655ms) 距 p5_45669_1 雪仇仅 15s，且若此处交摆脱会与 57226ms 死刑触发 war-shake-personal 互斥。",
-      "currentDefault": "留由搭档坦克/治疗减伤覆盖，优先保住后续 Lethal 死刑。"
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

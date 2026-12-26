@@ -758,6 +758,34 @@ public sealed partial class CombatSchedulerTests
         Assert.DoesNotContain(scheduler.Diagnostics, entry => entry.StartsWith("TimedOut:", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true, ActionAttemptState.Confirmed)]
+    [InlineData(false, ActionAttemptState.Cancelled)]
+    public void CombatEndOnlyDefersTheCastAwaitingItsEffect(bool landed, ActionAttemptState expected)
+    {
+        var scheduler = new CombatScheduler();
+        var host = new Host();
+        WithFrame(frame => scheduler.ExecuteFrame(frame with { Encounter = frame.Encounter with { InCombat = true } },
+            State(100), host, new TestRotation(Intent(11)), true, false));
+        var cast = new ScriptedRotation([new("gcd", ResolverLane.Gcd)], [ResolverResult.Execute(Intent(10, ActionLane.Gcd))]);
+        WithFrame(frame => scheduler.ExecuteFrame(frame with { Encounter = frame.Encounter with { InCombat = true } },
+            State(1_200, gcd: 0), host, cast, true, false), nowMs: 1_200);
+        Assert.Equal(2, scheduler.Attempts.Count);
+        Assert.All(scheduler.Attempts, attempt => Assert.Equal(ActionAttemptState.Submitted, attempt.State));
+
+        var pending = scheduler.Attempts[1].Id;
+        var exited = State(1_210) with { PendingCastEffect = pending };
+        WithFrame(frame => scheduler.ExecuteFrame(frame with { Encounter = frame.Encounter with { InCombat = false } },
+            exited, host, null, true, false), nowMs: 1_210);
+        Assert.Equal(ActionAttemptState.Cancelled, scheduler.Attempts[0].State);
+        Assert.Equal(ActionAttemptState.Submitted, scheduler.Attempts[1].State);
+
+        var effect = new CombatEvent(CombatEventKind.ActionEffect, 7, 10, 1_225, 1, 1);
+        WithFrame(frame => scheduler.ExecuteFrame(frame with { Encounter = frame.Encounter with { InCombat = false } },
+            State(1_225), host, null, true, false), landed ? [effect] : [], 1_225);
+        Assert.Equal(expected, scheduler.Attempts[1].State);
+    }
+
     [Fact]
     public void ActionEffectOnCombatEndFrameStillConfirmsBeforeOrphanCancel()
     {

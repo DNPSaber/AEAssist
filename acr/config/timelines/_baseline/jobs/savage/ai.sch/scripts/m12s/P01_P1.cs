@@ -4,6 +4,10 @@ namespace TimelineScripts.M12S.Scholar;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
+    private static readonly TimelineValue TargetMt = TimelineValue.FromUtf8String("mt");
+    private static readonly TimelineValue TargetSt = TimelineValue.FromUtf8String("st");
+    private static readonly TimelineValue TargetBossTarget = TimelineValue.FromUtf8String("boss_target");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p1");
@@ -12,49 +16,96 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 140000);
 
         plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手 (全场AOE/致命魔法) - 预铺野战治疗阵 (-10%减伤+HoT)", "P1 The Fixer (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 补天之手 (Raidwide/Magical/Lethal) · 野战治疗阵（H1轴）", "[H1] The Fixer (Magical Raidwide / Lethal) - Sacred Soil (H1 rotation)")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46230_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命灾变第1击 (死刑/高伤魔法) - 生命回生法覆盖连击", "P1 Mortal Slayer (Magical Tankbuster / High) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 补天之手 (Raidwide/Magical/Lethal) · 野战治疗阵（H2轴）", "[H2] The Fixer (Magical Raidwide / Lethal) - Sacred Soil (H2 rotation)")
+            .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46232_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("致命灾变终结击 (死刑/致命魔法) - 豆子就绪时挂深谋远虑之策", "P1 Mortal Slayer (Magical Tankbuster / Lethal) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
+        plan.OnMechanic("p1_46230_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命灾变 (TankBuster/Magical/High) · 生命回生法→mt", "[H1] Mortal Slayer (Magical TankBuster / High) - Protraction -> mt")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1_46230_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命灾变 (TankBuster/Magical/High) · 生命回生法→st", "[H2] Mortal Slayer (Magical TankBuster / High) - Protraction -> st")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1_46232_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 致命灾变 (TankBuster/Magical/Lethal) · 深谋远虑之策→mt", "[H1] Mortal Slayer (Magical TankBuster / Lethal) - Excogitation -> mt")
+            .Run(TryExcogitationMt);
+        plan.OnMechanic("p1_46232_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 致命灾变 (TankBuster/Magical/Lethal) · 深谋远虑之策→st", "[H2] Mortal Slayer (Magical TankBuster / Lethal) - Excogitation -> st")
+            .Run(TryExcogitationSt);
         plan.OnMechanic("p1_46254_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞轰炸 (全场AOE/致命魔法) - 预铺野战治疗阵", "P1 Fourth-wall Fusion (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 细胞轰炸 (Raidwide/Magical/Lethal) · 野战治疗阵（H2轴）", "[H2] Fourth-wall Fusion (Magical Raidwide / Lethal) - Sacred Soil (H2 rotation)")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46294_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脏腑爆裂 (死刑/致命魔法) - 豆子就绪时挂深谋远虑之策", "P1 Visceral Burst (Magical Tankbuster / Lethal) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
-        plan.OnMechanic("p1_47545_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞轰炸 (全场AOE/高伤魔法) - 疾风怒涛 (-10%减伤20s+移速, 兼顾后续补天)", "P1 Fourth-wall Fusion (Magical Raidwide / High) - Expedient (party mitigation & sprint)")
+        plan.OnMechanic("p1_46294_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 脏腑爆裂 (TankBuster/Magical/Lethal) · 深谋远虑之策→mt", "[H1] Visceral Burst (Magical TankBuster / Lethal) - Excogitation -> mt")
+            .Run(TryExcogitationMt);
+        plan.OnMechanic("p1_46294_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 脏腑爆裂 (TankBuster/Magical/Lethal) · 深谋远虑之策→st", "[H2] Visceral Burst (Magical TankBuster / Lethal) - Excogitation -> st")
+            .Run(TryExcogitationSt);
+        plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 补天之手 (Raidwide/Magical/Lethal) · 疾风怒涛（H1轴）", "[H1] The Fixer (Magical Raidwide / Lethal) - Expedient (H1 rotation)")
             .UseCommand("mit.party.expedient")
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手 (全场AOE/致命魔法) - 异想的幻光 (-5%魔法减伤/+10%治疗)", "P1 The Fixer (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 补天之手 (Raidwide/Magical/Lethal) · 异想的幻光（H2轴）", "[H2] The Fixer (Magical Raidwide / Lethal) - Fey Illumination (H2 rotation)")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_46260_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞爆炸第1轮 (死刑/高伤魔法) - 豆子就绪时挂深谋远虑之策", "P1 Dramatic Lysis (Magical Tankbuster / High) - Excogitation if Aetherflow ready [2 hits]")
-            .Run(TryExcogitationIfAetherflow);
-        plan.OnMechanic("p1_46260_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞爆炸第2轮 (死刑/高伤魔法) - 生命回生法覆盖第3轮", "P1 Dramatic Lysis (Magical Tankbuster / High) - Protraction (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.ally.protraction")
+        plan.OnMechanic("p1_46260_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 细胞爆炸 (TankBuster/Magical/High) · 深谋远虑之策→boss_target", "[H1] Dramatic Lysis (Magical TankBuster / High) - Excogitation -> boss_target")
+            .Run(TryExcogitationBossTarget);
+        plan.OnMechanic("p1_46260_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 细胞爆炸 (TankBuster/Magical/High) · 深谋远虑之策→boss_target", "[H2] Dramatic Lysis (Magical TankBuster / High) - Excogitation -> boss_target")
+            .Run(TryExcogitationBossTarget);
+        plan.OnMechanic("p1_46260_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] 细胞爆炸 (TankBuster/Magical/High) · 生命回生法→boss_target", "[H1] Dramatic Lysis (Magical TankBuster / High) - Protraction -> boss_target")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("boss_target"))
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1_46260_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 细胞爆炸 (TankBuster/Magical/High) · 生命回生法→boss_target", "[H2] Dramatic Lysis (Magical TankBuster / High) - Protraction -> boss_target")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("boss_target"))
             .RetryUntilWindowEnd();
         plan.OnMechanic("p1_47558_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("溅血 (全场AOE/高伤魔法) - 炽天附体 (20s全队HoT+瞬发盾)", "P1 Splattershed (Magical Raidwide / High) - Seraphism (party instant shields & HoT)")
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] 溅血 (Raidwide/Magical/High) · 炽天附体（H2轴）", "[H2] Splattershed (Magical Raidwide / High) - Seraphism (H2 rotation)")
             .UseCommand("mit.party.seraphism")
             .RetryUntilWindowEnd();
     }
 
-    private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryExcogitationMt(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
-        {
-            ctx.InvokeCommand("mit.ally.excogitation");
-        }
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TargetMt);
+    }
+
+    private static void TryExcogitationSt(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TargetSt);
+    }
+
+    private static void TryExcogitationBossTarget(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.JobGauge?.Scholar is { Aetherflow: > 0 })
+            ctx.InvokeCommand("mit.ally.excogitation", "target", TargetBossTarget);
     }
 }

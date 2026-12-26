@@ -1,0 +1,412 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 938,
+  "contentFinderConditionId": 777,
+  "dutyKey": "d13paglthan",
+  "displayName": "d13paglthan",
+  "minLevel": 80,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pull_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -763.013,
+        "y": 3.197,
+        "z": 274.97
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 20,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_2",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -763.013,
+        "y": 3.197,
+        "z": 274.97
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -671.734,
+        "y": 2.492,
+        "z": 193.776
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -671.734,
+        "y": 2.492,
+        "z": 193.776
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 30,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -671.734,
+        "y": 2.492,
+        "z": 193.776
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -545.875,
+        "y": -0.004,
+        "z": 144.761
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -545.875,
+        "y": -0.004,
+        "z": 144.761
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d131amhuluk",
+      "kind": "BossArena",
+      "label": "Amhuluk",
+      "position": {
+        "x": -519.29,
+        "y": -0.03,
+        "z": 146.56
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d13paglthan_b1",
+      "primaryBossDataId": 12649,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -520,
+          "y": -0.03,
+          "z": 145
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_7",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": -519.29,
+        "y": -0.03,
+        "z": 146.56
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -377.217,
+        "y": -10.319,
+        "z": 202.777
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_8",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -334.111,
+        "y": -10.002,
+        "z": 166.747
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -377.217,
+          "y": -10.319,
+          "z": 202.777
+        },
+        {
+          "x": -345.054,
+          "y": -10.274,
+          "z": 176.167
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -258.406,
+        "y": -23.199,
+        "z": 161.418
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 35,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_10",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -197.78,
+        "y": -23,
+        "z": 122.599
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -215.059,
+          "y": -23.344,
+          "z": 107.104
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d132magitekfortress",
+      "kind": "BossArena",
+      "label": "Magitek Core",
+      "position": {
+        "x": -175.07,
+        "y": -25,
+        "z": 39.82
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -175.236,
+          "y": -25.197,
+          "z": 64.23
+        }
+      ],
+      "bossKey": "d13paglthan_b2",
+      "primaryBossDataId": 13054,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -175,
+          "y": -25,
+          "z": 43
+        },
+        "halfWidth": 14.5,
+        "halfDepth": 14.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "chest_11",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -76.305,
+        "y": -25.124,
+        "z": 3.934
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -125.688,
+          "y": -25.062,
+          "z": 21.877
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "generic_12",
+      "kind": "Interactable",
+      "label": "Dragon",
+      "position": {
+        "x": -68.83,
+        "y": -24.96,
+        "z": -10.01
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -75.704,
+          "y": -25.15,
+          "z": -13.117
+        }
+      ],
+      "dataId": 2011495,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "trans_13",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": -68.83,
+        "y": -24.96,
+        "z": -10.01
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 716.279,
+        "y": -55.5,
+        "z": -97.207
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_14",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 722.118,
+        "y": -55,
+        "z": -121.37
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 716.279,
+          "y": -55.5,
+          "z": -97.207
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_3_d133lunarbahamut",
+      "kind": "BossArena",
+      "label": "Lunar Bahamut",
+      "position": {
+        "x": 801.78,
+        "y": -57,
+        "z": -97.05
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 766.164,
+          "y": -56.081,
+          "z": -98.534
+        }
+      ],
+      "bossKey": "d13paglthan_b3",
+      "primaryBossDataId": 12650,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 796.65,
+          "y": -57,
+          "z": -97.55
+        },
+        "radius": 19.56
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

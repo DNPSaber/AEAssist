@@ -14,34 +14,105 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 135645);
 
         plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球（起手致命全屏AOE交野战治疗阵）", "P1 Fireball (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [opener]")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 野战治疗阵10%减伤（Lv50）", "[H1] P1 Fireball - Sacred Soil (Lv50)")
             .UseCommand("mit.party.sacred_soil")
-            .RetryUntilWindowEnd()
-            .Confirm("sacred-soil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑 #1（高伤死刑交生命回生法）", "P1 Death Sentence (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd()
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1", "p1_9897_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑 #2（高伤死刑交深谋远虑之策）", "P1 Death Sentence (Physical Tankbuster / High) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #2（致命全屏AOE交野战治疗阵）", "P1 Fireball (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 野战治疗阵10%减伤（Lv50）", "[H1] P1 Fireball - Sacred Soil (Lv50)")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑 #3（致命死刑交深谋远虑之策）", "P1 Death Sentence (Physical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_9900_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #3（高伤全屏AOE交野战治疗阵）", "P1 Fireball (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 野战治疗阵10%减伤（Lv50）", "[H2] P1 Fireball - Sacred Soil (Lv50)")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_9897_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑 #4（高伤死刑交深谋远虑之策）", "P1 Death Sentence (Physical Tankbuster / High) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 野战治疗阵10%减伤（Lv50）", "[H2] P1 Fireball - Sacred Soil (Lv50)")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 异想的幻光（Lv20）", "[H2] P1 Fireball - Fey Illumination (Lv20)")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 召唤炽天（Lv80+，70级同步不可用）", "[H2] P1 Fireball - Summon Seraph (Lv80+)")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 异想的幻光（Lv20）", "[H1] P1 Fireball - Fey Illumination (Lv20)")
+            .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 火球 · 召唤炽天（Lv80+，70级同步不可用）", "[H1] P1 Fireball - Summon Seraph (Lv80+)")
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 火球 · 疾风怒涛之计（Lv90+，70级同步不可用）", "[H2] P1 Fireball - Expedient (Lv90+)")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 深谋远虑之策（Lv62）", "[H1] P1 Death Sentence - Excogitation [target=mt] (Lv62)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 深谋远虑之策（Lv62）", "[H2] P1 Death Sentence - Excogitation [target=st] (Lv62)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 深谋远虑之策（Lv62）", "[H1] P1 Death Sentence - Excogitation [target=mt] (Lv62)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 深谋远虑之策（Lv62）", "[H2] P1 Death Sentence - Excogitation [target=st] (Lv62)")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 生命回生法（Lv86+，70级同步不可用）", "[H1] P1 Death Sentence - Protraction [target=mt] (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 生命回生法（Lv86+，70级同步不可用）", "[H2] P1 Death Sentence - Protraction [target=st] (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 死刑 · 生命回生法（Lv86+，70级同步不可用）", "[H1] P1 Death Sentence - Protraction [target=mt] (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 死刑 · 生命回生法（Lv86+，70级同步不可用）", "[H2] P1 Death Sentence - Protraction [target=st] (Lv86+)")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
             .RetryUntilWindowEnd();
     }
 }

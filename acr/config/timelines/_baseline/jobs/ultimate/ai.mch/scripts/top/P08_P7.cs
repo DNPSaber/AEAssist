@@ -13,32 +13,37 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 178_324, 193_324);
         plan.AllowBurstWindow("p7", 298_324, 313_324);
 
-        plan.OnMechanic("p7", "p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 宇宙记忆（P6开场致命全屏AOE交策动）", "P7 Cosmo Memory (Magical Raidwide / Lethal) - Tactician (party mitigation) [opener]")
+        plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙记忆（Magical/Raidwide/Lethal） · 策动 · 远敏90s团减", "[D3] P6 Cosmo Memory (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7", "p7_31655_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 宇宙龙炎 #1（高伤机制前交武装解除）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [2 hits]")
+        plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 波动炮（Magical/Raidwide/Lethal） · 策动 · 远敏90s团减", "[D3] P6 Wave Cannon (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 魔数（Magical/Raidwide/Lethal） · 策动 · 远敏90s团减", "[D3] P6 Magic Number (Magical Raidwide / Lethal) - Tactician - ranged 90s party mit")
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
+            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙记忆（Magical/Raidwide/Lethal） · 拆卸 · 额外团减/抬血", "[D3] P6 Cosmo Memory (Magical Raidwide / Lethal) - Dismantle - extra utility")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7", "p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 波动炮 #2（二轮波动炮致命AOE交策动）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7", "p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 魔数 #2（末段死刑级分摊机制交策动）", "P7 Magic Number (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician")
-            .RetryUntilWindowEnd()
-            .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 代码：＊能＊（狂暴前最终死刑交武装解除）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Dismantle (party mitigation)")
+        plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P6 宇宙龙炎（Magical/Raidwide/Lethal） · 拆卸 · 额外团减/抬血", "[D3] P6 Cosmo Dive (Magical Raidwide / Lethal) - Dismantle - extra utility")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);

@@ -1,0 +1,512 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1114,
+  "contentFinderConditionId": 219,
+  "dutyKey": "d17baelsars_wall",
+  "displayName": "d17baelsars_wall",
+  "minLevel": 60,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "generic_1",
+      "kind": "Interactable",
+      "label": "Imperial Identification Key",
+      "position": {
+        "x": -202.838,
+        "y": -0.966,
+        "z": -62.488
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -145.68,
+          "y": -4.94,
+          "z": -63.16
+        },
+        {
+          "x": -165.68,
+          "y": -4.52,
+          "z": -64.14
+        }
+      ],
+      "dataId": 2007567,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "door_2",
+      "kind": "Interactable",
+      "label": "Security Terminal",
+      "position": {
+        "x": -206.023,
+        "y": 2.815,
+        "z": -48.898
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2007571,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "generic_3",
+      "kind": "Interactable",
+      "label": "Imperial Identification Key",
+      "position": {
+        "x": -176.569,
+        "y": 2.15,
+        "z": 17.401
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -194.7,
+          "y": 1.95,
+          "z": -22.07
+        }
+      ],
+      "dataId": 2007568,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "door_4",
+      "kind": "Interactable",
+      "label": "Security Terminal",
+      "position": {
+        "x": -187.083,
+        "y": 2.708,
+        "z": 19.031
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2007572,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_1_d171magitekpredator",
+      "kind": "BossArena",
+      "label": "d171magitekpredator",
+      "position": {
+        "x": -174.02,
+        "y": 2.93,
+        "z": 73.77
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d17baelsars_wall_b1",
+      "primaryBossDataId": 6456,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -174,
+          "y": 2.93,
+          "z": 73
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_5",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -138.88,
+        "y": 2.72,
+        "z": 72.98
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -158.89,
+          "y": 2.92,
+          "z": 73.19
+        },
+        {
+          "x": -145.96,
+          "y": 2.75,
+          "z": 73.05
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 7,
+      "expectedDestination": {
+        "x": -0.99,
+        "y": -300,
+        "z": 0.03
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 13
+    },
+    {
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -138.88,
+        "y": 2.72,
+        "z": 72.98
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -0.99,
+        "y": -300,
+        "z": 0.03
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "lift_7",
+      "kind": "Interactable",
+      "label": "Control Panel",
+      "position": {
+        "x": -0.004,
+        "y": -299.76,
+        "z": 0.025
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2007580,
+      "interactableKind": "Lift",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -0.24,
+        "y": -300.06,
+        "z": -12.86
+      },
+      "transitionMinDisplacementYalms": 5.8,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "trans_automove_8",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 12.87,
+        "y": -300.06,
+        "z": 1.99
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -0.24,
+          "y": -300.06,
+          "z": -12.86
+        },
+        {
+          "x": 6.23,
+          "y": -300.19,
+          "z": -0.32
+        },
+        {
+          "x": -0.22,
+          "y": -300.06,
+          "z": 13.22
+        },
+        {
+          "x": -13.46,
+          "y": -300,
+          "z": 13.18
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5.5,
+      "expectedDestination": {
+        "x": 114.46,
+        "y": -299.97,
+        "z": -0.11
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 11.5
+    },
+    {
+      "id": "boss_2_d172armoredweapon",
+      "kind": "BossArena",
+      "label": "d172armoredweapon",
+      "position": {
+        "x": 114.46,
+        "y": -299.97,
+        "z": -0.11
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 63.665,
+          "y": -300.015,
+          "z": 0.94
+        }
+      ],
+      "bossKey": "d17baelsars_wall_b2",
+      "primaryBossDataId": 6458,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 116,
+          "y": -299.97,
+          "z": 0
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_9",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 172.29,
+        "y": -299.48,
+        "z": -0.02
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 130.78,
+          "y": -299.96,
+          "z": -0.07
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5,
+      "expectedDestination": {
+        "x": 323.48,
+        "y": 168.84,
+        "z": 230.45
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 11
+    },
+    {
+      "id": "trans_10",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 172.29,
+        "y": -299.48,
+        "z": -0.02
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 323.48,
+        "y": 168.84,
+        "z": 230.45
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "generic_11",
+      "kind": "Interactable",
+      "label": "Imperial Identification Key",
+      "position": {
+        "x": 317.032,
+        "y": 169,
+        "z": 230.154
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 323.48,
+          "y": 168.84,
+          "z": 230.45
+        }
+      ],
+      "dataId": 2007569,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lever_12",
+      "kind": "Interactable",
+      "label": "Security Terminal",
+      "position": {
+        "x": 320.922,
+        "y": 169.868,
+        "z": 243.977
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 311.87,
+          "y": 168.98,
+          "z": 216.46
+        }
+      ],
+      "dataId": 2007573,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "wp_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 342.84,
+        "y": 185.97,
+        "z": 333.11
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 325.77,
+          "y": 185.97,
+          "z": 333.07
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d173thegriffin",
+      "kind": "BossArena",
+      "label": "d173thegriffin",
+      "position": {
+        "x": 351.8,
+        "y": 212,
+        "z": 392.18
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 347.8,
+          "y": 203.07,
+          "z": 258.49
+        },
+        {
+          "x": 380.98,
+          "y": 203.03,
+          "z": 262.72
+        },
+        {
+          "x": 367.82,
+          "y": 203.79,
+          "z": 299.52
+        },
+        {
+          "x": 376.61,
+          "y": 203.02,
+          "z": 338.48
+        },
+        {
+          "x": 384.57,
+          "y": 203,
+          "z": 332.25
+        }
+      ],
+      "bossKey": "d17baelsars_wall_b3",
+      "primaryBossDataId": 6461,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 351.8,
+          "y": 212,
+          "z": 392.18
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "end_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 342.08,
+        "y": 212,
+        "z": 392.03
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

@@ -12,8 +12,10 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.AllowBurstWindow("p5-end", 77913, 81430);
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 退场神圣审判（转场致命全团AOE交摆脱护盾）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Shake It Off (party shield) [intermission]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-END 神圣审判（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P5-END Divine Judgment (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

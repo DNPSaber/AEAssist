@@ -11,20 +11,23 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 90776, 110776);
         plan.AllowBurstWindow("p5", 210776, 230776);
 
-        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 黄金巴哈开场无尽顿悟（群体致命魔法AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
+        plan.OnMechanic("p5", "p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（魔法AOE）· 昏乱（Lv8）", "[D4] P5 Morn Afah (Magical AoE) - Addle (Lv8)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9962_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第一次死亡轮回（致命伤害开魔罩自保）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第四次无尽顿悟（群体致命魔法AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5", "p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（魔法AOE）· 昏乱（Lv8）", "[D4] P5 Morn Afah (Magical AoE) - Addle (Lv8)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p5_9963_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 第四次死亡轮回（终盘伤害开魔罩自保）", "P5 Akh Morn (Magical Tankbuster / Medium) - Manaward (personal shield) [finale, 3 hits]")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p5", "p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P5 无尽顿悟（AOE自保）· 魔罩（Lv30）", "[D4] P5 Morn Afah (AoE personal) - Manaward (Lv30)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }

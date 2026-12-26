@@ -10,14 +10,16 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 92_805, 107_805);
 
-        plan.OnMechanic("p2", "p2_18487_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光子炮 #1（双体致命全屏多段AOE交策动）", "P2 Photon (Magical Multi-Hit / Lethal) - Tactician (party mitigation) [8 hits]")
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 龙卷风（Magical/Raidwide/High）· 策动 · 远敏90s团减", "[D3] P2 Whirlwind (Magical Raidwide / High) - Tactician - ranged 90s party mit")
             .UseCommand("mit.party.tactician")
             .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2", "p2_18503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 双重火箭飞拳（双T死刑交武装解除）", "P2 Double Rocket Punch (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
+        plan.OnMechanic("p2_18882_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] P2 龙卷风（Magical/Raidwide/High）· 武装解除", "[D3] P2 Whirlwind (Magical Raidwide / High) - Dismantle")
             .UseCommand("mit.party.dismantle")
             .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);

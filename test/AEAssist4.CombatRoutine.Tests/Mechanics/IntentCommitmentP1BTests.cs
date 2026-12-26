@@ -571,8 +571,8 @@ public sealed class IntentCommitmentP1BTests
         {
             if (actionId == 9001u)
             {
-                // CastType 2 = circle AoE centered on caster (radius 30y).
-                info = new AEAssist4.Framework.MemApi.ActionGeometryInfo(CastType: 2, EffectRange: 30, XAxisModifier: 0);
+                // CastType 2 = circle AoE centered on caster (radius 18y, below 24y unbounded raidwide threshold).
+                info = new AEAssist4.Framework.MemApi.ActionGeometryInfo(CastType: 2, EffectRange: 18, XAxisModifier: 0);
                 return true;
             }
 

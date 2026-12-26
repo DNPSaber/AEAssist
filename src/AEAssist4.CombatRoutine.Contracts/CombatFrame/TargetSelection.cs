@@ -118,7 +118,8 @@ public static class TargetSelection
         if (destination.IsEmpty) return 0;
 
         var count = 0;
-        if (frame.CurrentTarget.ObjectId is { } current && Admit(frame, current) == TargetAdmission.Admitted)
+        if (frame.CurrentTarget.ObjectId is { } current && TryFindEntity(frame, current, out var target)
+            && CanAttackEntity(frame, in target))
         {
             destination[count++] = current;
             if (count == destination.Length) return count;
@@ -133,6 +134,10 @@ public static class TargetSelection
             : AppendByObjectId(frame, destination, count);
         return count;
     }
+
+    private static bool CanAttackEntity<TFrame>(in TFrame frame, in EntitySnapshot entity, bool listed = false)
+        where TFrame : ICombatFrame =>
+        !entity.IsInvincible && AdmitEntity(frame, in entity, listed) == TargetAdmission.Admitted;
 
     // 列表成员的写入顺序：仇恨降序，同仇恨以 ObjectId 升序决胜。选择排序，n 最多 32（游戏上限），O(n²) 换零分配。
     private static int AppendByEnmity<TFrame>(in TFrame frame, in EnemyListSnapshot enemyList, Span<ulong> destination, int count)
@@ -149,7 +154,7 @@ public static class TargetSelection
                 if (best >= 0 && !Precedes(entry, entries[best])) continue;
                 if (AlreadyCollected(destination, count, entry.ObjectId)) continue;
                 if (!TryFindEntity(frame, entry.ObjectId, out var entity)
-                    || AdmitEntity(frame, entity, listed: true) != TargetAdmission.Admitted) continue;
+                    || !CanAttackEntity(frame, in entity, listed: true)) continue;
                 best = index;
             }
 
@@ -173,7 +178,7 @@ public static class TargetSelection
             if (objectId == 0) continue;
             if (count == destination.Length && objectId >= destination[count - 1]) continue;
             if (AlreadyCollected(destination, count, objectId)) continue;
-            if (AdmitEntity(frame, in entity) != TargetAdmission.Admitted) continue;
+            if (!CanAttackEntity(frame, in entity)) continue;
 
             // 插入到 destination[startCount..count] 并保持升序。
             var insertAt = count < destination.Length ? count++ : count - 1;

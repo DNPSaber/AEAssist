@@ -319,20 +319,31 @@ public static class FrameQuery
         return false;
     }
 
-    /// <summary>当前目标是否存在且可攻击（targetable + hostile + alive）。</summary>
+    /// <summary>Checks whether the current hostile target can take damage.</summary>
     public static bool HasAttackableTarget<TFrame>(in TFrame frame) where TFrame : ICombatFrame
-        => TryCurrentEntity(frame, out var entity)
-            && entity.IsTargetable == true && entity.IsHostile == true && entity.IsDead == false;
+        => HasAttackableTarget(in frame, includeInvincible: false);
+
+    public static bool HasAttackableTarget<TFrame>(in TFrame frame, bool includeInvincible) where TFrame : ICombatFrame
+        => TryCurrentEntity(frame, out var entity) && IsEligibleHostile(in entity, includeInvincible);
+
+    private static bool IsEligibleHostile(in EntitySnapshot entity, bool includeInvincible)
+        => entity is { IsTargetable: true, IsHostile: true, IsDead: false }
+            && (includeInvincible || !entity.IsInvincible);
 
     /// <summary>按实际形状统计命中的可攻击敌对实体数量（位置或 hitbox 缺失不计入）。</summary>
     public static int CountHostileHits<TFrame, TShape>(in TFrame frame, in TShape shape)
+        where TFrame : ICombatFrame
+        where TShape : struct, IAoeShape
+        => CountHostileHits(in frame, in shape, includeInvincible: false);
+
+    public static int CountHostileHits<TFrame, TShape>(in TFrame frame, in TShape shape, bool includeInvincible)
         where TFrame : ICombatFrame
         where TShape : struct, IAoeShape
     {
         var count = 0;
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsTargetable != true || entity.IsHostile != true || entity.IsDead != false) continue;
+            if (!IsEligibleHostile(in entity, includeInvincible)) continue;
             if (shape.Contains(entity)) count++;
         }
         return count;
@@ -347,7 +358,7 @@ public static class FrameQuery
         var count = 0;
         foreach (ref readonly var entity in frame.Entities.Span)
         {
-            if (entity.IsTargetable != true || entity.IsHostile != true || entity.IsDead != false) continue;
+            if (!IsEligibleHostile(in entity, includeInvincible: false)) continue;
             if (entity.PositionYalms is not { } other || !Geometry.IsFinite(other)) continue;
             if (entity.HitboxRadiusYalms is not { } radius || !float.IsFinite(radius) || radius < 0f) continue;
             var dx = position.X - other.X;

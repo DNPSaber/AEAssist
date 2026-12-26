@@ -13,8 +13,15 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 70830, 78830);
         plan.AllowBurstWindow("p3", 130830, 138492);
 
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 大地之怒（泰坦落地致命AOE交守护之光）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [post-retarget]")
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 怒震 · 昏乱（魔法）", "[D4] Tumult - Addle (Magical)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p3_11288_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 怒震 · 守护之光（AOE自保）", "[D4] Tumult - Radiant Aegis (AoE only)")
             .UseCommand("mit.self.radiant_aegis")
             .RetryUntilWindowEnd();
     }

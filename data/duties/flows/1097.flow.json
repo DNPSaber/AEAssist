@@ -1,0 +1,359 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1097,
+  "contentFinderConditionId": 896,
+  "dutyKey": "d11lapis_manalis",
+  "displayName": "d11lapis_manalis",
+  "minLevel": 90,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pull_wave_1",
+      "kind": "PullAnchor",
+      "label": "wait_for_combat",
+      "position": {
+        "x": 47,
+        "y": 366,
+        "z": -576
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 24,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 3
+    },
+    {
+      "id": "pull_wave_2",
+      "kind": "PullAnchor",
+      "label": "wait_for_combat",
+      "position": {
+        "x": 47,
+        "y": 366,
+        "z": -577
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 24,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 3
+    },
+    {
+      "id": "wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 40.323,
+        "y": 366.029,
+        "z": -589.194
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 46.623,
+          "y": 366,
+          "z": -581.616
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 40.323,
+        "y": 366.029,
+        "z": -589.194
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 23.83,
+        "y": 386.06,
+        "z": -742.13
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_1_d111albion",
+      "kind": "BossArena",
+      "label": "Albion",
+      "position": {
+        "x": 23.83,
+        "y": 386.06,
+        "z": -742.13
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11lapis_manalis_b1",
+      "primaryBossDataId": 15614,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 24,
+          "y": 386.06,
+          "z": -744
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -18.2,
+        "y": 398.268,
+        "z": -827.899
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 2.815,
+          "y": 392.164,
+          "z": -785.015
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -18.2,
+        "y": 398.268,
+        "z": -827.899
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 344.746,
+        "y": 42.376,
+        "z": -291.591
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_7",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 344.746,
+        "y": 42.376,
+        "z": -291.591
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_8",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 340.966,
+        "y": 34.28,
+        "z": -336.418
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d112galateamagna",
+      "kind": "BossArena",
+      "label": "Galatea Magna",
+      "position": {
+        "x": 349.88,
+        "y": 34,
+        "z": -393.96
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11lapis_manalis_b2",
+      "primaryBossDataId": 14705,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 350,
+          "y": 34,
+          "z": -394
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 343.816,
+        "y": 30.604,
+        "z": -462.444
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_12",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 343.816,
+        "y": 30.604,
+        "z": -462.444
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -341.836,
+        "y": -142.689,
+        "z": 255.093
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_13",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -341.836,
+        "y": -142.689,
+        "z": 255.093
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_14",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -257.734,
+        "y": -165.618,
+        "z": 208.111
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -299.785,
+          "y": -154.154,
+          "z": 231.602
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_3_d113cagnazzo",
+      "kind": "BossArena",
+      "label": "Cagnazzo",
+      "position": {
+        "x": -249.97,
+        "y": -173,
+        "z": 127.27
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11lapis_manalis_b3",
+      "primaryBossDataId": 15074,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -250,
+          "y": -173,
+          "z": 130
+        },
+        "halfWidth": 29.5,
+        "halfDepth": 29.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

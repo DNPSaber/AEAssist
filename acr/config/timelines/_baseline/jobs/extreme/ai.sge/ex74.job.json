@@ -20,51 +20,35 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 ex74 副本轴与 sage.json 120s 爆发周期编排 5 段主爆发窗口与 1 段 P3 不可选中停手窗（0/6 分优先爆发药）。",
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 37 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
-        "acr/config/job-profiles/sage.json"
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "依据 SageAI 技能集与最短路径冷却校验在 P1/P3/P4/P5 编排 27 条减伤与防击退监控（含单段施法 Confirm 校验）。",
-      "sources": [
-        "Output/Release/ACR/SageAI/timeline-api.md",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.sge.json",
-        "acr/config/job-profiles/sage.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "生成并精修 5 个阶段脚本（P01_P1 至 P05_P5），覆盖全部 5 个阶段且保持零静态/动态冲突。",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 37,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
     }
   ],
   "unresolved": [
     {
-      "id": "uncovered-p1_45677_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P1 34.0s 超增压抽雾（Medium 击退）：沉稳咏唱（120s CD）已在 15.0s 超增压急行消耗，无可用防击退技能。",
-      "currentDefault": "保留位置处理或由队友技能辅助。"
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
     },
     {
-      "id": "uncovered-p3_45681_1",
-      "kind": "uncovered-high-severity",
-      "detail": "P3 7.3s 雷转质射线（Medium 击退）：沉稳咏唱（120s CD）最短路径距 P1 15.0s 约 86.3s，尚未转好。",
-      "currentDefault": "保留走位/位置处理。"
-    },
-    {
-      "id": "uncovered-p5_45706_2",
-      "kind": "uncovered-high-severity",
-      "detail": "P5 84.0s 脱轨捶打（High 死刑）：白牛汁（45s CD）于 56.7s 雷电爆发使用，输血/混合预留给 P5 7.1s/10.0s 与 87.9s 致死级死刑。",
-      "currentDefault": "由坦克自身减伤及搭档治疗共同覆盖。"
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
     }
   ]
 }

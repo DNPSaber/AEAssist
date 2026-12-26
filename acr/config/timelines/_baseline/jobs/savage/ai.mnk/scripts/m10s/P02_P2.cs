@@ -11,17 +11,33 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 30386, 50386);
         plan.AllowBurstWindow("p2", 90386, 94889);
 
-        plan.OnMechanic("p2_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P2 惊涛骇浪（全团击退）· 亲疏自行防击退", "P2 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb")
-            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("深海冲击 (物理死刑/致命 · 牵制)", "P2 Deep Impact (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
+        plan.OnMechanic("p2", "p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 深海冲击（Physical/TankBuster/Lethal）· 牵制物理减伤", "[D2] P2 Deep Impact (Physical TankBuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("极限炫技 (全屏AOE/致命 · 真言)", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Mantra (party healing boost)")
+
+        plan.OnMechanic("p2", "p2_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 惊涛骇浪（Magical/Knockback/Medium）· 亲疏自行防击退", "[D1] P2 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p2", "p2_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 惊涛骇浪（Magical/Knockback/Medium）· 亲疏自行防击退", "[D2] P2 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p2", "p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P2 极限炫技（Magical/Raidwide/Lethal）· 真言增疗", "[D1] P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Mantra (party healing boost)")
+            .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
+            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p2", "p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P2 极限炫技（Magical/Raidwide/Lethal）· 真言增疗", "[D2] P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);

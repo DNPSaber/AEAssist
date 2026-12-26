@@ -12,38 +12,51 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
         plan.AllowBurstWindow("p1", 125000, 135645);
 
-        plan.OnMechanic("p1_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 垂直下落（起手物理死刑交牵制）", "P1 Plummet (Physical Tankbuster / Medium) - Feint (party physical mitigation) [opener]")
+        plan.OnMechanic("p1", "p1_9896_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 垂直下落（物理）· 牵制错峰", "[D1] P1 Plummet (Physical) - Feint (staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #1（分摊致命AOE交真言增疗）", "P1 Fireball (Magical Raidwide / Lethal) - Mantra (party healing boost)")
-            .UseCommand("mit.party.mantra")
+        plan.OnMechanic("p1", "p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 死刑（物理）· 牵制错峰", "[D1] P1 Death Sentence (Physical) - Feint (staggered)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 死刑 #1（高伤物理死刑开金刚极意自保）", "P1 Death Sentence (Physical Tankbuster / High) - Riddle of Earth (personal mitigation) [tank swap]")
+        plan.OnMechanic("p1", "p1_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 死刑（物理）· 牵制错峰", "[D2] P1 Death Sentence (Physical) - Feint (staggered)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 火球（AOE自保）· 金刚极意", "[D1] P1 Fireball (AoE personal) - Riddle of Earth")
             .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 火球（AOE自保）· 金刚极意", "[D2] P1 Fireball (AoE personal) - Riddle of Earth")
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 火球（AOE）· 真言增疗", "[D1] P1 Fireball (AoE) - Mantra (party heal boost)")
+            .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd();
 
-        plan.OnMechanic("p1_9897_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 死刑 #3（致命物理死刑交牵制）", "P1 Death Sentence (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
-            .UseCommand("mit.party.feint")
-            .RetryUntilWindowEnd()
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_9900_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球 #3（后段高伤AOE交真言增疗）", "P1 Fireball (Magical Raidwide / High) - Mantra (party healing boost)")
+        plan.OnMechanic("p1", "p1_9900_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 火球（AOE）· 真言增疗", "[D2] P1 Fireball (AoE) - Mantra (party heal boost)")
             .UseCommand("mit.party.mantra")
-            .RetryUntilWindowEnd()
-            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_9897_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 死刑 #4（高伤死刑开金刚极意自保）", "P1 Death Sentence (Physical Tankbuster / High) - Riddle of Earth (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.riddle_of_earth")
             .RetryUntilWindowEnd();
     }
 }

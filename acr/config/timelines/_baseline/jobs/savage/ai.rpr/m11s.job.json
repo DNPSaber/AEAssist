@@ -18,39 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor) across P1-P3 aligned to 120s/60s Reaper cycle with zero downtime overlap.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D1,D2 (22 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
         "acr/config/job-profiles/reaper.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Aligned Feint (90s CD) to every major Physical Lethal Raidwide (Dominion/Crown/Split) and Arcane Crest (30s CD) across Lethal/High Raidwides and MultiHits, all with single-cast Confirm.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/reaper.json",
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.rpr.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 3 phase scripts (P01_P1..P03_P3) in TimelineScripts.M11S.Reaper.",
-      "sources": [
-        "acr/config/timelines/_baseline/jobs/savage/ai.rpr/m11s.job.json"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 22
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-clustered-raidwides",
-      "kind": "job-kit-limit",
-      "detail": "Rapidly chained Raidwides and MultiHits in P2/P3 (e.g. consecutive 大火/王者陨石震 and back-to-back 天顶的主宰) fall inside the 30s Arcane Crest / 90s Feint cooldowns.",
-      "currentDefault": "Prioritized Lethal Raidwides and major MultiHits; remaining hits rely on co-party mitigation."
-    }
-  ]
+  "unresolved": []
 }

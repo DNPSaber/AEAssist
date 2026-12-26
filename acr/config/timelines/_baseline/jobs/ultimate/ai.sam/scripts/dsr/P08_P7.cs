@@ -4,6 +4,8 @@ namespace TimelineScripts.Dsr.Samurai;
 
 public sealed class P08_P7Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey TengentsuKey = new("tengentsu");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p7");
@@ -15,57 +17,28 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 263_550, 271_550);
 
         plan.OnMechanic("p7_28065_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体1（物理侧死刑交牵制）", "P7 Trinity (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P7 三剑一体（Physical/TankBuster/Medium）· 牵制 · 错峰牵制(物理)", "[D1] P7 Trinity (Physical TankBuster / Medium) - Feint - staggered Feint (Physical)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7_29453_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 死亡轮回剑1（高伤全团分摊交天眼通）", "P7 Akh Morn's Edge (Magical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
+        plan.OnMechanic("p7_28065_9", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P7 三剑一体（Physical/TankBuster/High）· 牵制 · 错峰牵制(物理)", "[D2] P7 Trinity (Physical TankBuster / High) - Feint - staggered Feint (Physical)")
+            .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 十亿核爆剑1（致命全团AOE交天眼通）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_28115_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 十亿核爆剑1末段（致命全团AOE交天眼通）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_28054_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 死亡轮回剑2（高伤多段分摊交天眼通）", "P7 Akh Morn's Edge (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [6 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_28058_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 十亿核爆剑2（致命全团AOE交天眼通）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P7 十亿核爆剑（Magical/Raidwide/Lethal）· 心眼/天眼通", "[D1] P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Tengentsu")
+            .Run(TryTengentsu);
+    }
 
-        plan.OnMechanic("p7_28115_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 十亿核爆剑2末段（高伤全团AOE交天眼通）", "P7 Gigaflare's Edge (Magical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_28065_11", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体11（物理高伤死刑交牵制）", "P7 Trinity (Physical Tankbuster / High) - Feint (party physical mitigation)")
-            .UseCommand("mit.party.feint")
-            .RetryUntilWindowEnd()
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_28064_15", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体15（致命死刑交天眼通）", "P7 Trinity (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu")
-            .RetryUntilWindowEnd()
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
+    private static void TryTengentsu(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (FrameQuery.ActionReady(in frame, TengentsuKey))
+            ctx.InvokeCommand("mit.self.tengentsu");
     }
 }

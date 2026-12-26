@@ -18,43 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 11 burst windows (5 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D4 (9 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
         "acr/config/job-profiles/pictomancer.json"
       ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 8 party mitigation watches (4 Addle strictly on Magical Raidwide/MultiHit mechanics, 4 Tempera Grassa covering Lethal/High Physical Raidwides) across 3 phases with zero damage-type mismatches.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/pictomancer.json",
-        "Output/Release/ACR/PictomancerAI/timeline-api.md"
-      ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 9
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46086_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical Raidwide '天顶的主宰' (p2@46612ms) occurs while Tempera Grassa is on cooldown from P1 on fallback transition path; Addle is Magical-only.",
-      "currentDefault": "Left to co-healer/co-tank physical mitigation."
-    },
-    {
-      "id": "uncovered-p3_46122_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical Raidwide '举世无双的霸王' (p3@16138ms) occurs while Tempera Grassa is on cooldown from P2 '统治的战舞'.",
-      "currentDefault": "Left to co-healer/co-tank physical mitigation."
-    },
-    {
-      "id": "uncovered-p3_46086_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical Raidwide '天顶的主宰' (p3@256002ms) occurs 1.95s before Tempera Grassa recovers from '绝命分断击'.",
-      "currentDefault": "Left to co-healer/co-tank physical mitigation."
-    }
-  ]
+  "unresolved": []
 }

@@ -12,20 +12,27 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 55497, 75497);
         plan.AllowBurstWindow("p3", 115497, 123497);
 
-        plan.OnMechanic("p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("斗志昂扬：高伤害魔法全屏，开启昏乱", "P3 Divers' Dare (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p3", "p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 斗志昂扬（Magical/Raidwide/High）· 昏乱魔法团减", "[D4] P3 Divers' Dare (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P3 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P3 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
+
+        plan.OnMechanic("p3", "p3_46520_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 斗志昂扬（Magical/Raidwide/Medium）· 昏乱魔法团减", "[D4] P3 Divers' Dare (Magical Raidwide / Medium) - Addle (party magic mitigation)")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3", "p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 惊涛骇浪（Magical/Knockback/Medium）· 沉稳咏唱防击退", "[D4] P3 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
-        plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火浪回切：高伤害魔法全屏，开启守护之涂鸦", "P3 Cutback Blaze (Magical Raidwide / High) - Tempera Grassa (party shield)")
+
+        plan.OnMechanic("p3", "p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 火浪回切（Magical/Raidwide/High）· 油性画幕群盾", "[D4] P3 Cutback Blaze (Magical Raidwide / High) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_46520_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("斗志昂扬：中盘魔法全屏，开启昏乱", "P3 Divers' Dare (Magical Raidwide / Medium) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }
 }

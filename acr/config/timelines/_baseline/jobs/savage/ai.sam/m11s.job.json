@@ -18,55 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-alignment",
-      "claim": "Aligned 11 burst windows and 31 mitigation watches to m11s phase graph with 0 downtime overlap and 0 CD conflicts.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/samurai.json",
-        "acr/config/timelines/_baseline/guides/ai.sam.md"
+        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-strategy",
-      "claim": "Assigned mit.party.feint to all 6 Physical Lethal Raidwides (天顶的主宰/举世无双的霸王/绝命分断击) on 90s CD and prioritized mit.self.tengentsu (15s CD) for Lethal/High Raidwide and MultiHit mechanics with actionKey confirmation.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D1,D2 (25 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
       "sources": [
-        "acr/config/job-profiles/samurai.json",
-        "Output/Release/ACR/SamuraiAI/timeline-api.md"
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/samurai.json"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 25
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_46085_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High TankBuster '攻击' (p1@764ms): within 15s CD of p1_46086_1 天顶的主宰 Lethal Raidwide.",
-      "currentDefault": "Prioritized p1_46086_1 Lethal Raidwide with Feint + Tengentsu."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "Physical High Raidwide '重打击' (p2@139622ms): within 15s CD of p2_46107_2 tengentsu.",
-      "currentDefault": "Left to co-healer/co-tank mitigation; Feint saved for p3_46122_1 Lethal Raidwide."
-    },
-    {
-      "id": "uncovered-p3_46138_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High Raidwide '大火' (p3@75926ms) and p3_46138_3 (p3@95901ms) and Lethal TankBuster p3_46134_1/2: interleaved within 15s CD.",
-      "currentDefault": "Tengentsu scheduled on p3_46138_2 Lethal Raidwide and p3_46138_4 High Raidwide."
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High MultiHit '王者陨石震' (p3@212215ms): 10.5s before p3_46153_1 Lethal MultiHit.",
-      "currentDefault": "Tengentsu reserved for p3_46153_1 重陨石 Lethal MultiHit."
-    },
-    {
-      "id": "uncovered-p3_46169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "Magical High MultiHit '王者陨石震' (p3@343711ms): 12.6s before p3_46086_3 Lethal Raidwide.",
-      "currentDefault": "Tengentsu prioritized for p3_46166_1 and p3_46086_3 Lethal mechanics."
-    }
-  ]
+  "unresolved": []
 }

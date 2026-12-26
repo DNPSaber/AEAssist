@@ -692,7 +692,7 @@ internal static class AstrologianDamage
         private long DivinationCd => DivinationReady
             ? 0L
             : (FrameQuery.Action(Frame, Divination.Key)?.CooldownRemainingMs ?? long.MaxValue);
-        private bool DivinationActive => HasStatus(Frame, SelfId, DivinationStatus);
+        private bool DivinationActive => FrameQuery.OwnedStatusRemaining(Frame, SelfId, DivinationStatus) is > 0;
         private bool DivinationInFlight => IsDivinationInFlight(Frame);
         private long ActiveRaidRemainingMs => HasTarget
             ? RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true)

@@ -11,16 +11,25 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 65000, 67148);
 
-        plan.OnMechanic("p1_45677_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("超增压抽雾 (Knockback/Medium) · 亲疏自行防击退", "P1 Dead Man's Windpipe (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
+        plan.OnMechanic("p1", "p1_45677_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("[All] P1 超增压抽雾 (物理击退/中伤) · 亲疏自行防击退", "[All] P1 Dead Man's Windpipe (Physical Knockback/Medium) - Arm's Length (anti-knockback)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45696_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("超增压抽雾 (TankBuster/Low) · 圣盾阵自保", "P1 Dead Man's Windpipe (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无控急行 (Raidwide/Lethal) · 雪仇团减", "P1 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
+        plan.OnMechanic("p1", "p1_45696_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P1 超增压抽雾 (魔法死刑/轻伤) · 干预援护MT", "[ST] P1 Dead Man's Windpipe (Magical TB/Low) - Intervention (cotank)")
+            .UseCommand("mit.ally.intervention", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd()
+            .Confirm("intervention", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 无控急行 (物理全屏/致命) · 神圣幕帘团盾", "[MT] P1 Unlimited Express (Physical Raidwide/Lethal) - Divine Veil")
+            .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
+            .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P1 无控急行 (物理全屏/致命) · 雪仇团减", "[MT] P1 Unlimited Express (Physical Raidwide/Lethal) - Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

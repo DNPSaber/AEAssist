@@ -18,100 +18,25 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 6 burst windows (0 minor) and 0 downtime holds on 120000ms cycle across P1-P3 (opener + 2m/4m/6m/8m/10m).",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 10 confirmed mitigation watches (6x Troubadour, 4x Nature's Minne) across P1-P3 with shortest-path CD, exclusivity, and action confirmation.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "3 phase-scoped C# scripts covering p1, p2, and p3.",
+      "kind": "encounter-reference",
+      "claim": "Bound to m11s encounter schedule (territoryId=1325, lengthMs=622000, 3 phases).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/savage/m11s.encounter.json"
       ],
       "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position Pos-based watches covering D3 (11 watches, staggered reprisal/feint, zero tank invuln UseCommand, zero non-tank TB self-mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m11s.pos-plan.json",
+        "artifacts/pos-evidence/m11s.evidence.md",
+        "acr/config/job-profiles/bard.json"
+      ],
+      "metrics": {
+        "watchCount": 11
+      }
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p3_46086_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '天顶的主宰' (p3@293636ms); Troubadour covers adjacent Lethal casts at 251s and 351s, Nature's Minne covers Lethal MultiHit '重陨石' at 222s.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@24271ms); Troubadour reserved for Lethal '天顶的主宰' 17.3s later and Nature's Minne on CD from P1.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46116_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '霸王飓风' (p2@69762ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_47082_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '统治的战舞' (p2@69851ms); simultaneous with '霸王飓风'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@129177ms); Troubadour reserved for P3 '举世无双的霸王' and Nature's Minne reserved for P3 Lethal '大火'.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p2_46107_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '重打击' (p2@139622ms); Troubadour and Nature's Minne reserved for P3 Lethal transitions.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46138_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@75926ms); Nature's Minne reserved for Lethal '大火' 10s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46138_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '大火' (p3@105906ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46147_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@180084ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46147_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '王者陨石震' (p3@212215ms); Nature's Minne reserved for Lethal '重陨石' 10.5s later.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    },
-    {
-      "id": "uncovered-p3_46163_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '遮天陨石' (p3@312120ms); Troubadour and Nature's Minne on CD.",
-      "currentDefault": "Left uncovered; rely on co-healer/co-tank/caster/melee mitigation."
-    }
-  ]
+  "unresolved": []
 }

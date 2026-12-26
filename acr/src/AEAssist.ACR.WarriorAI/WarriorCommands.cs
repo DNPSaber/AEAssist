@@ -41,9 +41,10 @@ internal static class WarriorCommands
         "Request Holmgang invulnerability within the next oGCD weave window.",
         "mit.self.holmgang");
 
-    public static readonly CommandSpec SpecMitAllyNascentFlash = AcrCommonCommands.MitigationSpec(
-        "Request Nascent Flash on the current friendly target or lowest-HP reachable ally.",
-        "mit.ally.nascent_flash");
+    public static readonly CommandSpec SpecMitAllyNascentFlash = AcrCommonCommands.AllyMitigationSpec(
+        "Request Nascent Flash on the explicit friendly target, co-tank, or specified target mode.",
+        "mit.ally.nascent_flash",
+        tankDefaultCoTank: true);
 
     public static readonly CommandSpec SpecUtilAntiKb = AcrCommonCommands.UtilitySpec(
         "Request Arm's Length knockback immunity within the next oGCD weave window.",
@@ -52,6 +53,10 @@ internal static class WarriorCommands
     public static readonly CommandSpec SpecUtilInterrupt = AcrCommonCommands.UtilitySpec(
         "Interrupt the current or nearest interruptible hostile cast with Interject within the next oGCD weave window.",
         "util.interrupt");
+
+    public static readonly CommandSpec SpecUtilProvoke = AcrCommonCommands.UtilitySpec(
+        "Provoke the current or nearest admitted hostile target within range within the next oGCD weave window.",
+        "util.provoke");
 
     public static NamedCommandResult ShirkOtherTank(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteShirkCoTank(frame, Shirk, ShirkRange, JobId.Warrior);
@@ -78,11 +83,14 @@ internal static class WarriorCommands
         AcrCommonCommands.ExecuteSelfOgcd(frame, Holmgang, JobId.Warrior);
 
     public static NamedCommandResult MitAllyNascentFlash(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteAllyMitigation(frame, NascentFlash, NascentFlashRange, JobId.Warrior, actionMinLevel: NascentFlashLevel);
+        AcrCommonCommands.ExecuteAllyMitigation(frame, NascentFlash, NascentFlashRange, JobId.Warrior, actionMinLevel: NascentFlashLevel, context: context, preferCoTankFallback: true);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, ArmsLength, JobId.Warrior);
 
     public static NamedCommandResult UtilInterrupt(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteInterrupt(frame, Interject, MeleeRange, JobId.Warrior);
+
+    public static NamedCommandResult UtilProvoke(ICombatFrame frame, INamedCommandContext context) =>
+        AcrCommonCommands.ExecuteProvoke(frame, Provoke, ProvokeRange, JobId.Warrior);
 }

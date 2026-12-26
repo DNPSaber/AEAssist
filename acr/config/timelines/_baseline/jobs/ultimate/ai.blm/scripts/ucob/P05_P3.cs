@@ -12,18 +12,25 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 121991, 132517);
         plan.AllowBurstWindow("p3", 238260, 245585);
 
-        plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 黑炎后十亿核爆（群体致命魔法AOE按目标状态交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable")
+        plan.OnMechanic("p3", "p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 昏乱（Lv8）", "[D4] P3 Gigaflare (Magical AoE) - Addle (Lv8)")
             .Run(UseAddleIfTargetable);
-        plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 第三次夷为平地（致命死刑开魔罩自保）", "P3 Flatten (Physical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
+
+        plan.OnMechanic("p3", "p3_9942_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（魔法AOE）· 昏乱（Lv8）", "[D4] P3 Gigaflare (Magical AoE) - Addle (Lv8)")
+            .Run(UseAddleIfTargetable);
+
+        plan.OnMechanic("p3", "p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（AOE自保）· 魔罩（Lv30）", "[D4] P3 Gigaflare (AoE personal) - Manaward (Lv30)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_9942_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 群龙后十亿核爆（群体致命魔法AOE按目标状态交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable")
-            .Run(UseAddleIfTargetable);
-        plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 第四次夷为平地（致命死刑开魔罩自保）", "P3 Flatten (Physical Tankbuster / Lethal) - Manaward (personal shield)")
+
+        plan.OnMechanic("p3", "p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 十亿核爆（AOE自保）· 魔罩（Lv30）", "[D4] P3 Gigaflare (AoE personal) - Manaward (Lv30)")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
     }

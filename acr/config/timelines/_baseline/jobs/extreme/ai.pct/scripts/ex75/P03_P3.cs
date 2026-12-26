@@ -13,17 +13,20 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 113125, 133125);
         plan.AllowBurstWindow("p3", 173125, 181125);
 
-        plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("至高无上 (魔法全屏/高伤)：坦培拉草绘全队减伤", "P3 Almagest (Magical Raidwide / High) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("回归重波动 (魔法全屏/致死)：昏乱降低魔法伤害", "P3 Great Return to Nothing (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 回归重波动 (魔法全屏/致命) · 昏乱(魔法团减)", "[D4] P3 Great Return to Nothing (Magical Raidwide/Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_49972_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("至高无上 (魔法全屏/高伤)：坦培拉草绘全队减伤", "P3 Almagest (Magical Raidwide / High) - Tempera Grassa (party shield)")
+        plan.OnMechanic("p3", "p3_49972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 至高无上1 (魔法全屏/高伤) · 坦培拉草绘(全队护盾)", "[D4] P3 Almagest 1 (Magical Raidwide/High) - Tempera Grassa")
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p3", "p3_50006_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 爆炸1 (魔法3连/高伤) · 坦培拉草绘(全队护盾)", "[D4] P3 Burst 1 (Magical MultiHit/High, 3 hits) - Tempera Grassa")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }

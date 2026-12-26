@@ -944,7 +944,7 @@
   "target_selector.scenes.hunt": "4. Elite Hunts: activates within 20y of elite hunt marks and targets only hunt marks (keeps current up to 25y).",
   "target_selector.scenes.open_world": "5. Open world & housing: prefers enmity-list enemies targeting you; falls back to unexcluded training dummies when empty.",
   "target_selector.guardrails.card_title": "Guardrails & AoE Synergy",
-  "target_selector.guardrails.range_desc": "Range & release: 30y max; skips dead, untargetable, LoS-blocked, invincible, and 1 HP targets, releasing invalid auto-targets.",
+  "target_selector.guardrails.range_desc": "Within 30y, skip dead, untargetable, obstructed, invincible and 1 HP targets. Pause attacks against an invincible target and keep it selected if no other target is available.",
   "target_selector.guardrails.manual_desc": "Manual protection: holds manual enemy targets for 1.2s and keeps friendly/interactive targets; pauses in countdown, PvP, death, or loading.",
   "target_selector.guardrails.aoe_desc": "AoE targeting: with Enable AoE on, ACRs still pick optimal AoE targets and outline them in duties even when auto-targeting is off.",
   "combat.tab_timeline_repositories": "Timelines",

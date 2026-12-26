@@ -13,36 +13,87 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
 
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[MT] P4 Somber Dance (Physical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 真夜舞蹈（一运前致命死刑开原初的血气）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 原初的血气 · 可选无敌处理", "[MT] P4 Somber Dance (Physical TankBuster / Lethal) - Bloodwhetting - optional invuln")
             .UseCommand("mit.self.bloodwhetting")
             .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 戮罪 · 可选无敌处理", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Damnation - optional invuln")
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 原初的勇猛(COTANK) · 支援主T", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Nascent Flash [target=cotank] - support MT")
+            .UseCommand("mit.ally.nascent_flash", "target", TimelineValue.FromUtf8String("cotank"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 真夜舞蹈（Physical/TankBuster/Lethal）· 铁壁 · 可选无敌处理", "[ST] P4 Somber Dance (Physical TankBuster / Lethal) - Rampart - optional invuln")
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
+            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟（双体致命分摊AOE交雪仇）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 无尽顿悟（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
             .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 圣龙气息（二运圣龙吐息死刑开铁壁）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 圣龙气息（二运圣龙吐息死刑补原初的血气）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 碎灵一击（二运中段开战栗抬血线）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost)")
-            .UseCommand("mit.self.thrill")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_40248_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 死亡轮回（二运收尾连续分摊交摆脱护盾）", "P4 Akh Morn (Magical Multi-Hit / High) - Shake It Off (party shield) [finale, 4 hits]")
+
+        plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 时间结晶（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[MT] P4 Crystallize Time (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40280_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 黑暗暴风（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[MT] P4 Dark Blizzard III (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
             .UseCommand("mit.party.shake_it_off")
             .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[MT] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 神圣之翼（Magical/Raidwide/Medium）· 防击退 · 时间结晶风击退可选防击退（按团队L形/正攻时机微调）", "[ST] P4 Hallowed Wings (Magical Raidwide / Medium) - Anti-KB - Optional CT wind knockback immunity (adjust per strat timing)")
+            .Run(TryAntiKb);
+
+        plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 神圣之翼（Magical/Raidwide/Lethal）· 摆脱 · 错峰90s团减", "[ST] P4 Hallowed Wings (Magical Raidwide / Lethal) - Shake It Off - staggered 90s party mit")
+            .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
+            .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 无尽顿悟（转场前致命AOE交雪仇）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation) [pre-intermission]")
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] P4 无尽顿悟（Magical/Raidwide/Lethal）· 雪仇 · 错峰雪仇", "[ST] P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal - staggered Reprisal")
             .UseCommand("mit.party.reprisal")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static void TryAntiKb(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("util.anti_kb");
     }
 }

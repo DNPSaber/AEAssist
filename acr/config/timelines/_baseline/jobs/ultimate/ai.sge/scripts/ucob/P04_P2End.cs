@@ -8,17 +8,34 @@ public sealed class P04_P2EndScript : ITimelineJobScript
     {
         plan.Phases("p2-end");
 
-        plan.OnMechanic("p2-end_9937_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2转场 第七灵灾（连续AOE起手交智慧之爱）", "P2 Seventh Umbral Era (Magical Raidwide / High) - Philosophia (party healing boost & HoT) [opener]")
-            .UseCommand("mit.party.philosophia")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2转场 灵灾之焰（致命全屏AOE交坚角清汁）", "P2 Calamitous Blaze (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen) [intermission]")
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2-END 灵灾之焰 · 坚角清汁10%减伤（Lv50）", "[H1] P2-END Calamitous Blaze - Kerachole (Lv50)")
             .UseCommand("mit.party.kerachole")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p2-end_9940_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2转场 核爆吐息（落地致命死刑交白牛清汁）", "P2 Flare Breath (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [post-retarget, tank swap]")
-            .UseCommand("mit.ally.taurochole")
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2-END 灵灾之焰 · 坚角清汁10%减伤（Lv50）", "[H2] P2-END Calamitous Blaze - Kerachole (Lv50)")
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2-END 灵灾之焰 · 泛海马（Lv80+，70级同步不可用）", "[H2] P2-END Calamitous Blaze - Panhaima (Lv80+)")
+            .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P2-END 灵灾之焰 · 整体论（Lv76+，70级同步不可用）", "[H1] P2-END Calamitous Blaze - Holos (Lv76+)")
+            .UseCommand("mit.party.holos")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p2-end", "p2-end_9939_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P2-END 灵灾之焰 · 哲学（Lv100，70级同步不可用）", "[H2] P2-END Calamitous Blaze - Philosophia (Lv100)")
+            .UseCommand("mit.party.philosophia")
             .RetryUntilWindowEnd();
     }
 }

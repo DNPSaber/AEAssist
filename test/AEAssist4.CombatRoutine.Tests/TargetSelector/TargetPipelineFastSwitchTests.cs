@@ -146,8 +146,7 @@ public sealed class TargetPipelineFastSwitchTests
         var sink = new EncounterMechanicSink();
         var selectedIds = new List<ulong>();
         var targets = CreateRecordingTargetApi(selectedIds);
-        var invincible = new HashSet<uint> { InvincibleStatusId };
-        var selector = CreateSelector(targets, sink, invincible);
+        var selector = CreateSelector(targets, sink);
 
         // 槽 0 东侧小怪（priority=30）35y 超距，槽 1 西侧小怪（priority=20）10y 可达，槽 2 南侧小怪（priority=10）12y 可达。
         sink.BeginFrame(1f);
@@ -193,7 +192,7 @@ public sealed class TargetPipelineFastSwitchTests
             [
                 MakeHostile(BossId, BossDataId, new Vector3(0, 0, 8), hp: 1_000_000),
                 MakeHostile(AddEastId, AddDataId, new Vector3(36, 0, 0), hp: 100_000),
-                MakeHostile(AddWestId, AddDataId, new Vector3(-10, 0, 0), hp: 100_000),
+                MakeHostile(AddWestId, AddDataId, new Vector3(-10, 0, 0), hp: 100_000) with { IsInvincible = true },
                 MakeHostile(AddSouthId, AddDataId, new Vector3(0, 0, -12), hp: 1),
             ],
             statuses: [new StatusSnapshot(AddWestId, InvincibleStatusId, null, 10_000, null)]);
@@ -410,8 +409,7 @@ public sealed class TargetPipelineFastSwitchTests
         var sink = new EncounterMechanicSink();
         var selectedIds = new List<ulong>();
         var targets = CreateRecordingTargetApi(selectedIds);
-        var invincible = new HashSet<uint> { InvincibleStatusId };
-        var selector = CreateSelector(targets, sink, invincible);
+        var selector = CreateSelector(targets, sink);
         selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.LazyTurret, maxRangeYalms: 25f, phaseBound: true);
 
         // 第 0 帧：选中 AddEastId。
@@ -447,6 +445,7 @@ public sealed class TargetPipelineFastSwitchTests
                 bossEntity = bossEntity with { IsDead = true, CurrentHp = 0 };
                 break;
             case "invincible":
+                bossEntity = bossEntity with { IsInvincible = true };
                 statuses = [new StatusSnapshot(BossId, InvincibleStatusId, null, 10_000, null)];
                 break;
             case "one_hp":
@@ -1052,8 +1051,7 @@ public sealed class TargetPipelineFastSwitchTests
 
     private static TargetSelectorService CreateSelector(
         IMemApiTarget targets,
-        EncounterMechanicSink sink,
-        IReadOnlySet<uint>? invincibleStatusIds = null)
+        EncounterMechanicSink sink)
     {
         var config = new Configuration
         {
@@ -1066,9 +1064,6 @@ public sealed class TargetPipelineFastSwitchTests
                 Priority = TargetSelectorPriority.Nearest,
             },
         };
-        if (invincibleStatusIds is not null)
-            return new TargetSelectorService(config, targets, dutyRules: [], () => invincibleStatusIds, priorityTargetSource: sink);
-
         return new TargetSelectorService(config, targets, dutyRules: [], priorityTargetSource: sink);
     }
 

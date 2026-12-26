@@ -20,21 +20,30 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 14 burst windows across P1-P5 (cycle=120000ms) with P2 intermission and P4 Time Crystallization holds.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['D3']: 16 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
         "acr/config/job-profiles/bard.json"
-      ]
+      ],
+      "metrics": {
+        "positions": [
+          "D3"
+        ],
+        "watchCount": 16,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 16 mitigation watches across P1-P5 (90s Troubadour, 120s Nature's Minne, 120s Arm's Length) covering Burnished Glory, Diamond Dust, Light Rampant, Absolute Zero, Apoc/Pulsar, Morn Afah, and Fulgent Blade/Pandora's Box with shortest-path CD & exclusivity verification.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

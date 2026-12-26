@@ -22,12 +22,17 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "UCOB Astrologian P1-P5 timeline covering raidwides, tankbusters, and knockback with 60s Collective Unconscious / Earthly Star / Exaltation, 120s Neutral Sect / Surecast, 180s Macrocosmos, and 2-charge 30s Celestial Intersection.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.ast ucob timeline to 8-position Pos-based plan (92 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/astrologian.json"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 92
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

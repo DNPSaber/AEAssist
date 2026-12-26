@@ -19,63 +19,23 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "依据 m10s 阶段轴与暗黑骑士 120s/60s 爆发周期排定 10 个爆发窗口（含小爆发）。",
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/darkknight.json"
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
       ],
       "metrics": null
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "按物理/魔法伤害类型、不可选中窗口避让及最短路径冷却校验排定 4 个阶段减伤与防击退监听，并补全 P4 极限水蛇夺浪团减。",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
-        "acr/config/job-profiles/darkknight.json",
-        "Output/Release/ACR/DarkKnightAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "4 个阶段脚本（P1–P4）均已配置中文机制注释与直连单发技能确认（Confirm）。",
-      "sources": [
-        "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.drk.json"
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p2_46519_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '深海冲击' (p2@37601ms); Arm's Length used on '惊涛骇浪' (p2@14300ms).",
-      "currentDefault": "Left uncovered; handle knockback positioning or co-tank/party mitigation."
-    },
-    {
-      "id": "uncovered-p3_45953_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '火蛇夺浪' (p3@51399ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_45954_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '水蛇夺浪' (p3@51399ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p3_48639_9",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@121703ms); Arm's Length used on p3_48639_8.",
-      "currentDefault": "Left uncovered; handle knockback positioning."
-    },
-    {
-      "id": "uncovered-p3_48639_10",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '攻击' (p3@135489ms); Arm's Length on CD.",
-      "currentDefault": "Left uncovered; handle knockback positioning."
-    }
-  ]
+  "unresolved": []
 }

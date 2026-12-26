@@ -20,53 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 14 phase-local burst windows and downtime holds across p1..p5 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['H1', 'H2']: 69 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md"
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/whitemage.json"
       ],
-      "metrics": null
+      "metrics": {
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "watchCount": 69,
+        "scriptCount": 5
+      }
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 47 mitigation watches across 7 phases using Temperance, Plenary Indulgence, Aquaveil, Divine Benison, and Surecast with L3 cooldown verification.",
-      "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
-        "acr/config/job-profiles/whitemage.json",
-        "acr/config/timelines/_baseline/guides/ai.whm.md",
-        "Output/Release/ACR/WhiteMageAI/timeline-api.md"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "script-scaffold",
-      "claim": "Refined 5 phase scripts under TimelineScripts.Fru.WhiteMage covering all 7 encounter phases.",
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_40169_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '爆印' (p1@40998ms); Aquaveil/Benison on cooldown from p1_40168_1/p1_40116_2.",
-      "currentDefault": "Left uncovered; rely on second Benison charge or tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_40192_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '四剑斩' (p2@6640ms); Benison used on p2_40191_1.",
-      "currentDefault": "Left uncovered; rely on second Benison charge or tank swap mitigation."
-    },
-    {
-      "id": "uncovered-p5_40311_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '死亡轮回1' (p5@32977ms); Plenary on cooldown from p4_40250_2.",
-      "currentDefault": "Left uncovered; coordinate with co-healer/tank party mitigation."
-    }
-  ]
+  "unresolved": []
 }

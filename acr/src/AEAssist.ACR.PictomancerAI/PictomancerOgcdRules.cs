@@ -66,7 +66,7 @@ internal static class PictomancerOgcdRules
     {
         var stationaryForStarry = !ctx.Pack.IsDungeonTrash || IsSettledForStarry(ctx.Frame, ctx.Motion);
         return ctx.StarryReady && !ctx.StarryPending && !ctx.Moving && stationaryForStarry && !ctx.HoldDungeonBurst
-            && !ctx.WaitForAllyStarry && !ctx.OpeningNeedsWing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
+            && !ctx.OpeningNeedsWing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
             && ctx.FightRemainingMs > 8_000
             && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
             ? Ability(StarryMuse, allowIdle: true)

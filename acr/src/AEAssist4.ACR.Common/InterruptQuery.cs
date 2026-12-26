@@ -57,8 +57,10 @@ public static class InterruptQuery
             bestRemainingMs = remaining;
         }
 
-        return bestId != 0
-            ? IntentBuild.Ogcd(interruptAction.Key, target: ActionTarget.ForObjectId(bestId))
-            : null;
+        if (bestId == 0)
+            return null;
+
+        var intent = IntentBuild.Ogcd(interruptAction.Key, target: ActionTarget.ForObjectId(bestId)).Intent;
+        return ResolverResult.Execute(intent with { AllowInvincibleTarget = true });
     }
 }

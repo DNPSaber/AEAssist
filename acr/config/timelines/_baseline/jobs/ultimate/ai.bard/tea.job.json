@@ -31,12 +31,29 @@
     },
     {
       "kind": "mitigation-schedule",
-      "claim": "Scheduled 14 mitigation watches across P1-P6 (90s Troubadour, 120s Nature's Minne, 120s Arm's Length) covering P1/P4 knockbacks, double J Waves, Mega Holy #1/#2, and Almighty Judgment with shortest-path CD & exclusivity verification.",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D3 (14 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14,
+        "positions": [
+          "D3"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Bard covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

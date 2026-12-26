@@ -22,71 +22,31 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Bound to tea encounter schedule (41fe8ae2b97a0747) across 7 phases (p1..p6).",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering MT,ST (114 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes. Includes tank_swap-gated callbacks (11 provoke/shirk watches).",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
       ],
-      "metrics": null
+      "metrics": {
+        "watchCount": 114,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "swapWatchCount": 11
+      }
     },
     {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled burst windows, Physical-only Bulwark, P3/P6 Hallowed Ground on Lethal tankbusters, and zero untargetable Reprisal.",
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Paladin covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
       "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
       ],
       "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p1_19279_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback '超级摧毁者冲击' (p1@126915ms); covered by Arm's Length from p1_18484_1 1.5s earlier.",
-      "currentDefault": "Covered in practice by Arm's Length from p1_18484_1."
-    },
-    {
-      "id": "uncovered-p1_18484_4",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback '阿尔法之剑' (p1@139365ms); Arm's Length on CD.",
-      "currentDefault": "Left uncovered; movement/Surecast-style handling."
-    },
-    {
-      "id": "uncovered-p2_18496_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '冲击波' (p2@43000ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_18882_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '龙卷风' (p2@89778ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p2_18496_3",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '冲击波' (p2@102528ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_18550_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '正义风暴' (p5@9283ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_18551_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '正义震荡波' (p5@14417ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p6_18565_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit '正义之跃' (p6@179800ms); covered by Passage of Arms from p6_18530_2 1s earlier.",
-      "currentDefault": "Covered in practice by Passage of Arms from p6_18530_2."
-    }
-  ]
+  "unresolved": []
 }

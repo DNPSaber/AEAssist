@@ -66,12 +66,21 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("P3 尾段释放限制并优先站桩", "P3 final burn: release holds and PreferStay")
             .Run(FinalBurnP3);
 
-        plan.OnMechanic("p3_40276_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 时间压缩·绝黑暗爆炎（点名分散前开魔罩自保）", "P3 Dark Fire III (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 昏乱", "[D4] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Addle")
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p3_40266_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 时间压缩·绝（Magical/Raidwide/Lethal）· 魔罩", "[D4] P3 Ultimate Relativity (Magical Raidwide / Lethal) - Manaward")
             .UseCommand("mit.self.manaward")
             .RetryUntilWindowEnd();
+
         plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 二运后脉冲星震波（群体致命魔法AOE交昏乱）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 脉冲星震波（Magical/Raidwide/Lethal）· 昏乱", "[D4] P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Addle")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
     }

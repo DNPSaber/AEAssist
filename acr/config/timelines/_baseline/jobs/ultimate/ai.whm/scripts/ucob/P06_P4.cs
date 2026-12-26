@@ -11,37 +11,90 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 62442, 77442);
         plan.AllowBurstWindow("p4", 182442, 197442);
 
-        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
-            .Note("P4 八重奏旋风冲（击退前开沉稳咏唱）", "P4 Twisting Dive (Physical Knockback / Medium) - Surecast (knockback immunity)")
+        plan.OnMechanic("p4", "p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 旋风冲（Physical/Knockback/Medium）· 防击退（FFLogs 78%）", "P4 Twisting Dive (Physical Knockback / Medium) - knockback immunity (FFLogs 78%)")
             .UseCommand("util.anti_kb");
-        plan.OnMechanic("p4_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双体落地垂直下落（坦克死刑交神祝祷）", "P4 Plummet (Physical Tankbuster / Medium) - Divine Benison (single-target shield) [post-retarget]")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_9917_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双体热离子光束（高伤AOE交全大赦）", "P4 Thermionic Beam (Magical Raidwide / High) - Plenary Indulgence (party AoE heal boost)")
-            .UseCommand("mit.party.plenary")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 双体百万核爆（致命AOE交节制）", "P4 Megaflare (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
+
+        plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 百万核爆 · 节制10%团减（Lv80+，70级同步不可用）", "[H1] P4 Megaflare - Temperance (Lv80+, unavailable at Lv70 sync)")
             .UseCommand("mit.party.temperance")
-            .RetryUntilWindowEnd()
-            .Confirm("temperance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双体死刑（致命换T死刑交水流幕）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.aquaveil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_9910_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双体凶鸟尖喙（致命死刑交神祝祷）", "P4 Ravensbeak (Physical Tankbuster / Lethal) - Divine Benison (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_9918_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双体凶鸟冲（死刑交神祝祷）", "P4 Raven Dive (Physical Tankbuster / Low) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 万亿核爆（转场致命AOE交全大赦）", "P4 Teraflare (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost) [intermission]")
+
+        plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 百万核爆 · 全大赦（Lv70）", "[H1] P4 Megaflare - Plenary Indulgence (Lv70)")
             .UseCommand("mit.party.plenary")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 万亿核爆 · 全大赦（Lv70）", "[H1] P4 Teraflare - Plenary Indulgence (Lv70)")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 百万核爆 · 节制10%团减（Lv80+，70级同步不可用）", "[H2] P4 Megaflare - Temperance (Lv80+, unavailable at Lv70 sync)")
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9917_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 热离子光束 · 全大赦（Lv70）", "[H2] P4 Thermionic Beam - Plenary Indulgence (Lv70)")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 万亿核爆 · 全大赦（Lv70）", "[H2] P4 Teraflare - Plenary Indulgence (Lv70)")
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 百万核爆 · 礼仪之铃（Lv90+，70级同步不可用）", "[H1] P4 Megaflare - Liturgy of the Bell (Lv90+, unavailable at Lv70 sync)")
+            .Run(TryCastLiturgy);
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 死刑 · 水流幕（Lv86+，70级同步不可用）", "[H1] P4 Death Sentence - Aquaveil [target=mt] (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 死刑 · 水流幕（Lv86+，70级同步不可用）", "[H2] P4 Death Sentence - Aquaveil [target=st] (Lv86+)")
+            .UseCommand("mit.ally.aquaveil", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 垂直下落 · 神祝祷（Lv66）", "[H1] P4 Plummet - Divine Benison [target=mt] (Lv66)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 垂直下落 · 神祝祷（Lv66）", "[H2] P4 Plummet - Divine Benison [target=st] (Lv66)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P4 死刑 · 神祝祷（Lv66）", "[H1] P4 Death Sentence - Divine Benison [target=mt] (Lv66)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P4 死刑 · 神祝祷（Lv66）", "[H2] P4 Death Sentence - Divine Benison [target=st] (Lv66)")
+            .UseCommand("mit.ally.benison", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+    }
+
+    private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        ctx.InvokeCommand("mit.party.liturgy");
     }
 }

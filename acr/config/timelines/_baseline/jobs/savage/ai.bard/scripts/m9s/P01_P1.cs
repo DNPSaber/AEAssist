@@ -10,14 +10,15 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5_000, 25_000);
 
-        plan.OnMechanic("p1", "p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 魅亡之音（开场全屏魔法AOE交行吟）", "P1 Killer Voice (Magical Raidwide / High) - Troubadour (party mitigation) [opener]")
+        plan.OnMechanic("p1", "p1_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 粗暴之雨 (魔法多段/中伤) · 行吟90s团减", "[D3] P1 Brutal Rain (Magical MultiHit/Med, 3 hits) - Troubadour")
             .UseCommand("mit.party.troubadour")
             .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1", "p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 施虐的尖啸（转场前全屏AOE交大地神增疗）", "P1 Sadistic Screech (Magical Raidwide / High) - Nature's Minne (party healing boost) [pre-intermission]")
+            .ForPositions(PartyPosition.D3)
+            .Note("[D3] 施虐的尖啸 (魔法全屏/高伤) · 大地神增疗", "[D3] P1 Sadistic Screech (Magical Raidwide/High) - Nature's Minne")
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);

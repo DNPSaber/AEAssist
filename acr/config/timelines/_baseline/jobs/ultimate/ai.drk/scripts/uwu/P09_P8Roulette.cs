@@ -8,32 +8,27 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
     {
         plan.Phases("p8-wind", "p8-fire", "p8-earth");
 
-        plan.DeclareFlag("rouletteMitUsed", false);
-
         plan.AllowBurstWindow("p8-wind", 0, 1782);
         plan.AllowBurstWindow("p8-fire", 0, 1782);
         plan.AllowBurstWindow("p8-earth", 0, 1782);
 
-        plan.OnMechanic("p8-wind", "p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序风神·大气爆发（首轮交弃明投暗自保）", "P8 Aerial Blast (Magical Raidwide / Lethal) - First P8 Primal Roulette: Dark Mind")
-            .Run(UseDarkMindOnFirstRoulettePrimal);
-
-        plan.OnMechanic("p8-fire", "p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序火神·地狱之火炎（首轮交弃明投暗自保）", "P8 Hellfire (Magical Raidwide / Lethal) - First P8 Primal Roulette: Dark Mind")
-            .Run(UseDarkMindOnFirstRoulettePrimal);
-
-        plan.OnMechanic("p8-earth", "p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（首轮交弃明投暗自保）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Primal Roulette: Dark Mind")
-            .Run(UseDarkMindOnFirstRoulettePrimal);
-    }
-
-    private static void UseDarkMindOnFirstRoulettePrimal(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        if (ctx.GetFlag("rouletteMitUsed"))
-            return;
-
-        ctx.SetFlag("rouletteMitUsed", true);
-        ctx.InvokeCommand("mit.self.dark_mind");
-        ctx.LogInfo("P8 Primal Roulette (round 1): using Dark Mind");
+        plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] 大气爆发 · 雪仇", "[MT] Aerial Blast - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 大气爆发 · 暗黑布道 (Lv76+)", "[ST] Aerial Blast - mit.party.dark_missionary (Lv76+)")
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.ST)
+            .Note("[ST] 地狱之火炎 · 雪仇", "[ST] Hellfire - Reprisal")
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
+            .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

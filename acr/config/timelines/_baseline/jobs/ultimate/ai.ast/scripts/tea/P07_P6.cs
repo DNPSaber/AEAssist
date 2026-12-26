@@ -4,92 +4,148 @@ namespace TimelineScripts.Tea.Astrologian;
 
 public sealed class P07_P6Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
+    private const uint MacrocosmosStatusId = 2718u;
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p6");
 
         plan.HoldBurstWindow("p6", 6670, 77913);
         plan.AllowBurstWindow("p6", 77913, 81785);
-            plan.AllowBurstWindow("p6", 95967, 97913);
+        plan.AllowBurstWindow("p6", 95967, 97913);
         plan.AllowBurstWindow("p6", 197913, 217913);
         plan.AllowBurstWindow("p6", 317913, 337913);
 
-        plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来观测α·污名神判（点名伤害交天星交错）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来观测α·连带神判（分摊全屏交命运之轮）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
-            .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 加重诛罚（第一轮顺劈死刑交天星交错第二层）", "P6 Ordained Capital Punishment (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 诛罚（第一轮致命死刑交擢升）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 未来观测β·连带神判（分摊全屏交命运之轮）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
-            .UseCommand("mit.party.collective_unconscious")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 加重诛罚（第二轮顺劈死刑交擢升）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .RetryUntilWindowEnd()
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚（第二轮致命死刑交天星交错）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 株连（第一轮大十字AOE交命运之轮）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
+        plan.OnMechanic("p6_18573_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 群体断罪（Magical/MultiHit/Low）· 命运之轮", "[H2] P6 Collective Reprobation (Magical MultiHit / Low) - Collective Unconscious")
             .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 加重诛罚（第三轮顺劈死刑交天星交错）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p6_18530_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 连带神判（Magical/Raidwide/High）· 命运之轮", "[H1] P6 Plaint of Solidarity (Magical Raidwide / High) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚（第三轮致命死刑交天星交错第二层）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/High）· 擢升(MT) · Lv86技能，Lv80同步不可用", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / High) - Exaltation [target=mt] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18579_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/High）· 擢升(ST) · Lv86技能，Lv80同步不可用", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / High) - Exaltation [target=st] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 诛罚（Magical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P6 Ordained Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 诛罚（Magical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P6 Ordained Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 连带神判（Magical/Raidwide/High）· 命运之轮", "[H1] P6 Plaint of Solidarity (Magical Raidwide / High) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
             .RetryUntilWindowEnd()
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/Lethal）· 擢升(MT) · Lv86技能，Lv80同步不可用", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Exaltation [target=mt] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/Lethal）· 擢升(ST) · Lv86技能，Lv80同步不可用", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Exaltation [target=st] - Lv86 skill, N/A synced Lv80")
+            .UseCommand("mit.ally.exaltation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 诛罚（Magical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P6 Ordained Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 诛罚（Magical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P6 Ordained Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 大宇宙 · Lv90技能，Lv80同步不可用", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Macrocosmos - Lv90 skill, N/A synced Lv80")
+            .Run(TryMacrocosmos);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 命运之轮", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 中间学派", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 加重诛罚（Magical/TankBuster/Lethal）· 天星交错(MT)", "[H1] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=mt]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 加重诛罚（Magical/TankBuster/Lethal）· 天星交错(ST)", "[H2] P6 Ordained Capital Punishment (Magical TankBuster / Lethal) - Celestial Intersection [target=st]")
+            .UseCommand("mit.ally.celestial_intersection", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P6 株连（Magical/Raidwide/Lethal）· 中间学派", "[H1] P6 Irresistible Grace (Magical Raidwide / Lethal) - Neutral Sect")
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
+            .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
-            .Note("P6 株连（第二轮大十字AOE交大宇宙）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
-            .Poll(TryMacrocosmos);
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 大宇宙 · Lv90技能，Lv80同步不可用", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Macrocosmos - Lv90 skill, N/A synced Lv80")
+            .Run(TryMacrocosmos);
 
+        plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P6 株连（Magical/Raidwide/Lethal）· 命运之轮", "[H2] P6 Irresistible Grace (Magical Raidwide / Lethal) - Collective Unconscious")
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
+            .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
     }
 
-    private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");
-    private const uint MacrocosmosStatusId = 2718u;
-
-    private static bool TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
+    private static void TryMacrocosmos(in CombatFrame frame, ITimelineJobContext ctx)
     {
         if (frame.AoeDisabled
             || FrameQuery.HasOwnedStatus(in frame, MacrocosmosStatusId)
             || !FrameQuery.ActionReadyForExplicitTarget(in frame, MacrocosmosKey))
         {
-            return false;
+            return;
         }
 
         ctx.InvokeCommand("mit.party.macrocosmos");
-        return true;
     }
 }

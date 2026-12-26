@@ -22,12 +22,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "亚历山大绝境战 (TEA) 钐镰客全阶段轴：对齐 120s/60s 爆发窗口及二体、大审判、完美亚历山大停手延后；牵制仅覆目标可选中的物理死刑，神秘纹覆盖全阶段高危/致命倾泻、光子炮、百万神圣、株连等全屏及死刑，亲疏自行覆盖 P1 阿尔法之剑与 P4 次元断绝击退。",
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D1,D2 (8 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
-        "acr/config/job-profiles/reaper.json"
-      ]
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Reaper covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

@@ -30,13 +30,17 @@
       ]
     },
     {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled 15 mitigation watches across P1-P5 (90s Troubadour, 120s Nature's Minne, 120s Arm's Length) covering P1-end Earth Shaker/Seventh Umbral, P4 Octet double knockback, and P5 Morn Afah #1/#3/#4 with shortest-path CD & exclusivity verification.",
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.bard ucob timeline to 8-position Pos-based plan (16 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
-        "acr/config/job-profiles/bard.json",
-        "acr/config/timelines/_baseline/guides/ai.bard.md"
-      ]
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 16
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

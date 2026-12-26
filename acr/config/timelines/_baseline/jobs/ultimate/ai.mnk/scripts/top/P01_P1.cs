@@ -4,6 +4,8 @@ namespace TimelineScripts.Top.Monk;
 
 public sealed class P01_P1Script : ITimelineJobScript
 {
+    private static readonly ActionCatalogKey FeintKey = new("feint");
+
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p1", "p1-end");
@@ -13,15 +15,51 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 冲击波 #2（接线阶段致命死刑开金刚极意自保）", "P1 Blaster (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [2 hits]")
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 大功率波动炮P（Magical/Raidwide/High） · 牵制(魔法5% · 错峰条件触发)", "[D1] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Feint (5% Magical - conditional stagger)")
+            .Poll(TryUseFeint);
+
+        plan.OnMechanic("p1_31503_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 大功率波动炮P（Magical/Raidwide/High） · 牵制(魔法5% · 错峰条件触发)", "[D2] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Feint (5% Magical - conditional stagger)")
+            .Poll(TryUseFeint);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 大功率波动炮P（Magical/Raidwide/High） · 金刚极意", "[D1] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Riddle of Earth")
             .UseCommand("mit.self.riddle_of_earth")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 大功率波动炮P（Magical/Raidwide/High） · 金刚极意", "[D2] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Riddle of Earth")
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
+            .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 大功率波动炮P #1（全能塔高伤AOE交真言增疗）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Mantra (party healing boost) [2 hits]")
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] P1 大功率波动炮P（Magical/Raidwide/High） · 真言 · 团抬增疗", "[D1] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Mantra - party healing boost")
             .UseCommand("mit.party.mantra")
             .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+
+        plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] P1 大功率波动炮P（Magical/Raidwide/High） · 真言 · 团抬增疗", "[D2] P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Mantra - party healing boost")
+            .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
+            .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (!FrameQuery.HasAttackableTarget(in frame)
+            || FrameQuery.ActionOffCooldown(in frame, FeintKey) != true)
+            return false;
+        ctx.InvokeCommand("mit.party.feint");
+        return true;
     }
 }

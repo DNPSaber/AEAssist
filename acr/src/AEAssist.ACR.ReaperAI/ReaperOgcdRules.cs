@@ -100,7 +100,6 @@ internal static class ReaperOgcdRules
             && !ctx.Frame.BurstDisabled
             && !ctx.DowntimeBurstHold
             && ctx.FightRemainingMs > 10_000
-            && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, ArcaneCircleStatus)
             && ctx.Gauge.EnshroudedRemainingMs > 4_000;
         var waitForEnshroudDd = ctx.DdRemaining == 0
             && !ctx.FightEnding
@@ -168,7 +167,6 @@ internal static class ReaperOgcdRules
             || ctx.FightRemainingMs <= 10_000
             || (!ctx.Enshrouded && ctx.DdRemaining <= 0 && !ctx.FightEnding)
             || ctx.Level < ArcaneCircleLevel
-            || PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, ArcaneCircleStatus)
             || !ReaperPolicy.Ready(ctx.Frame, ArcaneCircle))
         {
             return ResolverResult.NoDecision;

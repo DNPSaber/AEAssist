@@ -13,12 +13,14 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 91778, 99778);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔 (物理全屏/致死)：坦培拉草绘全队减伤", "P3 Runaway Train (Physical Raidwide / Lethal) - Tempera Grassa (party shield)")
+        plan.OnMechanic("p3", "p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 无尽狂奔 (物理全屏/致命) · 坦培拉涂层扩散团盾", "[D4] P3 Runaway Train (Physical Raidwide/Lethal) - Tempera Grassa")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("冲击波 (魔法全屏/高伤)：昏乱降低魔法伤害", "P3 Shockwave (Magical Raidwide / High) - Addle (party magic mitigation)")
+        plan.OnMechanic("p3", "p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P3 冲击波 (魔法全屏/高伤) · 昏乱魔法团减", "[D4] P3 Shockwave (Magical Raidwide/High) - Addle (magic)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);

@@ -8,14 +8,20 @@ public sealed class P04_P4Script : ITimelineJobScript
     {
         plan.Phases("p4");
 
-        // 05:05..05:13 / 06:05..06:25 / 07:05..07:13 / 08:05..08:25 爆发窗口
         plan.AllowBurstWindow("p4", 14607, 22607);
         plan.AllowBurstWindow("p4", 74607, 94607);
         plan.AllowBurstWindow("p4", 134607, 142607);
         plan.AllowBurstWindow("p4", 194607, 214607);
 
-        plan.OnMechanic("p4_45963_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("掉落第2轮（物理死刑）→ 牵制减伤", "P4 Plummet (Physical Tankbuster / Medium) - Feint (party physical mitigation) [2 hits]")
+        plan.OnMechanic("p4", "p4_45963_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D1)
+            .Note("[D1] 掉落1 (物理坦克塔死刑/中伤) · 牵制错峰团减", "[D1] P4 Plummet 1 (Physical TB/Med, 2 hits) - Feint (staggered)")
+            .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
+            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_45963_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D2)
+            .Note("[D2] 掉落2 (物理坦克塔死刑/中伤) · 牵制错峰团减", "[D2] P4 Plummet 2 (Physical TB/Med, 2 hits) - Feint (staggered)")
             .UseCommand("mit.party.feint")
             .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);

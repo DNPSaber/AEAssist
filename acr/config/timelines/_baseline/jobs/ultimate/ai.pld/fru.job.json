@@ -20,65 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "encounter-baseline",
-      "claim": "Bound to fru encounter schedule (e47bc3a6d6a1190c) across 7 phases (p1..p5).",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['MT', 'ST']: 107 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/paladin.json"
+      ],
+      "metrics": {
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "watchCount": 107,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
       ],
       "metrics": null
-    },
-    {
-      "kind": "job-profile-and-guide",
-      "claim": "Scheduled burst windows, Physical-only Bulwark (P4 碎灵一击 / P5 Physical 光与暗的孤翼), P2 绝对零度 Passage of Arms avoiding untargetable Reprisal, and P1/P5 Hallowed Ground.",
-      "sources": [
-        "acr/config/job-profiles/paladin.json",
-        "acr/config/timelines/_baseline/guides/ai.pld.md"
-      ],
-      "metrics": null
     }
   ],
-  "unresolved": [
-    {
-      "id": "uncovered-p4_40280_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '黑暗暴风' (p4@105046ms); party mits on CD from 11:16-11:21.",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p4_40332_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '神圣之翼' (p4@137400ms).",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_40312_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '死亡轮回' (p5@32977ms); covered by Passage of Arms on p5_40311_1 at the same timestamp.",
-      "currentDefault": "Covered in practice by Passage of Arms on p5_40311_1."
-    },
-    {
-      "id": "uncovered-p5_39879_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '光与暗的孤翼' (p5@56076ms).",
-      "currentDefault": "Left uncovered; co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_40312_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '死亡轮回' (p5@146207ms); all party mits on CD.",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_40311_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '死亡轮回' (p5@146207ms); all party mits on CD.",
-      "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p5_39879_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster '光与暗的孤翼' (p5@173518ms); covered in Hallowed Ground window from p5_39880_2.",
-      "currentDefault": "Covered in practice by Hallowed Ground."
-    }
-  ]
+  "unresolved": []
 }

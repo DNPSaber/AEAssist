@@ -13,12 +13,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("wind-end", 0, 6331);
 
         plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 寒风之歌（全团致命魔法AOE，交昏乱）", "P1 Mistral Song (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 寒风之歌 · 昏乱（魔法）", "[D4] Mistral Song - Addle (Magical)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd();
-
         plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 大气爆发（转场致命AOE，交坦培拉扩散团盾）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Tempera Grassa (party shield) [intermission]")
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 大气爆发 · 坦培拉涂层(群) (Lv88+)", "[D4] Aerial Blast - Tempera Grassa (Lv88+)")
             .UseCommand("mit.party.tempera_grassa")
             .RetryUntilWindowEnd();
     }

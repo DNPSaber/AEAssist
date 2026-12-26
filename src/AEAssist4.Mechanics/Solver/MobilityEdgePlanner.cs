@@ -197,7 +197,8 @@ internal static class MobilityEdgePlanner
             var usagePenalty = MathF.Max(0f, opt.UsageCostPenaltyYalms);
             var animPenalty = animLock * AnimationLockCostRateYalms;
 
-            var isFixedDirectionDash = opt.TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward;
+            var isFixedDirectionDash = opt.TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward
+                || opt.IsEnemyBackstep;
             if (!isSurvivalMandatory && isFixedDirectionDash && !walkViolatesHard && !walkDamagesOutput && walkDist < EvadeFixedDashMinWalkYalms)
                 continue;
             if (!isSurvivalMandatory
@@ -346,14 +347,19 @@ internal static class MobilityEdgePlanner
         // B. 当前脚下/近战环被即将结算的钢铁 AOE 覆盖，玩家停在或退向圈外安全缘 -> 规划在余波结束时刻立刻突进返场 (ExecuteAtSec = aoe.EndSec + 0.08s)。
         var selfDistToBoss = Vector2.Distance(player.Position, bossPos);
         var selfOutOfRange = selfDistToBoss > meleeMaxR + 0.5f;
-        var anchorPos = walkResult.PlanNeedsMove && !combatValue.IsWithinAttackRange(walkResult.TargetPoint)
-            ? walkResult.TargetPoint
-            : player.Position;
-        var anchorReadySec = walkResult.PlanNeedsMove && !combatValue.IsWithinAttackRange(walkResult.TargetPoint)
-            ? nowSec + MathF.Max(0f, walkResult.EstimatedTravelSec)
-            : nowSec;
+        var useWalkTarget = walkResult.PlanNeedsMove && !combatValue.IsWithinAttackRange(walkResult.TargetPoint);
+        var anchorPos = useWalkTarget ? walkResult.TargetPoint : player.Position;
+        var anchorReadySec = useWalkTarget ? nowSec + MathF.Max(0f, walkResult.EstimatedTravelSec) : nowSec;
+        var anchorDepartOffsetSec = float.PositiveInfinity;
+        var hasAnchor = true;
+        if (walkResult.HasSippWait)
+        {
+            // 路径终点在危险消退后才可到达，返场位移从此前的等待点起步。
+            anchorPos = walkResult.WaitPoint;
+            hasAnchor = TryGetWaitWindow(ws, player.Position, anchorPos, speed, nowSec, out anchorReadySec, out anchorDepartOffsetSec);
+        }
         var anchorDistToBoss = Vector2.Distance(anchorPos, bossPos);
-        var anchorOutOfRange = anchorDistToBoss > meleeMaxR + 0.5f;
+        var anchorOutOfRange = hasAnchor && anchorDistToBoss > meleeMaxR + 0.5f;
 
         if (!selfOutOfRange && !anchorOutOfRange)
             return false;
@@ -384,6 +390,9 @@ internal static class MobilityEdgePlanner
                     continue;
 
                 var tExec = MathF.Max(anchorReadySec, h.EndSec + MultiWaveLookahead.AftermathClearanceBufferSec);
+                // 路径记录的是相对时间，转回绝对时间时舍入可能让同一时刻越过窗口。
+                if (walkResult.HasSippWait && (tExec - nowSec > anchorDepartOffsetSec || !domain.ContainsWalkable(anchorPos, tExec)))
+                    continue;
                 var dup = false;
                 for (var k = 0; k < execCount; k++)
                 {
@@ -427,7 +436,7 @@ internal static class MobilityEdgePlanner
             for (var oi = 0; oi < options.Count; oi++)
             {
                 var opt = options[oi];
-                if (!opt.IsValid || opt.IsSurvivalOnly)
+                if (!opt.IsValid || opt.IsSurvivalOnly || opt.IsEnemyBackstep)
                     continue;
                 if ((opt.UsageFlags & (MobilityEdgeUsageFlags.ReEngage | MobilityEdgeUsageFlags.AnchorReturn)) == 0)
                     continue;
@@ -521,6 +530,29 @@ internal static class MobilityEdgePlanner
         return found;
     }
 
+    private static bool TryGetWaitWindow(
+        SolverWorkspace ws, Vector2 start, Vector2 waitPoint, float speed, float nowSec,
+        out float readySec, out float departOffsetSec)
+    {
+        readySec = nowSec;
+        departOffsetSec = 0f;
+        for (var i = 0; i < ws.WaypointCount; i++)
+        {
+            var point = ws.Waypoints[i];
+            var arrival = ws.WaypointArriveTimes[i];
+            var departure = ws.WaypointDepartTimes[i];
+            // 与生成轨迹时采用的最短步行时间保持一致。
+            readySec = MathF.Max(readySec + Vector2.Distance(start, point) / speed, nowSec + arrival);
+            if (departure - arrival > 0.05f || ws.WaypointModes[i] == TrajectoryMoveMode.Wait)
+            {
+                departOffsetSec = departure;
+                return point == waitPoint && float.IsFinite(departOffsetSec) && readySec < nowSec + departOffsetSec;
+            }
+            start = point;
+        }
+        return false;
+    }
+
     private static bool ValidateDisplacementKinematics(
         SolverWorkspace ws,
         in WalkableDomain domain,
@@ -543,7 +575,9 @@ internal static class MobilityEdgePlanner
             return false;
 
         var dist = Vector2.Distance(startPos, landing);
-        if (!IsWithinOptionRange(in opt, dist))
+        // 对目标施放的动作已按实体距离检查过射程。
+        if (opt.TargetMode is not (MobilityEdgeTargetMode.TargetEnemy or MobilityEdgeTargetMode.TargetAlly)
+            && !opt.IsWithinRange(dist))
             return false;
 
         var actDelay = MathF.Max(0f, opt.ActivationDelaySec);
@@ -686,24 +720,6 @@ internal static class MobilityEdgePlanner
         return true;
     }
 
-    private static bool IsWithinOptionRange(in MobilityEdgeOption opt, float dist)
-    {
-        if (opt.TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward)
-        {
-            var fixedDist = opt.FixedDistanceYalms > 0f ? opt.FixedDistanceYalms : opt.MaxRangeYalms;
-            return fixedDist > 0.25f && MathF.Abs(dist - fixedDist) <= 0.15f;
-        }
-
-        if (opt.MinRangeYalms > 0f && dist < opt.MinRangeYalms - 0.05f)
-            return false;
-
-        var maxR = opt.MaxRangeYalms > 0f ? opt.MaxRangeYalms : 25.0f;
-        if (opt.TargetMode == MobilityEdgeTargetMode.TargetEnemy && opt.TargetHitboxRadiusYalms > 0f)
-            maxR += opt.TargetHitboxRadiusYalms;
-
-        return dist <= maxR + 0.05f;
-    }
-
     private static int EmitEvadeCandidatesForOption(
         SolverWorkspace ws,
         in WalkableDomain domain,
@@ -720,13 +736,14 @@ internal static class MobilityEdgePlanner
         var count = 0;
         switch (opt.TargetMode)
         {
-            case MobilityEdgeTargetMode.TargetAlly:
             case MobilityEdgeTargetMode.AnchorReturn:
                 AddUnique(dest, ref count, opt.FixedTargetPosXZ);
                 break;
 
+            case MobilityEdgeTargetMode.TargetAlly:
             case MobilityEdgeTargetMode.TargetEnemy:
-                AddUnique(dest, ref count, ComputeEnemyGapCloseLanding(startPos, opt.FixedTargetPosXZ, opt.TargetHitboxRadiusYalms));
+                if (opt.TryGetTargetLanding(startPos, out var landing))
+                    AddUnique(dest, ref count, landing);
                 break;
 
             case MobilityEdgeTargetMode.SelfForward:
@@ -815,12 +832,9 @@ internal static class MobilityEdgePlanner
         switch (opt.TargetMode)
         {
             case MobilityEdgeTargetMode.TargetEnemy:
-            {
-                var targetCenter = opt.FixedTargetPosXZ.LengthSquared() > 1e-6f ? opt.FixedTargetPosXZ : bossPos;
-                var hitbox = opt.TargetHitboxRadiusYalms > 0f ? opt.TargetHitboxRadiusYalms : combatValue.TargetHitboxRadiusYalms;
-                AddUnique(dest, ref count, ComputeEnemyGapCloseLanding(launchPos, targetCenter, hitbox));
+                if (opt.TryGetTargetLanding(launchPos, out var landing))
+                    AddUnique(dest, ref count, landing);
                 break;
-            }
 
             case MobilityEdgeTargetMode.AnchorReturn:
                 AddUnique(dest, ref count, opt.FixedTargetPosXZ);
@@ -863,17 +877,6 @@ internal static class MobilityEdgePlanner
             }
         }
         return count;
-    }
-
-    private static Vector2 ComputeEnemyGapCloseLanding(Vector2 startPos, Vector2 enemyCenter, float hitboxRadius)
-    {
-        if (hitboxRadius <= 0.25f)
-            return enemyCenter;
-        var toStart = startPos - enemyCenter;
-        var dist = toStart.Length();
-        if (dist <= hitboxRadius)
-            return enemyCenter;
-        return enemyCenter + ((toStart / dist) * (hitboxRadius * 0.85f));
     }
 
     private static void ComputePreFacing(

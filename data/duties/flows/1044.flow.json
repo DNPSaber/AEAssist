@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1044,
+  "contentFinderConditionId": 16,
+  "dutyKey": "d14praetorium",
+  "displayName": "d14praetorium",
+  "minLevel": 50,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pull_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 180.453,
+        "y": 186,
+        "z": -30.333
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 159.287,
+          "y": 185.78,
+          "z": -4.954
+        }
+      ],
+      "clearRadiusYalms": 20,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lever_2",
+      "kind": "Interactable",
+      "label": "Magitek Terminal",
+      "position": {
+        "x": 196.44,
+        "y": 186,
+        "z": -5.37
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 198.685,
+          "y": 186.5,
+          "z": -11.379
+        }
+      ],
+      "dataId": 2012811,
+      "interactableKind": "Lift",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 226.77,
+        "y": 156,
+        "z": 1.32
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wait_3",
+      "kind": "Wait",
+      "position": {
+        "x": 175.41,
+        "y": 154.68,
+        "z": -68.05
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 2.5,
+      "waitTimeoutSec": 7.5
+    },
+    {
+      "id": "pull_4",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 170.686,
+        "y": 154.775,
+        "z": -66.334
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 175.69,
+        "y": 154.77,
+        "z": -75.33
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 35,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "portal_6",
+      "kind": "Interactable",
+      "label": "Magitek Transporter",
+      "position": {
+        "x": 172.81,
+        "y": 156,
+        "z": -25.49
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 169.496,
+          "y": 155.651,
+          "z": -31.715
+        }
+      ],
+      "dataId": 2012813,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 192,
+        "y": 76,
+        "z": 0
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_1_d141colossus",
+      "kind": "BossArena",
+      "label": "Mark II Magitek Colossus",
+      "position": {
+        "x": 192,
+        "y": 76,
+        "z": 0
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d14praetorium_b1",
+      "primaryBossDataId": 14450,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 192,
+          "y": 76,
+          "z": 0
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "lever_9",
+      "kind": "Interactable",
+      "label": "Magitek Terminal",
+      "position": {
+        "x": 174.78,
+        "y": 76,
+        "z": 3.76
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 179.721,
+          "y": 76,
+          "z": 1.475
+        }
+      ],
+      "dataId": 2012815,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "pull_dsc_10",
+      "kind": "PullAnchor",
+      "label": "duty_specific_code",
+      "position": {
+        "x": 174.68,
+        "y": 102,
+        "z": -66.46
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 20,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_11",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 174.68,
+        "y": 102,
+        "z": -66.46
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 201.116,
+        "y": 66.383,
+        "z": 97.195
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_12",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 201.116,
+        "y": 66.383,
+        "z": 97.195
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 30,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 226.738,
+        "y": 61,
+        "z": 60.573
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_14",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 226.738,
+        "y": 61,
+        "z": 60.573
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 83.667,
+        "y": -107.986,
+        "z": -30.998
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_14a",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 84.45,
+        "y": -107.89,
+        "z": -72.12
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_14b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 13.34,
+        "y": -105.995,
+        "z": -36.05
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 51,
+          "y": -107.99,
+          "z": -72.18
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_14c",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -83.86,
+        "y": -103.94,
+        "z": -0.08
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -24.32,
+          "y": -104,
+          "z": 0.08
+        },
+        {
+          "x": -67.318,
+          "y": -103.812,
+          "z": 0.038
+        },
+        {
+          "x": -69.734,
+          "y": -103.812,
+          "z": 0.14
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d142nero",
+      "kind": "BossArena",
+      "label": "Nero tol Scaeva",
+      "position": {
+        "x": -164.13,
+        "y": -104.4,
+        "z": 0
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d14praetorium_b2",
+      "primaryBossDataId": 14451,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -164.13,
+          "y": -104.4,
+          "z": 0
+        },
+        "radius": 14.47
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "lever_15",
+      "kind": "Interactable",
+      "label": "Magitek Terminal",
+      "position": {
+        "x": -238.41,
+        "y": -104,
+        "z": -19.2
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -202.18,
+          "y": -103.91,
+          "z": -0.61
+        },
+        {
+          "x": -210.61,
+          "y": -103.99,
+          "z": -0.63
+        },
+        {
+          "x": -236.432,
+          "y": -103.997,
+          "z": -18.345
+        }
+      ],
+      "dataId": 2012817,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "trans_16",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": -238.41,
+        "y": -104,
+        "z": -19.2
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -566.27,
+        "y": -268,
+        "z": 220
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d143gaius",
+      "kind": "BossArena",
+      "label": "Gaius van Baelsar",
+      "position": {
+        "x": -566.27,
+        "y": -268,
+        "z": 220
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d14praetorium_b3",
+      "primaryBossDataId": 14453,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -562,
+          "y": -268,
+          "z": 220
+        },
+        "halfWidth": 14.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

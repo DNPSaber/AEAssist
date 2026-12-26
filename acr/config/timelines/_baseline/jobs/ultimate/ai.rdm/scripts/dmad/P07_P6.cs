@@ -14,19 +14,18 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 185472, 193472);
         plan.AllowBurstWindow("p6", 250607, 268472);
 
-        plan.OnMechanic("p6_47937_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 神凯夫卡开幕连击魔法AOE（交抗魔振奋）", "P6 _rsv_47937_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / High) - Magick Barrier (party magic mitigation & heal boost) [4 hits]")
-            .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
-
-        plan.OnMechanic("p6_47925_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 究极连发前奏致命AOE（交昏乱）", "P6 _rsv_47925_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p6_47929_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P6 究极连发 #3（Magical/Raidwide/Lethal）· 昏乱 · 昏乱(魔法)", "[D4] P6 Ultima Spam #3 (47929) (Magical Raidwide / Lethal) - Addle - Addle (Magical)")
             .UseCommand("mit.party.addle")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_47929_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 究极连发阶段致命AOE（交抗魔振奋）", "P6 _rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
+        plan.OnMechanic("p6_47926_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] P6 究极连发 #4（Magical/Raidwide/Lethal）· 抗死", "[D4] P6 Ultima Spam #4 (47926) (Magical Raidwide / Lethal) - Magick Barrier")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }
 }

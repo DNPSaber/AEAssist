@@ -12,28 +12,27 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
         plan.AllowBurstWindow("p1", 125000, 143000);
 
-        plan.OnMechanic("p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("回归重波动 (全屏AOE/致命魔法) - 昏乱团减", "P1 Great Return to Nothing (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
+        plan.OnMechanic("p1", "p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 回归重波动 (魔法全屏/致命) · 昏乱(魔法团减)", "[D4] P1 Great Return to Nothing (Magical Raidwide/Lethal) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_50042_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("核心熔毁 (连续分摊/高伤魔法) - 守护之光自保", "P1 Meltdown (Magical Multi-Hit / High) - Radiant Aegis (personal shield) [8 hits]")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd()
-            .Confirm("radiant-aegis", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_50035_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
-            .Note("集束波动 (全屏AOE/高伤魔法) - 提前开启守护之光(覆盖后续深度冻结/流星雨)", "P1 Dense Emptiness (Magical Raidwide / High) - Radiant Aegis (personal shield) [2 hits]")
-            .UseCommand("mit.self.radiant_aegis")
-            .RetryUntilWindowEnd()
-            .Confirm("radiant-aegis", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1_50044_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("深度冻结 (全屏AOE/致命魔法) - 昏乱团减(覆盖后续流星雨)", "P1 Deep Freeze (Magical Raidwide / Lethal) - Addle (party magic mitigation) [2 hits]")
+        plan.OnMechanic("p1", "p1_50044_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 深度冻结 (魔法2连全屏/致命) · 昏乱(魔法团减)", "[D4] P1 Deep Freeze (Magical Raidwide/Lethal, 2 hits) - Addle (magic party mit)")
             .UseCommand("mit.party.addle")
             .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p1", "p1_50042_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 核心熔毁 (魔法8连分摊/高伤) · 守护之光个人护盾", "[D4] P1 Meltdown (Magical MultiHit/High, 8 hits) - Radiant Aegis")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
+        plan.OnMechanic("p1", "p1_50035_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 集束波动 (魔法2连全屏/高伤) · 守护之光个人护盾", "[D4] P1 Dense Emptiness (Magical Raidwide/High, 2 hits) - Radiant Aegis")
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

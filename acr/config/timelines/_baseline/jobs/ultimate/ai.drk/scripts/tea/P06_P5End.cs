@@ -4,7 +4,6 @@ namespace TimelineScripts.Tea.DarkKnight;
 
 public sealed class P06_P5EndScript : ITimelineJobScript
 {
-
     public void Configure(ITimelineJobPlan plan)
     {
         plan.Phases("p5-end");
@@ -13,9 +12,10 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.AllowBurstWindow("p5-end", 77913, 81430);
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5退场 神圣审判（转场致命魔法AOE交暗黑布道）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation) [intermission]")
+            .ForPositions(PartyPosition.MT)
+            .Note("[MT] P5-END 神圣审判（Magical/Raidwide/Lethal）· 暗黑布道 · 错峰90s团减", "[MT] P5-END Divine Judgment (Magical Raidwide / Lethal) - Dark Missionary - staggered 90s party mit")
             .UseCommand("mit.party.dark_missionary")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
     }
-
 }

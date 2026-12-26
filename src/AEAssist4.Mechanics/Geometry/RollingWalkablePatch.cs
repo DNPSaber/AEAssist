@@ -761,8 +761,9 @@ public readonly struct WalkableDomain : IWalkableDomain
         var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
         if (FloorGrid is { HasData: true } && !FloorGrid.ContainsReachableWalkable(p, effectiveUnbounded, extraMargin))
         {
-            var effectiveArena = Arena.IsUnbounded && !LearnedDeathwall.IsUnbounded ? LearnedDeathwall : Arena;
-            p = FloorGrid.ClampReachableWalkable(p, in effectiveArena, extraMargin);
+            var primary = Arena;
+            var secondary = LearnedDeathwall;
+            p = FloorGrid.ClampReachableWalkable(p, in primary, in secondary, extraMargin);
         }
         return p;
     }

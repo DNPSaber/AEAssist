@@ -10,9 +10,11 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p4", 25384, 45521);
 
-        plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 究极（转场LB3大AOE开抗魔振奋覆盖）", "P4 Ultima (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost) [intermission]")
+        plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 11000, windowMs: 2000)
+            .ForPositions(PartyPosition.D4)
+            .Note("[D4] 究极 · 抗死（魔法）(Lv86+)", "[D4] Ultima - Magick Barrier (Magical, Lv86+)")
             .UseCommand("mit.party.magick_barrier")
-            .RetryUntilWindowEnd();
+            .RetryUntilWindowEnd()
+            .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }
 }

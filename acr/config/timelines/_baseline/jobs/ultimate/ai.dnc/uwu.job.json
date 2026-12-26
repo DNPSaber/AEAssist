@@ -25,23 +25,16 @@
   ],
   "evidence": [
     {
-      "kind": "burst-schedule",
-      "claim": "Scheduled 19 allowed burst windows and 5 downtime holds across P1-P9 (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.dnc (ranged) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
       "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
-      ],
-      "metrics": null
-    },
-    {
-      "kind": "mitigation-schedule",
-      "claim": "Scheduled P1-P9 mitigation watches (Shield Samba, Curing Waltz, Arm's Length) with conditional P3 late Tumult healing and P8 unordered primal roulette flag guard.",
-      "sources": [
-        "acr/config/job-profiles/dancer.json",
-        "Output/Release/ACR/DancerAI/timeline-api.md",
-        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json"
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
       ],
       "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

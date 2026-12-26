@@ -369,8 +369,7 @@ public sealed class TimelineV4Wave2RuntimeTests
         var enemyA = MakeEnemy(10, dataId: 17827, x: 5f, hp: 1000, maxHp: 5000);
         var enemyB = MakeEnemy(20, dataId: 17829, x: 10f, hp: 5000, maxHp: 5000);
         var enemyC = MakeEnemy(30, dataId: 17833, x: 15f, hp: 9000, maxHp: 9000);
-        var invuln = new HashSet<uint> { 775 };
-        var selector = new TargetSelectorService(config, memTarget, [], () => invuln);
+        var selector = new TargetSelectorService(config, memTarget, []);
 
         var schedule = new TimelineSchedule(
             60_000, [], [],
@@ -383,7 +382,7 @@ public sealed class TimelineV4Wave2RuntimeTests
 
         CombatFrame BuildTargetFrame(long atMs, ulong? currentTarget, bool cInvulnerable = false, bool cUntargetable = false)
         {
-            var c = cUntargetable ? enemyC with { IsTargetable = false } : enemyC;
+            var c = enemyC with { IsTargetable = !cUntargetable, IsInvincible = cInvulnerable };
             EntitySnapshot[] entities = [enemyA, enemyB, c];
             StatusSnapshot[] statuses = cInvulnerable
                 ? [new StatusSnapshot(30, 775, 1, 10_000, 1)]

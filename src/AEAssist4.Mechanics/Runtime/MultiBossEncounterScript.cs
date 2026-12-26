@@ -114,7 +114,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         if (matchedIdx < 0 && frame.Player.PositionYalms is { } playerPos)
         {
             var playerXZ = new Vector2(playerPos.X, playerPos.Z);
-            matchedIdx = FindStageByBounds(playerXZ);
+            matchedIdx = ResolveStageByPosition(playerXZ, frame.Player.InCombat == false);
         }
 
         if (matchedIdx >= 0 && matchedIdx != _activeIndex)
@@ -147,7 +147,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         }
 
         if (matchedIdx < 0 && world.Player.EntityId != 0UL)
-            matchedIdx = FindStageByBounds(world.Player.PosXZ);
+            matchedIdx = ResolveStageByPosition(world.Player.PosXZ, !world.Player.InCombat);
 
         if (matchedIdx >= 0 && matchedIdx != _activeIndex)
             ActivateStage(matchedIdx);
@@ -223,8 +223,11 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         return -1;
     }
 
-    private int FindStageByBounds(Vector2 playerXZ)
+    private int ResolveStageByPosition(Vector2 playerXZ, bool outOfCombat)
     {
+        if (!float.IsFinite(playerXZ.X) || !float.IsFinite(playerXZ.Y))
+            return -1;
+
         if (_activeIndex >= 0
             && (_activeIndex >= 64 || (_completedStageMask & (1UL << _activeIndex)) == 0UL)
             && _stages[_activeIndex].HasTriggerBounds
@@ -242,6 +245,13 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             {
                 return i;
             }
+        }
+
+        // 首领可能在战斗中暂时消失，脱战并离开场地后才释放禁打规则。
+        if (outOfCombat && _activeIndex >= 0 && _stages[_activeIndex].HasTriggerBounds)
+        {
+            _stages[_activeIndex].Module.ResetRun();
+            _activeIndex = -1;
         }
         return -1;
     }

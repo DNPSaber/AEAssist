@@ -20,12 +20,31 @@
   ],
   "evidence": [
     {
-      "kind": "job-schedule",
-      "claim": "FRU Astrologian P1-P5 timeline covering raidwides, multi-hits, tankbusters, and knockback with 60s Collective Unconscious / Exaltation, 120s Neutral Sect / Surecast, 180s Macrocosmos, and 2-charge 30s Celestial Intersection.",
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['H1', 'H2']: 69 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
       "sources": [
         "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
         "acr/config/job-profiles/astrologian.json"
-      ]
+      ],
+      "metrics": {
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "watchCount": 69,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
     }
-  ]
+  ],
+  "unresolved": []
 }

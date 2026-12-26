@@ -8,57 +8,135 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         plan.Phases("p1-door", "p1");
 
-        plan.AllowBurstWindow("p1-door", 5000, 20000);
-        plan.AllowBurstWindow("p1-door", 125000, 140000);
-
         plan.OnPhaseEnter("p1").ApplyMutation("mut.heal.off");
 
+        plan.AllowBurstWindow("p1-door", 5000, 20000);
+        plan.AllowBurstWindow("p1-door", 125000, 140000);
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.HoldBurstWindow("p1", 101891, 152528);
         plan.AllowBurstWindow("p1", 152528, 167528);
 
-        plan.OnMechanic("p1", "p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 阿斯卡隆之威 #1（死刑交生命回生法）", "P1 Ascalon's Might (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 雷枪穿天（分摊跑位交野战治疗阵）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
+        plan.OnMechanic("p1-door_25300_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1-DOOR 至圣（Magical/Raidwide/High）· 野战治疗阵", "[H2] P1-DOOR Holiest of Holy (Magical Raidwide / High) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25551_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 邪龙魔炎（全屏魔法AOE交异想的幻光）", "P1 the Dragon's Rage (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p1-door_25309_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1-DOOR 苍穹炽焰（Magical/MultiHit/High）· 野战治疗阵", "[H1] P1-DOOR Heavensblaze (Magical MultiHit / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1-door_25308_1", TimelineAnchor.Impact, leadMs: 2400, windowMs: 1500)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1-DOOR 坚定信仰（Physical/Knockback/Medium）· 防击退 · 机制防击退", "[H1] P1-DOOR Faith Unmoving (Physical Knockback / Medium) - Anti-KB - anti-KB mechanic immunity")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p1-door_25308_1", TimelineAnchor.Impact, leadMs: 2400, windowMs: 1500)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1-DOOR 坚定信仰（Physical/Knockback/Medium）· 防击退 · 机制防击退", "[H2] P1-DOOR Faith Unmoving (Physical Knockback / Medium) - Anti-KB - anti-KB mechanic immunity")
+            .UseCommand("util.anti_kb");
+
+        plan.OnMechanic("p1-door_25300_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1-DOOR 至圣（Magical/Raidwide/High）· 野战治疗阵", "[H2] P1-DOOR Holiest of Holy (Magical Raidwide / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1-door_25300_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1-DOOR 至圣（Magical/Raidwide/High）· 野战治疗阵", "[H2] P1-DOOR Holiest of Holy (Magical Raidwide / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 阿斯卡隆之威（Physical/TankBuster/High）· 生命回生法(MT)", "[H1] P1 Ascalon's Might (Physical TankBuster / High) - Protraction [target=mt]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 阿斯卡隆之威（Physical/TankBuster/High）· 生命回生法(ST)", "[H2] P1 Ascalon's Might (Physical TankBuster / High) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 穿天（Magical/MultiHit/Lethal）· 异想的幻光", "[H1] P1 Skyward Leap (Magical MultiHit / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 古代爆震（落地致命AOE召唤炽天铺慰藉盾）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields) [post-retarget]")
-            .UseCommand("mit.party.seraph")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 天踵（致命换T死刑交深谋远虑之策）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Excogitation (single-target heal) [tank swap]")
-            .UseCommand("mit.ally.excogitation")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25541_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 阿斯卡隆之威 #2（死刑交生命回生法）", "P1 Ascalon's Might (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.protraction")
-            .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25571_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 圣杖神圣裂斩（分摊跑位交野战治疗阵）", "P1 Sacred Sever (Physical Multi-Hit / High) - Sacred Soil (party 10% mitigation & regen) [4 hits]")
+
+        plan.OnMechanic("p1_25565_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 穿天（Magical/MultiHit/Lethal）· 野战治疗阵", "[H2] P1 Skyward Leap (Magical MultiHit / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_25571_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 圣杖神圣裂斩（叠加疾风怒涛之计跑位减伤）", "P1 Sacred Sever (Physical Multi-Hit / High) - Expedient (party mitigation & sprint) [4 hits]")
-            .UseCommand("mit.party.expedient")
+
+        plan.OnMechanic("p1_25551_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 邪龙魔炎（Magical/Raidwide/Lethal）· 炽天召唤", "[H2] P1 the Dragon's Rage (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25299_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 圣光剑舞（Physical/TankBuster/High）· 深谋远虑之策(MT)", "[H1] P1 Holy Bladedance (Physical TankBuster / High) - Excogitation [target=mt]")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25299_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 圣光剑舞（Physical/TankBuster/High）· 深谋远虑之策(ST)", "[H2] P1 Holy Bladedance (Physical TankBuster / High) - Excogitation [target=st]")
+            .UseCommand("mit.ally.excogitation", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 天踵（Physical/TankBuster/Lethal）· 生命回生法(MT)", "[H1] P1 Heavenly Heel (Physical TankBuster / Lethal) - Protraction [target=mt]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("mt"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 天踵（Physical/TankBuster/Lethal）· 生命回生法(ST)", "[H2] P1 Heavenly Heel (Physical TankBuster / Lethal) - Protraction [target=st]")
+            .UseCommand("mit.ally.protraction", "target", TimelineValue.FromUtf8String("st"))
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25571_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 神圣裂斩（Physical/MultiHit/High）· 野战治疗阵", "[H1] P1 Sacred Sever (Physical MultiHit / High) - Sacred Soil")
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_25571_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 神圣裂斩（Physical/MultiHit/High）· 疾风怒涛之计", "[H2] P1 Sacred Sever (Physical MultiHit / High) - Expedient")
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd()
+            .Confirm("expedient", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
             .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
             .Poll(TryPreventFaithUnmovingKnockback);
-        plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 万物终结（致命全屏AOE交野战治疗阵）", "P1 Ultimate End (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
+
+        plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 万物终结（Magical/Raidwide/Lethal）· 野战治疗阵", "[H2] P1 Ultimate End (Magical Raidwide / Lethal) - Sacred Soil")
             .UseCommand("mit.party.sacred_soil")
             .RetryUntilWindowEnd();
-        plan.OnMechanic("p1", "p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 灭绝之诗（转P2致命魔法AOE交异想的幻光）", "P1 Final Chorus (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
+
+        plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+            .ForPositions(PartyPosition.H2)
+            .Note("[H2] P1 灭绝之诗（Magical/Raidwide/Lethal）· 异想的幻光", "[H2] P1 Final Chorus (Magical Raidwide / Lethal) - Fey Illumination")
             .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd();
+
+        plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+            .ForPositions(PartyPosition.H1)
+            .Note("[H1] P1 灭绝之诗（Magical/Raidwide/Lethal）· 炽天召唤", "[H1] P1 Final Chorus (Magical Raidwide / Lethal) - Summon Seraph")
+            .UseCommand("mit.party.seraph")
             .RetryUntilWindowEnd();
     }
 
