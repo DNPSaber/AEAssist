@@ -63,6 +63,8 @@ public sealed class NovicetacticalEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new KnockbackComponent(this, 40709u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 40722u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 40706u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new ChasingAoeComponent(this, 40702u, 40703u, 4f, intervalSec: 2.5f, numHits: 5, iconId: 197u, tetherId: 0u, initialDelaySec: 4f, moveDistanceYalms: 5f, shape: HazardShape.Circle, param2: 0f));
+        ActivatePersistentComponent(new ChasingAoeComponent(this, 40689u, 40690u, 4f, intervalSec: 2.5f, numHits: 5, iconId: 197u, tetherId: 0u, initialDelaySec: 4f, moveDistanceYalms: 5f, shape: HazardShape.Circle, param2: 0f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 44f, 5f, actionId: 40685u, iconId: 412u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new StackWithIconComponent(this, 317u, 40695u, 6f, durationSec: 5f));
         ActivatePersistentComponent(new StackWithIconComponent(this, 318u, 40682u, 6f, durationSec: 5f));

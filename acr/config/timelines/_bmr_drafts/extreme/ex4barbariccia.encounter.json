@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex4barbariccia",
+  "title": "Ex4Barbariccia",
+  "contentId": 871,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 66500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex4Barbariccia (Draft)",
+          "expectedDurationMs": 66500,
+          "windows": [
+            {
+              "offsetMs": 27400,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 3400,
+              "actionId": 30142,
+              "name": "Enrage",
+              "castMs": 9000,
+              "impactOffsetMs": 9000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 12400,
+              "actionId": 30065,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 17400,
+              "actionId": 30064,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 22400,
+              "actionId": 30130,
+              "name": "Action 30130",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 32500,
+              "actionId": 30121,
+              "name": "Action 30121",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 41000,
+              "actionId": 30080,
+              "name": "Action 30080",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 44000,
+              "actionId": 30125,
+              "name": "Playstation",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 54500,
+              "actionId": 30080,
+              "name": "Action 30080",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 57500,
+              "actionId": 30125,
+              "name": "Playstation",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

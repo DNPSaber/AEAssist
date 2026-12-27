@@ -13,6 +13,9 @@ internal sealed unsafe class MemApiCollision : IMemApiCollision
     // 对齐 ffxiv_dx11.exe 角色实体物理碰撞探测：命中 bit 13 (0x2000)，排除 bit 11 (0x0800) 水面/液体表面。
     internal const ulong CharacterSolidMaterialMask = 0x2800UL;
     internal const ulong CharacterSolidMaterialValue = 0x2000UL;
+    // 视线遮挡（LoS）专用材质掩码：bit 14 (0x4000)，与角色实体物理碰撞掩码相互独立。
+    internal const ulong LineOfSightMaterialMask = 0x4000UL;
+    internal const ulong LineOfSightMaterialValue = 0x4000UL;
 
     private const float BarrierEndMarginYalms = 0.05f;
     private const float BarrierMaxAbsNormalY = 0.7f;
@@ -59,6 +62,45 @@ internal sealed unsafe class MemApiCollision : IMemApiCollision
             Mask = CharacterSolidMaterialMask,
             Value = CharacterSolidMaterialValue
         };
+
+    internal static RaycastMaterialFilter CreateLineOfSightMaterialFilter() =>
+        new()
+        {
+            Mask = LineOfSightMaterialMask,
+            Value = LineOfSightMaterialValue
+        };
+
+    public bool HasLineOfSight(Vector3 from, Vector3 to)
+    {
+        if (!IsFinite(from) || !IsFinite(to))
+            return false;
+
+        var delta = to - from;
+        var distSq = delta.LengthSquared();
+        if (!float.IsFinite(distSq))
+            return false;
+
+        try
+        {
+            var bg = TryGetReadyModule();
+            if (bg == null)
+                return false;
+
+            if (distSq <= MinDirectionLengthSq)
+                return true;
+
+            var distance = MathF.Sqrt(distSq);
+            var dirUnit = delta / distance;
+            var filter = CreateLineOfSightMaterialFilter();
+            RaycastHit rawHit = default;
+            // 无阻挡命中即代表两点之间存在清晰视线。
+            return !bg->RaycastMaterialFilter(&rawHit, &from, &dirUnit, distance, DefaultRaycastLayerMask, (int*)&filter);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     internal static bool TryConvertNativeHit(in RaycastHit rawHit, out CollisionRaycastHit hit)
     {

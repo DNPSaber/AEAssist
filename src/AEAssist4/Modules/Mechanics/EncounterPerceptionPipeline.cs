@@ -404,6 +404,16 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         _lastSnapshot = default;
     }
 
+    /// <summary>当前帧上报存在反伤刺（EnemySpikes）状态的目标实体 ID 切片（仅抑制自动攻击）。</summary>
+    internal ReadOnlySpan<ulong> EnemySpikesTargetIds => _sink.EnemySpikesTargetIds;
+
+    /// <summary>当前帧请求主动取消的自身状态 ID 切片。</summary>
+    internal ReadOnlySpan<uint> StatusesToCancel => _sink.StatusesToCancel;
+
+    /// <summary>将底层采集到的扩展原生事件转发至活跃副本模块并返回是否触发团灭。</summary>
+    internal bool DispatchExtendedNativeEvent(in ExtendedCombatEvent ev, float nowSec, out bool signalsWipe) =>
+        _encounterHost.DispatchExtendedNativeEvent(in ev, nowSec, out signalsWipe);
+
     /// <summary>更新当前有效可行走域（供无界走廊 L0 落点兜底校验回写）。</summary>
     internal void UpdateLastDomain(in WalkableDomain domain) => _lastDomain = domain;
 
@@ -518,6 +528,12 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _smoothedVelocityXZ = Vector2.Zero;
             _exposePriorityTargetSource = false;
             _sink.BeginFrame(nowSec);
+            if (!didResetRun && isDead && !isBetweenAreas)
+            {
+                // 玩家阵亡但仍处于当前副本进程中时继续推进脚本事件观测（仅跳过运动与避险接管），
+                // 避免死亡等待复活期间漏掉 CastStarted/MapEffect/ArenaChanges/Icon 导致复活后场地与机制失明。
+                _encounterHost.EvaluateFrame(in frame, nowSec, unchecked((long)frame.Header.RuntimeSessionId), _sink);
+            }
             var earlyLearnedDeathwall = _deathwallLearner is { HasLearnedBounds: true }
                 ? _deathwallLearner.LearnedBounds
                 : ArenaBounds.CreateUnbounded();
@@ -584,6 +600,14 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             activeStackGoalTargetId: _sink.ActiveStackGoalTargetId,
             activeScriptHazardOwnerIds: _sink.ActiveScriptHazardOwnerIds,
             activeTankBusterTargetIds: _sink.ActiveTankBusterTargetIds);
+
+        // 2b. 转发自动凝视读条生成的禁止朝向弧段与运动学规约至本帧接收槽。
+        var autoGazeArcs = _hazardSensor.AutoGazeArcs;
+        var autoGazeSpecs = _hazardSensor.AutoGazeSpecs;
+        for (var i = 0; i < autoGazeArcs.Length; i++)
+            _sink.SubmitForbiddenFacingArc(in autoGazeArcs[i]);
+        for (var i = 0; i < autoGazeSpecs.Length; i++)
+            _sink.SubmitKinematicsOverride(in autoGazeSpecs[i]);
 
         // 3. 合并副本引擎威胁与自动传感威胁。
         var baseCount = 0;

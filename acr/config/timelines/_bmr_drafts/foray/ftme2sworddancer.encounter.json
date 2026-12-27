@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ftme2sworddancer",
+  "title": "FTME2SwordDancer",
+  "contentId": 1114,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 44300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "FTME2SwordDancer (Draft)",
+          "expectedDurationMs": 44300,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 49675,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 49619,
+              "name": "Mechanic",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 8000,
+              "actionId": 49646,
+              "name": "Cyclosword 1 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 11000,
+              "actionId": 49667,
+              "name": "Sword Dance start",
+              "castMs": 4300,
+              "impactOffsetMs": 4300,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 15300,
+              "actionId": 49654,
+              "name": "Leaping Lift start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 18300,
+              "actionId": 49646,
+              "name": "Cyclosword 2 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 21300,
+              "actionId": 49619,
+              "name": "Mechanic",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 24300,
+              "actionId": 49646,
+              "name": "Cyclosword 3 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 27300,
+              "actionId": 49677,
+              "name": "Enrage",
+              "castMs": 12000,
+              "impactOffsetMs": 12000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

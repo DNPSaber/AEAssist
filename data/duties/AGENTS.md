@@ -4,11 +4,14 @@
 
 ## 目录布局与当前规模
 
-- `manifest.json` — 单一真源索引（420 条 `entries`；全部 **420/420** 条标注 `hasCustomScript: true`，禁止 `facts/` 目录与 `*.facts.json`）。
-- `metadata/duties.json` — 420 个经核实副本元数据（原 336 条含国服 `DawnContent` 全量 76 条、重量级普通 3 `m11n`、恩欧歼灭战 `t_enuo_1361` 与 154 个普通 PVE 副本，另经 `DutyDataGen.Lumina sync-cfc` 补齐 84 个副本：55 个高难 CFC [36 极神 + 15 零式 + 2 异闻零式 + 1 异闻进阶 `1084` + 1 零式女王古殿 `761`] + 22 个其他 CFC [7 任务战 + 8 宝物库 + 1 普通女王古殿 `760` + 5 新手学堂 + 1 PVP `599`] + 7 个 Special 探索/棋盘/假面狂欢区域 [优雷卡常风 `283` + 5 个 `CrucibleOfTheUnbroken` 棋盘 `1088..1092` + 青魔法师假面狂欢 `610`（合并 32 CFC / 60 模块）]；`criticalengagement_1346` 合并了新月岛零式魔力塔 `FTME1..4`；全部 **420/420** 条含 `zh/en/ja/de/fr` 五语官方名；零 `TerritoryId` 碰撞、零死引用）。
+- `manifest.json` — 单一真源索引（**422** 条 `entries`：**420** 条 `hasCustomScript: true` + 2 条高难深宫末层无专属脚本条目 PotD F191–200 `T607/C218` 与 HoH F91–100 `T785/C549`；禁止 `facts/` 目录与 `*.facts.json`）。
+- `metadata/duties.json` — **422** 个经核实副本元数据（原 420 条脚本副本 + `T607/C218` 与 `T785/C549`；全部含 `zh/en/ja/de/fr` 五语官方名；零 `TerritoryId` 碰撞、零死引用；纯 ASCII / 0 `TODO` / 0 BOM / 0 `.bmp` / 0 >1 MB 文件）。
+- `overworld/overworld.json` — **194** 条野外/任务/移除幻巧条目（66 恶名精英 + 9 世界 Boss FATE + 1 金碟 + 111 任务战 + 7 `RemovedUnreal`；`Un1Ultima` CFC `825` 由 `d05origenics` 复用，其余 6 个国服 Lumina `Terr=0`）。
+- `deepdungeon/*.json` — 深层迷宫静态数据：`trash-casts.json`（**90** 条小怪读条）、`traps.json`（**14,176** 条 PalacePal 陷阱 + **8** 个显形陷阱 OID、`bronzeChestOids: []`）、`floors.json`（**40** floorsets / **3,920** 陷阱圈条目）。
+- `quest-battles/*.json` — 任务战静态数据：`quest-flows.json`（**119** 流程 / **137** `interactableIds`）、`roleplay-ids.json`（**187** Roleplay `actionIds` / **20** `statusIds`）。
 - `mechanics/` — **已移除**（旧版 131 份声明式 `*.mechanics.json` 已全部由 C# `IEncounterScript` 取代）。
-- `strategies/*.strategies.json` — 13 份高难多攻略预设（7 绝本：`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`/`dmad`；现行 7.x 零式/极神：`m9s`–`m12s`、`ex74`–`ex75`）。
-- `waymarks/*.waymarks.json` — 13 份标点预设，`mapId` 对齐真实 CFC ID（`ucob=280`、`uwu=539`、`tea=694`、`dsw2=788`、`top=908`、`fru=1006`、`dmad=1094`、`m9s=1069`、`m10s=1071`、`m11s=1073`、`m12s=1075`、`ex74=1077`、`ex75=1116`）。
+- `strategies/*.strategies.json` — **37** 份多攻略预设（**13** 份在 `manifest.json` 启用：7 绝本 + `m9s`–`m12s` + `ex74`–`ex75`；**24** 份 BMR 配置参考脚手架）。
+- `waymarks/*.waymarks.json` — **37** 份标点预设（**13** 份活跃真实 CFC `mapId` + **24** 份 BMR 配置参考脚手架）。
 - `flows/*.flow.json` — **76** 份经校验 3D 流程（**`DawnContent` 76/76 100% 覆盖**；共 1,461 节点、214 个 `BossArena` [211 个具真实 `primaryBossDataId`]、188 处 warp/转场、0 `Unbounded`），均为 0 Error、0 Warning、0 图连通问题：
   - **37** 份来自 TrustConfig 审计与精校（937 节点、111 场首领、54 处 warp；含 15 条仅剧情辅助器 Lv.15–69 + 22 条亲信战友 Lv.71–100）：保留人工精校实测 `1040.flow.json`（27 节点，零回归），其余 36 份经 `tools/AEAssist4.DutyDataGen.Lumina` 的 `import-trust` 导入并分片精校。
   - **12** 份既有非 TrustConfig `DawnContent` 流程（66 节点：7 份单场地主线讨伐战 `995`/`1045`/`1046`/`1047`/`1195`/`1200`/`1295` + 5 份迷宫草稿 `884`/`1037`/`1062`/`1267`/`1367`）。

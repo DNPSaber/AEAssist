@@ -35,7 +35,7 @@ internal sealed class MockDtrBar : IDtrBar
         public SeString? Tooltip { get; set; }
         public bool Shown { get; set; } = true;
         public ushort MinimumWidth { get; set; }
-        public bool UserHidden => false;
+        public bool UserHidden { get; set; }
         public Action<DtrInteractionEvent>? OnClick { get; set; }
         public (Vector2, Vector2) ScreenBounds => default;
         public void Remove() => owner.Remove(title);

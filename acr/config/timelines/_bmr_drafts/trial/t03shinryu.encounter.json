@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "t03shinryu",
+  "title": "T03Shinryu",
+  "contentId": 239,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "T03Shinryu (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": []
+        }
+      ]
+    }
+  }
+}

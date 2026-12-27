@@ -26,8 +26,6 @@ public sealed class E10sshadowkeeperEncounterScript : EcsEncounterModule
         // Source: Shadowbringers/Savage/E10SShadowkeeper/E10SShadowkeeper.cs
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
         b.Oid(0x3069u, 10, isBoss: true);
-        b.SimpleAoe(23314u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(23316u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(23313u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(23315u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(23334u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -52,6 +50,7 @@ public sealed class E10sshadowkeeperEncounterScript : EcsEncounterModule
         b.SimpleAoe(23487u, HazardShape.Cone, 8f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(22328u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(22295u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 22337u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 23466u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 22247u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 22336u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -66,5 +65,7 @@ public sealed class E10sshadowkeeperEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new KnockbackComponent(this, 22294u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 23314u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, riskyWithSecondsLeft: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 23316u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, riskyWithSecondsLeft: 5f));
     }
 }

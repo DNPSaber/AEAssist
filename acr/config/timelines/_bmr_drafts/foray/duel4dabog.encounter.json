@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "duel4dabog",
+  "title": "Duel4Dabog",
+  "contentId": 778,
+  "patch": "Shadowbringers",
+  "schedule": {
+    "lengthMs": 125200,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Duel4Dabog (Draft)",
+          "expectedDurationMs": 125200,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4400,
+              "actionId": 24247,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 14400,
+              "actionId": 24267,
+              "name": "Cleave",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 17400,
+              "actionId": 24257,
+              "name": "Action 24257",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 28500,
+              "actionId": 24251,
+              "name": "Action 24251",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 28500,
+              "actionId": 24249,
+              "name": "Action 24249",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 35800,
+              "actionId": 24270,
+              "name": "Action 24270",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 43300,
+              "actionId": 24251,
+              "name": "Action 24251",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 48300,
+              "actionId": 24250,
+              "name": "Action 24250",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 55600,
+              "actionId": 24257,
+              "name": "Action 24257",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 66500,
+              "actionId": 24263,
+              "name": "Action 24263",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 66500,
+              "actionId": 24251,
+              "name": "Action 24251",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 73700,
+              "actionId": 24251,
+              "name": "Action 24251",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 73700,
+              "actionId": 24268,
+              "name": "Large aoe bait",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 78900,
+              "actionId": 24266,
+              "name": "Cleave",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 82900,
+              "actionId": 24249,
+              "name": "Action 24249",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 90400,
+              "actionId": 24261,
+              "name": "Action 24261",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 95400,
+              "actionId": 24250,
+              "name": "Action 24250",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 104000,
+              "actionId": 24261,
+              "name": "Action 24261",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 109000,
+              "actionId": 24250,
+              "name": "Action 24250",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 116200,
+              "actionId": 24272,
+              "name": "Action 24272",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

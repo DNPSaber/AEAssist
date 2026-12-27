@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex3endsinger",
+  "title": "Ex3Endsinger",
+  "contentId": 846,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 127600,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex3Endsinger (Draft)",
+          "expectedDurationMs": 127600,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 28718,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 28716,
+              "name": "Action 28716",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 5000,
+              "actionId": 29379,
+              "name": "Action 29379",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 10000,
+              "actionId": 28662,
+              "name": "Action 28662",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 15000,
+              "actionId": 28669,
+              "name": "Double Planets",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 18000,
+              "actionId": 28669,
+              "name": "Quad Planets",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 28200,
+              "actionId": 28669,
+              "name": "Action 28669",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 42400,
+              "actionId": 28713,
+              "name": "Towers",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-end"
+              ]
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 45400,
+              "actionId": 28713,
+              "name": "Towers",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 51600,
+              "actionId": 28701,
+              "name": "Tethers",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 56600,
+              "actionId": 28679,
+              "name": "Twinsong",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 56600,
+              "actionId": 28719,
+              "name": "Action 28719",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 56600,
+              "actionId": 28680,
+              "name": "Action 28680",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 64800,
+              "actionId": 28683,
+              "name": "Rewind",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 67800,
+              "actionId": 28690,
+              "name": "Despair 1",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 81000,
+              "actionId": 28690,
+              "name": "Despair 2",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 89200,
+              "actionId": 28690,
+              "name": "Despair 3",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 103400,
+              "actionId": 28683,
+              "name": "Rewind",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 106400,
+              "actionId": 29361,
+              "name": "Endsong",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 114600,
+              "actionId": 28699,
+              "name": "Action 28699",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 117600,
+              "actionId": 28721,
+              "name": "Action 28721",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -34,6 +34,7 @@ public sealed class O12nomegamfEncounterScript : EcsEncounterModule
         b.SimpleAoe(13059u, HazardShape.Cross, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(13055u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(13065u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 13079u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 13073u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 13074u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 13079u, statusId: 0u, severity: 3, hintCode: "raidwide");

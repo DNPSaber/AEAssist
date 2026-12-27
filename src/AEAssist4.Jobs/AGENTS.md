@@ -7,6 +7,8 @@
 直属 `.cs` 顶层类型：
 - `IJobDefinition`（`IJobDefinition.cs`）— 单个职业的身份（`Id`/`Job`/`GaugeKind`）、事实指纹 `FactsHash`、`IJobWorld` 与 `IJobClient` 入口。
 - `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`、`TryReadCustomGaugeField`（零分配量谱槽位读取）；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
+- `ActionApplicationDelayCatalog`（`ActionApplicationDelayCatalog.cs`）— 源自 BMR 的技能生效延迟静态目录（**622** 条唯一技能，零堆分配查询，供减伤生效时机与模拟复用）。
+- `ActionPositionLockCatalog`（`ActionPositionLockCatalog.cs`）— 技能位置锁定静态目录（**24** 条：21 个三段极限技、龙骑跳跃/高跳、`OccultJump`）。
 - `JobStationCatalog`（`JobStationCatalog.cs`）— 全职业空间驻留锚点与位移前提状态事实表（`JobZoneTags`、`StationAnchorSpec`；对外仅暴露 `ReadOnlySpan<StationAnchorSpec>`）。
 - `JobActionPositional`（`JobActionPositional.cs`）— 六近战职业技能 ID 到身位要求常量（`None`/`Rear`/`Flank`/`Front`）的静态映射 `Of(uint)`、未命中威力惩罚表 `MissedPotencyPenalty(uint)` 及真北常量（`TrueNorthActionId`/`TrueNorthStatusId`）。
 - `JobRangeFacts`（`JobRangeFacts.cs`）— 按职能划分的基础射程：坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业返回 0；并提供 `IsRanged(JobRole)` 判断远程物理、法系与治疗职能。
@@ -20,8 +22,8 @@
 | 目录 | 职责 |
 |---|---|
 | `Client/` | 真机量谱与诊断接口：`IJobClient`（含 `RaiseActionId`）、`IJobGaugeSource`、`IJobProbeTracker`、`JobProbeLines`（`WORLD <kind>` 行骨架与三态字段原语）、`JobGaugeBounds`（由自定义量谱元数据构建只读上界列表）。 |
-| `Simulation/` | 共享动作规格（`SimulatedActionSpec`）、`JobGaugeModel`、状态/量谱/proc/缩放/效果纯值模型与模拟钩子 `IJobSimulationHooks`。 |
-| 23 个职业目录 | `Astrologian/`、`Bard/`、`Beastmaster/`、`BlackMage/`、`BlueMage/`、`Dancer/`、`DarkKnight/`、`Dragoon/`、`Gunbreaker/`、`Machinist/`、`Monk/`、`Ninja/`、`Paladin/`、`Pictomancer/`、`Reaper/`、`RedMage/`、`Sage/`、`Samurai/`、`Scholar/`、`Summoner/`、`Viper/`、`Warrior/`、`WhiteMage/` — 每职业的动作表（如 `MachinistActions`）、事实常量（`XxxJobFacts`）、量谱模型（`XxxGaugeModel`）、`IJobDefinition`/`IJobWorld`/`IJobClient`、探针 tracker 与可选模拟钩子。 |
+| `Simulation/` | 共享动作规格（`SimulatedActionSpec`）、`SimulatedActionTiming`（7.0+ 官方 `ParamGrow` GCD 表 **101** 行，等级 0..100）、`JobGaugeModel`、状态/量谱/proc/缩放/效果纯值模型与模拟钩子 `IJobSimulationHooks`。 |
+| 23 个职业目录 | `Astrologian/`、`Bard/`、`Beastmaster/`（含 `BeastmasterCrucibleCatalog`：**68** 道具 / **47** 亲和 / **50** 技巧）、`BlackMage/`、`BlueMage/`、`Dancer/`、`DarkKnight/`、`Dragoon/`、`Gunbreaker/`、`Machinist/`、`Monk/`、`Ninja/`、`Paladin/`、`Pictomancer/`、`Reaper/`、`RedMage/`（含 `ManaficationMeleeRange = 25` 魔元化强化射程）、`Sage/`、`Samurai/`、`Scholar/`、`Summoner/`、`Viper/`、`Warrior/`、`WhiteMage/` — 每职业的动作表（动画锁已逐项对齐 BMR）、事实常量（`XxxJobFacts`）、量谱模型（`XxxGaugeModel`）、`IJobDefinition`/`IJobWorld`/`IJobClient`、探针 tracker 与可选模拟钩子。 |
 
 ## 本地约定与失败模式
 

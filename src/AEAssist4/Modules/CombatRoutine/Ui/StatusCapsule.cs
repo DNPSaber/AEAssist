@@ -153,9 +153,9 @@ internal sealed class StatusCapsule
         _activity.Reset();
     }
 
-    public void Draw(IRotationUiSession session, OverlayLayout layout, string acrName)
+    public void Draw(IRotationUiSession session, OverlayLayout layout, bool visible, string acrName)
     {
-        if (!layout.CapsuleVisible)
+        if (!visible)
         {
             Reset();
             var nowMs = (long)(ImGui.GetTime() * 1000.0);

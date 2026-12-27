@@ -55,7 +55,7 @@ public sealed class T01titaniaEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 15789u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x27F0u, 0x27F4u, 0x27EEu, 0x27F2u, 0x27EFu, 0x27F3u, 0x2878u, 0x27F1u], priority: 10));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 16927u, 8f));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 60f, 0.654f, actionId: 15707u, iconId: 230u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 60f, 0.654f, actionId: 15707u, iconId: 230u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 17267u, 5f, durationSec: 3f));
     }
 }

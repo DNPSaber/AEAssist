@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex8seiryu",
+  "title": "Ex8Seiryu",
+  "contentId": 638,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 43700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex8Seiryu (Draft)",
+          "expectedDurationMs": 43700,
+          "windows": [
+            {
+              "offsetMs": 33700,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 29700,
+              "actionId": 14275,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

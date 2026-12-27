@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "p4s1",
+  "title": "P4S1",
+  "contentId": 801,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 183300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "P4S1 (Draft)",
+          "expectedDurationMs": 183300,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 10000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 10000,
+              "actionId": 27145,
+              "name": "AOE",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 15000,
+              "actionId": 27144,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 20000,
+              "actionId": 27117,
+              "name": "Action 27117",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 27000,
+              "actionId": 27096,
+              "name": "Bloodrake 1",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 34200,
+              "actionId": 27116,
+              "name": "Action 27116",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 42400,
+              "actionId": 27096,
+              "name": "Bloodrake 2",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 50600,
+              "actionId": 27110,
+              "name": "Action 27110",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 50600,
+              "actionId": 27083,
+              "name": "Scene",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 62800,
+              "actionId": 27087,
+              "name": "Action 27087",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 62800,
+              "actionId": 27096,
+              "name": "Bloodrake 3",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 74100,
+              "actionId": 27083,
+              "name": "Scene",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 86300,
+              "actionId": 28194,
+              "name": "Roles",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 94500,
+              "actionId": 27122,
+              "name": "Action 27122",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 102700,
+              "actionId": 27096,
+              "name": "Bloodrake 4",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 110900,
+              "actionId": 27097,
+              "name": "Orbs",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 125100,
+              "actionId": 27124,
+              "name": "Square explode",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 130100,
+              "actionId": 27096,
+              "name": "Bloodrake 5",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 137300,
+              "actionId": 27101,
+              "name": "Coils 1",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 143700,
+              "actionId": 27116,
+              "name": "Action 27116",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 151900,
+              "actionId": 27096,
+              "name": "Bloodrake 6",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 160100,
+              "actionId": 27101,
+              "name": "Coils 2",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_22",
+              "offsetMs": 173300,
+              "actionId": 27110,
+              "name": "Action 27110",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

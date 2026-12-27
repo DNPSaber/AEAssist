@@ -214,7 +214,6 @@ public sealed class DutyFlowEngine
     private float _nextDialogStepSec = float.NegativeInfinity;
     private float _interactStartSec = float.NegativeInfinity;
     private float _interactBusyStartSec = float.NegativeInfinity;
-    private float _lastInteractBusyTickSec = float.NegativeInfinity;
     private float _lastInteractAttemptSec = float.NegativeInfinity;
 
     private bool _transitionSubmitted;
@@ -1047,7 +1046,6 @@ public sealed class DutyFlowEngine
             _interactSettleUntilSec = float.NegativeInfinity;
             _interactStartSec = float.NegativeInfinity;
             _interactBusyStartSec = float.NegativeInfinity;
-            _lastInteractBusyTickSec = float.NegativeInfinity;
             _lastInteractAttemptSec = float.NegativeInfinity;
             ApplyCombatState(active: true, suspendAutoTarget: false);
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
@@ -1093,7 +1091,6 @@ public sealed class DutyFlowEngine
             _interactSubmitted = false;
             _interactStartSec = float.NegativeInfinity;
             _interactBusyStartSec = float.NegativeInfinity;
-            _lastInteractBusyTickSec = float.NegativeInfinity;
         }
 
         // 查找真实 64 位 GameObjectId 目标。
@@ -1305,31 +1302,9 @@ public sealed class DutyFlowEngine
         }
 
         if (ctx.IsPlayerBusy)
-        {
-            if (float.IsNegativeInfinity(_interactBusyStartSec))
-                _interactBusyStartSec = ctx.NowSec;
-            _lastInteractBusyTickSec = ctx.NowSec;
-
-            var busyLimit = MathF.Max(node.InteractTimeoutSec, InteractBusyTimeoutMinSec);
-            if ((ctx.NowSec - _interactBusyStartSec) >= busyLimit)
-            {
-                if (IsOptionalInteractable(node))
-                    return SkipOptionalNode(node, ctx.PlayerPosition, ctx.NowSec, $"Optional interactable '{node.Id}' (DataId={node.DataId}) stayed busy for {busyLimit:F1}s");
-
-                return Fail(
-                    DutyFlowFailureReason.InteractTimeout,
-                    $"Interaction with GameObjectId={_activeInteractGameObjectId} remained busy for {busyLimit:F1}s without completing.",
-                    abortDuty: false);
-            }
-
-            // 读条或剧情占用期间不重复提交，并暂停常规超时（受总占用上限 busyLimit 保护，防止被非 YesNo 弹窗或占用锁死）。
-            _lastInteractAttemptSec = ctx.NowSec;
-            _interactStartSec = ctx.NowSec;
-            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
-        }
+            return WaitForBusyInteraction(in ctx, node);
 
         _interactBusyStartSec = float.NegativeInfinity;
-        _lastInteractBusyTickSec = float.NegativeInfinity;
 
         if (!TryFindActor(in ctx, _activeInteractGameObjectId, out var target) || !target.IsInteractable)
         {
@@ -1362,6 +1337,29 @@ public sealed class DutyFlowEngine
         }
 
         return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+    }
+
+    private DutyFlowStepResult WaitForBusyInteraction(in DutyFlowContext ctx, DutyFlowNode node)
+    {
+        if (float.IsNegativeInfinity(_interactBusyStartSec))
+            _interactBusyStartSec = ctx.NowSec;
+
+        // Let an active cast finish without extending the deadline for retries.
+        var busyLimit = MathF.Max(node.InteractTimeoutSec, InteractBusyTimeoutMinSec);
+        if (ctx.NowSec - _interactBusyStartSec < busyLimit)
+        {
+            _lastInteractAttemptSec = ctx.NowSec;
+            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+        }
+
+        if (node.Kind == DutyFlowNodeKind.Interactable && IsOptionalInteractable(node))
+            return SkipOptionalNode(node, ctx.PlayerPosition, ctx.NowSec, $"Optional interactable '{node.Id}' (DataId={node.DataId}) stayed busy for {busyLimit:F1}s");
+
+        var label = node.Kind == DutyFlowNodeKind.Script ? "Script interaction" : "Interaction";
+        return Fail(
+            DutyFlowFailureReason.InteractTimeout,
+            $"{label} with GameObjectId={_activeInteractGameObjectId} remained busy for {busyLimit:F1}s without completing.",
+            abortDuty: false);
     }
 
     private DutyFlowStepResult PollYesNoConfirmation(in DutyFlowContext ctx, DutyFlowNode node, bool beginTransitionOnConfirm = false)
@@ -1674,6 +1672,7 @@ public sealed class DutyFlowEngine
 
             _interactSubmitted = false;
             _interactStartSec = float.NegativeInfinity;
+            _interactBusyStartSec = float.NegativeInfinity;
         }
 
         var fallbackPos = res.FallbackPosition ?? node.Position.ToVector3();
@@ -1796,27 +1795,9 @@ public sealed class DutyFlowEngine
         }
 
         if (ctx.IsPlayerBusy)
-        {
-            if (float.IsNegativeInfinity(_interactBusyStartSec))
-                _interactBusyStartSec = ctx.NowSec;
-            _lastInteractBusyTickSec = ctx.NowSec;
-
-            var busyLimit = MathF.Max(node.InteractTimeoutSec, InteractBusyTimeoutMinSec);
-            if ((ctx.NowSec - _interactBusyStartSec) >= busyLimit)
-            {
-                return Fail(
-                    DutyFlowFailureReason.InteractTimeout,
-                    $"Script interaction with GameObjectId={_activeInteractGameObjectId} remained busy for {busyLimit:F1}s without completing.",
-                    abortDuty: false);
-            }
-
-            _lastInteractAttemptSec = ctx.NowSec;
-            _interactStartSec = ctx.NowSec;
-            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
-        }
+            return WaitForBusyInteraction(in ctx, node);
 
         _interactBusyStartSec = float.NegativeInfinity;
-        _lastInteractBusyTickSec = float.NegativeInfinity;
 
         if (!TryFindActor(in ctx, _activeInteractGameObjectId, out var target) || !target.IsInteractable)
         {
@@ -1917,7 +1898,6 @@ public sealed class DutyFlowEngine
         _nextDialogStepSec = float.NegativeInfinity;
         _interactStartSec = float.NegativeInfinity;
         _interactBusyStartSec = float.NegativeInfinity;
-        _lastInteractBusyTickSec = float.NegativeInfinity;
         _lastInteractAttemptSec = float.NegativeInfinity;
         _scriptActiveTargetDataId = 0u;
         _scriptActiveTargetGameObjectId = 0UL;
@@ -2702,7 +2682,6 @@ public sealed class DutyFlowEngine
         _lastApproachTickSec = float.NegativeInfinity;
         _interactStartSec = float.NegativeInfinity;
         _interactBusyStartSec = float.NegativeInfinity;
-        _lastInteractBusyTickSec = float.NegativeInfinity;
         _lastInteractAttemptSec = float.NegativeInfinity;
         _transitionSubmitted = false;
         _transitionStartSec = float.NegativeInfinity;
@@ -3389,7 +3368,6 @@ public sealed class DutyFlowEngine
         _nextDialogStepSec = float.NegativeInfinity;
         _interactStartSec = float.NegativeInfinity;
         _interactBusyStartSec = float.NegativeInfinity;
-        _lastInteractBusyTickSec = float.NegativeInfinity;
         _lastInteractAttemptSec = float.NegativeInfinity;
         _transitionSubmitted = false;
         _walkInsteadOfReturn = false;
@@ -3450,7 +3428,6 @@ public sealed class DutyFlowEngine
         Shift(ref _interactSettleUntilSec, delta);
         Shift(ref _interactStartSec, delta);
         Shift(ref _interactBusyStartSec, delta);
-        Shift(ref _lastInteractBusyTickSec, delta);
         Shift(ref _lastInteractAttemptSec, delta);
         Shift(ref _transitionStartSec, delta);
         Shift(ref _lastTransitionTickSec, delta);

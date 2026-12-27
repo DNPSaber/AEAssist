@@ -28,6 +28,7 @@ public sealed class O6nchadarnookEncounterScript : EcsEncounterModule
         b.Oid(0x21D1u, 10, isBoss: true);
         b.SimpleAoe(10295u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10293u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 10987u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 10282u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 10284u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
@@ -41,5 +42,6 @@ public sealed class O6nchadarnookEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 10306u, 6f, durationSec: 6.3f));
+        ActivatePersistentComponent(new ChasingAoeComponent(this, 10311u, 10312u, 3f, intervalSec: 1.05f, numHits: 5, iconId: 1u, tetherId: 0u, initialDelaySec: 8.1f, moveDistanceYalms: 5f, shape: HazardShape.Circle, param2: 0f));
     }
 }

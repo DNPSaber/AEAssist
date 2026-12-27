@@ -97,6 +97,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
             || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
         var isDead = frame.Player.IsDead == true;
+        var isActionReplacingTransformed = HasActionReplacingTransformation(in frame);
         var isControlSuspended = isBetweenAreas
             || isDead
             || (_dutyControl?.IsInCutscene() == true)
@@ -121,7 +122,8 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             EncounterInBossBattle: encounter.InBossBattle == true,
             CurrentTargetObjectId: frame.CurrentTarget.ObjectId ?? 0UL,
             IsPlayerControlSuspended: isControlSuspended,
-            IsBetweenAreas: isBetweenAreas);
+            IsBetweenAreas: isBetweenAreas,
+            IsActionReplacingTransformed: isActionReplacingTransformed);
 
         CopyParty(in frame);
         CopyEnemies(in frame);
@@ -174,6 +176,24 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             || condition[ConditionFlag.SufferingStatusAffliction63]
             || condition[ConditionFlag.SufferingStatusAffliction72]
             || condition[ConditionFlag.SufferingStatusAffliction73];
+    }
+
+    private static bool HasActionReplacingTransformation(in CombatFrame frame)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (playerId == 0UL)
+            return false;
+
+        foreach (ref readonly var status in frame.Statuses.Span)
+        {
+            if (status.TargetObjectId != playerId || status.StatusId == 0u || !FrameQuery.IsStatusActive(in status))
+                continue;
+
+            if (TransformationStatusCatalog.IsTransformationStatus(status.StatusId))
+                return true;
+        }
+
+        return false;
     }
 
     private bool HasControlSuspendedStatus(in CombatFrame frame)

@@ -47,6 +47,9 @@ public sealed class SimpleAoeComponent : EncounterComponent
     private readonly float _delayAfterCastSec;
     private readonly float _staggerStepSec;
     private readonly uint _clearOnEventCastActionId;
+    private readonly int _maxCasts;
+    private readonly float _riskyWithSecondsLeft;
+    private readonly int _maxRisky;
 
     /// <summary>构造通用简单 AoE 组件。</summary>
     public SimpleAoeComponent(
@@ -65,7 +68,10 @@ public sealed class SimpleAoeComponent : EncounterComponent
         float delayAfterCastSec = 0f,
         float staggerStepSec = 0f,
         uint clearOnEventCastActionId = 0u,
-        bool followSourceActor = false)
+        bool followSourceActor = false,
+        int maxCasts = MaxActiveCasts,
+        float riskyWithSecondsLeft = 0f,
+        int maxRisky = MaxActiveCasts)
         : base(module)
     {
         ActionId = actionId;
@@ -83,6 +89,9 @@ public sealed class SimpleAoeComponent : EncounterComponent
         _staggerStepSec = MathF.Max(0f, staggerStepSec);
         _clearOnEventCastActionId = clearOnEventCastActionId;
         FollowSourceActor = followSourceActor;
+        _maxCasts = Math.Clamp(maxCasts, 1, MaxActiveCasts);
+        _riskyWithSecondsLeft = MathF.Max(0f, riskyWithSecondsLeft);
+        _maxRisky = Math.Clamp(maxRisky, 1, MaxActiveCasts);
     }
 
     /// <summary>触发动作 ID。</summary>
@@ -311,9 +320,17 @@ public sealed class SimpleAoeComponent : EncounterComponent
         }
 
         var futureEmitted = 0;
-        for (var i = 0; i < _count; i++)
+        var emittedRisky = 0;
+        var emittedCount = Math.Min(_count, _maxCasts);
+        for (var i = 0; i < emittedCount; i++)
         {
             ref readonly var c = ref _casts[i];
+            var isWithinRiskyWindow = _riskyWithSecondsLeft <= 0f || (c.EndSec - world.NowSec) <= _riskyWithSecondsLeft;
+            var isRisky = isWithinRiskyWindow && emittedRisky < _maxRisky;
+            if (!isRisky)
+                continue;
+            emittedRisky++;
+
             var spec = Shape switch
             {
                 HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),

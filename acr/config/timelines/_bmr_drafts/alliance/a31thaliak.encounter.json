@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a31thaliak",
+  "title": "A31Thaliak",
+  "contentId": 962,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 58500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A31Thaliak (Draft)",
+          "expectedDurationMs": 58500,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 35025,
+              "name": "Action 35025",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 35012,
+              "name": "Action 35012",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 10000,
+              "actionId": 35013,
+              "name": "Action 35013",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 15000,
+              "actionId": 35032,
+              "name": "Action 35032",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 19000,
+              "actionId": 35028,
+              "name": "Action 35028",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 23000,
+              "actionId": 35030,
+              "name": "Action 35030",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 23000,
+              "actionId": 35017,
+              "name": "Action 35017",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 24700,
+              "actionId": 35020,
+              "name": "Action 35020",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 35000,
+              "actionId": 35020,
+              "name": "Action 35020",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 35000,
+              "actionId": 35017,
+              "name": "Action 35017",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 37200,
+              "actionId": 35020,
+              "name": "Action 35020",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 43500,
+              "actionId": 35020,
+              "name": "Action 35020",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 43500,
+              "actionId": 35023,
+              "name": "Action 35023",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 48500,
+              "actionId": 35023,
+              "name": "Action 35023",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -37,8 +37,16 @@ public sealed class Ex4rubyweaponEncounterScript : EcsEncounterModule
         b.SimpleAoe(19149u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19148u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19202u, HazardShape.Rect, 40f, 8.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19192u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19121u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19185u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19156u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19205u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19152u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19151u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 19199u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 19203u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19245u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19134u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19201u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19204u, statusId: 0u, severity: 3, hintCode: "raidwide");

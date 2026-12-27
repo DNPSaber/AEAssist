@@ -63,6 +63,7 @@ public sealed class D21halatalihardEncounterScript : MultiBossEncounterScript
             b.Oid(0xAC9u, 10, isBoss: true);
             b.SimpleAoe(2104u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2102u, HazardShape.Cone, 44.6f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 2105u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 2099u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
     }
@@ -82,13 +83,13 @@ public sealed class D21halatalihardEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D21HalataliHard/D213MumuepoTheBeholden.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-257f, 15f), 25f));
             b.Oid(0xAA4u, 10, isBoss: true);
-            b.Oid(0xACCu, 10, isBoss: true);
             b.SimpleAoe(2175u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2132u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2131u, HazardShape.Cone, 63f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2130u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2128u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 2133u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 2127u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
     }
 }

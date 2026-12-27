@@ -8,6 +8,9 @@ using System.Text.RegularExpressions;
 using AEAssist4.DutyFlow;
 using AEAssist4.Mechanics;
 using AEAssist4.Scripting;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace AEAssist4.DutyDataGen;
 
@@ -34,6 +37,12 @@ public sealed class DutyDataValidationReport
     public int SafetyFailureCount { get; set; }
     /// <summary>Elapsed milliseconds for parallel Roslyn script validation.</summary>
     public long ScriptValidationElapsedMs { get; set; }
+    /// <summary>Optional overworld registry entry count validated.</summary>
+    public int OverworldEntryCount { get; set; }
+    /// <summary>Optional overworld script group count validated via Roslyn.</summary>
+    public int OverworldScriptGroupCount { get; set; }
+    /// <summary>Optional deepdungeon/quest-battles JSON file count validated.</summary>
+    public int OptionalRegistryFileCount { get; set; }
     /// <summary>All validation errors (ASCII).</summary>
     public List<string> Errors { get; } = [];
     /// <summary>All validation warnings (ASCII).</summary>
@@ -271,6 +280,13 @@ public static partial class DutyDataValidator
         var resolvedCacheDir = ResolveDefaultCacheDir(fullRoot, scriptCacheDir);
         ValidateEncounterScriptsRoslyn(Path.Combine(fullRoot, "scripts"), manifestByScriptDir, manifestByKey, matchedKeys, resolvedCacheDir, bypassScriptCache, report);
         ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, filterSet is not null, report);
+
+        if (filterSet is null)
+        {
+            ValidateOptionalOverworld(fullRoot, resolvedCacheDir, bypassScriptCache, report);
+            ValidateOptionalDeepDungeon(fullRoot, report);
+            ValidateOptionalQuestBattles(fullRoot, report);
+        }
 
         return report;
     }
@@ -738,6 +754,7 @@ public static partial class DutyDataValidator
 
                     ArenaScriptInvariantChecker.CheckRuntimeInstance(group.GroupKey, instance, errors.Enqueue, warnings.Enqueue);
                     ArenaScriptInvariantChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue, warnings.Enqueue);
+                    CheckEmptyRegisterBossCalls(group.GroupKey, sources, errors.Enqueue);
                 }
                 catch (Exception ex)
                 {
@@ -762,6 +779,407 @@ public static partial class DutyDataValidator
         var sortedWarnings = warnings.ToArray();
         Array.Sort(sortedWarnings, StringComparer.Ordinal);
         report.Warnings.AddRange(sortedWarnings);
+    }
+
+    [GeneratedRegex(@"\bTODO\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TodoMarkerRegex();
+
+    internal static void CheckEmptyRegisterBossCalls(string groupKey, ScriptSource[] sources, Action<string> addError)
+    {
+        for (var i = 0; i < sources.Length; i++)
+        {
+            var src = sources[i];
+            if (string.IsNullOrEmpty(src.SourceText))
+                continue;
+
+            var root = CSharpSyntaxTree.ParseText(src.SourceText, path: src.RelativePath).GetRoot();
+            foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                var methodName = inv.Expression switch
+                {
+                    IdentifierNameSyntax id => id.Identifier.ValueText,
+                    MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
+                    _ => null
+                };
+                if (methodName != "RegisterBoss")
+                    continue;
+
+                var args = inv.ArgumentList.Arguments;
+                ArgumentSyntax? oidArg = null;
+                foreach (var a in args)
+                {
+                    if (a.NameColon is not null && string.Equals(a.NameColon.Name.Identifier.ValueText, "bossDataIds", StringComparison.Ordinal))
+                    {
+                        oidArg = a;
+                        break;
+                    }
+                }
+                if (oidArg is null && args.Count >= 2 && args[1].NameColon is null)
+                    oidArg = args[1];
+
+                if (oidArg is null || !IsEmptyOidArrayExpression(oidArg.Expression))
+                    continue;
+
+                var line = inv.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                addError($"[script:{groupKey}] {src.RelativePath}:{line} RegisterBoss(...) has an empty boss OID array; provide at least one non-zero DataId.");
+            }
+        }
+    }
+
+    private static bool IsEmptyOidArrayExpression(ExpressionSyntax expr) =>
+        expr switch
+        {
+            ParenthesizedExpressionSyntax p => IsEmptyOidArrayExpression(p.Expression),
+            CollectionExpressionSyntax c => c.Elements.Count == 0,
+            ImplicitArrayCreationExpressionSyntax ia => ia.Initializer.Expressions.Count == 0,
+            ArrayCreationExpressionSyntax ac =>
+                (ac.Initializer is not null && ac.Initializer.Expressions.Count == 0)
+                || (ac.Initializer is null
+                    && ac.Type.RankSpecifiers.Count > 0
+                    && ac.Type.RankSpecifiers[0].Sizes.Count == 1
+                    && ac.Type.RankSpecifiers[0].Sizes[0] is LiteralExpressionSyntax lit
+                    && lit.Token.Value is 0 or 0u or 0L or 0UL),
+            InvocationExpressionSyntax inv when inv.Expression is MemberAccessExpressionSyntax ma
+                && ma.Name is GenericNameSyntax gn
+                && gn.Identifier.ValueText == "Empty"
+                && inv.ArgumentList.Arguments.Count == 0 => true,
+            _ => false
+        };
+
+    private static void ValidateOptionalOverworld(string fullRoot, string cacheDir, bool bypassCache, DutyDataValidationReport report)
+    {
+        var overworldDir = Path.Combine(fullRoot, "overworld");
+        if (!Directory.Exists(overworldDir))
+            return;
+
+        var registryPath = Path.Combine(overworldDir, "overworld.json");
+        var seenEntryKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenScriptPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var groupsByDir = new Dictionary<string, (string GroupKey, string FullDir, string[] Files)>(StringComparer.OrdinalIgnoreCase);
+
+        if (File.Exists(registryPath))
+        {
+            if (HasUtf8Bom(registryPath))
+                report.Errors.Add("[overworld:overworld.json] File must not contain a UTF-8 BOM.");
+
+            var doc = TryDeserialize(registryPath, MechanicsJsonContext.Default.OverworldRegistryDocument, "overworld:overworld.json", report);
+            if (doc is not null)
+            {
+                if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+                    report.Errors.Add($"[overworld:overworld.json] Unsupported schemaVersion {doc.SchemaVersion}; expected {DutyManifest.CurrentSchemaVersion}.");
+
+                report.OverworldEntryCount = doc.Entries.Count;
+                for (var i = 0; i < doc.Entries.Count; i++)
+                {
+                    var entry = doc.Entries[i];
+                    if (entry is null)
+                    {
+                        report.Errors.Add($"[overworld:overworld.json] Entry[{i}] is null.");
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(entry.EntryKey))
+                    {
+                        report.Errors.Add($"[overworld:overworld.json] Entry[{i}] has empty entryKey.");
+                        continue;
+                    }
+
+                    if (!seenEntryKeys.Add(entry.EntryKey))
+                        report.Errors.Add($"[overworld:overworld.json] Duplicate entryKey: {entry.EntryKey}");
+
+                    if (entry.DataId == 0u)
+                        report.Errors.Add($"[overworld:{entry.EntryKey}] DataId must be non-zero.");
+
+                    if (string.IsNullOrWhiteSpace(entry.Name))
+                        report.Errors.Add($"[overworld:{entry.EntryKey}] Name must not be empty.");
+
+                    if (!entry.HasCustomScript)
+                        continue;
+
+                    var scriptDir = ResolveOverworldScriptDir(fullRoot, overworldDir, entry.EntryKey);
+                    if (scriptDir is null)
+                    {
+                        report.Errors.Add($"[overworld:{entry.EntryKey}] hasCustomScript=true but no .cs script directory found under overworld/scripts/{entry.EntryKey}, overworld/{entry.EntryKey}, or scripts/{entry.EntryKey}.");
+                        continue;
+                    }
+
+                    var normDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scriptDir));
+                    var csFiles = Directory.GetFiles(normDir, "*.cs", SearchOption.AllDirectories);
+                    if (csFiles.Length == 0)
+                    {
+                        report.Errors.Add($"[overworld:{entry.EntryKey}] hasCustomScript=true but directory '{Path.GetRelativePath(fullRoot, normDir).Replace('\\', '/')}' contains no .cs files.");
+                        continue;
+                    }
+
+                    Array.Sort(csFiles, StringComparer.OrdinalIgnoreCase);
+                    foreach (var file in csFiles)
+                    {
+                        var relToRoot = Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
+                        if (!seenScriptPaths.Add(relToRoot))
+                            report.Errors.Add($"[overworld:{entry.EntryKey}] Duplicate script path reference: {relToRoot}");
+                    }
+
+                    groupsByDir.TryAdd(normDir, (entry.EntryKey, normDir, csFiles));
+                }
+            }
+        }
+
+        // Also discover any standalone script groups under overworld/scripts/.
+        var owScriptsRoot = Path.Combine(overworldDir, "scripts");
+        if (Directory.Exists(owScriptsRoot))
+        {
+            var subDirs = Directory.GetDirectories(owScriptsRoot, "*", SearchOption.TopDirectoryOnly);
+            Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
+            foreach (var dir in subDirs)
+            {
+                var normDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+                if (groupsByDir.ContainsKey(normDir))
+                    continue;
+                var csFiles = Directory.GetFiles(normDir, "*.cs", SearchOption.AllDirectories);
+                if (csFiles.Length == 0)
+                    continue;
+                Array.Sort(csFiles, StringComparer.OrdinalIgnoreCase);
+                groupsByDir[normDir] = (Path.GetFileName(normDir), normDir, csFiles);
+            }
+
+            var topFiles = Directory.GetFiles(owScriptsRoot, "*.cs", SearchOption.TopDirectoryOnly);
+            Array.Sort(topFiles, StringComparer.OrdinalIgnoreCase);
+            foreach (var file in topFiles)
+            {
+                var groupKey = Path.GetFileNameWithoutExtension(file);
+                groupsByDir.TryAdd(Path.GetFullPath(file), (groupKey, owScriptsRoot, [file]));
+            }
+        }
+
+        if (groupsByDir.Count == 0)
+            return;
+
+        var groups = groupsByDir.Values.OrderBy(static g => g.GroupKey, StringComparer.OrdinalIgnoreCase).ToList();
+        report.OverworldScriptGroupCount = groups.Count;
+
+        Directory.CreateDirectory(cacheDir);
+        var compiler = new RoslynScriptCompiler();
+        var options = new RoslynScriptCompileOptions
+        {
+            CacheVersionSalt = "overworld-script-v1",
+            AssemblyNamePrefix = "OwScript_",
+            LoadContextPrefix = "OwScript",
+            SafetyPolicy = ScriptSafetyPolicy.CreateTrustEcsPolicy(),
+            AllowUnsafe = false,
+            ImplicitGlobalUsingsSource = "global using System;\nglobal using System.Numerics;\n",
+            ExtraSharedAssemblies = MechanicsSharedAssemblies,
+            BypassCache = bypassCache
+        };
+
+        var errors = new ConcurrentQueue<string>();
+        var warnings = new ConcurrentQueue<string>();
+        var maxParallelism = Math.Clamp(Environment.ProcessorCount, 1, 16);
+
+        Parallel.ForEach(
+            groups,
+            new ParallelOptions { MaxDegreeOfParallelism = maxParallelism },
+            group =>
+            {
+                var sources = new ScriptSource[group.Files.Length];
+                for (var i = 0; i < group.Files.Length; i++)
+                {
+                    var file = group.Files[i];
+                    var rel = Path.GetRelativePath(group.FullDir, file).Replace('\\', '/');
+                    try
+                    {
+                        var bytes = File.ReadAllBytes(file);
+                        if (bytes.Length > MaxScriptFileBytes)
+                        {
+                            errors.Enqueue($"[overworld-script:{group.GroupKey}] File exceeds size limit ({MaxScriptFileBytes} bytes): {rel}");
+                            return;
+                        }
+                        if (HasUtf8Bom(bytes))
+                            errors.Enqueue($"[overworld-script:{group.GroupKey}] File must not contain a UTF-8 BOM: {rel}");
+
+                        var text = Encoding.UTF8.GetString(bytes);
+                        if (ContainsNonAscii(text))
+                            errors.Enqueue($"[overworld-script:{group.GroupKey}] File must be ASCII-only: {rel}");
+
+                        if (TodoMarkerRegex().IsMatch(text))
+                            errors.Enqueue($"[overworld-script:{group.GroupKey}] File contains forbidden TODO marker: {rel}");
+
+                        sources[i] = new ScriptSource(rel, file, text);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        errors.Enqueue($"[overworld-script:{group.GroupKey}] Failed to read '{rel}': {ex.Message}");
+                        return;
+                    }
+                }
+
+                var result = compiler.CompileOrLoadFromCache(sources, cacheDir, options);
+                try
+                {
+                    if (!result.Success || result.Assembly is null)
+                    {
+                        errors.Enqueue($"[overworld-script:{group.GroupKey}] Compile/safety failed: {result.ErrorSummary ?? "unspecified error"}");
+                        return;
+                    }
+
+                    Type? scriptType = null;
+                    foreach (var type in result.Assembly.GetExportedTypes())
+                    {
+                        if (type.IsAbstract || type.IsInterface || !typeof(IEncounterScript).IsAssignableFrom(type))
+                            continue;
+                        if (type.GetConstructor(Type.EmptyTypes) is null)
+                            continue;
+                        scriptType = type;
+                        break;
+                    }
+
+                    if (scriptType is null)
+                    {
+                        errors.Enqueue($"[overworld-script:{group.GroupKey}] No concrete public IEncounterScript with parameterless constructor found.");
+                        return;
+                    }
+
+                    if (Activator.CreateInstance(scriptType) is not IEncounterScript instance)
+                    {
+                        errors.Enqueue($"[overworld-script:{group.GroupKey}] Failed to instantiate {scriptType.Name}.");
+                        return;
+                    }
+
+                    ArenaScriptInvariantChecker.CheckRuntimeInstance($"overworld:{group.GroupKey}", instance, errors.Enqueue, warnings.Enqueue);
+                    ArenaScriptInvariantChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue, warnings.Enqueue);
+                    CheckEmptyRegisterBossCalls($"overworld:{group.GroupKey}", sources, errors.Enqueue);
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue($"[overworld-script:{group.GroupKey}] Activation failed: {ex.Message}");
+                }
+                finally
+                {
+                    result.LoadContext?.Unload();
+                }
+            });
+
+        var sortedErrors = errors.ToArray();
+        Array.Sort(sortedErrors, StringComparer.Ordinal);
+        report.Errors.AddRange(sortedErrors);
+
+        var sortedWarnings = warnings.ToArray();
+        Array.Sort(sortedWarnings, StringComparer.Ordinal);
+        report.Warnings.AddRange(sortedWarnings);
+    }
+
+    private static string? ResolveOverworldScriptDir(string fullRoot, string overworldDir, string entryKey)
+    {
+        var candidates = new[]
+        {
+            TryResolveContainedPath(Path.Combine(overworldDir, "scripts"), entryKey),
+            TryResolveContainedPath(overworldDir, entryKey),
+            TryResolveContainedPath(Path.Combine(fullRoot, "scripts"), entryKey),
+        };
+        foreach (var candidate in candidates)
+        {
+            if (candidate is not null && Directory.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static void ValidateOptionalDeepDungeon(string fullRoot, DutyDataValidationReport report)
+    {
+        var dir = Path.Combine(fullRoot, "deepdungeon");
+        if (!Directory.Exists(dir))
+            return;
+
+        ValidateOptionalJsonFile(dir, "deepdungeon", "trash-casts.json", ["entries", "casts", "rules", "items"], report);
+        ValidateOptionalJsonFile(dir, "deepdungeon", "traps.json", ["entries", "traps", "rules", "items"], report);
+        ValidateOptionalJsonFile(dir, "deepdungeon", "floors.json", ["entries", "floors", "rules", "items"], report);
+    }
+
+    private static void ValidateOptionalQuestBattles(string fullRoot, DutyDataValidationReport report)
+    {
+        var dir = Path.Combine(fullRoot, "quest-battles");
+        if (!Directory.Exists(dir))
+            return;
+
+        ValidateOptionalJsonFile(dir, "quest-battles", "quest-flows.json", ["entries", "flows", "quests", "items"], report);
+        ValidateOptionalJsonFile(dir, "quest-battles", "roleplay-ids.json", ["entries", "roleplays", "roleplayIds", "ids", "items"], report);
+    }
+
+    private static void ValidateOptionalJsonFile(
+        string directory,
+        string section,
+        string fileName,
+        string[] expectedArrayKeys,
+        DutyDataValidationReport report)
+    {
+        var fullPath = Path.Combine(directory, fileName);
+        if (!File.Exists(fullPath))
+            return;
+
+        var label = $"{section}:{fileName}";
+        try
+        {
+            var bytes = File.ReadAllBytes(fullPath);
+            if (HasUtf8Bom(bytes))
+                report.Errors.Add($"[{label}] File must not contain a UTF-8 BOM.");
+
+            using var doc = JsonDocument.Parse(bytes);
+            report.OptionalRegistryFileCount++;
+            var root = doc.RootElement;
+            if (root.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+            {
+                report.Errors.Add($"[{label}] JSON root must be an object or array (got {root.ValueKind}).");
+                return;
+            }
+
+            if (root.ValueKind != JsonValueKind.Object)
+                return;
+
+            if (root.TryGetProperty("schemaVersion", out var versionProp))
+            {
+                if (versionProp.ValueKind != JsonValueKind.Number || !versionProp.TryGetInt32(out var version) || version <= 0)
+                    report.Errors.Add($"[{label}] Field 'schemaVersion' must be a positive integer.");
+            }
+
+            for (var i = 0; i < expectedArrayKeys.Length; i++)
+            {
+                var key = expectedArrayKeys[i];
+                if (root.TryGetProperty(key, out var prop) && prop.ValueKind != JsonValueKind.Array)
+                    report.Errors.Add($"[{label}] Field '{key}' must be a JSON array (got {prop.ValueKind}).");
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            report.Errors.Add($"[{label}] Failed to read/parse JSON: {ex.Message}");
+        }
+    }
+
+    private static bool HasUtf8Bom(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            if (fs.Length < 3)
+                return false;
+            Span<byte> header = stackalloc byte[3];
+            return fs.Read(header) == 3 && HasUtf8Bom(header);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasUtf8Bom(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+
+    private static bool ContainsNonAscii(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] > 127)
+                return true;
+        }
+        return false;
     }
 
     private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, bool onlyReferenced, DutyDataValidationReport report)

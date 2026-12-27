@@ -32,6 +32,7 @@ public sealed class Ex2innocenceEncounterScript : EcsEncounterModule
         b.SimpleAoe(16103u, HazardShape.DonutSector, 10f, 5f, 0.873f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16102u, HazardShape.Cone, 5f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16091u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 16111u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 16077u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 16073u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 16072u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -47,7 +48,7 @@ public sealed class Ex2innocenceEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 40f, 2.5f, actionId: 16082u, iconId: 0u, tetherId: 17u, isTankBuster: false));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 16108u, iconId: 138u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 16108u, iconId: 138u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 16109u, lengthYalms: 40f, halfWidthYalms: 3f, durationSec: 4.7f, castActionId: 14588u));
     }
 }

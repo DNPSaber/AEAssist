@@ -4,7 +4,7 @@ using Dalamud.Plugin.Services;
 
 namespace AEAssist4;
 
-// Dalamud 标准插件路径下 IDalamudHost 的实现；IUiBuilder 由插件接口派生，其余 20 项服务由 Plugin 构造注入。
+// Dalamud 标准插件路径下 IDalamudHost 的实现；IUiBuilder 由插件接口派生，其余 21 项服务由 Plugin 构造注入。
 internal sealed class DalamudServiceHost : IDalamudHost
 {
     public IDalamudPluginInterface PluginInterface { get; }
@@ -28,6 +28,7 @@ internal sealed class DalamudServiceHost : IDalamudHost
     public IGameInteropProvider GameInteropProvider { get; }
     public IDutyState DutyState { get; }
     public IDtrBar DtrBar { get; }
+    public IGameConfig GameConfig { get; }
 
     public DalamudServiceHost(
         IDalamudPluginInterface pluginInterface,
@@ -49,7 +50,8 @@ internal sealed class DalamudServiceHost : IDalamudHost
         IKeyState keyState,
         IGameInteropProvider gameInteropProvider,
         IDutyState dutyState,
-        IDtrBar dtrBar)
+        IDtrBar dtrBar,
+        IGameConfig gameConfig)
     {
         PluginInterface = pluginInterface;
         UiBuilder = pluginInterface.UiBuilder;
@@ -72,5 +74,6 @@ internal sealed class DalamudServiceHost : IDalamudHost
         GameInteropProvider = gameInteropProvider;
         DutyState = dutyState;
         DtrBar = dtrBar;
+        GameConfig = gameConfig;
     }
 }

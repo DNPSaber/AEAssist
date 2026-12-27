@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c020strash1",
+  "title": "C020STrash1",
+  "contentId": 947,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C020STrash1 (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": []
+        }
+      ]
+    }
+  }
+}

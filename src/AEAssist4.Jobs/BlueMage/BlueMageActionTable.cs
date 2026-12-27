@@ -143,7 +143,7 @@ public static class BlueMageActionTable
             },
             Ability(JKick, QuasarRecastMs, 300, AttackRange, potency: 300, group: 7) with
             {
-                AnimationLockMs = 800f,
+                AnimationLockMs = 900f,
                 AoeRadiusYalms = JKickRadius,
                 AoeSecondaryPotencyMultiplier = HalfSplash
             },

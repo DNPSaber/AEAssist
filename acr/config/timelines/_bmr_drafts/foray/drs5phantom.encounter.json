@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "drs5phantom",
+  "title": "DRS5Phantom",
+  "contentId": 761,
+  "patch": "Shadowbringers",
+  "schedule": {
+    "lengthMs": 61100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "DRS5Phantom (Draft)",
+          "expectedDurationMs": 61100,
+          "windows": [
+            {
+              "offsetMs": 10000,
+              "durationMs": 1000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 22461,
+              "name": "Action 22461",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 22450,
+              "name": "Action 22450",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 7000,
+              "actionId": 22464,
+              "name": "Action 22464",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "downtime-end"
+              ]
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 13100,
+              "actionId": 22465,
+              "name": "Action 22465",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "downtime-end"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

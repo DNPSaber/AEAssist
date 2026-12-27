@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ch01cloudofdarkness",
+  "title": "Ch01CloudOfDarkness",
+  "contentId": 1010,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 114500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ch01CloudOfDarkness (Draft)",
+          "expectedDurationMs": 114500,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 11200,
+              "actionId": 40533,
+              "name": "Enrage",
+              "castMs": 12000,
+              "impactOffsetMs": 12000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 31200,
+              "actionId": 40533,
+              "name": "Enrage",
+              "castMs": 12000,
+              "impactOffsetMs": 12000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 43200,
+              "actionId": 40509,
+              "name": "Raidwide \u002B arena transition",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 51200,
+              "actionId": 40527,
+              "name": "Action 40527",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 56200,
+              "actionId": 40512,
+              "name": "Action 40512",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 63200,
+              "actionId": 40536,
+              "name": "Action 40536",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 67200,
+              "actionId": 40536,
+              "name": "Action 40536",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 68400,
+              "actionId": 41261,
+              "name": "Action 41261",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 68400,
+              "actionId": 40510,
+              "name": "Raidwide \u002B arena transition",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 75400,
+              "actionId": 40449,
+              "name": "Raidwide \u002B arena transition",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 83400,
+              "actionId": 40456,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 90500,
+              "actionId": 40472,
+              "name": "Action 40472",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 102500,
+              "actionId": 41674,
+              "name": "Action 41674",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 109500,
+              "actionId": 40472,
+              "name": "Action 40472",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 109500,
+              "actionId": 40477,
+              "name": "Action 40477",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 109500,
+              "actionId": 40455,
+              "name": "Action 40455",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

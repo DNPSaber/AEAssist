@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex2ravana",
+  "title": "Ex2Ravana",
+  "contentId": 87,
+  "patch": "Heavensward",
+  "schedule": {
+    "lengthMs": 157000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex2Ravana (Draft)",
+          "expectedDurationMs": 157000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 9400,
+              "actionId": 3772,
+              "name": "Out of center",
+              "castMs": 16000,
+              "impactOffsetMs": 16000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 35200,
+              "actionId": 3776,
+              "name": "Behind boss",
+              "castMs": 16000,
+              "impactOffsetMs": 16000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 56300,
+              "actionId": 3761,
+              "name": "Shell",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 63300,
+              "actionId": 3768,
+              "name": "Knockback",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 71800,
+              "actionId": 3771,
+              "name": "Line",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 76900,
+              "actionId": 3768,
+              "name": "Knockback",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 89300,
+              "actionId": 3751,
+              "name": "Swift Liberation",
+              "castMs": 17000,
+              "impactOffsetMs": 17000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 115900,
+              "actionId": 3756,
+              "name": "Final Liberation",
+              "castMs": 17000,
+              "impactOffsetMs": 17000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 135900,
+              "actionId": 3758,
+              "name": "In",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 142000,
+              "actionId": 3759,
+              "name": "Out",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 150000,
+              "actionId": 3761,
+              "name": "Shell",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

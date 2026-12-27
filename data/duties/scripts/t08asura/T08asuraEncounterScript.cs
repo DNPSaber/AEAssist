@@ -16,7 +16,7 @@ public sealed class T08asuraEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public T08asuraEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,11 +24,9 @@ public sealed class T08asuraEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Trial/T08Asura/T08Asura.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x409Bu, 10, isBoss: true);
         b.SimpleAoe(35993u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(36020u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(36021u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(35974u, HazardShape.Rect, 100f, 14f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(35973u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(35972u, HazardShape.Donut, 96f, 48f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -54,6 +52,8 @@ public sealed class T08asuraEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 36003u, 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 36020u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6, riskyWithSecondsLeft: 12f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 36021u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6, riskyWithSecondsLeft: 12f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 4f, 0f, actionId: 36000u, iconId: 0u, tetherId: 0u, isTankBuster: true));
     }
 }

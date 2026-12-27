@@ -627,7 +627,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
     public void M9_DutyFlowInteractableSuppressesProactiveCombatRoutineAndAllowsUninterruptedInteraction()
     {
         WriteFlow("""
-            { "id": "door_1", "kind": "Interactable", "position": { "x": 2, "y": 0, "z": 0 }, "targetDataId": 2001234, "interactableKind": "Door" },
+            { "id": "door_1", "kind": "Interactable", "position": { "x": 2, "y": 0, "z": 0 }, "dataId": 2001234, "interactableKind": "Door" },
             { "id": "after", "kind": "PullAnchor", "position": { "x": 20, "y": 0, "z": 0 } }
             """);
 
@@ -653,6 +653,13 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         ]);
         world.SetCurrentTarget(MobId);
         world.Declare(SimulatedActionSpec.Gcd(InstantGcdId, rangeYalms: 25f));
+        world.Declare(SimulatedActionSpec.Gcd(HardcastSpellId, castMs: 2_500, rangeYalms: 5f));
+        var condition = Assert.IsType<MockCondition>(provider.GetRequiredService<ICondition>());
+        interaction.OnInteracted = id =>
+        {
+            condition.IsOccupied = true;
+            Assert.True(world.TryUseAction(HardcastSpellId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(id)).Succeeded);
+        };
 
         duty.StartCycle();
         // 先推进 2 帧让 DutyFlow 进入 RunningDuty 与 Interactable 节点并下发 SetCombatActive(false, true)，再安装 ACR 验证抑制。
@@ -673,6 +680,30 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
             StepAll(provider, world, routine, duty, movement, advanceMs: 100);
 
         Assert.Contains(doorId, interaction.InteractedEntityIds);
+        StepAll(provider, world, routine, duty, movement, advanceMs: 250);
+        Assert.False(routine.Snapshot.HostState.ActionsSuppressed);
+
+        // Occupied clears before the interaction cast finishes.
+        condition.IsOccupied = false;
+        StepAll(provider, world, routine, duty, movement, advanceMs: 50);
+        Assert.True(routine.Snapshot.HostState.ActionsSuppressed);
+        Assert.Equal(HardcastSpellId, world.CastingActionId);
+        Assert.Null(routine.Snapshot.Verdicts.LastCastCancel);
+
+        StepAll(provider, world, routine, duty, movement, advanceMs: 1_800);
+        Assert.True(world.TryUseAction(InstantGcdId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(MobId)).Succeeded);
+        Assert.True(world.HasQueuedAction);
+        StepAll(provider, world, routine, duty, movement, advanceMs: 50);
+        Assert.False(world.HasQueuedAction);
+        Assert.Equal(HardcastSpellId, world.CastingActionId);
+        Assert.Equal(0, duty.CurrentNodeIndex);
+
+        StepAll(provider, world, routine, duty, movement, advanceMs: 400);
+        Assert.Equal(HardcastSpellId, world.LastSuccessfulActionId);
+        Assert.True(world.TryUpdateEntity(doorId, static e => e with { IsInteractable = false }));
+        StepAll(provider, world, routine, duty, movement, advanceMs: 50);
+        Assert.Equal(1, duty.CurrentNodeIndex);
+        Assert.Single(interaction.InteractedEntityIds);
         Assert.Equal(attemptsBeforeInteract, routine.Snapshot.Attempts.Count);
     }
 

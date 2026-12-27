@@ -111,6 +111,42 @@ internal static class BmrFactAuditor
         AuditSecondaryBossOids(bmr, ae4, report);
         AuditKnockbacks(bmr, ae4, report);
         AuditSpreadStackTowers(bmr, ae4, report);
+        AuditInertAndEmptyStage(bmr, ae4, report);
+    }
+
+    private static void AuditInertAndEmptyStage(BmrBossFact bmr, Ae4StageFact ae4, AuditReport report)
+    {
+        foreach (var inert in ae4.InertDeclarations)
+        {
+            report.Findings.Add(new AuditFinding(
+                AuditSeverity.P1,
+                "P1_INERT_BLUEPRINT_DECLARATION",
+                bmr.DutyKey, bmr.TerritoryId, bmr.BossClassName, ae4.StageName,
+                $"Blueprint declaration '{inert}' has no b.On consumer or IDutyRuleTransformer.",
+                "active consumer", inert, ae4.ScriptPath));
+        }
+
+        var bmrHasActive = bmr.ActionIds.Count > 0 || bmr.AoeFacts.Count > 0 || bmr.SpreadStackFacts.Count > 0 || bmr.KnockbackFacts.Count > 0;
+        var ae4HasAny = ae4.AoeFacts.Count > 0
+                        || ae4.SpreadStackFacts.Count > 0
+                        || ae4.KnockbackFacts.Count > 0
+                        || ae4.GazeFacts.Count > 0
+                        || ae4.TowerFacts.Count > 0
+                        || ae4.KinematicsStatusFacts.Count > 0
+                        || ae4.VoidzoneFacts.Count > 0
+                        || ae4.CombatHintFacts.Count > 0
+                        || ae4.CustomHandledActionIds.Count > 0
+                        || ae4.HasAnyRuleConsumer
+                        || ae4.HasTransformer;
+        if (bmrHasActive && !ae4HasAny)
+        {
+            report.Findings.Add(new AuditFinding(
+                AuditSeverity.P0,
+                "P0_EMPTY_STAGE_MECHANICS",
+                bmr.DutyKey, bmr.TerritoryId, bmr.BossClassName, ae4.StageName,
+                "AE4 stage defines 0 mechanics while BMR defines active components.",
+                $"{bmr.ActionIds.Count} AIDs / {bmr.AoeFacts.Count} AoEs", "0 mechanics", ae4.ScriptPath));
+        }
     }
 
     private static void AuditArena(BmrBossFact bmr, Ae4StageFact ae4, AuditReport report)

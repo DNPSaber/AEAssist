@@ -38,7 +38,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         if (OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
             && configuration.DutyActions is { AutoUseOccultCrescentActions: true } settings)
             foreach (var action in OccultCrescentCatalog.Actions.Values)
-                if (action.Mitigation != PhantomMitigation.None && settings.IsActionEnabled(action.Id))
+                if (action.Mitigation != PhantomMitigation.None && settings.IsActionEnabled(action.Id, action.OptInOnly))
                     return true;
         return _variantDungeon.IsMitigationEnabled();
     }
@@ -65,7 +65,9 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         for (var index = 0; index < PhantomActionSlots.Count; index++)
         {
             var id = active[index];
-            if (!settings.IsActionEnabled(id) || !OccultCrescentCatalog.Actions.TryGetValue(id, out var rule)
+            if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule)
+                || !settings.IsActionEnabled(id, rule.OptInOnly)
+                || rule.IsRisky
                 || (rule.TargetsDead && !configuration.CombatRoutine.AutoRaise)
                 || (rule.IsGcd ? !gcdOpen : !ogcdOpen) || pending(id)
                 || _retryAt.TryGetValue(id, out var retryAt) && frame.Header.SampledAtMs < retryAt)

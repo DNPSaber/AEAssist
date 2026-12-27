@@ -1,6 +1,6 @@
 namespace AEAssist4.Mechanics;
 
-/// <summary>多塔组合分配（TowerComponent）组件（零堆分配，自动注册 ActionId 并接入 CombinatorialSlotSolver）。</summary>
+/// <summary>多塔组合分配（TowerComponent）组件（零堆分配，支持非圆形塔、人数不足优先及 CombinatorialSlotSolver）。</summary>
 public sealed class TowerComponent : EncounterComponent
 {
     private readonly Towers _inner;
@@ -12,14 +12,21 @@ public sealed class TowerComponent : EncounterComponent
         float defaultRadiusYalms = 3f,
         int defaultMinSoakers = 1,
         int defaultMaxSoakers = 1,
-        byte stageIndex = 0)
+        byte stageIndex = 0,
+        HazardShape defaultShape = HazardShape.Circle,
+        float defaultParam2 = 0f,
+        bool prioritizeInsufficient = false)
         : base(module)
     {
-        _inner = new Towers(module, actionId, defaultRadiusYalms, defaultMinSoakers, defaultMaxSoakers, stageIndex);
+        _inner = new Towers(module, actionId, defaultRadiusYalms, defaultMinSoakers, defaultMaxSoakers, stageIndex, defaultShape, defaultParam2, prioritizeInsufficient);
     }
 
     /// <summary>当前活跃塔数。</summary>
     public int TowerCount => _inner.TowerCount;
+    /// <summary>默认塔形状。</summary>
+    public HazardShape DefaultShape => _inner.DefaultShape;
+    /// <summary>是否优先引导至当前人数不足的塔。</summary>
+    public bool PrioritizeInsufficient => _inner.PrioritizeInsufficient;
     /// <summary>添加一座塔。</summary>
     public bool AddTower(in TowerSpec tower) => _inner.AddTower(in tower);
     /// <summary>清空全部活跃塔。</summary>

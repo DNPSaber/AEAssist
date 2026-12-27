@@ -52,6 +52,7 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
         public D202AriochModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(-18f, 72f), 20f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -61,9 +62,19 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
             b.Oid(0xA8Du, 10, isBoss: true);
             b.SimpleAoe(1904u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1903u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1900u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(1898u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1902u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 1900u, HazardShape.Cone, 16f, 1.047f, originAtTarget: false));
         }
     }
 
@@ -85,7 +96,6 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
             b.Oid(0xA7Cu, 10, isBoss: true);
             b.SimpleAoe(1895u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1894u, HazardShape.Donut, 20f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1882u, HazardShape.Cone, 10.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1893u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Interrupt, actionId: 1884u, statusId: 0u, severity: 4, hintCode: "interrupt");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1884u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -101,7 +111,8 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2699u, dropActionId: 0u));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 1890u, iconId: 1u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 1890u, iconId: 1u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
+            ActivatePersistentComponent(new CleaveComponent(this, 1882u, HazardShape.Cone, 10.5f, 1.047f, originAtTarget: false));
         }
     }
 }

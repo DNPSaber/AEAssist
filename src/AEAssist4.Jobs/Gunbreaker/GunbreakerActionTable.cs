@@ -99,18 +99,21 @@ public static class GunbreakerActionTable
                 Charges = 2,
                 RecastGroup = GnashingFangRecastGroup,
                 UsesAdditionalGlobalCooldown = true,
+                AnimationLockMs = 700f,
                 AppliedStatuses = level >= ContinuationLevel
                     ? [SelfStatus(ReadyToRipStatus, ContinuationReadyDurationMs)]
                     : null
             },
             Weapon(SavageClaw, GnashingFangLevel, savageClaw) with
             {
+                AnimationLockMs = 500f,
                 AppliedStatuses = level >= ContinuationLevel
                     ? [SelfStatus(ReadyToTearStatus, ContinuationReadyDurationMs)]
                     : null
             },
             Weapon(WickedTalon, GnashingFangLevel, wickedTalon) with
             {
+                AnimationLockMs = 770f,
                 AppliedStatuses = level >= ContinuationLevel
                     ? [SelfStatus(ReadyToGougeStatus, ContinuationReadyDurationMs)]
                     : null

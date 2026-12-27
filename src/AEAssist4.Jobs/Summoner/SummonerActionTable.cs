@@ -155,7 +155,7 @@ public static class SummonerActionTable
             // ── 星极超流（蛮神奥义 GCD）──
             Spell(CrimsonCyclone.CanonicalId, ElementalMasteryLevel, crimsonPotency, aoeRadius: SplashRadius, falloff: SixtyFalloff) with
             {
-                AnimationLockMs = 800f,
+                AnimationLockMs = 750f,
                 Preconditions = [SimulatedActionCondition.OwnsStatus(IfritsFavorStatus)],
                 ConsumedStatuses = [IfritsFavorStatus],
                 AppliedStatuses = [new(CrimsonStrikeReadyStatus, int.MaxValue, Side: SimulatedStatusSide.Self)]

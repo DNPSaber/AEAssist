@@ -27,6 +27,9 @@ public enum DeathwallGeometryKind
 
     /// <summary>可旋转矩形场地。</summary>
     Rect = 1,
+
+    /// <summary>带内部挖空洞/裂隙的差集场地（外圆或外框减去内部死区）。</summary>
+    CustomDiff = 2,
 }
 
 /// <summary>负样本触墙证据类型。</summary>
@@ -141,6 +144,43 @@ public sealed class DeathwallNegativeSample
     public string Reason { get; init; } = string.Empty;
 }
 
+/// <summary>挖掘得到的内部挖空洞或裂隙负样本簇描述（对应 <c>ArenaCutout</c>）。</summary>
+public sealed class MinedVoidCutout
+{
+    /// <summary>挖空洞形状（Circle 或 Rect）。</summary>
+    public DeathwallGeometryKind Shape { get; init; } = DeathwallGeometryKind.Circle;
+
+    /// <summary>挖空洞中心 X 坐标。</summary>
+    public float CenterX { get; init; }
+
+    /// <summary>挖空洞中心 Z 坐标。</summary>
+    public float CenterZ { get; init; }
+
+    /// <summary>圆形洞半径或矩形裂隙半宽（雅尔姆）。</summary>
+    public float RadiusOrHalfWidthYalms { get; init; }
+
+    /// <summary>矩形裂隙半长（雅尔姆；圆形洞为 0）。</summary>
+    public float HalfLengthYalms { get; init; }
+
+    /// <summary>矩形裂隙旋转弧度。</summary>
+    public float RotationRad { get; init; }
+
+    /// <summary>归属该内部死区簇的负样本数量。</summary>
+    public int NegativeSampleCount { get; init; }
+
+    /// <summary>该内部挖空洞的置信度等级。</summary>
+    public DeathwallConfidenceLevel Confidence { get; init; }
+
+    /// <summary>转换为运行时 <see cref="ArenaCutout"/> 结构。</summary>
+    public ArenaCutout ToArenaCutout()
+    {
+        var center = new Vector2(CenterX, CenterZ);
+        if (Shape == DeathwallGeometryKind.Rect && HalfLengthYalms > 0f)
+            return ArenaCutout.Rect(center, MathF.Max(0.1f, RadiusOrHalfWidthYalms), MathF.Max(0.1f, HalfLengthYalms), RotationRad);
+        return ArenaCutout.Circle(center, MathF.Max(0.1f, RadiusOrHalfWidthYalms));
+    }
+}
+
 /// <summary>夹逼拟合得到的候选场地边界。</summary>
 public sealed class MinedBoundsCandidate
 {
@@ -192,10 +232,50 @@ public sealed class MinedBoundsCandidate
     /// <summary>置信度判定说明。</summary>
     public string ConfidenceReason { get; init; } = string.Empty;
 
+    /// <summary>可选外边界形状（仅 <see cref="Shape"/> 为 <see cref="DeathwallGeometryKind.CustomDiff"/> 时填充）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeathwallGeometryKind? OuterShape { get; init; }
+
+    /// <summary>检测到的内部挖空洞/裂隙列表（为空时省略，保持与旧版 JSON 输出向后兼容）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MinedVoidCutout>? InteriorCutouts { get; init; }
+
     /// <summary>转换为运行时 <see cref="ArenaBoundsSpec"/> 规约。</summary>
     public ArenaBoundsSpec ToArenaBoundsSpec()
     {
         var center = new Vector2(CenterX, CenterZ);
+        if (InteriorCutouts is { Count: > 0 })
+        {
+            var isRectOuter = OuterShape == DeathwallGeometryKind.Rect
+                || (OuterShape is null && RecommendedHalfWidthYalms.HasValue && RecommendedHalfLengthYalms.HasValue);
+            var outerRorHw = MathF.Max(0.1f, isRectOuter
+                ? (RecommendedHalfWidthYalms ?? InnerHalfWidthYalms ?? RecommendedRadiusYalms)
+                : RecommendedRadiusYalms);
+            var outerHl = isRectOuter
+                ? MathF.Max(0.1f, RecommendedHalfLengthYalms ?? InnerHalfLengthYalms ?? RecommendedRadiusYalms)
+                : 0f;
+
+            if (InteriorCutouts.Count == 1
+                && MathF.Abs(RotationRad) < 1e-4f
+                && MathF.Abs(InteriorCutouts[0].RotationRad) < 1e-4f)
+            {
+                var c = InteriorCutouts[0];
+                return ArenaBoundsSpec.CustomDiff(
+                    center,
+                    outerRorHw,
+                    outerHl,
+                    new Vector2(c.CenterX, c.CenterZ),
+                    MathF.Max(0.1f, c.RadiusOrHalfWidthYalms),
+                    c.Shape == DeathwallGeometryKind.Rect ? MathF.Max(0f, c.HalfLengthYalms) : 0f);
+            }
+
+            var cutoutCount = Math.Min(InteriorCutouts.Count, ArenaBoundsSpec.MaxCutouts);
+            var cutouts = new ArenaCutout[cutoutCount];
+            for (var i = 0; i < cutoutCount; i++)
+                cutouts[i] = InteriorCutouts[i].ToArenaCutout();
+            return ArenaBoundsSpec.CustomMultiDiff(center, outerRorHw, outerHl, cutouts, RotationRad);
+        }
+
         if (Shape == DeathwallGeometryKind.Rect)
         {
             var hw = RecommendedHalfWidthYalms ?? InnerHalfWidthYalms ?? RecommendedRadiusYalms;

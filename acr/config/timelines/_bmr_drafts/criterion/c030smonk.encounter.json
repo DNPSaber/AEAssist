@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c030smonk",
+  "title": "C030SMonk",
+  "contentId": 980,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 28000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C030SMonk (Draft)",
+          "expectedDurationMs": 28000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Single-target 1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 6500,
+              "actionId": 0,
+              "name": "Single-target 2",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 13000,
+              "actionId": 0,
+              "name": "Single-target 3",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 18000,
+              "actionId": 0,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

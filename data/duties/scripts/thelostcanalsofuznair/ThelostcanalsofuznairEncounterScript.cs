@@ -16,7 +16,7 @@ public sealed class ThelostcanalsofuznairEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public ThelostcanalsofuznairEncounterScript()
-        : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -420f), 18.0249f, 0f, new Vector2(0f, -400f), 20f, 3.35f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,9 +24,8 @@ public sealed class ThelostcanalsofuznairEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Stormblood/TreasureHunt/TheLostCanalsOfUznair/CanalIcebeast.cs
-        b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -420f), 18.0249f, 0f, new Vector2(0f, -400f), 20f, 3.35f));
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x1F15u, 10, isBoss: true);
-        b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(4487u, HazardShape.Circle, 4.56f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -42,6 +41,7 @@ public sealed class ThelostcanalsofuznairEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x1EBFu], originAtTarget: false));
         ActivatePersistentComponent(new Gaze(this, 9557u, invertLookAt: false));
     }
 }

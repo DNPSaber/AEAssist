@@ -28,7 +28,7 @@ public sealed class Ex6shivaEncounterScript : EcsEncounterModule
         b.Oid(0xD01u, 10, isBoss: true);
         b.StayMoveStatus(604u, StatusFactPolarity.NoMovement);
         b.SimpleAoe(3049u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(3051u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 3043u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 2466u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -43,5 +43,6 @@ public sealed class Ex6shivaEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0xD03u, 0xD02u], priority: 10));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 52f, 2f, actionId: 3040u, iconId: 26u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 3042u, 6f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 3051u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 5));
     }
 }

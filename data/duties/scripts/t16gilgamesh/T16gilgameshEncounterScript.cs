@@ -24,13 +24,11 @@ public sealed class T16gilgameshEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: RealmReborn/Trial/T16Gilgamesh/T16Gilgamesh.cs
-        // Unbounded reason: Multi-room dynamic arena: FirstRoom (-50,0) r=18.5 vs SecondRoom (126,0) r=20 selected by primary.PosRot.X
         b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0xB07u, 10, isBoss: true);
         b.SimpleAoe(2119u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2117u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2159u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(2110u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(2111u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2109u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
     }
@@ -44,5 +42,6 @@ public sealed class T16gilgameshEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2930u, dropActionId: 0u));
+        ActivatePersistentComponent(new CleaveComponent(this, 2110u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
     }
 }

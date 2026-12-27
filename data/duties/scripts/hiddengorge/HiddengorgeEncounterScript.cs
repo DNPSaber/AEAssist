@@ -23,7 +23,6 @@ public sealed class HiddengorgeEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Global/PVP/HiddenGorge/GoblinMercenary.cs
-        // Unbounded reason: Position-dependent PvP arena: north (0,-124.5) sq=16 vs south (0,144.5) r=30 selected by primary.PosRot.Z
         b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x25FAu, 10, isBoss: true);
         b.SimpleAoe(14562u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

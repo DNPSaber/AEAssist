@@ -23,8 +23,19 @@
         "halfWidthOrRadius": 22,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 8159
     },
     {
       "dutyKey": "uwu",
@@ -48,8 +59,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 8722
     },
     {
       "dutyKey": "tea",
@@ -73,8 +95,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 80,
+      "primaryActorOid": 11335
     },
     {
       "dutyKey": "dsw2",
@@ -98,8 +131,19 @@
         "halfWidthOrRadius": 21,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 12601
     },
     {
       "dutyKey": "top",
@@ -123,8 +167,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 15708
     },
     {
       "dutyKey": "fru",
@@ -148,8 +203,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17819
     },
     {
       "dutyKey": "dmad",
@@ -173,8 +239,20 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Ultimate",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 100,
+      "primaryActorOid": 19504,
+      "sortOrder": 1
     },
     {
       "dutyKey": "a31angramainyu",
@@ -198,8 +276,18 @@
         "halfWidthOrRadius": 30,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Alliance",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3580
     },
     {
       "dutyKey": "t01caduceus",
@@ -223,8 +311,19 @@
         "halfWidthOrRadius": 7,
         "halfLength": 28,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Raid",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2183,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t02multiads",
@@ -248,8 +347,20 @@
         "halfWidthOrRadius": 18,
         "halfLength": 13,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Raid",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 50,
+      "primaryActorOid": 2009,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t04gauntlet",
@@ -273,8 +384,18 @@
         "halfWidthOrRadius": 25,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Raid",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2000633
     },
     {
       "dutyKey": "t05twintania",
@@ -298,8 +419,18 @@
         "halfWidthOrRadius": 31,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Raid",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2021
     },
     {
       "dutyKey": "d18copperbell_mines_hard",
@@ -323,8 +454,18 @@
         "halfWidthOrRadius": 14.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2375
     },
     {
       "dutyKey": "t02bismarck",
@@ -348,8 +489,18 @@
         "halfWidthOrRadius": 14,
         "halfLength": 18.75,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3832
     },
     {
       "dutyKey": "a11cetus",
@@ -373,8 +524,19 @@
         "halfWidthOrRadius": 30,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Alliance",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5111,
+      "sortOrder": 1
     },
     {
       "dutyKey": "deepdungeon",
@@ -398,8 +560,18 @@
         "halfWidthOrRadius": 24.65,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5778
     },
     {
       "dutyKey": "deepdungeon_562",
@@ -423,8 +595,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5791
     },
     {
       "dutyKey": "deepdungeon_563",
@@ -448,8 +630,18 @@
         "halfWidthOrRadius": 24.055,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5804
     },
     {
       "dutyKey": "deepdungeon_564",
@@ -473,8 +665,18 @@
         "halfWidthOrRadius": 24.18,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5817
     },
     {
       "dutyKey": "deepdungeon_565",
@@ -498,8 +700,18 @@
         "halfWidthOrRadius": 24.18,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5830
     },
     {
       "dutyKey": "d16great_gubal_library_hard",
@@ -523,8 +735,18 @@
         "halfWidthOrRadius": 19.6,
         "halfLength": 9.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5991
     },
     {
       "dutyKey": "deepdungeon_593",
@@ -548,8 +770,18 @@
         "halfWidthOrRadius": 24.94,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6164
     },
     {
       "dutyKey": "deepdungeon_594",
@@ -573,8 +805,18 @@
         "halfWidthOrRadius": 24.94,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6165
     },
     {
       "dutyKey": "deepdungeon_595",
@@ -598,8 +840,18 @@
         "halfWidthOrRadius": 24.94,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6166
     },
     {
       "dutyKey": "deepdungeon_596",
@@ -623,8 +875,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6167
     },
     {
       "dutyKey": "deepdungeon_597",
@@ -648,8 +910,18 @@
         "halfWidthOrRadius": 24.29,
         "halfLength": 23.975,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6152
     },
     {
       "dutyKey": "deepdungeon_598",
@@ -673,8 +945,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6168
     },
     {
       "dutyKey": "deepdungeon_599",
@@ -698,8 +980,18 @@
         "halfWidthOrRadius": 24.74,
         "halfLength": 24.305,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6169
     },
     {
       "dutyKey": "deepdungeon_600",
@@ -723,8 +1015,18 @@
         "halfWidthOrRadius": 24.74,
         "halfLength": 24.305,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6170
     },
     {
       "dutyKey": "deepdungeon_601",
@@ -748,8 +1050,18 @@
         "halfWidthOrRadius": 24.69,
         "halfLength": 23.62,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6171
     },
     {
       "dutyKey": "deepdungeon_602",
@@ -773,8 +1085,18 @@
         "halfWidthOrRadius": 24.69,
         "halfLength": 23.62,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6172
     },
     {
       "dutyKey": "deepdungeon_603",
@@ -798,8 +1120,18 @@
         "halfWidthOrRadius": 24.256,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6173
     },
     {
       "dutyKey": "deepdungeon_604",
@@ -823,8 +1155,18 @@
         "halfWidthOrRadius": 24.256,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6174
     },
     {
       "dutyKey": "deepdungeon_605",
@@ -848,8 +1190,19 @@
         "halfWidthOrRadius": 24.256,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 60,
+      "primaryActorOid": 6175
     },
     {
       "dutyKey": "deepdungeon_606",
@@ -873,8 +1226,18 @@
         "halfWidthOrRadius": 24.256,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6176
     },
     {
       "dutyKey": "d08temple_of_the_fist",
@@ -898,8 +1261,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6998
     },
     {
       "dutyKey": "d12swallows_compass",
@@ -923,8 +1296,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8662
     },
     {
       "dutyKey": "deepdungeon_770",
@@ -948,8 +1331,18 @@
         "halfWidthOrRadius": 24.448,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9185
     },
     {
       "dutyKey": "deepdungeon_771",
@@ -973,8 +1366,18 @@
         "halfWidthOrRadius": 24.448,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9191
     },
     {
       "dutyKey": "deepdungeon_772",
@@ -998,8 +1401,18 @@
         "halfWidthOrRadius": 24.448,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 8785
     },
     {
       "dutyKey": "deepdungeon_773",
@@ -1023,8 +1436,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9193
     },
     {
       "dutyKey": "deepdungeon_774",
@@ -1048,8 +1471,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9195
     },
     {
       "dutyKey": "deepdungeon_775",
@@ -1073,8 +1506,18 @@
         "halfWidthOrRadius": 25,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9199
     },
     {
       "dutyKey": "deepdungeon_782",
@@ -1098,8 +1541,18 @@
         "halfWidthOrRadius": 24.448,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9186
     },
     {
       "dutyKey": "deepdungeon_783",
@@ -1123,8 +1576,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9188
     },
     {
       "dutyKey": "deepdungeon_784",
@@ -1148,8 +1611,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9196
     },
     {
       "dutyKey": "d14saint_mociannes_arboretum_hard",
@@ -1173,8 +1646,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9263
     },
     {
       "dutyKey": "d02dohn_mheg",
@@ -1198,8 +1681,18 @@
         "halfWidthOrRadius": 19.406,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 1010
     },
     {
       "dutyKey": "d05mt_gulg",
@@ -1223,8 +1716,18 @@
         "halfWidthOrRadius": 30,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10186
     },
     {
       "dutyKey": "d03qitana_ravel",
@@ -1248,8 +1751,18 @@
         "halfWidthOrRadius": 17.75,
         "halfLength": 23.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10159
     },
     {
       "dutyKey": "ba1art",
@@ -1273,8 +1786,20 @@
         "halfWidthOrRadius": 29.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Foray",
+      "expansion": "Stormblood",
+      "groupType": "BaldesionArsenal",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 9818,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d04malikahs_well",
@@ -1298,8 +1823,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9851
     },
     {
       "dutyKey": "d01holminster",
@@ -1323,8 +1858,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10122
     },
     {
       "dutyKey": "d06amaurot",
@@ -1348,8 +1893,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10166
     },
     {
       "dutyKey": "d08akadaemia_anyder",
@@ -1373,8 +1928,19 @@
         "halfWidthOrRadius": 19.473,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10155,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d09grand_cosmos",
@@ -1398,8 +1964,18 @@
         "halfWidthOrRadius": 20.5,
         "halfLength": 14.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11290
     },
     {
       "dutyKey": "d10anamnesis_anyder",
@@ -1423,8 +1999,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11518
     },
     {
       "dutyKey": "d11heroes_gauntlet",
@@ -1448,8 +2034,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11756
     },
     {
       "dutyKey": "cll1brionac4thlegionhelldiver",
@@ -1473,8 +2069,18 @@
         "halfWidthOrRadius": 29.58,
         "halfLength": 24.59,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Foray",
+      "expansion": "Shadowbringers",
+      "groupType": "CriticalEngagement",
+      "maturity": "Verified",
+      "primaryActorOid": 11823
     },
     {
       "dutyKey": "d12matoyas_relict",
@@ -1498,8 +2104,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 12300
     },
     {
       "dutyKey": "d13paglthan",
@@ -1523,8 +2139,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13054
     },
     {
       "dutyKey": "d01tower_of_zot",
@@ -1548,8 +2174,19 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13294,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d02tower_of_babil",
@@ -1573,8 +2210,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13303
     },
     {
       "dutyKey": "d03vanaspati",
@@ -1598,8 +2245,18 @@
         "halfWidthOrRadius": 19.426,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13288
     },
     {
       "dutyKey": "d06dead_ends",
@@ -1623,8 +2280,18 @@
         "halfWidthOrRadius": 19.406,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13508
     },
     {
       "dutyKey": "d04ktisis_hyperboreia",
@@ -1648,8 +2315,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13450
     },
     {
       "dutyKey": "criticalengagement",
@@ -1673,8 +2350,18 @@
         "halfWidthOrRadius": 29.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Foray",
+      "expansion": "Shadowbringers",
+      "groupType": "CriticalEngagement",
+      "maturity": "Verified",
+      "primaryActorOid": 12704
     },
     {
       "dutyKey": "d05aitiascope",
@@ -1698,8 +2385,18 @@
         "halfWidthOrRadius": 19.426,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13417
     },
     {
       "dutyKey": "t_k5fa_995",
@@ -1715,7 +2412,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 13546
     },
     {
       "dutyKey": "d01sastasha",
@@ -1739,8 +2442,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 411
     },
     {
       "dutyKey": "d_f1d1_1037",
@@ -1756,7 +2469,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 76
     },
     {
       "dutyKey": "d_w1d1_1038",
@@ -1772,7 +2491,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14537
     },
     {
       "dutyKey": "d_f1r1_1039",
@@ -1788,7 +2513,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 259
     },
     {
       "dutyKey": "d06haukke",
@@ -1812,8 +2543,18 @@
         "halfWidthOrRadius": 21.8,
         "halfLength": 14.6,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14504
     },
     {
       "dutyKey": "d_s1d2_1041",
@@ -1829,7 +2570,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14533
     },
     {
       "dutyKey": "d10stone_vigil",
@@ -1853,8 +2600,18 @@
         "halfWidthOrRadius": 19.7,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 1461
     },
     {
       "dutyKey": "d_w1d4_1043",
@@ -1870,7 +2627,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14538
     },
     {
       "dutyKey": "d14praetorium",
@@ -1894,8 +2657,18 @@
         "halfWidthOrRadius": 14.469,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14450
     },
     {
       "dutyKey": "t_w1fa_1045",
@@ -1911,7 +2684,13 @@
       },
       "contentType": "Trial",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 207
     },
     {
       "dutyKey": "t_s1fa_1046",
@@ -1927,7 +2706,13 @@
       },
       "contentType": "Trial",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 246
     },
     {
       "dutyKey": "t_r1fa_1047",
@@ -1943,7 +2728,13 @@
       },
       "contentType": "Trial",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 239
     },
     {
       "dutyKey": "t_w1d5_1048",
@@ -1959,7 +2750,14 @@
       },
       "contentType": "Trial",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14587,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d09alzadaals_legacy",
@@ -1983,8 +2781,18 @@
         "halfWidthOrRadius": 19.53,
         "halfLength": 18.46,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14017
     },
     {
       "dutyKey": "d26snowcloak",
@@ -2008,8 +2816,19 @@
         "halfWidthOrRadius": 18.1,
         "halfLength": 18.385,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 3335,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d29keeper_of_the_lake",
@@ -2033,8 +2852,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14631
     },
     {
       "dutyKey": "d_d2d1_1064",
@@ -2050,7 +2879,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 3727
     },
     {
       "dutyKey": "d_d2d2_1065",
@@ -2066,7 +2901,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 3750
     },
     {
       "dutyKey": "d_r2d2_1066",
@@ -2082,7 +2923,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 4177
     },
     {
       "dutyKey": "v1sildihnsubterrane",
@@ -2096,7 +2943,7 @@
         "de": "Die Unterstadt von Sil'dih",
         "fr": "Les canalisations sildiennes - Donjon à embranchements"
       },
-      "contentType": "DeepDungeon",
+      "contentType": "Special",
       "partySize": 4,
       "isHighEnd": true,
       "defaultArena": {
@@ -2106,8 +2953,19 @@
         "halfWidthOrRadius": 17.43,
         "halfLength": 17.01,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "VariantCriterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15576,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d10fell_court_of_troia",
@@ -2131,8 +2989,19 @@
         "halfWidthOrRadius": 36.15,
         "halfLength": 32.72,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14717,
+      "sortOrder": 1
     },
     {
       "dutyKey": "c010trash",
@@ -2156,8 +3025,19 @@
         "halfWidthOrRadius": 70.42,
         "halfLength": 27.655,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15068,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d11lapis_manalis",
@@ -2181,8 +3061,19 @@
         "halfWidthOrRadius": 8.5,
         "halfLength": 11.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15702,
+      "sortOrder": 1
     },
     {
       "dutyKey": "eurekaorthos",
@@ -2206,8 +3097,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15700
     },
     {
       "dutyKey": "eurekaorthos_1100",
@@ -2231,8 +3132,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15991
     },
     {
       "dutyKey": "eurekaorthos_1101",
@@ -2256,8 +3167,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15770
     },
     {
       "dutyKey": "eurekaorthos_1102",
@@ -2281,8 +3202,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15645
     },
     {
       "dutyKey": "eurekaorthos_1103",
@@ -2306,8 +3237,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15772
     },
     {
       "dutyKey": "eurekaorthos_1104",
@@ -2331,8 +3272,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15777
     },
     {
       "dutyKey": "eurekaorthos_1105",
@@ -2356,8 +3307,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15643
     },
     {
       "dutyKey": "eurekaorthos_1106",
@@ -2381,8 +3342,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15640
     },
     {
       "dutyKey": "eurekaorthos_1107",
@@ -2406,8 +3377,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15651
     },
     {
       "dutyKey": "eurekaorthos_1108",
@@ -2431,8 +3412,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15612
     },
     {
       "dutyKey": "d_d2d3_1109",
@@ -2448,7 +3439,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 3714
     },
     {
       "dutyKey": "d06aetherochemical_research_facility",
@@ -2472,8 +3469,19 @@
         "halfWidthOrRadius": 23.985,
         "halfLength": 15.445,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 4005,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d11antitower",
@@ -2497,8 +3505,18 @@
         "halfWidthOrRadius": 19.406,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 5372
     },
     {
       "dutyKey": "d13sohr_khai",
@@ -2522,8 +3540,19 @@
         "halfWidthOrRadius": 16.69,
         "halfLength": 9.655,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 5636,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d15xelphatol",
@@ -2547,8 +3576,19 @@
         "halfWidthOrRadius": 56.3,
         "halfLength": 56.89,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6063,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d17baelsars_wall",
@@ -2572,8 +3612,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6456
     },
     {
       "dutyKey": "d12aetherfont",
@@ -2597,8 +3647,19 @@
         "halfWidthOrRadius": 33.435,
         "halfLength": 42.82,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16071,
+      "sortOrder": 1
     },
     {
       "dutyKey": "v20shishuchochin",
@@ -2612,7 +3673,7 @@
         "de": "Der Rokkon",
         "fr": "Le mont Rokkon - Donjon à embranchements"
       },
-      "contentType": "DeepDungeon",
+      "contentType": "Special",
       "partySize": 4,
       "isHighEnd": true,
       "defaultArena": {
@@ -2622,8 +3683,19 @@
         "halfWidthOrRadius": 29.13,
         "halfLength": 44.53,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "VariantCriterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16124,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d_o3d1_1142",
@@ -2639,7 +3711,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6907,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d03bardams_mettle",
@@ -2663,8 +3742,18 @@
         "halfWidthOrRadius": 24.5,
         "halfLength": 24.69,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6822
     },
     {
       "dutyKey": "d04doma_castle",
@@ -2688,8 +3777,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 1.3352,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 7116
     },
     {
       "dutyKey": "d_g3d1_1145",
@@ -2705,7 +3804,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6825
     },
     {
       "dutyKey": "d06ala_mhigo",
@@ -2729,8 +3834,18 @@
         "halfWidthOrRadius": 19.75,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 7076
     },
     {
       "dutyKey": "d13lunar_subterrane",
@@ -2754,8 +3869,18 @@
         "halfWidthOrRadius": 15.5,
         "halfLength": 15.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16418
     },
     {
       "dutyKey": "d_y6d1_1167",
@@ -2771,7 +3896,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16741
     },
     {
       "dutyKey": "d09drowned_city_of_skalla",
@@ -2795,8 +3926,19 @@
         "halfWidthOrRadius": 14.5,
         "halfLength": 14.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8107,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d13burn",
@@ -2820,8 +3962,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9241
     },
     {
       "dutyKey": "d15ghimlyt_dark",
@@ -2845,8 +3997,19 @@
         "halfWidthOrRadius": 19.55,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9690,
+      "sortOrder": 1
     },
     {
       "dutyKey": "v031quaqua",
@@ -2870,8 +4033,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Variant",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16464
     },
     {
       "dutyKey": "d02worqor_zormor",
@@ -2895,8 +4068,18 @@
         "halfWidthOrRadius": 22.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16729
     },
     {
       "dutyKey": "d03skydeep_cenote",
@@ -2920,8 +4103,18 @@
         "halfWidthOrRadius": 15.5,
         "halfLength": 15.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16839
     },
     {
       "dutyKey": "t_y6fa_1195",
@@ -2937,7 +4130,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16661
     },
     {
       "dutyKey": "ex70a",
@@ -2961,8 +4160,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 16664
     },
     {
       "dutyKey": "d04vanguard",
@@ -2986,8 +4196,19 @@
         "halfWidthOrRadius": 12.965,
         "halfLength": 51.665,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 17530,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d06alexandria",
@@ -3011,8 +4232,18 @@
         "halfWidthOrRadius": 22.5,
         "halfLength": 17.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16846
     },
     {
       "dutyKey": "t_x6fa_1200",
@@ -3028,7 +4259,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 17065,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex70b",
@@ -3052,8 +4290,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0.7853982,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17077
     },
     {
       "dutyKey": "d05origenics",
@@ -3077,8 +4326,19 @@
         "halfWidthOrRadius": 17.5,
         "halfLength": 17.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Unreal",
+      "expansion": "Endwalker",
+      "groupType": "RemovedUnreal",
+      "maturity": "Verified",
+      "primaryActorOid": 14427,
+      "isRemovedUnreal": true
     },
     {
       "dutyKey": "m1s",
@@ -3102,8 +4362,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17193
     },
     {
       "dutyKey": "m2s",
@@ -3127,8 +4398,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 16941
     },
     {
       "dutyKey": "m3s",
@@ -3152,8 +4434,19 @@
         "halfWidthOrRadius": 15,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17094
     },
     {
       "dutyKey": "m4s",
@@ -3177,8 +4470,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17322
     },
     {
       "dutyKey": "ch01",
@@ -3202,8 +4506,19 @@
         "halfWidthOrRadius": 40,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Chaotic",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 17950
     },
     {
       "dutyKey": "d09yuweyawata_field_station",
@@ -3227,8 +4542,19 @@
         "halfWidthOrRadius": 21.215,
         "halfLength": 40.49,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 17938,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex71",
@@ -3252,8 +4578,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18039
     },
     {
       "dutyKey": "d_w1d2_1245",
@@ -3269,7 +4606,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17987
     },
     {
       "dutyKey": "criticalengagement_1252",
@@ -3293,8 +4636,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Foray",
+      "expansion": "Dawntrail",
+      "groupType": "CriticalEngagement",
+      "maturity": "AISupport",
+      "primaryActorOid": 18101
     },
     {
       "dutyKey": "m5s",
@@ -3318,8 +4671,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18361
     },
     {
       "dutyKey": "m6s",
@@ -3343,8 +4707,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18335
     },
     {
       "dutyKey": "m7s",
@@ -3368,8 +4743,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18307
     },
     {
       "dutyKey": "m8s",
@@ -3393,8 +4779,19 @@
         "halfWidthOrRadius": 12,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18215
     },
     {
       "dutyKey": "d10underkeep",
@@ -3418,8 +4815,18 @@
         "halfWidthOrRadius": 14.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18318
     },
     {
       "dutyKey": "d_w1d3_1267",
@@ -3435,7 +4842,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18300
     },
     {
       "dutyKey": "ex72",
@@ -3459,8 +4872,19 @@
         "halfWidthOrRadius": 16,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18374
     },
     {
       "dutyKey": "vaultoneiron",
@@ -3484,8 +4908,19 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18584,
+      "sortOrder": 1
     },
     {
       "dutyKey": "pilgrimstraverse",
@@ -3509,8 +4944,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17933
     },
     {
       "dutyKey": "pilgrimstraverse_1282",
@@ -3534,8 +4979,18 @@
         "halfWidthOrRadius": 14.709,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18524
     },
     {
       "dutyKey": "pilgrimstraverse_1283",
@@ -3559,8 +5014,18 @@
         "halfWidthOrRadius": 19,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17929
     },
     {
       "dutyKey": "pilgrimstraverse_1284",
@@ -3584,8 +5049,18 @@
         "halfWidthOrRadius": 16.777,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17931
     },
     {
       "dutyKey": "pilgrimstraverse_1285",
@@ -3609,8 +5084,18 @@
         "halfWidthOrRadius": 17.705,
         "halfLength": 18.595,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18546
     },
     {
       "dutyKey": "pilgrimstraverse_1286",
@@ -3634,8 +5119,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 19.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18910
     },
     {
       "dutyKey": "pilgrimstraverse_1287",
@@ -3659,8 +5154,18 @@
         "halfWidthOrRadius": 10.002,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18508
     },
     {
       "dutyKey": "pilgrimstraverse_1288",
@@ -3684,8 +5189,18 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18525
     },
     {
       "dutyKey": "pilgrimstraverse_1289",
@@ -3709,8 +5224,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0.7854,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18677
     },
     {
       "dutyKey": "pilgrimstraverse_1290",
@@ -3734,8 +5259,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "DeepDungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18666
     },
     {
       "dutyKey": "d11meso_terminal",
@@ -3759,8 +5294,19 @@
         "halfWidthOrRadius": 21.5,
         "halfLength": 21.5,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18575,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t_x6fe_1295",
@@ -3776,7 +5322,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18544,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex73",
@@ -3800,8 +5353,19 @@
         "halfWidthOrRadius": 18,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18699
     },
     {
       "dutyKey": "quest",
@@ -3825,8 +5389,18 @@
         "halfWidthOrRadius": 45,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Quest",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 18656
     },
     {
       "dutyKey": "d09cutters_cry",
@@ -3850,8 +5424,18 @@
         "halfWidthOrRadius": 23.29,
         "halfLength": 23.56,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18683
     },
     {
       "dutyKey": "ex_mh",
@@ -3875,8 +5459,20 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 100,
+      "primaryActorOid": 18661,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex74",
@@ -3900,8 +5496,19 @@
         "halfWidthOrRadius": 10.5,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 18999,
+      "sortOrder": 1
     },
     {
       "dutyKey": "q1",
@@ -3925,8 +5532,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Quantum",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 18670,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d12mistwake",
@@ -3950,8 +5568,19 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18497,
+      "sortOrder": 1
     },
     {
       "dutyKey": "v1merchantstale",
@@ -3965,7 +5594,7 @@
         "de": "Des Händlers Liebesmüh",
         "fr": "Contes du Camelot - Donjon à embranchements"
       },
-      "contentType": "DeepDungeon",
+      "contentType": "Special",
       "partySize": 4,
       "isHighEnd": true,
       "defaultArena": {
@@ -3975,8 +5604,19 @@
         "halfWidthOrRadius": 30.345,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "VariantCriterion",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19157,
+      "sortOrder": 1
     },
     {
       "dutyKey": "c01amt",
@@ -3990,7 +5630,7 @@
         "de": "Des HÃ¤ndlers kuriose LiebesmÃ¼h",
         "fr": "Contes du Camelot annexes - Donjon alternatif"
       },
-      "contentType": "DeepDungeon",
+      "contentType": "Special",
       "partySize": 4,
       "isHighEnd": true,
       "defaultArena": {
@@ -4000,8 +5640,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "VariantCriterion",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 100,
+      "primaryActorOid": 19056
     },
     {
       "dutyKey": "m9s",
@@ -4025,8 +5676,20 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 100,
+      "primaryActorOid": 19167,
+      "sortOrder": 1
     },
     {
       "dutyKey": "m10s",
@@ -4050,8 +5713,20 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 100,
+      "primaryActorOid": 19287,
+      "sortOrder": 1
     },
     {
       "dutyKey": "m11n",
@@ -4075,8 +5750,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19176
     },
     {
       "dutyKey": "m11s",
@@ -4100,8 +5785,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19180,
+      "sortOrder": 1
     },
     {
       "dutyKey": "m12s",
@@ -4125,8 +5821,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 15,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Savage",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19195
     },
     {
       "dutyKey": "d11dzemael_darkhold",
@@ -4150,8 +5856,19 @@
         "halfWidthOrRadius": 19.5,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 19082,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d12aurum_vale",
@@ -4175,8 +5892,19 @@
         "halfWidthOrRadius": 22.52,
         "halfLength": 32.39,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 19212,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d13the_clyteum",
@@ -4200,8 +5928,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 19500,
+      "sortOrder": 1
     },
     {
       "dutyKey": "criticalengagement_1346",
@@ -4225,8 +5964,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 20,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Foray",
+      "expansion": "Dawntrail",
+      "groupType": "CriticalEngagement",
+      "maturity": "Contributed",
+      "primaryActorOid": 19402
     },
     {
       "dutyKey": "ex75",
@@ -4250,8 +5999,18 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Extreme",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19905
     },
     {
       "dutyKey": "d_r2d1_1366",
@@ -4267,7 +6026,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3721
     },
     {
       "dutyKey": "d02shisui_of_the_violet_tides",
@@ -4291,8 +6056,18 @@
         "halfWidthOrRadius": 18.016,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 6924
     },
     {
       "dutyKey": "un5",
@@ -4316,8 +6091,19 @@
         "halfWidthOrRadius": 30,
         "halfLength": 30,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Unreal",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 100,
+      "primaryActorOid": 19934
     },
     {
       "dutyKey": "t_enuo_1361",
@@ -4341,8 +6127,19 @@
         "halfWidthOrRadius": 20,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
+        "edgeInsetYalms": 0.5,
+        "vertices": null,
+        "cutoutCenterX": null,
+        "cutoutCenterZ": null,
+        "cutoutRadiusOrHalfWidth": null,
+        "cutoutHalfLength": null
+      },
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19897,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d15wandererspalace",
@@ -4358,7 +6155,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 884
     },
     {
       "dutyKey": "d16amdapor",
@@ -4374,7 +6177,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 1489
     },
     {
       "dutyKey": "d17pharossirius",
@@ -4390,7 +6199,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2299,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d19haukkemanorhard",
@@ -4406,7 +6222,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2412
     },
     {
       "dutyKey": "d22brayfloxslongstophard",
@@ -4422,7 +6244,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2796
     },
     {
       "dutyKey": "d21halatalihard",
@@ -4438,7 +6266,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2757
     },
     {
       "dutyKey": "d20lostcityofamdapor",
@@ -4454,7 +6288,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2688
     },
     {
       "dutyKey": "d23hullbreakerisle",
@@ -4470,7 +6310,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2968
     },
     {
       "dutyKey": "d24tamtaradeepcrofthard",
@@ -4486,7 +6332,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3050
     },
     {
       "dutyKey": "d25stonevigilhard",
@@ -4502,7 +6354,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3007
     },
     {
       "dutyKey": "d28sunkentempleofqarnhard",
@@ -4518,7 +6376,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3284
     },
     {
       "dutyKey": "d27sastashahard",
@@ -4534,7 +6398,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3264
     },
     {
       "dutyKey": "d31amdaporkeephard",
@@ -4550,7 +6420,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3424
     },
     {
       "dutyKey": "d30wandererspalacehard",
@@ -4566,7 +6442,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3530
     },
     {
       "dutyKey": "d07neverreap",
@@ -4582,7 +6464,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3947
     },
     {
       "dutyKey": "d08fractalcontinuum",
@@ -4598,7 +6486,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 4128,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d10pharossiriushard",
@@ -4614,7 +6509,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5180
     },
     {
       "dutyKey": "d09saintmociannesarboretum",
@@ -4630,7 +6531,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 5151,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t05ifrith",
@@ -4646,7 +6554,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 209
     },
     {
       "dutyKey": "t07titanh",
@@ -4662,7 +6576,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 247
     },
     {
       "dutyKey": "t06garudah",
@@ -4678,7 +6598,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 242
     },
     {
       "dutyKey": "t08thornmarchh",
@@ -4694,7 +6620,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14620
     },
     {
       "dutyKey": "t09whorleaterh",
@@ -4710,7 +6642,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2663
     },
     {
       "dutyKey": "t14chimera",
@@ -4726,7 +6664,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 1699
     },
     {
       "dutyKey": "t15hydra",
@@ -4742,7 +6686,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 1697
     },
     {
       "dutyKey": "t16gilgamesh",
@@ -4758,7 +6708,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2823
     },
     {
       "dutyKey": "t10ramuhh",
@@ -4774,7 +6730,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2987
     },
     {
       "dutyKey": "t11shivah",
@@ -4790,7 +6752,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3100
     },
     {
       "dutyKey": "t13ultrostyphon",
@@ -4806,7 +6774,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3367
     },
     {
       "dutyKey": "t18urthsfount",
@@ -4822,7 +6796,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3381
     },
     {
       "dutyKey": "t12nabriales",
@@ -4838,7 +6818,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3649
     },
     {
       "dutyKey": "t17bigkeep",
@@ -4854,7 +6840,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3620,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t01ravana",
@@ -4870,7 +6863,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3764
     },
     {
       "dutyKey": "t03thordan",
@@ -4886,7 +6885,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 4211
     },
     {
       "dutyKey": "a10trash1",
@@ -4902,7 +6907,13 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2347
     },
     {
       "dutyKey": "a20trash1",
@@ -4918,7 +6929,13 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3009
     },
     {
       "dutyKey": "a1nfaust",
@@ -4934,7 +6951,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 4448,
+      "sortOrder": 1
     },
     {
       "dutyKey": "a2ngobwalkers",
@@ -4950,7 +6974,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 4525,
+      "sortOrder": 2
     },
     {
       "dutyKey": "a3nlivingliquid",
@@ -4966,7 +6997,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 4909,
+      "sortOrder": 3
     },
     {
       "dutyKey": "a4nmanipulator",
@@ -4982,7 +7020,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3902,
+      "sortOrder": 4
     },
     {
       "dutyKey": "t04sephirot",
@@ -4998,7 +7043,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5555
     },
     {
       "dutyKey": "a5nratfinxtwinkledinks",
@@ -5014,7 +7065,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5353
     },
     {
       "dutyKey": "a6nblaster",
@@ -5030,7 +7087,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5579,
+      "sortOrder": 6
     },
     {
       "dutyKey": "a7nquickthinx",
@@ -5046,7 +7110,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5381,
+      "sortOrder": 7
     },
     {
       "dutyKey": "a8nbrutejustice",
@@ -5062,7 +7133,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5588,
+      "sortOrder": 8
     },
     {
       "dutyKey": "d12lostcityofamdaporhard",
@@ -5078,7 +7156,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5327
     },
     {
       "dutyKey": "a21arachneeve",
@@ -5094,7 +7178,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5687,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t05nidhogg",
@@ -5110,7 +7201,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5855
     },
     {
       "dutyKey": "d14hullbreakerislehard",
@@ -5126,7 +7223,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5688
     },
     {
       "dutyKey": "t06sophia",
@@ -5142,7 +7245,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6026
     },
     {
       "dutyKey": "a9nrefurbisher0",
@@ -5158,7 +7267,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6349,
+      "sortOrder": 9
     },
     {
       "dutyKey": "a10nlamebrix",
@@ -5174,7 +7290,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6146,
+      "sortOrder": 10
     },
     {
       "dutyKey": "a11ncruisechaser",
@@ -5190,7 +7313,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6053,
+      "sortOrder": 11
     },
     {
       "dutyKey": "a12nalexanderprime",
@@ -5206,7 +7336,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6158,
+      "sortOrder": 12
     },
     {
       "dutyKey": "a31deathgazehollow",
@@ -5222,7 +7359,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6415,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d18sohmalhard",
@@ -5238,7 +7382,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6419
     },
     {
       "dutyKey": "t07zurvan",
@@ -5254,7 +7404,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6550
     },
     {
       "dutyKey": "t03shinryu",
@@ -5270,7 +7426,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6531,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t01susano",
@@ -5286,7 +7449,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6903,
+      "sortOrder": 1
     },
     {
       "dutyKey": "o1nalteroite",
@@ -5302,7 +7472,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6767
     },
     {
       "dutyKey": "o2ncatastrophe",
@@ -5318,7 +7494,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7773
     },
     {
       "dutyKey": "o3nhalicarnassus",
@@ -5334,7 +7516,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7700
     },
     {
       "dutyKey": "o4nexdeath",
@@ -5350,7 +7538,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7799
     },
     {
       "dutyKey": "d07kuganecastle",
@@ -5366,7 +7560,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6772
     },
     {
       "dutyKey": "t02lakshmi",
@@ -5382,7 +7582,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7712
     },
     {
       "dutyKey": "a11mateus",
@@ -5398,7 +7604,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 8091,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d10hellslid",
@@ -5414,7 +7627,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8380
     },
     {
       "dutyKey": "d11fractalcontinuumhard",
@@ -5430,7 +7649,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8388
     },
     {
       "dutyKey": "o5nphantomtrain",
@@ -5446,7 +7671,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8510
     },
     {
       "dutyKey": "o6nchadarnook",
@@ -5462,7 +7693,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8657
     },
     {
       "dutyKey": "o7nguardian",
@@ -5478,7 +7715,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8395
     },
     {
       "dutyKey": "o8nkefka",
@@ -5494,7 +7737,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 8531
     },
     {
       "dutyKey": "t07byakko",
@@ -5510,7 +7759,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8439
     },
     {
       "dutyKey": "t06rathalos",
@@ -5526,7 +7781,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8489
     },
     {
       "dutyKey": "t04tsukuyomi",
@@ -5542,7 +7803,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8720,
+      "sortOrder": 1
     },
     {
       "dutyKey": "a21famfrit",
@@ -5558,7 +7826,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8794,
+      "sortOrder": 1
     },
     {
       "dutyKey": "o9nchaos",
@@ -5574,7 +7849,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9269
     },
     {
       "dutyKey": "o10nmidgardsormr",
@@ -5590,7 +7871,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9288
     },
     {
       "dutyKey": "o11nomega",
@@ -5606,7 +7893,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9335
     },
     {
       "dutyKey": "o12nomegamf",
@@ -5622,7 +7915,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9339
     },
     {
       "dutyKey": "t05yojimbo",
@@ -5638,7 +7937,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9725
     },
     {
       "dutyKey": "t08suzaku",
@@ -5654,7 +7959,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9305
     },
     {
       "dutyKey": "a31mustadio",
@@ -5670,7 +7981,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9655,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t09seiryu",
@@ -5686,7 +8004,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9716
     },
     {
       "dutyKey": "e01edenprime",
@@ -5702,7 +8026,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 9369
     },
     {
       "dutyKey": "d07twinning",
@@ -5718,7 +8048,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 10193
     },
     {
       "dutyKey": "t01titania",
@@ -5734,7 +8070,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10221,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t02innocence",
@@ -5750,7 +8093,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10491,
+      "sortOrder": 1
     },
     {
       "dutyKey": "e03leviathan",
@@ -5766,7 +8116,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10603
     },
     {
       "dutyKey": "e02voidwalker",
@@ -5782,7 +8138,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10508
     },
     {
       "dutyKey": "t03hades",
@@ -5798,7 +8160,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10569,
+      "sortOrder": 1
     },
     {
       "dutyKey": "e04titan",
@@ -5814,7 +8183,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 10636
     },
     {
       "dutyKey": "a10multilegmediummodel",
@@ -5830,7 +8205,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11361,
+      "sortOrder": 1
     },
     {
       "dutyKey": "e05ramuh",
@@ -5846,7 +8228,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11522,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t05rubyweapon",
@@ -5862,7 +8251,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11484
     },
     {
       "dutyKey": "e06garuda",
@@ -5878,7 +8273,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11534
     },
     {
       "dutyKey": "e07theidolofdarkness",
@@ -5894,7 +8295,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11565
     },
     {
       "dutyKey": "e08shiva",
@@ -5910,7 +8317,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11635
     },
     {
       "dutyKey": "a20heavyartilleryunit",
@@ -5926,7 +8339,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11938,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t04warrioroflight",
@@ -5942,7 +8362,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 11741,
+      "sortOrder": 1
     },
     {
       "dutyKey": "e10shadowkeeper",
@@ -5958,7 +8385,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12386
     },
     {
       "dutyKey": "e09cloudofdarkness",
@@ -5974,7 +8407,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12374
     },
     {
       "dutyKey": "e11fatebreaker",
@@ -5990,7 +8429,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12400
     },
     {
       "dutyKey": "e12edenspromise",
@@ -6006,7 +8451,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12429
     },
     {
       "dutyKey": "t06emeraldweapon",
@@ -6022,7 +8473,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12346
     },
     {
       "dutyKey": "a30trash",
@@ -6038,7 +8495,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 12728,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t07diamondweapon",
@@ -6054,7 +8518,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13020
     },
     {
       "dutyKey": "d08stigma",
@@ -6070,7 +8540,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13335
     },
     {
       "dutyKey": "d07smileton",
@@ -6086,7 +8562,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13519
     },
     {
       "dutyKey": "t03endsinger",
@@ -6102,7 +8584,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13555
     },
     {
       "dutyKey": "p4nhesperos",
@@ -6118,7 +8606,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13826
     },
     {
       "dutyKey": "t01zodiark",
@@ -6134,7 +8628,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 12876
     },
     {
       "dutyKey": "p3nphoinix",
@@ -6150,7 +8650,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13627
     },
     {
       "dutyKey": "p1nerichthonios",
@@ -6166,7 +8672,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13601
     },
     {
       "dutyKey": "p2nhippokampos",
@@ -6182,7 +8694,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13721
     },
     {
       "dutyKey": "d07tendervalley",
@@ -6198,7 +8716,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16740
     },
     {
       "dutyKey": "a10lions",
@@ -6214,7 +8738,15 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14603,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t04barbariccia",
@@ -6230,7 +8762,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 14801
     },
     {
       "dutyKey": "p5nprotocarbuncle",
@@ -6246,7 +8784,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 14822
     },
     {
       "dutyKey": "p7nagdistis",
@@ -6262,7 +8806,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 14888
     },
     {
       "dutyKey": "c01ass",
@@ -6278,7 +8828,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15059,
+      "sortOrder": 1
     },
     {
       "dutyKey": "p6nhegemone",
@@ -6294,7 +8851,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 14901
     },
     {
       "dutyKey": "p8nhephaistos",
@@ -6310,7 +8873,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 15045
     },
     {
       "dutyKey": "t05rubicante",
@@ -6326,7 +8895,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 15086
     },
     {
       "dutyKey": "a21nophica",
@@ -6342,7 +8917,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 15728
     },
     {
       "dutyKey": "p9nkokytos",
@@ -6358,7 +8940,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16085
     },
     {
       "dutyKey": "p10npandaemonium",
@@ -6374,7 +8962,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16153
     },
     {
       "dutyKey": "p11nthemis",
@@ -6390,7 +8984,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16108
     },
     {
       "dutyKey": "p12nathena",
@@ -6406,7 +9006,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16163
     },
     {
       "dutyKey": "t08asura",
@@ -6422,7 +9028,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16539
     },
     {
       "dutyKey": "c02amr",
@@ -6438,7 +9050,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16288,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t06golbez",
@@ -6454,7 +9073,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16212
     },
     {
       "dutyKey": "a30trash1",
@@ -6470,7 +9095,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16400,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t07zeromus",
@@ -6486,7 +9118,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 16462
     },
     {
       "dutyKey": "c03aai",
@@ -6502,7 +9140,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16584,
+      "sortOrder": 1
     },
     {
       "dutyKey": "d08strayboroughdeadwalk",
@@ -6518,7 +9163,13 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Dungeon",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 16842
     },
     {
       "dutyKey": "t03queeneternal",
@@ -6534,7 +9185,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16832
     },
     {
       "dutyKey": "m01nbiackcat",
@@ -6550,7 +9207,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17052
     },
     {
       "dutyKey": "m02nhoneyblovely",
@@ -6566,7 +9229,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16938
     },
     {
       "dutyKey": "m03nbrutebomber",
@@ -6582,7 +9251,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 17090
     },
     {
       "dutyKey": "m04nwickedthunder",
@@ -6598,7 +9273,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16995
     },
     {
       "dutyKey": "a10aquarius",
@@ -6614,7 +9295,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18057,
+      "sortOrder": 1
     },
     {
       "dutyKey": "m05ndancinggreen",
@@ -6630,7 +9318,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18358
     },
     {
       "dutyKey": "m06nsugarriot",
@@ -6646,7 +9340,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18329
     },
     {
       "dutyKey": "m07nbruteabombinator",
@@ -6662,7 +9362,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18305
     },
     {
       "dutyKey": "m08nhowlingblade",
@@ -6678,7 +9384,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18210
     },
     {
       "dutyKey": "t04zelenia",
@@ -6694,7 +9406,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18371
     },
     {
       "dutyKey": "t06arkveld",
@@ -6710,7 +9428,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 18658
     },
     {
       "dutyKey": "a20detector",
@@ -6726,7 +9450,14 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "AISupport",
+      "primaryActorOid": 18549,
+      "sortOrder": 1
     },
     {
       "dutyKey": "m09nvampfatale",
@@ -6742,7 +9473,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19164
     },
     {
       "dutyKey": "m10ndaringdevils",
@@ -6758,7 +9495,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19283
     },
     {
       "dutyKey": "m12nlindwurm",
@@ -6774,7 +9517,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Raid",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19191,
+      "sortOrder": 1
     },
     {
       "dutyKey": "t07doomtrain",
@@ -6790,7 +9540,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Trial",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 18992
     },
     {
       "dutyKey": "a30shantoto",
@@ -6806,7 +9562,13 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Alliance",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19804
     },
     {
       "dutyKey": "ex4ifrit",
@@ -6822,7 +9584,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 211
     },
     {
       "dutyKey": "ex3titan",
@@ -6838,7 +9606,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 50,
+      "primaryActorOid": 248
     },
     {
       "dutyKey": "ex2garuda",
@@ -6854,7 +9629,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 245
     },
     {
       "dutyKey": "ex1ultima",
@@ -6870,7 +9651,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2319
     },
     {
       "dutyKey": "ex5ramuh",
@@ -6886,7 +9673,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 2990
     },
     {
       "dutyKey": "ex6shiva",
@@ -6902,7 +9695,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "RealmReborn",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 50,
+      "primaryActorOid": 3329
     },
     {
       "dutyKey": "ex2ravana",
@@ -6918,7 +9718,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 3765
     },
     {
       "dutyKey": "ex2bismarck",
@@ -6934,7 +9740,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 3820
     },
     {
       "dutyKey": "ex3thordan",
@@ -6950,7 +9762,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 60,
+      "primaryActorOid": 5203
     },
     {
       "dutyKey": "ex4sephirot",
@@ -6966,7 +9785,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5346
     },
     {
       "dutyKey": "a8sburdenoftheson",
@@ -6982,7 +9807,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 5413,
+      "sortOrder": 1
     },
     {
       "dutyKey": "novicetank04",
@@ -6998,7 +9830,13 @@
       },
       "contentType": "Unknown",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "HallOfTheNovice",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5476
     },
     {
       "dutyKey": "novicedps03",
@@ -7014,7 +9852,13 @@
       },
       "contentType": "Unknown",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "HallOfTheNovice",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5489
     },
     {
       "dutyKey": "novicedps05",
@@ -7030,7 +9874,13 @@
       },
       "contentType": "Unknown",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "HallOfTheNovice",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5498
     },
     {
       "dutyKey": "novicebasicfinal",
@@ -7046,7 +9896,13 @@
       },
       "contentType": "Unknown",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "HallOfTheNovice",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5521
     },
     {
       "dutyKey": "ex5nidhogg",
@@ -7062,7 +9918,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 5616
     },
     {
       "dutyKey": "thewarringtriad",
@@ -7078,7 +9940,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 5662
     },
     {
       "dutyKey": "ex6sophia",
@@ -7094,7 +9962,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6033
     },
     {
       "dutyKey": "ex7zurvan",
@@ -7110,7 +9984,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Heavensward",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 6448
     },
     {
       "dutyKey": "ex1susano",
@@ -7126,7 +10006,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 7068
     },
     {
       "dutyKey": "ex2lakshmi",
@@ -7142,7 +10028,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7310
     },
     {
       "dutyKey": "scholar",
@@ -7158,7 +10050,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 7343
     },
     {
       "dutyKey": "thelostcanalsofuznair",
@@ -7174,7 +10072,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 7957
     },
     {
       "dutyKey": "paladin",
@@ -7190,7 +10094,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 6993
     },
     {
       "dutyKey": "thehiddencanalsofuznair",
@@ -7206,7 +10116,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 8140
     },
     {
       "dutyKey": "ex3shinryu",
@@ -7222,7 +10138,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 70,
+      "primaryActorOid": 8026
     },
     {
       "dutyKey": "eureka_anemos",
@@ -7238,7 +10161,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Foray",
+      "expansion": "Stormblood",
+      "groupType": "EurekaNM",
+      "maturity": "Contributed",
+      "primaryActorOid": 8547,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex6byakko",
@@ -7254,7 +10184,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 8435
     },
     {
       "dutyKey": "o5sphantomtrain",
@@ -7270,7 +10207,13 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 8513
     },
     {
       "dutyKey": "ex5rathalos",
@@ -7286,7 +10229,13 @@
       },
       "contentType": "Trial",
       "partySize": 4,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 8495
     },
     {
       "dutyKey": "ex4tsukuyomi",
@@ -7302,7 +10251,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 8721
     },
     {
       "dutyKey": "theshiftingaltarsofuznair",
@@ -7318,7 +10273,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9523
     },
     {
       "dutyKey": "ex7suzaku",
@@ -7334,7 +10295,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 9316
     },
     {
       "dutyKey": "hiddengorge",
@@ -7350,7 +10318,13 @@
       },
       "contentType": "Unknown",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "PVP",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 9722
     },
     {
       "dutyKey": "ex8seiryu",
@@ -7366,7 +10340,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Stormblood",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 70,
+      "primaryActorOid": 9708
     },
     {
       "dutyKey": "ex1titania",
@@ -7382,7 +10363,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 80,
+      "primaryActorOid": 10211
     },
     {
       "dutyKey": "ex2innocence",
@@ -7398,7 +10386,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 10499
     },
     {
       "dutyKey": "thedungeonsoflyheghiah",
@@ -7414,7 +10408,14 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 11175,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex3hades",
@@ -7430,7 +10431,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 80,
+      "primaryActorOid": 11292
     },
     {
       "dutyKey": "ex4rubyweapon",
@@ -7446,7 +10454,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 80,
+      "primaryActorOid": 11490
     },
     {
       "dutyKey": "ex5varis",
@@ -7462,7 +10477,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 80,
+      "primaryActorOid": 11589
     },
     {
       "dutyKey": "ex6warrioroflight",
@@ -7478,7 +10500,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 11725
     },
     {
       "dutyKey": "theshiftingoubliettesoflyheghiah",
@@ -7494,7 +10522,14 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 12335,
+      "sortOrder": 1
     },
     {
       "dutyKey": "e10sshadowkeeper",
@@ -7510,7 +10545,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "planLevel": 80,
+      "primaryActorOid": 12393
     },
     {
       "dutyKey": "delubrumreginaenormal",
@@ -7526,7 +10568,13 @@
       },
       "contentType": "Raid",
       "partySize": 24,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Foray",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 12454
     },
     {
       "dutyKey": "delubrumreginaesavage",
@@ -7542,7 +10590,14 @@
       },
       "contentType": "Raid",
       "partySize": 48,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Foray",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 80,
+      "primaryActorOid": 12456
     },
     {
       "dutyKey": "ex7emeraldweapon",
@@ -7558,7 +10613,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "planLevel": 80,
+      "primaryActorOid": 12353
     },
     {
       "dutyKey": "ex8diamondweapon",
@@ -7574,7 +10636,13 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Shadowbringers",
+      "groupType": "CFC",
+      "maturity": "WIP",
+      "primaryActorOid": 13023
     },
     {
       "dutyKey": "ex2hydaelyn",
@@ -7590,7 +10658,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 13549
     },
     {
       "dutyKey": "p4s1",
@@ -7606,7 +10681,15 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 13821,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex1zodiark",
@@ -7622,7 +10705,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 12877
     },
     {
       "dutyKey": "astheheavensburn",
@@ -7638,7 +10728,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13801
     },
     {
       "dutyKey": "p3sphoinix",
@@ -7654,7 +10750,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 13631
     },
     {
       "dutyKey": "p1serichthonios",
@@ -7670,7 +10773,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 13602
     },
     {
       "dutyKey": "p2shippokampos",
@@ -7686,7 +10796,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 13723
     },
     {
       "dutyKey": "theexcitatron6000",
@@ -7702,7 +10819,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 14207
     },
     {
       "dutyKey": "charlet",
@@ -7718,7 +10841,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 13718
     },
     {
       "dutyKey": "ex3endsinger",
@@ -7734,7 +10863,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14527
     },
     {
       "dutyKey": "ex4barbariccia",
@@ -7750,7 +10886,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14798
     },
     {
       "dutyKey": "p5sprotocarbuncle",
@@ -7766,7 +10909,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14826
     },
     {
       "dutyKey": "p7sagdistis",
@@ -7782,7 +10932,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14893
     },
     {
       "dutyKey": "p6shegemone",
@@ -7798,7 +10955,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 14903
     },
     {
       "dutyKey": "p8s1",
@@ -7814,7 +10978,15 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 15049,
+      "sortOrder": 1
     },
     {
       "dutyKey": "generationalbonding",
@@ -7830,7 +11002,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 15623
     },
     {
       "dutyKey": "theshiftinggymnasionagonon",
@@ -7846,7 +11024,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 15655
     },
     {
       "dutyKey": "ex5rubicante",
@@ -7862,7 +11046,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 15756
     },
     {
       "dutyKey": "p9skokytos",
@@ -7878,7 +11069,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16087
     },
     {
       "dutyKey": "p10spandaemonium",
@@ -7894,7 +11092,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16157
     },
     {
       "dutyKey": "p11sthemis",
@@ -7910,7 +11115,14 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16114
     },
     {
       "dutyKey": "p12s1athena",
@@ -7926,7 +11138,15 @@
       },
       "contentType": "Raid",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Savage",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16171,
+      "sortOrder": 1
     },
     {
       "dutyKey": "c02amr_savage",
@@ -7942,7 +11162,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16290,
+      "sortOrder": 1
     },
     {
       "dutyKey": "ex6golbez",
@@ -7958,7 +11185,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16215
     },
     {
       "dutyKey": "ex7zeromus",
@@ -7974,7 +11208,14 @@
       },
       "contentType": "Trial",
       "partySize": 8,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Extreme",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "planLevel": 90,
+      "primaryActorOid": 16557
     },
     {
       "dutyKey": "c03aai_savage",
@@ -7990,7 +11231,14 @@
       },
       "contentType": "Dungeon",
       "partySize": 4,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "Criterion",
+      "expansion": "Endwalker",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 16594,
+      "sortOrder": 1
     },
     {
       "dutyKey": "cenotejajagural",
@@ -8006,7 +11254,13 @@
       },
       "contentType": "Unknown",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "TreasureHunt",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 2013860
     },
     {
       "dutyKey": "novicetactical",
@@ -8022,7 +11276,13 @@
       },
       "contentType": "Unknown",
       "partySize": 4,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "HallOfTheNovice",
+      "expansion": "Global",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 17979
     },
     {
       "dutyKey": "barthepassage",
@@ -8038,7 +11298,13 @@
       },
       "contentType": "Unknown",
       "partySize": 1,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "Quest",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Verified",
+      "primaryActorOid": 18026
     },
     {
       "dutyKey": "ad01themerchantstale",
@@ -8052,9 +11318,16 @@
         "de": "Des Händlers Liebesmüh (fortgeschritten)",
         "fr": "Contes du Camelot - Donjon à embranchements (avancé)"
       },
-      "contentType": "Dungeon",
+      "contentType": "Special",
       "partySize": 4,
-      "isHighEnd": true
+      "isHighEnd": true,
+      "defaultArena": null,
+      "bmrCategory": "VariantCriterion",
+      "expansion": "Dawntrail",
+      "groupType": "CFC",
+      "maturity": "Contributed",
+      "primaryActorOid": 19053,
+      "sortOrder": 1
     },
     {
       "dutyKey": "crucible_board1",
@@ -8070,7 +11343,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "CrucibleOfTheUnbroken",
+      "expansion": "Global",
+      "groupType": "CrucibleOfTheUnbroken",
+      "maturity": "Contributed",
+      "primaryActorOid": 19335,
+      "sortOrder": 1
     },
     {
       "dutyKey": "crucible_board2",
@@ -8086,7 +11366,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "CrucibleOfTheUnbroken",
+      "expansion": "Global",
+      "groupType": "CrucibleOfTheUnbroken",
+      "maturity": "Contributed",
+      "primaryActorOid": 19539,
+      "sortOrder": 1
     },
     {
       "dutyKey": "crucible_board3",
@@ -8102,7 +11389,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "CrucibleOfTheUnbroken",
+      "expansion": "Global",
+      "groupType": "CrucibleOfTheUnbroken",
+      "maturity": "Contributed",
+      "primaryActorOid": 19598,
+      "sortOrder": 1
     },
     {
       "dutyKey": "crucible_master1",
@@ -8118,7 +11412,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "CrucibleOfTheUnbroken",
+      "expansion": "Global",
+      "groupType": "CrucibleOfTheUnbroken",
+      "maturity": "Contributed",
+      "primaryActorOid": 19638,
+      "sortOrder": 1
     },
     {
       "dutyKey": "crucible_master2",
@@ -8134,7 +11435,14 @@
       },
       "contentType": "Special",
       "partySize": 8,
-      "isHighEnd": false
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "CrucibleOfTheUnbroken",
+      "expansion": "Global",
+      "groupType": "CrucibleOfTheUnbroken",
+      "maturity": "Contributed",
+      "primaryActorOid": 19675,
+      "sortOrder": 1
     },
     {
       "dutyKey": "masked_carnivale",
@@ -8150,6 +11458,44 @@
       },
       "contentType": "Special",
       "partySize": 1,
+      "isHighEnd": false,
+      "defaultArena": null,
+      "bmrCategory": "MaskedCarnivale",
+      "expansion": "Global",
+      "groupType": "MaskedCarnivale",
+      "maturity": "Verified",
+      "primaryActorOid": 9662
+    },
+    {
+      "dutyKey": "deepdungeon_607",
+      "territoryId": 607,
+      "contentFinderConditionId": 218,
+      "name": "DeepDungeon",
+      "localizedNames": {
+        "zh": "死者宫殿 地下191～200层",
+        "en": "The Palace of the Dead (Floors 191-200)",
+        "ja": "死者の宮殿 B191～B200",
+        "de": "Palast der Toten (Ebenen 191 - 200)",
+        "fr": "Le Palais des morts (sous-sols 191-200)"
+      },
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "deepdungeon_785",
+      "territoryId": 785,
+      "contentFinderConditionId": 549,
+      "name": "DeepDungeon",
+      "localizedNames": {
+        "zh": "天之御柱 91～100层",
+        "en": "Heaven-on-High (Floors 91-100)",
+        "ja": "アメノミハシラ 91～100層",
+        "de": "Himmelssäule (Ebenen 91-100)",
+        "fr": "Le Pilier des Cieux (étages 91-100)"
+      },
+      "contentType": "DeepDungeon",
+      "partySize": 4,
       "isHighEnd": false
     }
   ]

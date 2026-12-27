@@ -601,4 +601,167 @@ public sealed partial class CombatObjectiveBuilder
 
         return minSdf;
     }
+
+    /// <summary>
+    /// 评估冰面滑行（ThinIce）预像与落点安全性（零堆分配）。
+    /// 当 <paramref name="stopAtWall"/> 为 true 时沿滑行射线夹紧至可行走场地边缘（供 Wave 4 接入 KinematicsSpec.StopAtWall）。
+    /// </summary>
+    internal static void EvaluateThinIceSlide(
+        Vector2 playerXZ,
+        float facingRad,
+        float slideDistanceYalms,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> hazards,
+        float evalSec,
+        float safetyMarginYalms,
+        out Vector2 landingXZ,
+        out bool landingSafe,
+        bool stopAtWall = false)
+    {
+        var dist = float.IsFinite(slideDistanceYalms) && slideDistanceYalms > 0f ? slideDistanceYalms : 0f;
+        if (dist <= 1e-4f || !float.IsFinite(facingRad))
+        {
+            landingXZ = playerXZ;
+            landingSafe = (domain.Arena.IsUnbounded || domain.ContainsWalkable(playerXZ, evalSec))
+                && !IsPointInsideAnyHazard(hazards, playerXZ, evalSec, safetyMarginYalms);
+            return;
+        }
+
+        var dir = MechanicsMath.DirectionFromFacing(facingRad);
+        var rawLanding = playerXZ + (dir * dist);
+        if (stopAtWall && !domain.Arena.IsUnbounded && domain.ContainsWalkable(playerXZ, evalSec) && !domain.ContainsWalkable(rawLanding, evalSec))
+        {
+            var lo = 0f;
+            var hi = 1f;
+            for (var iter = 0; iter < 8; iter++)
+            {
+                var mid = 0.5f * (lo + hi);
+                var probe = Vector2.Lerp(playerXZ, rawLanding, mid);
+                if (domain.ContainsWalkable(probe, evalSec))
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            landingXZ = Vector2.Lerp(playerXZ, rawLanding, lo);
+        }
+        else
+        {
+            landingXZ = rawLanding;
+        }
+
+        var inBounds = domain.Arena.IsUnbounded || domain.ContainsWalkable(landingXZ, evalSec);
+        landingSafe = inBounds && !IsPointInsideAnyHazard(hazards, landingXZ, evalSec, safetyMarginYalms);
+    }
+
+    /// <summary>
+    /// 评估冰面滑行（ThinIce）面向约束：若当前朝向滑行会撞入危险或出界，则采样 16 个方向寻找最近安全朝向锁向（零堆分配）。
+    /// </summary>
+    internal static bool TryResolveThinIceFacingConstraint(
+        ReadOnlySpan<KinematicsSpec> thinIces,
+        int localPlayerSlot,
+        Vector2 playerXZ,
+        float currentFacingRad,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> hazards,
+        float nowSec,
+        float safetyMarginYalms,
+        in LatencyBudgetModel budget,
+        out float lockedFacingRad,
+        out Vector2 projectedLandingXZ,
+        out bool currentFacingSafe,
+        bool stopAtWall = false)
+    {
+        lockedFacingRad = currentFacingRad;
+        projectedLandingXZ = playerXZ;
+        currentFacingSafe = true;
+
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: false);
+        var earliestEnd = float.PositiveInfinity;
+        var foundIndex = -1;
+        for (var i = 0; i < thinIces.Length; i++)
+        {
+            ref readonly var ti = ref thinIces[i];
+            if (!ti.TargetPartyMask.IsEmpty && !ti.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+
+            var untimed = ti.EndSec <= 0f || !float.IsFinite(ti.EndSec);
+            if (!untimed && (nowSec < ti.EndSec - preLockSec || nowSec > ti.EndSec + 0.25f))
+                continue;
+
+            var sortKey = untimed ? nowSec : ti.EndSec;
+            if (foundIndex < 0 || sortKey < earliestEnd)
+            {
+                earliestEnd = sortKey;
+                foundIndex = i;
+            }
+        }
+
+        if (foundIndex < 0)
+            return false;
+
+        ref readonly var active = ref thinIces[foundIndex];
+        var evalSec = active.EndSec > nowSec && float.IsFinite(active.EndSec) ? active.EndSec : nowSec;
+        var slideDist = active.DistanceYalms > 0f && float.IsFinite(active.DistanceYalms) ? active.DistanceYalms : 10f;
+        var preferredFacing = float.IsFinite(active.DirectionRad) && active.DirectionRad != 0f
+            ? active.DirectionRad
+            : currentFacingRad;
+
+        var effectiveStopAtWall = stopAtWall || active.StopAtWall;
+
+        EvaluateThinIceSlide(playerXZ, preferredFacing, slideDist, in domain, hazards, evalSec, safetyMarginYalms, out projectedLandingXZ, out currentFacingSafe, effectiveStopAtWall);
+        if (currentFacingSafe)
+        {
+            lockedFacingRad = preferredFacing;
+            return true;
+        }
+
+        const int SampleCount = 16;
+        var bestAngleDiff = float.PositiveInfinity;
+        var foundSafe = false;
+        var bestFacing = preferredFacing;
+        var bestLanding = projectedLandingXZ;
+        for (var s = 0; s < SampleCount; s++)
+        {
+            var candFacing = MechanicsMath.WrapAngleRad((s * (MathF.Tau / SampleCount)) - MathF.PI);
+            EvaluateThinIceSlide(playerXZ, candFacing, slideDist, in domain, hazards, evalSec, safetyMarginYalms, out var candLanding, out var candSafe, effectiveStopAtWall);
+            if (!candSafe)
+                continue;
+
+            var diff = MathF.Abs(MechanicsMath.WrapAngleRad(candFacing - preferredFacing));
+            if (diff < bestAngleDiff)
+            {
+                bestAngleDiff = diff;
+                bestFacing = candFacing;
+                bestLanding = candLanding;
+                foundSafe = true;
+            }
+        }
+
+        if (!foundSafe)
+            return false;
+
+        lockedFacingRad = bestFacing;
+        projectedLandingXZ = bestLanding;
+        return true;
+    }
+
+    /// <summary>
+    /// 评估错乱指路/旋转指针（Misdirection/Spinning）移动门控：仅当当前指针方向与期望移动方向夹角足够小时放行移动。
+    /// Spinning 状态收紧放行锥半角以避免高速旋转时跑偏。
+    /// </summary>
+    internal static bool EvaluateMisdirectionMovementGate(
+        float pointerAngleRad,
+        Vector2 desiredMoveDirXZ,
+        bool isSpinning,
+        float baseConeHalfAngleRad = 0.35f)
+    {
+        if (!float.IsFinite(pointerAngleRad) || desiredMoveDirXZ.LengthSquared() <= 1e-6f)
+            return false;
+
+        var desiredAngle = MathF.Atan2(desiredMoveDirXZ.X, desiredMoveDirXZ.Y);
+        var halfCone = isSpinning
+            ? MathF.Min(baseConeHalfAngleRad, 0.22f)
+            : MathF.Max(0.05f, baseConeHalfAngleRad);
+        return MathF.Abs(MechanicsMath.WrapAngleRad(pointerAngleRad - desiredAngle)) <= halfCone;
+    }
 }

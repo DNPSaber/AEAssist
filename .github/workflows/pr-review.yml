@@ -17,15 +17,19 @@ jobs:
       github.event.comment.user.type != 'Bot' &&
       startsWith(github.event.comment.body, '/review')
     runs-on: ubuntu-latest
+    concurrency:
+      group: pr-review-gate-${{ github.event.issue.number }}
+      cancel-in-progress: false
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
       pr_number: ${{ steps.check.outputs.pr_number }}
       comment_id: ${{ steps.check.outputs.comment_id }}
+      commenter: ${{ steps.check.outputs.commenter }}
       lang: ${{ steps.check.outputs.lang }}
       base_sha: ${{ steps.check.outputs.base_sha }}
       head_sha: ${{ steps.check.outputs.head_sha }}
     steps:
-      - name: Check permission & rate limit
+      - name: Check permission, preconditions & rate limit
         id: check
         uses: actions/github-script@v7
         with:
@@ -49,7 +53,21 @@ jobs:
             }
             const cmdLabel = lang === 'en' ? '/review-en' : '/review';
 
-            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
+            const reject = async (reasonZh, reasonEn) => {
+              try {
+                await github.rest.reactions.createForIssueComment({
+                  owner, repo, comment_id, content: 'confused'
+                });
+              } catch (e) {
+                core.warning(`Failed to add reaction on comment ${comment_id}: ${e.message}`);
+              }
+              const reason = lang === 'en' ? reasonEn : reasonZh;
+              const body = `❌ @${commenter} ${reason}\n<!-- pr-review-gate-reject -->`;
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+              core.setOutput('allowed', 'false');
+            };
+
+            let { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
             const isAuthor = pr.user.login === commenter;
 
             let permission = 'none';
@@ -65,11 +83,73 @@ jobs:
             const isAdmin = permission === 'admin';
 
             if (!isAdmin && !isAuthor) {
-              const body = lang === 'en'
-                ? `Sorry @${commenter}, only the PR author or a repository admin can trigger \`${cmdLabel}\`.`
-                : `抱歉 @${commenter}，只有 PR 作者或仓库管理员可以触发 \`${cmdLabel}\`。`;
-              await github.rest.issues.createComment({ owner, repo, issue_number, body });
-              core.setOutput('allowed', 'false');
+              await reject(
+                `无法执行 \`${cmdLabel}\`：只有 PR 作者或仓库管理员可以触发审核。`,
+                `Cannot run \`${cmdLabel}\`: only the PR author or a repository admin can trigger a review.`
+              );
+              return;
+            }
+
+            if (pr.merged) {
+              await reject(
+                `无法执行 \`${cmdLabel}\`：该 PR 已合并，无需再审核。`,
+                `Cannot run \`${cmdLabel}\`: this PR is already merged.`
+              );
+              return;
+            }
+
+            if (pr.state !== 'open') {
+              await reject(
+                `无法执行 \`${cmdLabel}\`：该 PR 当前已关闭，请先重新打开后再触发。`,
+                `Cannot run \`${cmdLabel}\`: this PR is closed. Please reopen it before triggering a review.`
+              );
+              return;
+            }
+
+            if (pr.commits === 0 || pr.changed_files === 0) {
+              await reject(
+                `无法执行 \`${cmdLabel}\`：当前 PR 没有可审核的文件改动。`,
+                `Cannot run \`${cmdLabel}\`: this PR has no file changes to review.`
+              );
+              return;
+            }
+
+            for (let attempt = 0; attempt < 6 && pr.state === 'open' && pr.mergeable === null; attempt++) {
+              await new Promise(resolve => setTimeout(resolve, 2000));
+              const refreshed = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
+              pr = refreshed.data;
+            }
+
+            if (pr.merged) {
+              await reject(
+                `无法执行 \`${cmdLabel}\`：该 PR 已合并，无需再审核。`,
+                `Cannot run \`${cmdLabel}\`: this PR is already merged.`
+              );
+              return;
+            }
+
+            if (pr.state !== 'open') {
+              await reject(
+                `无法执行 \`${cmdLabel}\`：该 PR 当前已关闭，请先重新打开后再触发。`,
+                `Cannot run \`${cmdLabel}\`: this PR is closed. Please reopen it before triggering a review.`
+              );
+              return;
+            }
+
+            if (pr.mergeable === false || pr.mergeable_state === 'dirty') {
+              const baseRef = String(pr.base?.ref || 'main').replace(/[`\r\n]/g, '');
+              await reject(
+                `无法执行 \`${cmdLabel}\`：当前 PR 与目标分支 \`${baseRef}\` 存在合并冲突，请先解决冲突并推送后再重新触发。`,
+                `Cannot run \`${cmdLabel}\`: this PR has merge conflicts with \`${baseRef}\`. Please resolve the conflicts and push before triggering a review.`
+              );
+              return;
+            }
+
+            if (pr.mergeable === null) {
+              await reject(
+                `暂无法执行 \`${cmdLabel}\`：GitHub 尚未完成合并冲突检测，请稍后重新触发。`,
+                `Cannot run \`${cmdLabel}\` right now: GitHub is still checking mergeability. Please retry in a moment.`
+              );
               return;
             }
 
@@ -82,20 +162,39 @@ jobs:
                 since: new Date(now - cooldownMs).toISOString()
               });
 
-              const recentTrigger = comments.find(c =>
-                c.id !== comment_id &&
-                c.user.login === commenter &&
-                parseReviewCommand(c.body) !== null &&
-                (now - new Date(c.created_at).getTime()) < cooldownMs
-              );
+              const candidates = comments
+                .filter(c =>
+                  c.id !== comment_id &&
+                  c.user.login === commenter &&
+                  parseReviewCommand(c.body) !== null &&
+                  (now - new Date(c.created_at).getTime()) < cooldownMs
+                )
+                .reverse()
+                .slice(0, 5);
+
+              let recentTrigger = null;
+              for (const candidate of candidates) {
+                try {
+                  const { data: reactions } = await github.rest.reactions.listForIssueComment({
+                    owner, repo, comment_id: candidate.id, per_page: 100
+                  });
+                  if (reactions.some(r => r.content === 'eyes' && r.user?.type === 'Bot')) {
+                    recentTrigger = candidate;
+                    break;
+                  }
+                } catch (e) {
+                  core.warning(`Failed to check reactions on comment ${candidate.id}: ${e.message}`);
+                  recentTrigger = candidate;
+                  break;
+                }
+              }
 
               if (recentTrigger) {
                 const remainMin = Math.max(1, Math.ceil((cooldownMs - (now - new Date(recentTrigger.created_at).getTime())) / 60000));
-                const body = lang === 'en'
-                  ? `@${commenter} Rate limit exceeded. PR authors can trigger \`/review\` or \`/review-en\` once every ${cooldownMinutes} minutes (please wait about **${remainMin}** min).`
-                  : `@${commenter} 触发过于频繁，PR 作者每 ${cooldownMinutes} 分钟仅可触发一次 \`/review\` 或 \`/review-en\`（约需等待 **${remainMin}** 分钟）。`;
-                await github.rest.issues.createComment({ owner, repo, issue_number, body });
-                core.setOutput('allowed', 'false');
+                await reject(
+                  `无法执行 \`${cmdLabel}\`：触发过于频繁，PR 作者每 ${cooldownMinutes} 分钟仅可触发一次 \`/review\` 或 \`/review-en\`（约需等待 **${remainMin}** 分钟）。`,
+                  `Cannot run \`${cmdLabel}\`: rate limit exceeded. PR authors can trigger \`/review\` or \`/review-en\` once every ${cooldownMinutes} minutes (please wait about **${remainMin}** min).`
+                );
                 return;
               }
             }
@@ -107,15 +206,16 @@ jobs:
             core.setOutput('allowed', 'true');
             core.setOutput('pr_number', String(issue_number));
             core.setOutput('comment_id', String(comment_id));
+            core.setOutput('commenter', commenter);
             core.setOutput('lang', lang);
             core.setOutput('base_sha', pr.base.sha);
             core.setOutput('head_sha', pr.head.sha);
 
-  # Job 2: 在单台 GCP Self-hosted Runner 上检出 PR 代码并调用 agy 执行只读上下文审核
+  # Job 2: 在可用的 Linux Self-hosted Runner 上检出 PR 代码并调用 agy 执行只读上下文审核（不同 PR 可并行分配到多个 Runner）
   review:
     needs: gate
     if: needs.gate.outputs.allowed == 'true'
-    runs-on: self-hosted
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
     concurrency:
       group: pr-review-${{ needs.gate.outputs.pr_number }}
@@ -124,6 +224,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ needs.gate.outputs.pr_number }}
       COMMENT_ID: ${{ needs.gate.outputs.comment_id }}
+      COMMENTER: ${{ needs.gate.outputs.commenter }}
       REPO: ${{ github.repository }}
       REVIEW_LANG: ${{ needs.gate.outputs.lang }}
       BASE_SHA: ${{ needs.gate.outputs.base_sha }}
@@ -144,6 +245,14 @@ jobs:
         run: |
           set -euo pipefail
 
+          FAIL_CODE_FILE="${RUNNER_TEMP:-/tmp}/pr-review-fail-code.txt"
+          rm -f "$FAIL_CODE_FILE"
+          fail_with_code() {
+            printf '%s\n' "$1" > "$FAIL_CODE_FILE"
+            echo "::error::$2" >&2
+            exit 1
+          }
+
           # 补齐非登录 shell / systemd self-hosted runner 缺失的用户 PATH
           export PATH="$HOME/.local/bin:$HOME/.antigravity/bin:$HOME/.gemini/bin:/usr/share/antigravity/bin:/opt/antigravity/bin:$HOME/.npm-global/bin:$HOME/.local/share/pnpm:$HOME/.volta/bin:$HOME/.bun/bin:$HOME/bin:/usr/local/bin:/snap/bin:$PATH"
           if [ -d "$HOME/.nvm/versions/node" ]; then
@@ -163,15 +272,13 @@ jobs:
             AGY_CMD="$(bash -lc 'type -P agy' 2>/dev/null | tail -n 1 || true)"
           fi
           if [ -z "$AGY_CMD" ] || [ ! -x "$AGY_CMD" ]; then
-            echo "::error::agy not found (user=$(whoami), HOME=$HOME, PATH=$PATH). Install agy on the runner, symlink it to /usr/local/bin/agy (or ~/.local/bin/agy), or set repository variable AGY_BIN." >&2
-            exit 1
+            fail_with_code "agy_missing" "agy not found (user=$(whoami), HOME=$HOME, PATH=$PATH). Install agy on the runner, symlink it to /usr/local/bin/agy (or ~/.local/bin/agy), or set repository variable AGY_BIN."
           fi
 
           # 1. 校验检出提交与 gate 审批一致（防 TOCTOU），并以临时请求头拉取受信任的 BASE_SHA（不落盘凭据）
           ACTUAL_HEAD="$(git rev-parse HEAD)"
           if [ "$ACTUAL_HEAD" != "$HEAD_SHA" ]; then
-            echo "::error::Checked out HEAD ($ACTUAL_HEAD) does not match gate head_sha ($HEAD_SHA). Please re-trigger /review." >&2
-            exit 1
+            fail_with_code "head_mismatch" "Checked out HEAD ($ACTUAL_HEAD) does not match gate head_sha ($HEAD_SHA). Please re-trigger /review."
           fi
 
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\r\n')"
@@ -197,7 +304,12 @@ jobs:
 
           # 3. 获取 PR 元信息、前序讨论与纯文本 diff（即使 PR 修改了 AGENTS.md 等配置，其原始 diff 仍完整呈现给审核器）
           gh pr view "$PR_NUMBER" -R "$REPO" --json title,body,author,files,comments > "$WORKDIR/raw_meta.json"
-          gh pr diff "$PR_NUMBER" -R "$REPO" > "$WORKDIR/diff.patch"
+          if ! gh pr diff "$PR_NUMBER" -R "$REPO" > "$WORKDIR/diff.patch"; then
+            fail_with_code "diff_failed" "Failed to fetch PR diff for #$PR_NUMBER."
+          fi
+          if [ ! -s "$WORKDIR/diff.patch" ]; then
+            fail_with_code "empty_diff" "PR #$PR_NUMBER diff is empty."
+          fi
 
           # 4. 提取精简 PR 元信息、过滤可信角色的前序讨论（防多轮审查反复移动球门）并截断超大 diff（最多 120000 字节）
           python3 - "$WORKDIR/raw_meta.json" "$WORKDIR/meta.json" "$WORKDIR/prior_discussion.txt" << 'PYEOF'
@@ -219,6 +331,7 @@ jobs:
 
           TRIGGER_RE = re.compile(r"/(?:review|review-en|assign|unassign)", re.IGNORECASE)
           BOT_SKIP_MARKERS = (
+              "<!-- pr-review-gate-reject -->",
               "Rate limit exceeded.",
               "触发过于频繁",
               "only the PR author or a repository admin",
@@ -449,12 +562,23 @@ jobs:
               for rel in (".gemini", ".config", ".ssh", ".aws", ".kube", ".git-credentials", ".netrc"):
                   deny.append(f"read_file({os.path.join(home, rel)})")
 
-          # 向上定位 actions-runner 根目录，精确屏蔽其凭据文件而不影响 _work 下的仓库代码
+          # 向上定位 actions-runner 根目录，精确屏蔽其凭据文件（含同机兄弟 Runner 目录）而不影响 _work 下的仓库代码
           cur = cwd
           while True:
               if any(os.path.exists(os.path.join(cur, m)) for m in (".credentials", ".runner")):
-                  for secret in (".credentials", ".credentials_rsaparams", ".runner", ".env"):
-                      deny.append(f"read_file({os.path.join(cur, secret)})")
+                  runner_roots = [cur]
+                  parent_dir = os.path.dirname(cur)
+                  try:
+                      for entry in os.scandir(parent_dir):
+                          if not entry.is_dir() or os.path.realpath(entry.path) == os.path.realpath(cur):
+                              continue
+                          if any(os.path.exists(os.path.join(entry.path, m)) for m in (".credentials", ".runner")):
+                              runner_roots.append(entry.path)
+                  except OSError:
+                      pass
+                  for root in runner_roots:
+                      for secret in (".credentials", ".credentials_rsaparams", ".runner", ".env"):
+                          deny.append(f"read_file({os.path.join(root, secret)})")
                   break
               parent = os.path.dirname(cur)
               if parent == cur:
@@ -1031,7 +1155,8 @@ jobs:
             ${AGY_MODEL_EFFORT_ARGS[@]+"${AGY_MODEL_EFFORT_ARGS[@]}"} \
             < "$WORKDIR/input.ndjson" > "$WORKDIR/output.ndjson" || agy_rc=$?
 
-          python3 - "$WORKDIR/output.ndjson" "$WORKDIR/review.md" "$agy_rc" << 'PYEOF'
+          parse_rc=0
+          python3 - "$WORKDIR/output.ndjson" "$WORKDIR/review.md" "$agy_rc" << 'PYEOF' || parse_rc=$?
           import json, sys
 
           out_path, review_path, rc = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -1081,11 +1206,86 @@ jobs:
           with open(review_path, "w", encoding="utf-8") as f:
               f.write(response + "\n")
           PYEOF
+          if [ "$parse_rc" -ne 0 ]; then
+            printf '%s\n' "agy_failed" > "$FAIL_CODE_FILE"
+            exit "$parse_rc"
+          fi
 
           if [ ! -s "$WORKDIR/review.md" ]; then
-            echo "::error::agy returned empty review output." >&2
-            exit 1
+            fail_with_code "empty_output" "agy returned empty review output."
           fi
 
           # 9. 将审核意见贴回 PR
           gh pr comment "$PR_NUMBER" -R "$REPO" --body-file "$WORKDIR/review.md"
+
+      - name: Notify failure on PR
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { owner, repo } = context.repo;
+            const issue_number = Number(process.env.PR_NUMBER);
+            const comment_id = Number(process.env.COMMENT_ID);
+            const commenter = (process.env.COMMENTER || '').trim();
+            const lang = process.env.REVIEW_LANG === 'en' ? 'en' : 'zh';
+            const cmdLabel = lang === 'en' ? '/review-en' : '/review';
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+
+            let code = 'review_failed';
+            const codeFile = path.join(process.env.RUNNER_TEMP || '/tmp', 'pr-review-fail-code.txt');
+            try {
+              if (fs.existsSync(codeFile)) {
+                const raw = fs.readFileSync(codeFile, 'utf8').trim();
+                if (raw) code = raw;
+              }
+            } catch (_) {}
+
+            if (comment_id) {
+              try {
+                await github.rest.reactions.createForIssueComment({
+                  owner, repo, comment_id, content: 'confused'
+                });
+              } catch (e) {
+                core.warning(`Failed to add reaction on comment ${comment_id}: ${e.message}`);
+              }
+            }
+
+            const messages = {
+              head_mismatch: {
+                zh: `审核中止：PR 在审核启动前有新提交推送，当前代码与触发时不一致，请重新触发 \`${cmdLabel}\`（[运行日志](${runUrl})）。`,
+                en: `Review aborted: new commits were pushed to the PR before the review started. Please re-trigger \`${cmdLabel}\` ([workflow run log](${runUrl})).`
+              },
+              diff_failed: {
+                zh: `无法执行 \`${cmdLabel}\`：获取 PR diff 失败，改动可能过大超出 GitHub API 限制（[运行日志](${runUrl})）。`,
+                en: `Cannot run \`${cmdLabel}\`: failed to fetch PR diff, which may exceed GitHub API limits ([workflow run log](${runUrl})).`
+              },
+              empty_diff: {
+                zh: `无法执行 \`${cmdLabel}\`：当前 PR 的 diff 为空，没有可审核的改动（[运行日志](${runUrl})）。`,
+                en: `Cannot run \`${cmdLabel}\`: the PR diff is empty with no changes to review ([workflow run log](${runUrl})).`
+              },
+              agy_missing: {
+                zh: `审核未能启动：执行节点（Runner）未找到 \`agy\` 工具，请联系仓库管理员检查 Runner 环境（[运行日志](${runUrl})）。`,
+                en: `Review could not start: \`agy\` was not found on the runner. Please contact a repository maintainer ([workflow run log](${runUrl})).`
+              },
+              agy_failed: {
+                zh: `执行 \`${cmdLabel}\` 失败或超时，请查看 [运行日志](${runUrl}) 并稍后重试。`,
+                en: `Failed to run \`${cmdLabel}\` (execution error or timeout). Please check the [workflow run log](${runUrl}) and try again later.`
+              },
+              empty_output: {
+                zh: `执行 \`${cmdLabel}\` 未返回有效审核结果，请查看 [运行日志](${runUrl}) 并稍后重试。`,
+                en: `\`${cmdLabel}\` returned empty output. Please check the [workflow run log](${runUrl}) and try again later.`
+              },
+              review_failed: {
+                zh: `执行 \`${cmdLabel}\` 失败，请查看 [运行日志](${runUrl}) 并稍后重试。`,
+                en: `Failed to run \`${cmdLabel}\`. Please check the [workflow run log](${runUrl}) and try again later.`
+              }
+            };
+
+            const entry = messages[code] || messages.review_failed;
+            const mention = commenter ? `@${commenter} ` : '';
+            const body = `❌ ${mention}${entry[lang]}\n<!-- pr-review-gate-reject -->`;
+            if (issue_number) {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

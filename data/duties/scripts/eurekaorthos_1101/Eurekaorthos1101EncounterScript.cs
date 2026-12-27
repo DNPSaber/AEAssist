@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.Eurekaorthos1101;
 
 /// <summary>
-/// Generated from BossModReborn CFC 899 for duty 'eurekaorthos_1101' (Territory 1101).
+/// Generated ECS encounter script from BossModReborn CFC 899 for duty 'eurekaorthos_1101' (Territory 1101).
 /// </summary>
 public sealed class Eurekaorthos1101EncounterScript : EcsEncounterModule
 {
@@ -21,14 +21,14 @@ public sealed class Eurekaorthos1101EncounterScript : EcsEncounterModule
         RegisterComponents();
     }
 
-    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
-
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
+        // Source: Endwalker/DeepDungeon/EurekaOrthos/DD30TiamatsClone.cs
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-300f, -300f), 19.5f, 19.5f));
-        b.SimpleAoe(31844u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(31846u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.Oid(0x3D9Au, 10, isBoss: true);
         b.SimpleAoe(31850u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(31844u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(31846u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
     }
 
     protected override void OnInitializeComponents()
@@ -39,8 +39,7 @@ public sealed class Eurekaorthos1101EncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        // Source: Endwalker/DeepDungeon/EurekaOrthos/DD30TiamatsClone.cs
-        ActivatePersistentComponent(new ChasingAoeComponent(this, firstActionId: 31847u, repeatActionId: 31848u, radiusYalms: 6f, intervalSec: 2f, numHits: 5, iconId: 197u));
-        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 15771u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 15771u, dropActionId: 0u, moveHintLength: 6f));
+        ActivatePersistentComponent(new ChasingAoeComponent(this, 31847u, 31848u, 6f, intervalSec: 2f, numHits: 5, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 6f, shape: HazardShape.Circle, param2: 0f));
     }
 }

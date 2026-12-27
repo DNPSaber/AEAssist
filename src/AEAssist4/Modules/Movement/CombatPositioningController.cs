@@ -63,6 +63,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private const int MaxCapturedEnemyList = 32;
 
     private readonly CombatPositioningGoalChannel? _goalChannel;
+    private readonly IMemApiCollision? _collision;
+    private readonly Func<Vector3, Vector3, bool>? _collisionHasLoS;
     private readonly CorridorNavexRouter _router = new();
 
     // 帧快照缓存（零堆分配，由 OnCombatFrame 写入、UpdateFromCapturedFrame 消费）。
@@ -115,9 +117,11 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private HealerMoveIntent _healerIntent;
 
     /// <summary>构造战斗走位控制器。</summary>
-    public CombatPositioningController(CombatPositioningGoalChannel? goalChannel = null)
+    public CombatPositioningController(CombatPositioningGoalChannel? goalChannel = null, IMemApiCollision? collision = null)
     {
         _goalChannel = goalChannel;
+        _collision = collision;
+        _collisionHasLoS = collision is null ? null : collision.HasLineOfSight;
     }
 
     /// <inheritdoc />
@@ -441,9 +445,19 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
         if (!losClear)
         {
-            desiredDest = _router.ResolveLosBlockedDestination(
-                playerPos, targetPos, combinedHitbox, party, player.ObjectId, activeHazards,
-                in nav, in navexFeedback, nowSec, hardMargin);
+            if (_collision is { IsAvailable: true } && _collisionHasLoS is not null
+                && TryFindLineOfSightUnblockPosition(
+                    playerPos, targetPos, _collisionHasLoS, out var losUnblockPos, isWalkable: nav.IsPointWalkable)
+                && CorridorNavexRouter.HorizontalDistance(playerPos, losUnblockPos) >= MinEffectiveMoveDeltaYalms)
+            {
+                desiredDest = losUnblockPos;
+            }
+            else
+            {
+                desiredDest = _router.ResolveLosBlockedDestination(
+                    playerPos, targetPos, combinedHitbox, party, player.ObjectId, activeHazards,
+                    in nav, in navexFeedback, nowSec, hardMargin);
+            }
         }
         else if (urgent && CorridorNavexRouter.HorizontalDistance(playerPos, desiredDest) < 1.5f)
         {
@@ -1036,5 +1050,89 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
         if (bestRanged > 0f && role is JobRole.MagicDps or JobRole.RangedDps or JobRole.Healer)
             primaryRange = bestRanged;
+    }
+
+    /// <summary>
+    /// 无 Navex 依赖的短半径 BFS 视线解锁（LoS unblock）回退求解器（零堆分配）：
+    /// 从玩家当前位置出发按 <paramref name="stepYalms"/> 网格扩张搜索至 <paramref name="maxRadiusYalms"/>，
+    /// 返回首个同时满足可选可行走检查与 <paramref name="hasLineOfSight"/> 的最近站位。
+    /// 合并后可直接接入 <c>IMemApiCollision.HasLineOfSight</c>（<c>0x4000</c> 掩码）。
+    /// </summary>
+    internal static bool TryFindLineOfSightUnblockPosition(
+        Vector3 playerPos,
+        Vector3 targetPos,
+        Func<Vector3, Vector3, bool> hasLineOfSight,
+        out Vector3 unblockPos,
+        float stepYalms = 1.5f,
+        float maxRadiusYalms = 6.0f,
+        Func<Vector3, bool>? isWalkable = null)
+    {
+        unblockPos = playerPos;
+        if (hasLineOfSight(playerPos, targetPos))
+            return true;
+
+        var step = stepYalms > 0.25f && float.IsFinite(stepYalms) ? stepYalms : 1.5f;
+        var maxR = maxRadiusYalms >= step && float.IsFinite(maxRadiusYalms) ? maxRadiusYalms : step * 4f;
+        var gridRadius = Math.Clamp((int)MathF.Ceiling(maxR / step), 1, 8);
+        var side = (gridRadius * 2) + 1;
+        var maxNodes = side * side;
+        var maxRSq = maxR * maxR;
+
+        Span<int> queueX = maxNodes <= 289 ? stackalloc int[maxNodes] : new int[maxNodes];
+        Span<int> queueZ = maxNodes <= 289 ? stackalloc int[maxNodes] : new int[maxNodes];
+        Span<bool> visited = maxNodes <= 289 ? stackalloc bool[maxNodes] : new bool[maxNodes];
+        ReadOnlySpan<int> dx = [1, -1, 0, 0, 1, 1, -1, -1];
+        ReadOnlySpan<int> dz = [0, 0, 1, -1, 1, -1, 1, -1];
+
+        var head = 0;
+        var tail = 0;
+        queueX[tail] = 0;
+        queueZ[tail] = 0;
+        tail++;
+        visited[(gridRadius * side) + gridRadius] = true;
+
+        while (head < tail)
+        {
+            var cx = queueX[head];
+            var cz = queueZ[head];
+            head++;
+
+            for (var d = 0; d < 8; d++)
+            {
+                var nx = cx + dx[d];
+                var nz = cz + dz[d];
+                if (nx < -gridRadius || nx > gridRadius || nz < -gridRadius || nz > gridRadius)
+                    continue;
+
+                var vIdx = ((nz + gridRadius) * side) + (nx + gridRadius);
+                if (visited[vIdx])
+                    continue;
+                visited[vIdx] = true;
+
+                var offX = nx * step;
+                var offZ = nz * step;
+                if ((offX * offX) + (offZ * offZ) > maxRSq)
+                    continue;
+
+                var candidate = new Vector3(playerPos.X + offX, playerPos.Y, playerPos.Z + offZ);
+                if (isWalkable is not null && !isWalkable(candidate))
+                    continue;
+
+                if (hasLineOfSight(candidate, targetPos))
+                {
+                    unblockPos = candidate;
+                    return true;
+                }
+
+                if (tail < maxNodes)
+                {
+                    queueX[tail] = nx;
+                    queueZ[tail] = nz;
+                    tail++;
+                }
+            }
+        }
+
+        return false;
     }
 }

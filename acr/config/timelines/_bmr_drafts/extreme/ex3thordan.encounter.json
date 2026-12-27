@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex3thordan",
+  "title": "Ex3Thordan",
+  "contentId": 91,
+  "patch": "Heavensward",
+  "schedule": {
+    "lengthMs": 142400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex3Thordan (Draft)",
+          "expectedDurationMs": 142400,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 2000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 8600,
+              "actionId": 5254,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 18600,
+              "actionId": 5251,
+              "name": "Action 5251",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 18600,
+              "actionId": 5247,
+              "name": "Cones fan",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 21600,
+              "actionId": 5256,
+              "name": "Action 5256",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 31800,
+              "actionId": 5257,
+              "name": "Gaze",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 34800,
+              "actionId": 5249,
+              "name": "Action 5249",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 34800,
+              "actionId": 5259,
+              "name": "Stack",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 39800,
+              "actionId": 5253,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 42800,
+              "actionId": 5255,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 46800,
+              "actionId": 5256,
+              "name": "Trio 1 start (eye N)",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 57000,
+              "actionId": 5260,
+              "name": "Action 5260",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 65000,
+              "actionId": 5255,
+              "name": "Action 5255",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 67100,
+              "actionId": 5257,
+              "name": "Gaze",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 70100,
+              "actionId": 5256,
+              "name": "Trio 2 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 80300,
+              "actionId": 5260,
+              "name": "Action 5260",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 84300,
+              "actionId": 5257,
+              "name": "Gaze",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 87500,
+              "actionId": 5259,
+              "name": "Action 5259",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 87500,
+              "actionId": 5256,
+              "name": "Trio 3 start (eye ignore)",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 97700,
+              "actionId": 5260,
+              "name": "Action 5260",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 103600,
+              "actionId": 5259,
+              "name": "Action 5259",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 103600,
+              "actionId": 5256,
+              "name": "Trio 4 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_22",
+              "offsetMs": 113800,
+              "actionId": 5260,
+              "name": "Action 5260",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_23",
+              "offsetMs": 118900,
+              "actionId": 5257,
+              "name": "Action 5257",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_24",
+              "offsetMs": 118900,
+              "actionId": 5256,
+              "name": "Trio 5 start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_25",
+              "offsetMs": 129100,
+              "actionId": 5260,
+              "name": "Action 5260",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_26",
+              "offsetMs": 134400,
+              "actionId": 5257,
+              "name": "Gaze",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

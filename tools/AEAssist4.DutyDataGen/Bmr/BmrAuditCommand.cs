@@ -80,7 +80,9 @@ internal static class BmrAuditCommand
             if (dutyFilter is not null && !dutyFilter.Contains(duty.DutyKey))
                 continue;
 
-            var lookup = duty.ContentType == DutyContentType.Special ? byForay : byCfc;
+            var lookup = duty.ContentType == DutyContentType.Special && byForay.ContainsKey(duty.ContentFinderConditionId)
+                ? byForay
+                : byCfc;
             if (!lookup.TryGetValue(duty.ContentFinderConditionId, out var bmrBosses) || bmrBosses.Count == 0)
                 continue;
 

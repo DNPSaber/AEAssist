@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a22althyknymeia",
+  "title": "A22AlthykNymeia",
+  "contentId": 911,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A22AlthykNymeia (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": []
+        }
+      ]
+    }
+  }
+}

@@ -41,7 +41,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public FuathTroublemakerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -49,11 +49,12 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/FuathTroublemaker.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x302Fu, 10, isBoss: true);
             b.SimpleAoe(21740u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21736u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 21734u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 21738u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
 
         protected override void OnInitializeComponents()
@@ -74,14 +75,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public GreedyPixieModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/GreedyPixie.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3018u, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -107,14 +108,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretBasketModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretBasket.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x302Du, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -138,7 +139,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretCladoselacheModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -146,7 +147,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretCladoselache.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3027u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6450u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -179,7 +180,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretDjinnModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -187,7 +188,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretDjinn.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x300Fu, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -207,7 +208,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 21654u, 25f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 21654u, 25f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -217,7 +218,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretKeeperModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -225,12 +226,11 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretKeeper.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3023u, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21769u, HazardShape.Circle, 11f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(21678u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(21681u, HazardShape.Circle, 11f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21677u, HazardShape.Cone, 20f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21680u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -244,6 +244,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 21678u, HazardShape.Cone, 12f, 1.047f, originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002887u, dropActionId: 21679u));
             ActivatePersistentComponent(new KnockbackComponent(this, 21677u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
         }
@@ -255,7 +256,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretKorriganModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -263,7 +264,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretKorrigan.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3022u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -272,6 +273,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
             b.SimpleAoe(6452u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21675u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 21673u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 21676u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
 
         protected override void OnInitializeComponents()
@@ -292,14 +294,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretPegasusModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretPegasus.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3016u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -312,6 +314,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
             b.SimpleAoe(21669u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21668u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21667u, HazardShape.Rect, 47f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 21666u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
     }
 
@@ -321,14 +324,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretPorxieModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretPorxie.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3014u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -350,7 +353,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretSerpentModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -358,7 +361,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretSerpent.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3025u, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -393,14 +396,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretSwallowModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretSwallow.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x302Bu, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -425,14 +428,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretUndineModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretUndine.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3011u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -457,14 +460,14 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public SecretWormModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/SecretWorm.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3029u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -483,7 +486,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public DaenOseTheAvariciousTyphonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -491,7 +494,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/DaenOseTheAvariciousTyphon.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x301Au, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -513,7 +516,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 21690u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 21690u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new StackWithCastComponent(this, 21688u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }
     }
@@ -524,7 +527,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public DaenOseTheAvariciousUltrosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -532,7 +535,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/DaenOseTheAvariciousUltros.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3030u, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -559,7 +562,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 21749u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 21749u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 21747u, 8f));
         }
     }
@@ -570,7 +573,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         public override uint TerritoryId => MapTerritoryId;
 
         public DaenOseTheAvariciousEchidnaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -578,7 +581,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheShiftingOubliettesOfLyheGhiah/DaenOseTheAvariciousEchidna.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3032u, 10, isBoss: true);
             b.SimpleAoe(21768u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21767u, HazardShape.Rect, 13f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -588,10 +591,6 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
             b.SimpleAoe(6451u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6450u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6452u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(22798u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(22797u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(22799u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(22800u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21764u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(21758u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 21757u, statusId: 0u, severity: 4, hintCode: "tankbuster");
@@ -605,6 +604,10 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22798u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22797u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22799u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22800u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
             ActivatePersistentComponent(new Gaze(this, 21761u, invertLookAt: false));
             ActivatePersistentComponent(new StackWithCastComponent(this, 21760u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }

@@ -163,7 +163,7 @@ internal sealed class SettingsDrawer
     internal static float GrownHeight(float fullHeight, float progress)
         => MathF.Max(1f, MathF.Floor(fullHeight * UiAnim.EaseOutBack(progress, 0.9f)));
 
-    public void Draw(IRotationUiSession session, OverlayLayout layout, LoadedRotation? rotation = null)
+    public void Draw(IRotationUiSession session, OverlayLayout layout, bool capsuleVisible, LoadedRotation? rotation = null)
     {
         if (!ReferenceEquals(session, _lastSession))
         {
@@ -173,7 +173,7 @@ internal sealed class SettingsDrawer
         }
 
         // 胶囊被隐藏时面板没有可贴的地方，直接收起。
-        if (!layout.CapsuleVisible)
+        if (!capsuleVisible)
         {
             _open = false;
             _progress = 0f;

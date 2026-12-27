@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a13arkangels",
+  "title": "A13ArkAngels",
+  "contentId": 1015,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A13ArkAngels (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": []
+        }
+      ]
+    }
+  }
+}

@@ -8,7 +8,7 @@ using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 namespace AEAssist.ACR.SamuraiAI;
 
 /// <summary>武士纯优先级决策：维护跨帧时间轴、单帧切片与 GCD 前瞻缓存，并路由至分层规则表。</summary>
-internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
+internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func<IGameLogHost?>? logProvider = null)
 {
     internal const long EnpiPullLeadMs = 500;
     internal const long MeikyoGraceMs = 1_500;
@@ -18,6 +18,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     private const long HiganbanaBurstRefreshMs = 8_000;
     private const long HiganbanaMedicatedBurstRefreshMs = 10_000;
     internal const long HiganbanaMinHorizonMs = 24_000;
+    private const long IaijutsuSkipLogPeriodMs = 5_000;
 
     internal static readonly uint[] MeikyoFinisherIds =
     [
@@ -65,6 +66,9 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<EntitySnapshot, (int CircleHits, int GokenHits)> _aoeHitsMemo;
     private GcdForecastMemo _gcdForecastMemo;
+    private long _stationaryIaijutsuSkipCycle = long.MinValue;
+    private int _stationaryIaijutsuSkipStreak;
+    private long _lastIaijutsuSkipLogAtMs = long.MinValue;
 
     /// <summary>重置跨帧时间轴、读条追踪与单帧缓存。</summary>
     public void Reset()
@@ -75,6 +79,9 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         _raidMemo.Reset();
         _aoeHitsMemo.Reset();
         _gcdForecastMemo.Reset();
+        _stationaryIaijutsuSkipCycle = long.MinValue;
+        _stationaryIaijutsuSkipStreak = 0;
+        _lastIaijutsuSkipLogAtMs = long.MinValue;
     }
 
     /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入与自身爆发节拍追踪。</summary>
@@ -117,6 +124,12 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
         var plan = EvaluatePositionalPlan(frame, context);
+        return ResolveDesiredPositional(frame, in plan);
+    }
+
+    /// <summary>从已构建的身位计划解析兼容旧事实面与独立模式的期望身位方向。</summary>
+    internal static byte ResolveDesiredPositional(ICombatFrame frame, in MeleePositionalPlan plan)
+    {
         if (plan.TrueNorthBuffActive)
             return JobActionPositional.None;
 
@@ -159,7 +172,10 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         if (!withinMelee)
             planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
 
-        var isAoePack = !frame.AoeDisabled && (circleHits >= 3 || (gokenHits >= 3 && BitOperations.PopCount((uint)gauge.Sen) >= 2));
+        var isAoePack = !frame.AoeDisabled
+            && (circleHits >= 3
+                || (gokenHits >= 3 && BitOperations.PopCount((uint)gauge.Sen) >= 2)
+                || (!withinMelee && FrameQuery.CountNearTarget(frame, GokenRadius) >= 3));
         if (isAoePack)
             return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
 
@@ -211,16 +227,16 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         var count = 0;
         var castBeforeNext = false;
 
-        // 若近战可达且非明镜在途，先用现有受限前瞻对齐首拍（确保与实际选招 100% 同步）。
-        var constrainedPrimaryId = 0u;
+        // 若近战可达且非明镜在途，用纯意图前瞻（忽略 IsMoving）对齐首拍，避免走位微步导致居合/斩浪与身位技 60Hz 振荡及误交真北。
+        var unconstrainedPrimaryId = 0u;
         if (withinMelee && !isMeikyoPending)
         {
-            var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
+            var predicted = ForecastGcd(frame, GcdEvalMode.ForecastUnconstrained, context, out _);
             if (predicted.Outcome == ResolverOutcome.Execute
                 && predicted.Intent.Kind == ActionKind.Gcd
                 && FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } rid)
             {
-                constrainedPrimaryId = rid;
+                unconstrainedPrimaryId = rid;
             }
         }
 
@@ -243,9 +259,37 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
                 baseStepFlags |= MeleePositionalStepFlags.WeaveCongested;
             castBeforeNext = false;
 
-            if (i == 0 && constrainedPrimaryId != 0u)
+            if (i == 0 && unconstrainedPrimaryId != 0u)
             {
-                var constrainedPos = JobActionPositional.Of(constrainedPrimaryId);
+                if (IsCastGcdAction(unconstrainedPrimaryId))
+                {
+                    steps[count++] = CreateCastGcdStep(stepEta);
+                    if (unconstrainedPrimaryId == OgiNamikiri.CanonicalId)
+                    {
+                        ogiReady = false;
+                        kaeshi = SamuraiKaeshi.Namikiri;
+                    }
+                    else if (unconstrainedPrimaryId == Higanbana.CanonicalId)
+                    {
+                        sen = SamuraiSen.None;
+                        hasHiganbana = true;
+                        castBeforeNext = true;
+                        if (meikyoStacks == 0 && meikyoImminentAfterReset && lastCombo == 0)
+                        {
+                            meikyoStacks = 3;
+                            meikyoImminentAfterReset = false;
+                        }
+                    }
+                    else
+                    {
+                        sen = SamuraiSen.None;
+                        kaeshiSetsugekkaReady = level >= TsubameGaeshiLevel;
+                        castBeforeNext = !kaeshiSetsugekkaReady;
+                    }
+                    continue;
+                }
+
+                var constrainedPos = JobActionPositional.Of(unconstrainedPrimaryId);
                 if (constrainedPos is JobActionPositional.Rear or JobActionPositional.Flank)
                 {
                     var canReorderNow = meikyoStacks > 0
@@ -308,7 +352,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 
             if (ogiReady && fugetsuMs > 0 && fukaMs > 0)
             {
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                steps[count++] = CreateCastGcdStep(stepEta);
                 ogiReady = false;
                 kaeshi = SamuraiKaeshi.Namikiri;
                 continue;
@@ -317,7 +361,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
             var senCount = BitOperations.PopCount((uint)sen);
             if (senCount >= 3 && level >= MidareSetsugekkaLevel)
             {
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                steps[count++] = CreateCastGcdStep(stepEta);
                 sen = SamuraiSen.None;
                 kaeshiSetsugekkaReady = level >= TsubameGaeshiLevel;
                 castBeforeNext = !kaeshiSetsugekkaReady;
@@ -326,7 +370,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 
             if (senCount == 1 && !hasHiganbana && fugetsuMs > 0 && fukaMs > 0 && level >= HiganbanaLevel)
             {
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                steps[count++] = CreateCastGcdStep(stepEta);
                 sen = SamuraiSen.None;
                 hasHiganbana = true;
                 castBeforeNext = true;
@@ -601,7 +645,79 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         }
 
         var ctx = CreateContext(frame, context, level, mode, isOgcd: false, aimedAt);
-        return SamuraiGcdRules.Evaluate(in ctx, out matchedRuleId);
+        var result = SamuraiGcdRules.Evaluate(in ctx, out matchedRuleId);
+        if (mode == GcdEvalMode.Execute && result.Outcome == ResolverOutcome.Execute)
+            ObserveStationaryIaijutsuSkip(in ctx, result.Intent.ActionKey);
+        return result;
+    }
+
+    // 构造读条 GCD（居合术/奥义斩浪）前瞻步骤并标记 IsCastGcd，避免宿主将其当作普通瞬发垫步抢跑或提前织入真北。
+    private static MeleePositionalStep CreateCastGcdStep(int stepEta) =>
+        new(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.IsCastGcd);
+
+    private static bool IsCastGcdAction(uint actionId) =>
+        actionId == Higanbana.CanonicalId
+        || actionId == TenkaGoken.CanonicalId
+        || actionId == MidareSetsugekka.CanonicalId
+        || actionId == TendoGoken.CanonicalId
+        || actionId == TendoSetsugekka.CanonicalId
+        || actionId == OgiNamikiri.CanonicalId;
+
+    private static bool IsIaijutsuOrKaeshiOrOgiKey(ActionCatalogKey key) =>
+        key == Higanbana.Key
+        || key == TenkaGoken.Key
+        || key == TendoGoken.Key
+        || key == MidareSetsugekka.Key
+        || key == TendoSetsugekka.Key
+        || key == KaeshiGoken.Key
+        || key == TendoKaeshiGoken.Key
+        || key == KaeshiSetsugekka.Key
+        || key == TendoKaeshiSetsugekka.Key
+        || key == OgiNamikiri.Key
+        || key == KaeshiNamikiri.Key;
+
+    private void ObserveStationaryIaijutsuSkip(in SamuraiContext ctx, ActionCatalogKey chosenKey)
+    {
+        var frame = ctx.Frame;
+        var eligibleTwoSenAoe = ctx.SenCount == 2 && ctx.UseAoeIaijutsu;
+        var eligibleThreeSenSt = ctx.SenCount == 3 && ctx.MeleeReach && ctx.HasFugetsu;
+        if (IsIaijutsuOrKaeshiOrOgiKey(chosenKey)
+            || (!eligibleTwoSenAoe && !eligibleThreeSenSt)
+            || ctx.HasAnyKaeshiReady
+            || frame.Player.IsMoving == true
+            || frame.Encounter.InCombat != true)
+        {
+            _stationaryIaijutsuSkipStreak = 0;
+            _stationaryIaijutsuSkipCycle = long.MinValue;
+            return;
+        }
+
+        var cycle = frame.ExecutionWindow.GcdCycle;
+        if (cycle != _stationaryIaijutsuSkipCycle)
+        {
+            _stationaryIaijutsuSkipCycle = cycle;
+            _stationaryIaijutsuSkipStreak++;
+        }
+
+        if (_stationaryIaijutsuSkipStreak < 2)
+            return;
+
+        var nowMs = frame.Header.SampledAtMs;
+        if (_lastIaijutsuSkipLogAtMs != long.MinValue
+            && nowMs >= _lastIaijutsuSkipLogAtMs
+            && nowMs - _lastIaijutsuSkipLogAtMs < IaijutsuSkipLogPeriodMs)
+        {
+            return;
+        }
+
+        var log = logProvider?.Invoke();
+        if (log is null)
+            return;
+
+        _lastIaijutsuSkipLogAtMs = nowMs;
+        var maxCastText = frame.WorldHints.MaxCastTimeMs is { } maxCast ? maxCast.ToString() : "null";
+        log.Warning(
+            $"iaijutsu_skip streak={_stationaryIaijutsuSkipStreak} chosen={chosenKey.Value} sen={ctx.SenCount} tendo={ctx.HasTendo} cannotCast={ctx.CannotCastIaijutsu} holdCasts={frame.HoldCasts} isMoving={frame.Player.IsMoving == true} maxCastMs={maxCastText} tendoReady={Ready(frame, TendoGoken)} gokenReady={Ready(frame, TenkaGoken)} midareReady={Ready(frame, MidareSetsugekka)} tendoMidareReady={Ready(frame, TendoSetsugekka)} gokenHits={ctx.GokenHits}");
     }
 
     private SamuraiContext CreateContext(

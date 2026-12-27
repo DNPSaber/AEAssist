@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c031nketuduke",
+  "title": "C031NKetuduke",
+  "contentId": 979,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 102200,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C031NKetuduke (Draft)",
+          "expectedDurationMs": 102200,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 7000,
+              "actionId": 35542,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 17000,
+              "actionId": 35540,
+              "name": "Action 35540",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 22000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4100,
+              "impactOffsetMs": 4100,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 26100,
+              "actionId": 35496,
+              "name": "Action 35496",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 34500,
+              "actionId": 35505,
+              "name": "Action 35505",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 40600,
+              "actionId": 35517,
+              "name": "Action 35517",
+              "castMs": 4200,
+              "impactOffsetMs": 4200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 49800,
+              "actionId": 35536,
+              "name": "Action 35536",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 52000,
+              "actionId": 35508,
+              "name": "Action 35508",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 59200,
+              "actionId": 35515,
+              "name": "Action 35515",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 61400,
+              "actionId": 35512,
+              "name": "Action 35512",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 68600,
+              "actionId": 35524,
+              "name": "Action 35524",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 74200,
+              "actionId": 35496,
+              "name": "Action 35496",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 77400,
+              "actionId": 35527,
+              "name": "Action 35527",
+              "castMs": 4200,
+              "impactOffsetMs": 4200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 84700,
+              "actionId": 35520,
+              "name": "Action 35520",
+              "castMs": 4200,
+              "impactOffsetMs": 4200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 89800,
+              "actionId": 35496,
+              "name": "Action 35496",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 94200,
+              "actionId": 35503,
+              "name": "Bubbles",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

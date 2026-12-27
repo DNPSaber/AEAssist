@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "t07doomtrain",
+  "title": "T07Doomtrain",
+  "contentId": 1076,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 30900,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "T07Doomtrain (Draft)",
+          "expectedDurationMs": 30900,
+          "windows": [
+            {
+              "offsetMs": 9200,
+              "durationMs": 3700,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 17900,
+              "durationMs": 1000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4200,
+              "actionId": 45638,
+              "name": "Mechanic",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 23900,
+              "actionId": 47527,
+              "name": "Mechanic",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

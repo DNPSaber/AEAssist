@@ -16,6 +16,7 @@
 - **日志信号**：对照 `enc.event`（`CastStarted`）的 `castX`/`castZ`/`castRot`/`castType`/`effectRange`/`xAxis`/`omenId`/`targetArea`，与脚本发射参数或 `CastFinished` 实际结束时刻不一致。
 - **核查不变量**：形状、半径/半宽、原点来源须与 Lumina 一致；预测倒计时在真实 `OnCastStarted` 到达后必须重同步。
 - **易踩陷阱**　长条的 `effectRange` 是长度，侧移距离看 `xAxis` 的一半。头标的事件主体可能是被点名队员，定向扇形应从施法者指向该队员。
+- **同心圈复核**　对整组共用起手圆心的机制，分别按效果先到和读条结束先到重放。结算事件可能携带接近原点的位置，推进波次时保留起手圆心。新一轮仍读取自己的起手位置，避免全局排除合法的零坐标。见 `TangataConcentricTests`。
 
 ### 1.3 场地边界 / 空洞失配
 - **现象特征**：贴边或跨平台时求解器把玩家引向虚空或误判场地外。
@@ -62,6 +63,11 @@
 - **易踩陷阱**：本地 `Output/<Config>/Duties/` 存在时会优先于源码目录被 `RuntimePathLayout` 解析；仅改 `data/duties/` 未重跑 staging/构建会导致新脚本在真机静默不生效。
 - **核查不变量**：真机出现 `scriptState=None` 时第一步核对 `Output/<Config>/Duties/`（及 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\`）与 `data/duties/` 是否同步；`EncounterHost` 在目录缺失、首次加载、副本未收录与 `HasCustomScript=true` 但脚本文件缺失时必须输出明确诊断日志（并将缺文件态置为 `Failed` 而非静默 `None`）。
 
+### 1.11 矩形提前结束或半场随事件顺序翻转
+- **现象特征**　矩形向后延伸的长度随战斗时间增长，或同波事件换个顺序后安全侧互换。
+- **日志信号**　矩形的 `StartSec` 为 0，`Param3` 却与结算秒数相同。同波施法者本体位于同侧，技能落点分布在中线两侧。
+- **核查不变量**　用非零战斗时间核对 `HazardSpec.Rect` 的起止时间和反向长度。区分决定半场的施法者位置与每个圆的落点，正序、反序和缺失施法者坐标分别验证。见 `DutyRectangleSnapshotTests`。
+
 ---
 
 ## 层 2–3：目标构造、纯库几何与多波求解层
@@ -90,6 +96,11 @@
   - `CoarseSippPlanner.Search` 与 L2 验收须**硬拒绝** `arrivedAfterEarliestThreat`（不可仅靠软罚分）。
   - `CoarseSippPlanner` 在当前节点处于危险格（`IntervalId == 255`）时禁止原地等待危险结束（`maxDepart <= cur.ArrivalTimeSec + 0.05f`）。
   - L2 在 `alreadyMissedSnapshot` 时不得接受起点 `Wait` 计划，应交由 `ComputeEmergencyEscapePoint` 立即移动，并检查应急迟滞是否锁死在微小死区。
+
+### 2.5 贴墙圆的撤离终点仍在圈内
+- **现象特征**　角色身处静态圆内，径向出口受边界限制，最后几帧的指引转回圈内。
+- **日志信号**　当前帧已进入快照缓冲，预计到达时间不早于 `EndSec`，目标到圆心的距离小于半径。
+- **核查不变量**　分开核对当前圆的几何出口与抵达时的危险。常规投影受阻时，侧向出口按跑速检查后续危险。保留限时分摊、移动圆和全场无解时的原有决策。用 `WallCircleEscapeRegressionTests` 和 `WallCircleDispatchTests` 复核。
 
 ---
 

@@ -3,7 +3,7 @@ using Dalamud.Plugin.Services;
 
 namespace AEAssist4;
 
-// Dalamud 标准插件入口：通过构造注入接收 20 项 Dalamud 服务（禁止 [PluginService]），直接初始化 Core 宿主并管理生命周期。
+// Dalamud 标准插件入口：通过构造注入接收 21 项 Dalamud 服务（禁止 [PluginService]），直接初始化 Core 宿主并管理生命周期。
 public sealed class Plugin : IDalamudPlugin
 {
     private readonly IDisposable _coreEntry;
@@ -28,7 +28,8 @@ public sealed class Plugin : IDalamudPlugin
         IKeyState keyState,
         IGameInteropProvider gameInteropProvider,
         IDutyState dutyState,
-        IDtrBar dtrBar)
+        IDtrBar dtrBar,
+        IGameConfig gameConfig)
     {
         _coreEntry = CoreEntry.Initialize(
             pluginInterface,
@@ -50,7 +51,8 @@ public sealed class Plugin : IDalamudPlugin
             keyState,
             gameInteropProvider,
             dutyState,
-            dtrBar);
+            dtrBar,
+            gameConfig);
     }
 
     public void Dispose()

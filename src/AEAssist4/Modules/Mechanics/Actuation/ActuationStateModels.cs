@@ -78,8 +78,10 @@ internal struct SprintSessionState
     public bool PrevWantSprint;
     /// <summary>最近一次下发的冲刺预约请求。</summary>
     public SprintScheduleRequest? LastRequest;
-    /// <summary>无有限 TTI 的输出优化冲刺候选连续持续起点时间戳（毫秒；0 表示未处于候选防抖期）。</summary>
+    /// <summary>输出优化冲刺候选连续持续起点时间戳（毫秒；0 表示未处于候选防抖期）。</summary>
     public long UptimeCandidateSinceMs;
+    /// <summary>输出优化冲刺候选启动防抖时的目标落点（用于检测目标点跳变 >= 2y 时重置稳定计时）。</summary>
+    public Vector2 UptimeCandidateAnchorXZ;
 
     /// <summary>清空冲刺会话状态。</summary>
     public void Reset()
@@ -89,6 +91,7 @@ internal struct SprintSessionState
         PrevWantSprint = false;
         LastRequest = null;
         UptimeCandidateSinceMs = 0L;
+        UptimeCandidateAnchorXZ = Vector2.Zero;
     }
 }
 

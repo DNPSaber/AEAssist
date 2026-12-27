@@ -35,6 +35,13 @@ public sealed class BaitAwayComponent : EncounterComponent
     private readonly uint[] _protectObstacleDataIds;
     private readonly uint[] _skipCoveredByActionIds;
     private readonly float _skipCoveringRadiusYalms;
+    private readonly uint[] _iconIds;
+    private readonly bool _centerAtTarget;
+    private readonly PartyBitMask _forbiddenPlayers;
+    private readonly Vector2 _offset;
+    private readonly float? _customRotationRad;
+    private readonly int _maxCasts;
+    private readonly bool _expandBaitCone;
 
     /// <summary>构造引导远离组件。</summary>
     public BaitAwayComponent(
@@ -49,7 +56,14 @@ public sealed class BaitAwayComponent : EncounterComponent
         uint[]? protectObstacleDataIds = null,
         uint[]? skipCoveredByActionIds = null,
         float skipCoveringRadiusYalms = 5f,
-        float defaultDurationSec = 5f)
+        float defaultDurationSec = 5f,
+        bool centerAtTarget = false,
+        PartyBitMask forbiddenPlayers = default,
+        Vector2 offset = default,
+        float? customRotationRad = null,
+        int maxCasts = MaxBaits,
+        uint[]? iconIds = null,
+        bool expandBaitCone = false)
         : base(module)
     {
         Shape = shape;
@@ -57,12 +71,19 @@ public sealed class BaitAwayComponent : EncounterComponent
         Param2 = MathF.Max(0f, param2);
         ActionId = actionId;
         IconId = iconId;
+        _iconIds = iconIds ?? [];
         TetherId = tetherId;
         IsTankBuster = isTankBuster;
         _protectObstacleDataIds = protectObstacleDataIds ?? [];
         _skipCoveredByActionIds = skipCoveredByActionIds ?? [];
         _skipCoveringRadiusYalms = skipCoveringRadiusYalms;
         DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
+        _centerAtTarget = centerAtTarget;
+        _forbiddenPlayers = forbiddenPlayers;
+        _offset = offset;
+        _customRotationRad = customRotationRad;
+        _maxCasts = Math.Clamp(maxCasts, 1, MaxBaits);
+        _expandBaitCone = expandBaitCone;
     }
 
     /// <summary>引导形状。</summary>
@@ -98,8 +119,27 @@ public sealed class BaitAwayComponent : EncounterComponent
             sink.RegisterOwnedActionId(ActionId);
         if (IconId != 0u)
             sink.RegisterOwnedHeadmarkerId(IconId);
+        for (var i = 0; i < _iconIds.Length; i++)
+        {
+            if (_iconIds[i] != 0u)
+                sink.RegisterOwnedHeadmarkerId(_iconIds[i]);
+        }
         if (TetherId != 0u)
             sink.RegisterOwnedTetherId(TetherId);
+    }
+
+    private bool MatchesIcon(uint iconId)
+    {
+        if (iconId == 0u)
+            return false;
+        if (IconId != 0u && IconId == iconId)
+            return true;
+        for (var i = 0; i < _iconIds.Length; i++)
+        {
+            if (_iconIds[i] == iconId)
+                return true;
+        }
+        return false;
     }
 
     /// <inheritdoc />
@@ -153,7 +193,7 @@ public sealed class BaitAwayComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
     {
-        if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
+        if (!MatchesIcon(iconId) || targetEntityId == 0UL)
             return;
 
         // Headmarker 事件的 ActorObjectId 常是被点名队员而非 Boss，绝不把被点名队员记为施法者。
@@ -275,10 +315,13 @@ public sealed class BaitAwayComponent : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         var selfId = world.Player.EntityId;
-        var primaryTriggerId = ActionId != 0u ? ActionId : (IconId != 0u ? IconId : TetherId);
-        for (var i = 0; i < _count; i++)
+        var primaryTriggerId = ActionId != 0u ? ActionId : (IconId != 0u ? IconId : (_iconIds.Length > 0 ? _iconIds[0] : TetherId));
+        var limit = Math.Min(_count, _maxCasts);
+        for (var i = 0; i < limit; i++)
         {
             ref readonly var b = ref _baits[i];
+            if (world.TryFindPartySlot(b.TargetId, out var tgtSlot) && _forbiddenPlayers.Has(tgtSlot))
+                continue;
             if (b.SourceId != 0UL
                 && b.SourceId != b.TargetId
                 && world.TryFindActor(b.SourceId, out var boundSrc)
@@ -289,11 +332,13 @@ public sealed class BaitAwayComponent : EncounterComponent
 
             if (IsTankBuster)
             {
+                var tbMask = world.TryFindPartySlot(b.TargetId, out var tbSlot) ? PartyBitMask.FromSlot(tbSlot) : PartyBitMask.Empty;
                 sink.SubmitCombatHint(new CombatHintSpec
                 {
                     Kind = CombatHintKind.TankBuster,
                     SourceEntityId = b.SourceId,
                     TargetEntityId = b.TargetId,
+                    TargetPartyMask = tbMask,
                     ActionOrStatusId = primaryTriggerId,
                     TriggerAtSec = b.EndSec,
                     Severity = 4,
@@ -326,8 +371,18 @@ public sealed class BaitAwayComponent : EncounterComponent
             if (Shape == HazardShape.Circle)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
-                    target.PosXZ, Param1, startSec, b.EndSec,
+                    target.PosXZ + _offset, Param1, startSec, b.EndSec,
                     certainty, b.TargetId, id, dangerWeight: 2f, actionId: ActionId));
+            }
+            else if (_centerAtTarget)
+            {
+                var facing = _customRotationRad ?? target.FacingRad;
+                var halfAngle = _expandBaitCone && Shape == HazardShape.Cone ? MathF.Min(MathF.PI, Param2 + 0.08f) : Param2;
+                var origin = target.PosXZ + _offset;
+                var spec = Shape == HazardShape.Rect
+                    ? HazardSpec.Rect(origin, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId)
+                    : HazardSpec.Cone(origin, facing, Param1, halfAngle, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId);
+                sink.SubmitHazard(in spec);
             }
             else
             {
@@ -359,11 +414,13 @@ public sealed class BaitAwayComponent : EncounterComponent
                     continue;
                 }
 
-                var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
+                var facing = _customRotationRad ?? MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
+                var halfAngle = _expandBaitCone && Shape == HazardShape.Cone ? MathF.Min(MathF.PI, Param2 + 0.08f) : Param2;
+                var origin = src.PosXZ + _offset;
                 var directionalId = id ^ unchecked((uint)src.EntityId);
                 var spec = Shape == HazardShape.Rect
-                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId)
-                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId);
+                    ? HazardSpec.Rect(origin, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId)
+                    : HazardSpec.Cone(origin, facing, Param1, halfAngle, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId);
                 sink.SubmitHazard(in spec);
             }
         }

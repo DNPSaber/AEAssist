@@ -107,6 +107,8 @@ public interface IMemApiAction
     BattleCastRead? ReadCurrentCast() => CurrentCastingActionId() is var id and > 0 ? new BattleCastRead(id, 1, 0, false) : null;
     /// <summary>为仍匹配的本地玩家撤掉动作队列、取消当前读条并关闭自动攻击。来源不可用时跳过对应步骤。</summary>
     void SuppressCombatActions(ulong expectedPlayerId) { }
+    /// <summary>Clear the action queue and stop auto-attacks without interrupting the current cast.</summary>
+    void SuppressPendingCombatActions(ulong expectedPlayerId) => SuppressAutoAttack(expectedPlayerId);
     /// <summary>为仍匹配的本地玩家关闭自动攻击（不取消读条、不清空队列）。来源不可用时跳过。</summary>
     void SuppressAutoAttack(ulong expectedPlayerId) { }
     /// <summary>为仍匹配的本地玩家取消当前读条并清掉原生待发队列（不关闭自动攻击，忽略坐骑与任务道具读条）。实际触发取消时返回 true。</summary>

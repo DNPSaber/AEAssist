@@ -36,7 +36,6 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         b.SimpleAoe(4197u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(4193u, HazardShape.Cone, 34.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(4192u, HazardShape.Cone, 34.8f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4190u, HazardShape.Cone, 11.8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 4205u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 4198u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
@@ -58,5 +57,6 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 6f, actionId: 4223u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new TowerComponent(this, 4215u, defaultRadiusYalms: 2f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
         ActivatePersistentComponent(new Gaze(this, 4201u, invertLookAt: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4190u, HazardShape.Cone, 11.8f, 0.785f, originAtTarget: false));
     }
 }

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "duel5menenius",
+  "title": "Duel5Menenius",
+  "contentId": 778,
+  "patch": "Shadowbringers",
+  "schedule": {
+    "lengthMs": 71500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Duel5Menenius (Draft)",
+          "expectedDurationMs": 71500,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 23901,
+              "name": "Turret Crossfire",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 23887,
+              "name": "Place Mine",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 7000,
+              "actionId": 23892,
+              "name": "Detonate Mines",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 11000,
+              "actionId": 23875,
+              "name": "Gigatempest",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 16000,
+              "actionId": 23899,
+              "name": "Place Forced March",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 19000,
+              "actionId": 23880,
+              "name": "Ruination",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 23000,
+              "actionId": 23900,
+              "name": "Tankbuster",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 29000,
+              "actionId": 23896,
+              "name": "Chasing AOE",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 34000,
+              "actionId": 23894,
+              "name": "Place Acceleration Bomb",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 37000,
+              "actionId": 23893,
+              "name": "Move",
+              "castMs": 4500,
+              "impactOffsetMs": 4500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 41500,
+              "actionId": 23904,
+              "name": "Enrage",
+              "castMs": 25000,
+              "impactOffsetMs": 25000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

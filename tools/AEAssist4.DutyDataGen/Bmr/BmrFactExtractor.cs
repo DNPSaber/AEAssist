@@ -42,13 +42,14 @@ internal static class BmrFactExtractor
     /// <summary>从 BMR Modules 目录提取全部 CFC 与 Foray 模块的规范化事实。</summary>
     public static (List<BmrBossFact> Cfc, List<BmrBossFact> Foray) ExtractCfcAndForayFacts(string modulesRoot)
     {
-        var (entries, _) = BmrAstParser.IndexDirectory(modulesRoot);
+        var (entries, nsIndexes) = BmrAstParser.IndexDirectory(modulesRoot);
         var cfc = new List<BmrBossFact>();
         var foray = new List<BmrBossFact>();
 
         foreach (var entry in entries)
         {
-            var fact = ExtractModuleFact(modulesRoot, entry);
+            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var fact = ExtractModuleFact(modulesRoot, entry with { Index = effectiveIndex });
             if (fact is null || fact.CfcId == 0u)
                 continue;
 
@@ -92,7 +93,8 @@ internal static class BmrFactExtractor
         var results = new List<BmrBossFact>();
         foreach (var entry in entries)
         {
-            var fact = ExtractModuleFact(string.Empty, entry);
+            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var fact = ExtractModuleFact(string.Empty, entry with { Index = effectiveIndex });
             if (fact is null)
                 continue;
             fact.DutyKey = dutyKey;
@@ -188,21 +190,31 @@ internal static class BmrFactExtractor
                 arenaSpec.IsDynamic)
         };
 
-        // Locate states class and active components.
+        // Locate states class (walking StateMachineBuilder inheritance hierarchy) and active components.
         statesTypeName ??= $"{fact.BossClassName}States";
         var activeCompNames = new List<string>();
         if (index.Classes.TryGetValue(statesTypeName, out var statesCls))
         {
-            ExtractSecondaryBossOids(statesCls, index, fact);
-            foreach (var inv in statesCls.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            var visitedStates = new HashSet<string>(StringComparer.Ordinal);
+            ClassDeclarationSyntax? curStates = statesCls;
+            while (curStates is not null && visitedStates.Add(curStates.Identifier.ValueText))
             {
-                if (inv.Expression is MemberAccessExpressionSyntax ma
-                    && ma.Name is GenericNameSyntax gn
-                    && gn.Identifier.ValueText is "ActivateOnEnter" or "ActivateOnEnterOr" or "ActivateOnEnterIf"
-                    && gn.TypeArgumentList.Arguments.Count > 0)
+                ExtractSecondaryBossOids(curStates, index, fact);
+                foreach (var inv in curStates.DescendantNodes().OfType<InvocationExpressionSyntax>())
                 {
-                    activeCompNames.Add(BmrAstParser.LastSegment(gn.TypeArgumentList.Arguments[0].ToString()));
+                    if (inv.Expression is MemberAccessExpressionSyntax ma
+                        && ma.Name is GenericNameSyntax gn
+                        && gn.Identifier.ValueText is "ActivateOnEnter" or "ActivateOnEnterOr" or "ActivateOnEnterIf"
+                        && gn.TypeArgumentList.Arguments.Count > 0)
+                    {
+                        activeCompNames.Add(BmrAstParser.LastSegment(gn.TypeArgumentList.Arguments[0].ToString()));
+                    }
                 }
+                var sb = curStates.BaseList?.Types.FirstOrDefault();
+                var sbName = sb is null ? string.Empty : BmrAstParser.StripGenericArgs(BmrAstParser.LastSegment(sb.Type.ToString()));
+                if (string.IsNullOrEmpty(sbName) || sbName == "StateMachineBuilder")
+                    break;
+                curStates = index.Classes.GetValueOrDefault(sbName);
             }
         }
         else
@@ -443,18 +455,13 @@ internal static class BmrFactExtractor
     private static void ExtractComponentFacts(ClassDeclarationSyntax cls, BmrAstParser.NamespaceIndex index, BmrBossFact fact)
     {
         var compName = cls.Identifier.ValueText;
-        var baseType = cls.BaseList?.Types.FirstOrDefault();
-        if (baseType is null)
+        var (baseName, args, paramBindings) = BmrAstParser.ResolveComponentBase(cls, index);
+        if (string.IsNullOrEmpty(baseName))
             return;
 
-        var baseName = BmrAstParser.StripGenericArgs(BmrAstParser.LastSegment(baseType.Type.ToString()));
-        ArgumentListSyntax? args = baseType is PrimaryConstructorBaseTypeSyntax pbt
-            ? pbt.ArgumentList
-            : cls.Members.OfType<ConstructorDeclarationSyntax>()
-                .FirstOrDefault(c => c.Initializer?.IsKind(SyntaxKind.BaseConstructorInitializer) == true)
-                ?.Initializer?.ArgumentList;
-
         var a = args?.Arguments;
+
+        ExpressionSyntax? Bind(ExpressionSyntax? e) => BmrAstParser.SubstituteParam(e, paramBindings);
 
         ExpressionSyntax? Arg(int idx, params string[] names)
         {
@@ -467,11 +474,11 @@ internal static class BmrFactExtractor
                     foreach (var target in names)
                     {
                         if (string.Equals(n, target, StringComparison.OrdinalIgnoreCase))
-                            return item.Expression;
+                            return Bind(item.Expression);
                     }
                 }
             }
-            return idx < a.Value.Count && a.Value[idx].NameColon is null ? a.Value[idx].Expression : null;
+            return idx < a.Value.Count && a.Value[idx].NameColon is null ? Bind(a.Value[idx].Expression) : null;
         }
 
         uint[] Aids(int idx, params string[] names)
@@ -742,8 +749,22 @@ internal static class BmrFactExtractor
 
     private static void ExtractStayMoveFact(ClassDeclarationSyntax cls, BmrAstParser.NamespaceIndex index, BmrBossFact fact, string compName)
     {
-        if (!index.Enums.TryGetValue("SID", out var sidEnum))
+        var dedup = ExtractStayMovePairs(cls, index);
+        if (dedup.Length == 0)
             return;
+
+        fact.KinematicsStatusFacts.Add(new FactKinematicsStatus(
+            "StayMove",
+            dedup.Select(d => d.StatusId).ToArray(),
+            dedup.Select(d => d.Role).ToArray(),
+            compName));
+    }
+
+    /// <summary>从 BMR StayMove 子类提取每个 SID 到 Requirement.Stay / Stay2 / Move 语义角色的精确映射。</summary>
+    internal static (uint StatusId, StayMoveRole Role)[] ExtractStayMovePairs(ClassDeclarationSyntax cls, BmrAstParser.NamespaceIndex index)
+    {
+        if (!index.Enums.TryGetValue("SID", out var sidEnum))
+            return [];
 
         var pairs = new List<(uint Sid, StayMoveRole Role)>();
         var onGain = cls.Members.OfType<MethodDeclarationSyntax>()
@@ -780,25 +801,17 @@ internal static class BmrFactExtractor
         {
             var fallbackSids = CollectSids(cls, index);
             if (fallbackSids.Length == 0)
-                return;
+                return [];
             var wholeRole = DetectStayMoveRole(cls.ToString());
             foreach (var s in fallbackSids)
                 pairs.Add((s, wholeRole));
         }
 
-        var dedup = pairs
+        return pairs
             .Where(p => p.Sid != 0u)
             .GroupBy(p => p.Sid)
-            .Select(g => (Sid: g.Key, Role: g.Select(x => x.Role).FirstOrDefault(r => r != StayMoveRole.Unknown)))
+            .Select(g => (StatusId: g.Key, Role: g.Select(x => x.Role).FirstOrDefault(r => r != StayMoveRole.Unknown)))
             .ToArray();
-        if (dedup.Length == 0)
-            return;
-
-        fact.KinematicsStatusFacts.Add(new FactKinematicsStatus(
-            "StayMove",
-            dedup.Select(d => d.Sid).ToArray(),
-            dedup.Select(d => d.Role).ToArray(),
-            compName));
     }
 
     private static StayMoveRole DetectStayMoveRole(string text)

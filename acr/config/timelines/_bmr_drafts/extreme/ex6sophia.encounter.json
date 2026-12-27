@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex6sophia",
+  "title": "Ex6Sophia",
+  "contentId": 184,
+  "patch": "Heavensward",
+  "schedule": {
+    "lengthMs": 89900,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex6Sophia (Draft)",
+          "expectedDurationMs": 89900,
+          "windows": [
+            {
+              "offsetMs": 54500,
+              "durationMs": 1000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 70900,
+              "durationMs": 1000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 6596,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 6576,
+              "name": "Frontal cone",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 7000,
+              "actionId": 6572,
+              "name": "Donut",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 10000,
+              "actionId": 6574,
+              "name": "Circle",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 18200,
+              "actionId": 6570,
+              "name": "Repeat by copies",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 30500,
+              "actionId": 6570,
+              "name": "Action 6570",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 37600,
+              "actionId": 6590,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 46100,
+              "actionId": 6510,
+              "name": "Action 6510",
+              "castMs": 2700,
+              "impactOffsetMs": 2700,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 48800,
+              "actionId": 6510,
+              "name": "Action 6510",
+              "castMs": 2700,
+              "impactOffsetMs": 2700,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 51500,
+              "actionId": 6567,
+              "name": "Action 6567",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 58600,
+              "actionId": 6593,
+              "name": "Half room aoe",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 65200,
+              "actionId": 6510,
+              "name": "Action 6510",
+              "castMs": 2700,
+              "impactOffsetMs": 2700,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 67900,
+              "actionId": 6567,
+              "name": "Action 6567",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 74800,
+              "actionId": 6593,
+              "name": "Action 6593",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 80100,
+              "actionId": 6510,
+              "name": "Action 6510",
+              "castMs": 2700,
+              "impactOffsetMs": 2700,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 84900,
+              "actionId": 6570,
+              "name": "Action 6570",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

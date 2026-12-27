@@ -33,8 +33,26 @@ public readonly record struct MeleePositionalFeasibilityResult
     /// <summary>机制侧推荐的优先身位分支（0=无建议, 1=背, 2=侧；主身位受限且备选安全更优时推荐备选分支）。</summary>
     public byte RecommendedSide { get; init; }
 
-    /// <summary>目标是否为全向目标或背面近战弧完全落于场地不可行走区外的挂墙 Boss。</summary>
+    /// <summary>目标是否为全向目标或背面近战弧完全落于场地不可行走区外的真挂墙 Boss（不再包含仅背贴墙的普通场内 Boss）。</summary>
     public bool IsWallOrGeometricallyOmni { get; init; }
+
+    /// <summary>目标是否为真全向单位（<c>IsOmnidirectional</c>/3808 状态或中心在场地外的真挂墙 Boss，此时应抑制身位走位与真北）。</summary>
+    public bool IsTrulyOmnidirectional { get; init; }
+
+    /// <summary>非全向普通目标的背面是否被场地墙或不可行走地形封锁（此时应停止向背面绕墙，但绝不抑制真北与侧面走位）。</summary>
+    public bool IsRearWallBlocked { get; init; }
+
+    /// <summary>步行抵达主身位所需估算路径距离（雅尔姆；-1 表示不可达/被封锁，0 表示已在安全合法扇区或无身位要求）。</summary>
+    public float WalkDistanceToRequiredYalms { get; init; }
+
+    /// <summary>步行抵达首个前瞻身位步骤（如无身位填充后的 Step[1]）所需估算路径距离（雅尔姆；-1 表示不可达，0 表示已到位）。</summary>
+    public float WalkDistanceToHorizonRequiredYalms { get; init; }
+
+    /// <summary>步行抵达主身位时选出的最佳安全目标点 XZ（仅当 <see cref="HasBestSafePositionalPoint"/> 为 true 时有效）。</summary>
+    public Vector2 BestSafePositionalPointXZ { get; init; }
+
+    /// <summary>是否存在可用的最佳安全主身位落点。</summary>
+    public bool HasBestSafePositionalPoint { get; init; }
 
     /// <summary>
     /// 推荐的 ±135° 贴缝拐角侧（-1 = 目标左翼 LeftFlank `+127°/+143°` 侧，+1 = 目标右翼 RightFlank `-127°/-143°` 侧，0 = 中性）。
@@ -73,6 +91,7 @@ public readonly record struct MeleePositionalFeasibilityResult
     {
         TimeToReachRequiredMs = -1,
         TimeToReachAlternateMs = -1,
+        WalkDistanceToRequiredYalms = -1f,
         NextLockInMs = -1,
         HorizonNextPosStepIndex = -1,
         TimeToReachHorizonRequiredMs = -1,
@@ -136,6 +155,12 @@ public static class MeleePositionalFeasibilityEvaluator
                 RecommendedSide = JobActionPositional.None,
                 HorizonRecommendedSide = JobActionPositional.None,
                 IsWallOrGeometricallyOmni = true,
+                IsTrulyOmnidirectional = true,
+                IsRearWallBlocked = false,
+                WalkDistanceToRequiredYalms = 0f,
+                WalkDistanceToHorizonRequiredYalms = 0f,
+                BestSafePositionalPointXZ = playerPosXZ,
+                HasBestSafePositionalPoint = false,
                 BestCornerSign = normPreferredSign,
                 LeftCornerFeasible = true,
                 RightCornerFeasible = true,
@@ -158,9 +183,15 @@ public static class MeleePositionalFeasibilityEvaluator
         var radiusCount = BuildSampleRadii(playerPosXZ, bossPosXZ, hitbox, minSampleR, maxSampleR, radii);
         var radiiSlice = radii[..radiusCount];
 
-        // 1. 挂墙 / 几何全向检测：检查背面近战弧在 WalkableDomain 内是否存在任意可行走点。
+        // 1. 真挂墙 Boss vs 场内贴墙普通 Boss 分离检测：
+        //    仅当 Boss 中心明确位于有界场地之外（SignedDistanceInside <= -0.25y）且背面无可行走点时，才认定为几何挂墙全向 Boss；
+        //    普通场内 Boss 被拉到场边或走廊怪贴墙时仅标记 IsRearWallBlocked（禁止向背面撞墙，但绝不抑制真北或侧面走位）。
         var rearHasAnyWalkable = HasAnyWalkableInSector(in domain, bossPosXZ, bossFacingRad, radiiSlice, PositionalSectorMask.Rear, nowSec);
-        var isWallOrOmni = !rearHasAnyWalkable;
+        var bossCenterOutsideBoundedArena = !domain.Arena.IsUnbounded
+            && domain.Arena.SignedDistanceInside(bossPosXZ, applyPlayerInset: false) <= -0.25f;
+        var isTrulyOmni = bossCenterOutsideBoundedArena && !rearHasAnyWalkable;
+        var isRearWallBlocked = !rearHasAnyWalkable && !isTrulyOmni;
+        var isWallOrOmni = isTrulyOmni;
 
         // 2. 当前时刻安全扇区掩码（仅检查当前活跃威胁 + 硬约束 + 地形）。
         var safeNow = EvaluateSectorMaskAtTime(
@@ -229,19 +260,24 @@ public static class MeleePositionalFeasibilityEvaluator
         var reqSide = primary.HasPositional ? primary.RequiredSide : JobActionPositional.None;
         var altSide = primary.HasAlternate ? primary.AlternateSide : JobActionPositional.None;
 
+        var walkDistToReqYalms = 0f;
+        var bestSafePosPt = playerPosXZ;
+        var hasBestSafePosPt = false;
         var timeToReqMs = reqSide == JobActionPositional.None
             ? 0
             : ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
                 bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
-                playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, reqSide, out _, primaryDwellSec);
+                playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, reqSide,
+                out bestSafePosPt, out walkDistToReqYalms, out hasBestSafePosPt, normPreferredSign, primaryDwellSec);
 
         var timeToAltMs = altSide == JobActionPositional.None
             ? -1
             : ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
                 bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
-                playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, altSide, out _, primaryDwellSec);
+                playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, altSide,
+                out _, out _, out _, normPreferredSign, primaryDwellSec);
 
         var evalCornerSide = reqSide != JobActionPositional.None
             ? reqSide
@@ -256,10 +292,10 @@ public static class MeleePositionalFeasibilityEvaluator
             evalCornerSide, pairedOppositeSide, pairedOppositeSec, normPreferredSign,
             out var leftCornerFeasible, out var rightCornerFeasible);
 
-        // 5. 归因当前锁定原因：优先报告主身位受限原因，其次挂墙判定。
+        // 5. 归因当前锁定原因：优先报告主身位受限原因，其次贴墙/挂墙判定。
         var lockReason = PositionalLockReason.None;
         if (reqSide == JobActionPositional.Rear && (!safeAtNext.ContainsSide(JobActionPositional.Rear) || timeToReqMs < 0))
-            lockReason = rearLockAtNext != PositionalLockReason.None ? rearLockAtNext : (isWallOrOmni ? PositionalLockReason.ArenaWall : PositionalLockReason.ActiveHazard);
+            lockReason = rearLockAtNext != PositionalLockReason.None ? rearLockAtNext : ((isWallOrOmni || isRearWallBlocked) ? PositionalLockReason.ArenaWall : PositionalLockReason.ActiveHazard);
         else if (reqSide == JobActionPositional.Flank && (!safeAtNext.ContainsSide(JobActionPositional.Flank) || timeToReqMs < 0))
             lockReason = flankLockAtNext != PositionalLockReason.None ? flankLockAtNext : PositionalLockReason.ActiveHazard;
         else if (isWallOrOmni && reqSide == JobActionPositional.None)
@@ -269,6 +305,7 @@ public static class MeleePositionalFeasibilityEvaluator
         var recommendedSide = SelectRecommendedSide(in primary, safeAtNext, timeToReqMs, timeToAltMs);
         var timeToHorizonReqMs = timeToReqMs;
         var timeToHorizonAltMs = timeToAltMs;
+        var walkDistToHorizonReqYalms = walkDistToReqYalms;
         var horizonRecommendedSide = recommendedSide;
         if (horizonStepIdx > 0)
         {
@@ -280,13 +317,20 @@ public static class MeleePositionalFeasibilityEvaluator
             timeToHorizonReqMs = ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
                 bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
-                playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hReq, out _, PostLandingDwellSec);
+                playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hReq,
+                out var hBestPt, out walkDistToHorizonReqYalms, out var hHasBestPt, normPreferredSign, PostLandingDwellSec);
+            if (reqSide == JobActionPositional.None && horizonStepIdx == 1 && hHasBestPt)
+            {
+                bestSafePosPt = hBestPt;
+                hasBestSafePosPt = true;
+            }
             timeToHorizonAltMs = hAlt == JobActionPositional.None
                 ? -1
                 : ComputeTimeToReachSideMs(
                     in domain, activeHazards, futureHazards, in hardConstraints,
                     bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
-                    playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hAlt, out _, PostLandingDwellSec);
+                    playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hAlt,
+                    out _, out _, out _, normPreferredSign, PostLandingDwellSec);
             horizonRecommendedSide = SelectRecommendedSide(in hStep, safeAtHorizon, timeToHorizonReqMs, timeToHorizonAltMs);
         }
 
@@ -316,6 +360,12 @@ public static class MeleePositionalFeasibilityEvaluator
             RecommendedSide = recommendedSide,
             HorizonRecommendedSide = horizonRecommendedSide,
             IsWallOrGeometricallyOmni = isWallOrOmni,
+            IsTrulyOmnidirectional = isTrulyOmni,
+            IsRearWallBlocked = isRearWallBlocked,
+            WalkDistanceToRequiredYalms = walkDistToReqYalms,
+            WalkDistanceToHorizonRequiredYalms = walkDistToHorizonReqYalms,
+            BestSafePositionalPointXZ = bestSafePosPt,
+            HasBestSafePositionalPoint = hasBestSafePosPt,
             BestCornerSign = bestCornerSign,
             LeftCornerFeasible = leftCornerFeasible,
             RightCornerFeasible = rightCornerFeasible
@@ -620,43 +670,50 @@ public static class MeleePositionalFeasibilityEvaluator
         in TraversalStateSnapshot traversalState,
         byte requiredSide,
         out Vector2 bestPoint,
+        out float bestDistYalms,
+        out bool hasBestPoint,
+        int preferredCornerSign = 0,
         float dwellSec = SampleDwellSec)
     {
         bestPoint = playerPosXZ;
+        bestDistYalms = 0f;
+        hasBestPoint = false;
         var sideEnum = CombatValueField.PositionalSideFromByte(requiredSide);
         if (sideEnum == PositionalSide.Any)
             return 0;
 
-        // 若玩家当前站位已在安全攻击环与 8° 安全内缩扇区内，且持续安全至落点，直接返回 0ms。
+        // 若玩家当前站位已在安全攻击环与 3° 合法保持带内，且持续安全至落点，直接返回 0ms / 0y（统一 3° 合法判定，消除 3°/8° 错配微抖）。
         var selfDistToBoss = Vector2.Distance(playerPosXZ, bossPosXZ);
         if (selfDistToBoss <= maxAttackR + 0.02f
-            && CombatValueField.ComputeAngleErrorForSide(playerPosXZ, bossPosXZ, bossFacingRad, sideEnum, CombatValueField.PositionalAngularInsetRad) <= 0.01f
+            && CombatValueField.ComputeAngleErrorForSide(playerPosXZ, bossPosXZ, bossFacingRad, sideEnum, CombatValueField.PositionalStayInsetRad) <= 0.01f
             && EvaluatePointBlockReason(in domain, activeHazards, futureHazards, in hardConstraints, playerPosXZ, targetSec, safetyMargin, snapshotCushionSec, in traversalState, dwellSec) == PositionalLockReason.None
             && (targetSec <= nowSec + 1e-4f
                 || EvaluatePointBlockReason(in domain, activeHazards, ReadOnlySpan<HazardPrimitive>.Empty, in hardConstraints, playerPosXZ, nowSec, safetyMargin, snapshotCushionSec, in traversalState, SampleDwellSec) == PositionalLockReason.None))
         {
+            hasBestPoint = true;
             return 0;
         }
 
         Span<float> relAngles = stackalloc float[6];
         int angleCount;
+        var preferRight = preferredCornerSign > 0;
         if (requiredSide == JobActionPositional.Rear)
         {
-            relAngles[0] = RearCornerAngleRad;
-            relAngles[1] = -RearCornerAngleRad;
-            relAngles[2] = MathF.PI * 0.90f;
-            relAngles[3] = -MathF.PI * 0.90f;
+            relAngles[0] = preferRight ? -RearCornerAngleRad : RearCornerAngleRad;
+            relAngles[1] = preferRight ? RearCornerAngleRad : -RearCornerAngleRad;
+            relAngles[2] = preferRight ? -MathF.PI * 0.90f : MathF.PI * 0.90f;
+            relAngles[3] = preferRight ? MathF.PI * 0.90f : -MathF.PI * 0.90f;
             relAngles[4] = MathF.PI;
             angleCount = 5;
         }
         else
         {
-            relAngles[0] = FlankCornerAngleRad;
-            relAngles[1] = -FlankCornerAngleRad;
-            relAngles[2] = MathF.PI * 0.50f;
-            relAngles[3] = -MathF.PI * 0.50f;
-            relAngles[4] = MathF.PI / 3.0f;
-            relAngles[5] = -MathF.PI / 3.0f;
+            relAngles[0] = preferRight ? -FlankCornerAngleRad : FlankCornerAngleRad;
+            relAngles[1] = preferRight ? FlankCornerAngleRad : -FlankCornerAngleRad;
+            relAngles[2] = preferRight ? -MathF.PI * 0.50f : MathF.PI * 0.50f;
+            relAngles[3] = preferRight ? MathF.PI * 0.50f : -MathF.PI * 0.50f;
+            relAngles[4] = preferRight ? -MathF.PI / 3.0f : MathF.PI / 3.0f;
+            relAngles[5] = preferRight ? MathF.PI / 3.0f : -MathF.PI / 3.0f;
             angleCount = 6;
         }
 
@@ -682,8 +739,13 @@ public static class MeleePositionalFeasibilityEvaluator
         }
 
         if (!found || !float.IsFinite(bestDist))
+        {
+            bestDistYalms = -1f;
             return -1;
+        }
 
+        bestDistYalms = bestDist;
+        hasBestPoint = true;
         return Math.Max(0, (int)MathF.Ceiling((bestDist / speed) * 1000f));
     }
 

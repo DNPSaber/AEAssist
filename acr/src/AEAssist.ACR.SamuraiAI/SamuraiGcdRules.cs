@@ -167,6 +167,7 @@ internal static class SamuraiGcdRules
         }
 
         var holdOgiForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.TrashPack.IsDungeonTrash
             && (ctx.ExpectedSoon
                 || (burst.ExpectedWithin(14_000) && burst.CanCarry(ogiRemaining, 2L * ctx.GcdMs)));
         if (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon

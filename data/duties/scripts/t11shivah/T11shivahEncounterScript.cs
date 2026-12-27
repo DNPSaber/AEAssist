@@ -28,9 +28,7 @@ public sealed class T11shivahEncounterScript : EcsEncounterModule
         b.Oid(0xC1Cu, 10, isBoss: true);
         b.StayMoveStatus(604u, StatusFactPolarity.NoMovement);
         b.StayMoveStatus(905u, StatusFactPolarity.NoMovement);
-        b.SimpleAoe(2454u, HazardShape.Cone, 14f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(2465u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(2462u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 2466u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -42,6 +40,8 @@ public sealed class T11shivahEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new CleaveComponent(this, 2454u, HazardShape.Cone, 14f, 1.047f, originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 29u, 6f, durationSec: 3.1f, clearActionId: 2456u));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 2462u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 5));
     }
 }

@@ -43,6 +43,8 @@ public sealed class E02voidwalkerEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 10509u, dropActionId: 0u));
+        ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 15936u, 6f, durationSec: 5f));
+        ActivatePersistentComponent(new SpreadFromIconComponent(this, 76u, 8f, durationSec: 5f, clearActionId: 15939u));
         ActivatePersistentComponent(new KnockbackComponent(this, 15941u, 25f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
     }
 }

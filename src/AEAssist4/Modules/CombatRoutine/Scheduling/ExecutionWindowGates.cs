@@ -1,5 +1,6 @@
 using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
@@ -56,10 +57,10 @@ internal static class ExecutionWindowGates
     }
 }
 
-// 在候选选择及最终提交时检查新的读条。瞬发与已提交的动作不受影响。
-internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs, SchedulerDiagnostics? diagnostics = null, long atMs = 0, bool forceCancelCast = false)
+// 在候选选择及最终提交时检查新的读条与位置锁定技能。瞬发与无锁动作不受影响。
+internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs, SchedulerDiagnostics? diagnostics = null, long atMs = 0, bool forceCancelCast = false, float? slackToDeadlineSec = null)
 {
-    public bool IsRestricted => holdCasts || forceCancelCast || maxCastTimeMs.HasValue;
+    public bool IsRestricted => holdCasts || forceCancelCast || maxCastTimeMs.HasValue || slackToDeadlineSec.HasValue;
 
     public bool Blocks(ICombatFrame frame, in ActionIntent intent)
     {
@@ -71,11 +72,79 @@ internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs,
 
     public bool Blocks(ActionKind kind, long? castTimeMs, ActionCatalogKey key, uint? actionId)
     {
-        if (kind is not (ActionKind.Gcd or ActionKind.Ogcd) || castTimeMs is not > 0
+        if (kind is not (ActionKind.Gcd or ActionKind.Ogcd))
+            return false;
+
+        if (slackToDeadlineSec is { } slack && actionId is > 0 and var id && IsActionLockedByDeadline(id, slack))
+        {
+            diagnostics?.NoteCastBlock(key, actionId, castTimeMs ?? 0L, maxCastTimeMs, holdCasts, atMs, forceCancelCast);
+            return true;
+        }
+
+        if (castTimeMs is not > 0
             || !holdCasts && !forceCancelCast && !(castTimeMs > maxCastTimeMs))
             return false;
 
         diagnostics?.NoteCastBlock(key, actionId, castTimeMs.Value, maxCastTimeMs, holdCasts, atMs, forceCancelCast);
         return true;
+    }
+
+    /// <summary>
+    /// 判断动作是否因位置锁定时间超过剩余安全裕度而被拦截（<c>SlackToDeadlineSec &lt; PositionLockSec</c>）。
+    /// </summary>
+    public static bool IsActionLockedByDeadline(float slackToDeadlineSec, float positionLockSec)
+        => positionLockSec > 0f
+            && float.IsFinite(positionLockSec)
+            && float.IsFinite(slackToDeadlineSec)
+            && slackToDeadlineSec < positionLockSec;
+
+    /// <summary>
+    /// 查询 <see cref="ActionPositionLockCatalog"/> 判断指定技能是否因位置锁定超过剩余安全裕度而被拦截。
+    /// </summary>
+    public static bool IsActionLockedByDeadline(uint actionId, float slackToDeadlineSec)
+        => actionId != 0u
+            && ActionPositionLockCatalog.TryGetPositionLockSec(actionId, out var lockSec)
+            && IsActionLockedByDeadline(slackToDeadlineSec, lockSec);
+
+    /// <summary>
+    /// 判断玩家是否持有会阻止施放动作的变身类状态；未传入委托时默认查询 <see cref="TransformationStatusCatalog.IsTransformationStatus"/>。
+    /// </summary>
+    public static bool IsActionBlockedByTransformationStatus(
+        ReadOnlySpan<uint> activePlayerStatuses,
+        Func<uint, bool>? isBlockingTransformationStatus = null)
+    {
+        if (activePlayerStatuses.IsEmpty)
+            return false;
+        if (isBlockingTransformationStatus is null)
+        {
+            for (var i = 0; i < activePlayerStatuses.Length; i++)
+            {
+                if (TransformationStatusCatalog.IsTransformationStatus(activePlayerStatuses[i]))
+                    return true;
+            }
+            return false;
+        }
+        for (var i = 0; i < activePlayerStatuses.Length; i++)
+        {
+            if (isBlockingTransformationStatus(activePlayerStatuses[i]))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>基于当前战斗帧玩家状态列表判断是否持有阻断常规施法的变身/角色扮演状态（零堆分配）。</summary>
+    public static bool IsActionBlockedByTransformationStatus(in CombatFrame frame)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (playerId == 0UL)
+            return false;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var st = ref statuses[i];
+            if (st.TargetObjectId == playerId && TransformationStatusCatalog.IsTransformationStatus(st.StatusId))
+                return true;
+        }
+        return false;
     }
 }

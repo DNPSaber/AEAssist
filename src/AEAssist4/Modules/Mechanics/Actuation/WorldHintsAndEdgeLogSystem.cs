@@ -274,14 +274,18 @@ internal static partial class WorldHintsAndEdgeLogSystem
         var meleePositional = objective.MeleePositionalFeedback;
         if (meleePositional.IsAvailable)
         {
-            var movingToPositionalNow = !gate.StillnessEnforced
+            var movingToPositionalNow = objective.PositionalExecutionState == PositionalExecutionState.CommittedWalk
+                && !gate.StillnessEnforced
                 && !gate.ManualOverrideActive
                 && takeoverActive
                 && result.NeedsMove;
+            var willWalkWhenDueNow = objective.MechanicsWillWalkWhenDue
+                && !gate.StillnessEnforced
+                && !gate.ManualOverrideActive;
             var updatedFlags = movingToPositionalNow
                 ? (meleePositional.Flags | MeleePositionalFeedbackFlags.IsActivelyMovingToPositional)
                 : (meleePositional.Flags & ~MeleePositionalFeedbackFlags.IsActivelyMovingToPositional);
-            var updatedDirective = !movingToPositionalNow
+            var updatedDirective = !(movingToPositionalNow || willWalkWhenDueNow)
                 && meleePositional.TrueNorthDirective == TrueNorthDirectiveMode.HoldMechanicsWillArrive
                 ? TrueNorthDirectiveMode.None
                 : meleePositional.TrueNorthDirective;

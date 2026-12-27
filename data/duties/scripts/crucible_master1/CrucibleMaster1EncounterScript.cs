@@ -45,14 +45,8 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/StrixPiece.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(120f, -420f), 20f));
             b.Oid(0x4CB6u, 10, isBoss: true);
-            b.SimpleAoe(48665u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48656u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48660u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48657u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48658u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48659u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48669u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Dispel, actionId: 48668u, statusId: 5020u, severity: 3, hintCode: "dispel");
+            b.CombatHint(CombatHintKind.Dispel, actionId: 0u, statusId: 5020u, severity: 3, hintCode: "dispel");
         }
 
         protected override void OnInitializeComponents()
@@ -63,11 +57,13 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48665u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4CB8u], priority: 10));
             ActivatePersistentComponent(new KnockbackComponent(this, 48667u, 25f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2015456u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2015457u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004354u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2015456u, dropActionId: 0u, inverted: true));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2015457u, dropActionId: 0u, inverted: true));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004354u, dropActionId: 0u, inverted: true));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48656u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
         }
     }
 
@@ -87,8 +83,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/MorbolPiece.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(120f, -420f), 20f));
             b.Oid(0x4CB9u, 10, isBoss: true);
-            b.SimpleAoe(48673u, HazardShape.Cone, 50f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48675u, HazardShape.Cone, 50f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(48682u, HazardShape.Rect, 13f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48679u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }
@@ -122,8 +116,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/CorpseFlowerPiece.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(120f, -420f), 20f));
             b.Oid(0x4CBDu, 10, isBoss: true);
-            b.SimpleAoe(48685u, HazardShape.Cone, 8f, 0.349f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48683u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 48689u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
 
@@ -136,9 +128,12 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 7f, 0.349f, actionId: 0u, iconId: 703u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new ChasingAoeComponent(this, 48693u, 48694u, 6f, intervalSec: 1f, numHits: 8, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 5f, shape: HazardShape.Circle, param2: 0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 197u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new LineStackComponent(this, 525u, 48691u, lengthYalms: 45f, halfWidthYalms: 6f, durationSec: 6.0f, castActionId: 48690u));
-            ActivatePersistentComponent(new ChasingAoeComponent(this, 48693u, 48694u, 6f, intervalSec: 1.0f, numHits: 8, iconId: 197u));
+            var wc_48690 = new WildChargeComponent(this, 48690u, 6f, lengthYalms: 50f, iconId: 0u);
+            wc_48690.SetPlayerRole(0, WildChargePlayerRole.Target);
+            wc_48690.SetPlayerRole(1, WildChargePlayerRole.Share);
+            ActivatePersistentComponent(wc_48690);
         }
     }
 
@@ -158,14 +153,11 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/IceDragonPiece.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(120f, 0f), 20f, 20f, 0f));
             b.Oid(0x4CC0u, 10, isBoss: true);
-            b.SimpleAoe(48701u, HazardShape.Rect, 46f, 11.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48704u, HazardShape.Rect, 46f, 11.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48712u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48708u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48699u, HazardShape.Rect, 100f, 7.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48697u, HazardShape.Rect, 100f, 7.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48709u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48706u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 
         protected override void OnInitializeComponents()
@@ -177,7 +169,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 9f, entityDataId: 2004778u, dropActionId: 0u));
-            ActivatePersistentComponent(new KnockbackComponent(this, 48702u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         }
     }
 
@@ -197,16 +188,9 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/GargoylePiece.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(120f, 0f), 20f, 20f));
             b.Oid(0x4CC2u, 10, isBoss: true);
-            b.SimpleAoe(48720u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48721u, HazardShape.Donut, 30f, 13f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48718u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48716u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(48729u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48715u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48727u, HazardShape.Rect, 60f, 3.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 50696u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48723u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Raidwide, actionId: 48725u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 48730u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
 
@@ -219,8 +203,8 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004541u, dropActionId: 0u));
-            // Removed dead VoidzoneComponent(1f, entityDataId: 0u, dropActionId: 0u) no-op stub pending real BMR/Lumina ID.
-            ActivatePersistentComponent(new TetherComponent(this, 57u, TetherMechanicKind.StretchTether, distanceYalms: 21f, durationSec: 8.1f));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 1f, entityDataId: 0u, dropActionId: 0u, inverted: true));
+            ActivatePersistentComponent(new TetherComponent(this, 21u, TetherMechanicKind.StretchTether, distanceYalms: 8.1f));
         }
     }
 
@@ -256,7 +240,10 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new LineStackComponent(this, 524u, 48745u, lengthYalms: 40f, halfWidthYalms: 2.5f, durationSec: 6.0f, castActionId: 48744u));
+            var wc_48744 = new WildChargeComponent(this, 48744u, 2.5f, lengthYalms: 40f, iconId: 0u);
+            wc_48744.SetPlayerRole(0, WildChargePlayerRole.Target);
+            wc_48744.SetPlayerRole(1, WildChargePlayerRole.Share);
+            ActivatePersistentComponent(wc_48744);
         }
     }
 
@@ -276,10 +263,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/GolemPiece.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, 0f), 20f, 15f, 0f));
             b.Oid(0x4CCBu, 10, isBoss: true);
-            b.SimpleAoe(48757u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48758u, HazardShape.Donut, 11f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48763u, HazardShape.Donut, 50f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48765u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(48768u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48755u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48750u, HazardShape.Rect, 5f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -331,7 +314,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 712u, 3f, durationSec: 5.1f, clearActionId: 48781u));
-            ActivatePersistentComponent(new ConcentricAoeComponent(this, [48771u, 48772u, 48773u, 48774u, 48775u], [0f, 12f, 18f, 24f, 30f], [12f, 18f, 24f, 30f, 36f], intervalSec: 2f));
         }
     }
 
@@ -351,13 +333,12 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/ProgenitrixPiece.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(120f, -420f), 20f));
             b.Oid(0x4CD2u, 10, isBoss: true);
-            b.SimpleAoe(48827u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48791u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48796u, HazardShape.Cone, 40f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48799u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48790u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48802u, statusId: 0u, severity: 3, hintCode: "raidwide");
-            b.CombatHint(CombatHintKind.Dispel, actionId: 48793u, statusId: 2528u, severity: 3, hintCode: "dispel");
+            b.CombatHint(CombatHintKind.Dispel, actionId: 0u, statusId: 2528u, severity: 3, hintCode: "dispel");
         }
 
         protected override void OnInitializeComponents()
@@ -369,9 +350,9 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4CD5u], priority: 10));
-            ActivatePersistentComponent(new InvincibleStatusComponent(this, 4410u));
             ActivatePersistentComponent(new KnockbackComponent(this, 48805u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 40f, 6f, actionId: 48801u, iconId: 412u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48827u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 40f, 6f, actionId: 48801u, iconId: 412u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002331u, dropActionId: 0u));
         }
     }
@@ -392,9 +373,6 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
             // Source: Global/CrucibleOfTheUnbroken/04FirstMasterBoard/BorgnyTheVenomous.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(920f, -420f), 20f));
             b.Oid(0x4CD8u, 10, isBoss: true);
-            b.SimpleAoe(48808u, HazardShape.DonutSector, 60f, 6f, 1.030f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(48809u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.TargetActor, isCharge: false);
-            b.SimpleAoe(48810u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.TargetActor, isCharge: false);
             b.SimpleAoe(48819u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48814u, HazardShape.Rect, 48f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48812u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -410,7 +388,7 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 48816u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 48816u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAfterWall: true));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 669u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2012932u, dropActionId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 171u, tetherId: 0u, isTankBuster: false));

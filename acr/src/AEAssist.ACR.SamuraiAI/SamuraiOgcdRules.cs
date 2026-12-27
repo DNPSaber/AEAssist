@@ -179,14 +179,22 @@ internal static class SamuraiOgcdRules
         var burst = ctx.BurstClock;
         var timelineForbidsIkishoten = burst.IsTimelineForbidden
             && burst.NextTimelineBurstInMs > 10_000;
-        var openerApproachUptime = ctx.HasTarget
+        var openerApproachUptime = ctx.Target is { } openerTarget
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in openerTarget)
+            && !ctx.TrashPack.IsDungeonTrash
             && !ctx.HasFugetsu
             && !ctx.HasFuka
             && ctx.SenCount == 0
             && ctx.TimelineNowMs < 5_000
             && (ctx.ApproachingMeleeSoon || ctx.Distance is <= 10f);
+        var dyingNonHighEndBoss = ctx.FightRemainingMs == long.MaxValue
+            && ctx.Frame.Encounter.IsHighEndDuty != true
+            && ctx.SaveBurst
+            && ctx.Target is { IsDummy: not true, IsPlayerCharacter: not true } ikiTarget
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in ikiTarget)
+            && FrameQuery.HpPercent(ikiTarget) is <= 4;
         var minFightRemaining = ctx.Level >= ZanshinLevel || ctx.EffectiveKenki < ShintenCost ? 1_500L : 2L * ctx.GcdMs;
-        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && (ctx.HasUptime || openerApproachUptime) && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
+        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !dyingNonHighEndBoss && (ctx.HasUptime || openerApproachUptime) && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > minFightRemaining && ctx.DowntimeInMs > 5_000
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
@@ -282,7 +290,9 @@ internal static class SamuraiOgcdRules
                 && !inPartyOrTimelineBurst
                 && timeToCapMs > ctx.GcdMs
                 && !(!ctx.HasFugetsu && !ctx.HasFuka && ctx.SenCount == 0 && ctx.TimelineNowMs < 6_000));
-        var openerApproachUptime = ctx.HasTarget
+        var openerApproachUptime = ctx.Target is { } openerTarget
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in openerTarget)
+            && !ctx.TrashPack.IsDungeonTrash
             && !ctx.HasFugetsu
             && !ctx.HasFuka
             && ctx.SenCount == 0
@@ -326,6 +336,7 @@ internal static class SamuraiOgcdRules
 
         var burst = ctx.BurstClock;
         var holdSeneiForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.TrashPack.IsDungeonTrash
             && !ctx.DumpBeforeFightEnd
             && burst.ExpectedInMs is { } seneiExp
             && seneiExp < ctx.FightRemainingMs
@@ -359,6 +370,7 @@ internal static class SamuraiOgcdRules
         var zanshinRemaining = Remaining(ctx.Frame, ZanshinReadyStatus);
         var burst = ctx.BurstClock;
         var holdZanshinForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.TrashPack.IsDungeonTrash
             && !ctx.DumpBeforeFightEnd
             && !ctx.DowntimeSoon
             && zanshinRemaining > 6_000
@@ -400,19 +412,20 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4b. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时，抢在闪影/残心/照破前穿插真北以防被饿死。
+    // 4b. 爆发拥挤/末插槽/快 GCD 提前真北：收到 EarlyWeaveNow/WeaveNow、处于末段唯一能力技插槽，
+    //     或在 2.14s 快 GCD 下存在竞争能力技会挤掉二插时，抢先于闪影/残心/照破穿插真北以防被饿死或触发宿主强卡 GCD。
     private static ResolverResult EarlyAutoTrueNorth(in SamuraiContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) != 0)
             return ResolverResult.NoDecision;
 
         if (ctx.Target is not { } target
-            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in target, ctx.Frame.WorldHints.MeleePositional))
+            || !ShouldPromoteTrueNorth(in ctx, in target, ctx.Frame.WorldHints.MeleePositional, out var lateWindowMs))
         {
             return ResolverResult.NoDecision;
         }
 
-        return EvaluateAutoTrueNorthCore(in ctx, in target);
+        return EvaluateAutoTrueNorthCore(in ctx, in target, lateWindowMs);
     }
 
     // 7. 自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（月光/花车，含明镜在途双插，排除 AoE/雪风/居合/斩浪），
@@ -422,25 +435,110 @@ internal static class SamuraiOgcdRules
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) != 0)
             return ResolverResult.NoDecision;
 
-        return ctx.Target is { } target ? EvaluateAutoTrueNorthCore(in ctx, in target) : ResolverResult.NoDecision;
+        return ctx.Target is { } target ? EvaluateAutoTrueNorthCore(in ctx, in target, lateWeaveWindowMs: null) : ResolverResult.NoDecision;
     }
 
-    private static ResolverResult EvaluateAutoTrueNorthCore(in SamuraiContext ctx, in EntitySnapshot target)
+    private static bool ShouldPromoteTrueNorth(
+        in SamuraiContext ctx,
+        in EntitySnapshot target,
+        in MeleePositionalFeedback feedback,
+        out long? lateWeaveWindowMs)
+    {
+        lateWeaveWindowMs = null;
+        if (!ctx.Frame.AutoTrueNorthEnabled
+            || ctx.Level < TrueNorthLevel
+            || (!ctx.MeleeReach && !(ctx.ApproachingMeleeSoon && ctx.Distance is <= 6f))
+            || HasStatus(ctx.Frame, JobActionPositional.TrueNorthStatusId)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrueNorth.Key, TrueNorthDebounceMs)
+            || !Ready(ctx.Frame, TrueNorth))
+        {
+            return false;
+        }
+
+        var window = ctx.Frame.ExecutionWindow;
+        var gcdRem = window.GcdRemainingMs ?? 0;
+        var fastWindowMs = ComputeFastGcdSlot1WindowMs(in window);
+
+        var feedbackApplies = feedback.IsAvailable
+            && (feedback.TargetObjectId == 0 || feedback.TargetObjectId == target.ObjectId);
+        if (feedbackApplies)
+        {
+            if (feedback.TrueNorthDirective == TrueNorthDirectiveMode.EarlyWeaveNow)
+                return true;
+
+            if (feedback.TrueNorthDirective is TrueNorthDirectiveMode.HoldMechanicsWillArrive
+                or TrueNorthDirectiveMode.HoldReservedForUpcomingLock
+                or TrueNorthDirectiveMode.SuppressDowntimeOrOmni)
+            {
+                return false;
+            }
+
+            if (feedback.TrueNorthDirective == TrueNorthDirectiveMode.WeaveNow)
+            {
+                // 仅在规划器已明确承诺本次交真北时放宽至全窗；否则仅当本帧确实有下层能力技将要打出时扩至首插窗，
+                // 避免手操或无竞争能力技时把常规 WeaveNow 变成提前烧真北。
+                if (feedback.TrueNorthActiveOrCommitted)
+                {
+                    lateWeaveWindowMs = long.MaxValue;
+                    return true;
+                }
+
+                if (gcdRem > fastWindowMs)
+                    return false;
+
+                if (HasFiringCompetitorOgcd(in ctx))
+                    lateWeaveWindowMs = fastWindowMs;
+                return true;
+            }
+        }
+
+        if (gcdRem > fastWindowMs)
+            return false;
+
+        if (window.RemainingWeaveCapacity <= 1)
+        {
+            if (HasFiringCompetitorOgcd(in ctx))
+                lateWeaveWindowMs = fastWindowMs;
+            return true;
+        }
+
+        if (window.GcdDurationMs is > 0 and <= 2_250 && HasFiringCompetitorOgcd(in ctx))
+        {
+            lateWeaveWindowMs = fastWindowMs;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static long ComputeFastGcdSlot1WindowMs(in ExecutionWindow window)
+    {
+        var weaveBudget = window.WeaveLockBudgetMs is > 0 and var wb ? wb : 650L;
+        return MeleePositionalQuery.ComputeTrueNorthWeaveWindowMs(in window) + weaveBudget;
+    }
+
+    private static bool HasFiringCompetitorOgcd(in SamuraiContext ctx) =>
+        SeneiOrGuren(in ctx).Outcome == ResolverOutcome.Execute
+        || ZanshinBurst(in ctx).Outcome == ResolverOutcome.Execute
+        || ShohaMeditation(in ctx).Outcome == ResolverOutcome.Execute
+        || HagakureConvert(in ctx).Outcome == ResolverOutcome.Execute
+        || OffensiveThirdEyeKenki(in ctx).Outcome == ResolverOutcome.Execute
+        || ShintenOrKyuten(in ctx).Outcome == ResolverOutcome.Execute
+        || GyotenGapClose(in ctx).Outcome == ResolverOutcome.Execute;
+
+    private static ResolverResult EvaluateAutoTrueNorthCore(
+        in SamuraiContext ctx,
+        in EntitySnapshot target,
+        long? lateWeaveWindowMs)
     {
         if (ctx.Level < TrueNorthLevel)
             return ResolverResult.NoDecision;
 
-        var feedback = ctx.Frame.WorldHints.MeleePositional;
-        if (!MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
-            ctx.MeleeReach,
-            ctx.Distance,
-            ctx.ApproachingMeleeSoon,
-            in feedback,
-            target.ObjectId))
-        {
+        // 远离躲机制或拉怪途中准备打燕飞时禁止提前烧真北：仅近战可达或在 6y 内明确回场贴近时放行。
+        if (!ctx.MeleeReach && !(ctx.ApproachingMeleeSoon && ctx.Distance is <= 6f))
             return ResolverResult.NoDecision;
-        }
 
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
         var plan = ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.CallbackContext);
         if (MeleePositionalQuery.ShouldWeaveTrueNorth(
             ctx.Frame,
@@ -449,6 +547,7 @@ internal static class SamuraiOgcdRules
             in plan,
             in feedback,
             downtimeInMs: ctx.DowntimeInMs,
+            lateWeaveWindowMs: lateWeaveWindowMs,
             debounceMs: TrueNorthDebounceMs))
         {
             return SelfOgcd(TrueNorth);
@@ -511,6 +610,10 @@ internal static class SamuraiOgcdRules
         if (!mustDumpForCap && !spendInBurst)
             return ResolverResult.NoDecision;
 
+        // 末段唯一能力技插槽且机制仍在把角色带往目标身位：非防溢出震天让位，避免抢占临门真北兜底窗。
+        if (!mustDumpForCap && ShouldYieldLastWeaveForPositionalArrival(in ctx))
+            return ResolverResult.NoDecision;
+
         var useAoeKenki = !ctx.Frame.AoeDisabled && ctx.CircleHits >= 3;
         if (useAoeKenki && Ready(ctx.Frame, Kyuten))
             return SelfOgcd(Kyuten);
@@ -565,6 +668,7 @@ internal static class SamuraiOgcdRules
             || ((activeRaidBuffTail || medicatedTail)
                 && ctx.EffectiveKenki - reserve < ShintenCost);
         var gyotenGapClose = !ctx.MeleeReach && !ctx.PackDying && ctx.HasFugetsu
+            && (!ctx.UseAoeRotation || mustDumpForCap)
             && (ctx.CircleHits <= 1 || ctx.Distance is > CircleRadius || ctx.Frame.AoeDisabled)
             && SamuraiMicroRollout.ShouldAllowGyotenOutOfMelee(
                 in mini,
@@ -592,6 +696,42 @@ internal static class SamuraiOgcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool ShouldYieldLastWeaveForPositionalArrival(in SamuraiContext ctx)
+    {
+        if (!ctx.Frame.AutoTrueNorthEnabled
+            || ctx.Level < TrueNorthLevel
+            || ctx.DumpBeforeFightEnd
+            || ctx.DowntimeSoon
+            || HasStatus(ctx.Frame, JobActionPositional.TrueNorthStatusId)
+            || !Ready(ctx.Frame, TrueNorth))
+        {
+            return false;
+        }
+
+        var window = ctx.Frame.ExecutionWindow;
+        if (window.RemainingWeaveCapacity > 1
+            || window.GcdRemainingMs is not (> 0 and <= 1_050)
+            || ctx.Target is not { } target)
+        {
+            return false;
+        }
+
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
+        if (!feedback.IsAvailable
+            || (feedback.TargetObjectId != 0 && feedback.TargetObjectId != target.ObjectId)
+            || feedback.TrueNorthDirective != TrueNorthDirectiveMode.HoldMechanicsWillArrive)
+        {
+            return false;
+        }
+
+        var desiredSide = JobActionPositional.IsPositionalSide(feedback.EffectiveDesiredSide)
+            ? feedback.EffectiveDesiredSide
+            : ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.CallbackContext).Primary.RequiredSide;
+        return JobActionPositional.IsPositionalSide(desiredSide)
+            && (feedback.TimeToReachRequiredMs > 0
+                || MeleePositionalQuery.NeedsTrueNorth(ctx.Frame.Player, in target, desiredSide));
     }
 
     internal static int ComputeKenkiReserve(in SamuraiContext ctx)

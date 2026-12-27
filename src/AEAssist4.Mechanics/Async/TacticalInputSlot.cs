@@ -251,8 +251,11 @@ public sealed class TacticalInputSlot
             }
         }
 
-        // 2b. 近战身位与目标朝向（>= 15° 桶量化）：Boss 显著转向或身位/预站位目标切换时触发异步重排，抑制 < 15° 面向微抖。
-        if (CombatValue.IsActive
+        // 2b. 近战身位与目标朝向（>= 15° 桶量化）：仅在无活跃危险且无硬约束的平静帧参与边沿哈希，
+        // 严禁机制避险期间因身位、拐角或 Boss 朝向抖动抢占取消在途 P0Critical 异步求解。
+        if (HazardCount == 0
+            && HardConstraints.IsEmpty
+            && CombatValue.IsActive
             && CombatValue.IsMelee
             && CombatValue.HasCombatTarget
             && !CombatValue.TargetIsOmnidirectional

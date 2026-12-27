@@ -39,7 +39,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarDullahanModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -47,9 +47,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarDullahan.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2533u, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -71,7 +70,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 13314u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 13314u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new StackWithCastComponent(this, 13315u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }
     }
@@ -82,7 +82,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarTotemModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -90,9 +90,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarTotem.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2534u, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13739u, HazardShape.Rect, 45.06f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -109,6 +108,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 10f, entityDataId: 2009275u, dropActionId: 13452u));
         }
     }
@@ -119,26 +119,38 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarSkateneModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarSkatene.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2535u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6451u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6450u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6452u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13309u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13310u, HazardShape.Circle, 12.48f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 13311u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 13312u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
         }
     }
 
@@ -148,7 +160,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarBeastModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -156,9 +168,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarBeast.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2536u, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -181,6 +192,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new Gaze(this, 13263u, invertLookAt: false));
         }
     }
@@ -191,7 +203,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarKelpieModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -199,14 +211,13 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarKelpie.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2537u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6451u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6450u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6452u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13442u, HazardShape.Rect, 49.4f, 22f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -223,7 +234,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 13440u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 13440u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -233,14 +245,14 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public HatiModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/Hati.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2538u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -261,7 +273,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarChimeraModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -269,9 +281,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarChimera.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2539u, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13742u, HazardShape.Cone, 8.07f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -291,6 +302,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002332u, dropActionId: 13396u));
         }
     }
@@ -301,7 +313,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public TheWingedModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -309,9 +321,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/TheWinged.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x253Du, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -334,7 +345,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 13377u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 13377u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -344,16 +356,16 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public TheOlderOneModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/TheOlderOne.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x253Fu, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -368,6 +380,17 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
             b.CombatHint(CombatHintKind.TankBuster, actionId: 13385u, statusId: 0u, severity: 4, hintCode: "tankbuster");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 13389u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+        }
     }
 
     private sealed class TheGreatGoldWhiskerModule : EcsEncounterModule
@@ -376,16 +399,17 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public TheGreatGoldWhiskerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/TheGreatGoldWhisker.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2541u, 10, isBoss: true);
             b.SimpleAoe(13365u, HazardShape.Circle, 12.4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 13366u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 13364u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
     }
@@ -396,14 +420,14 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarMandragoraModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarMandragora.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2542u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -412,6 +436,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
             b.SimpleAoe(6452u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13368u, HazardShape.Cone, 22.85f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13369u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 13370u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 13367u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
     }
@@ -422,7 +447,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarAiravataModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -430,9 +455,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarAiravata.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2543u, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13375u, HazardShape.Circle, 14f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -449,6 +473,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 30f, 1.047f, actionId: 13374u, iconId: 0u, tetherId: 0u, isTankBuster: true));
         }
     }
@@ -459,7 +484,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarArachneModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -467,9 +492,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarArachne.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x253Bu, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13344u, HazardShape.Donut, 30f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -488,6 +512,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new Gaze(this, 13784u, invertLookAt: false));
         }
     }
@@ -498,7 +523,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public AltarDiresaurModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -506,9 +531,8 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/TreasureHunt/TheShiftingAltarsOfUznair/AltarDiresaur.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x253Au, 10, isBoss: true);
-            b.SimpleAoe(8599u, HazardShape.Cone, 9.42f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(8598u, HazardShape.Cone, 8.42f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(13743u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -527,6 +551,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2007360u, dropActionId: 13219u));
         }
     }

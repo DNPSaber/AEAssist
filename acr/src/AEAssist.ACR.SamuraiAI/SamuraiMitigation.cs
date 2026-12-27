@@ -36,7 +36,22 @@ internal static class SamuraiMitigation
         }
 
         if (canUseThirdEye)
-            return new(ThirdEye.Key, ActionTarget.Self);
+        {
+            // 距必吃伤害尚余 > 1.8s、有后续插槽兜底且有效剑气 >= 95、血量健康时，先让位给震天/九天泄气防 100 剑气溢出，再于下插槽开天眼通。
+            var effectiveKenki = Math.Max(0, (frame.JobGauge?.Samurai?.Kenki ?? 0) - SamuraiPolicy.PendingSubmittedKenkiCost(frame));
+            var hpPercent = FrameQuery.HpPercent(frame.Player) ?? 100;
+            var canDumpKenkiFirst = remaining > 1_800
+                && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining)
+                && effectiveKenki >= KenkiCap - 5
+                && hpPercent > 70
+                && ((!frame.AoeDisabled
+                        && SamuraiPolicy.Ready(frame, Kyuten)
+                        && TargetQuery.CountHostileInCircle(frame.Entities.Span, frame.Player.PositionYalms, CircleRadius) >= 3)
+                    || (TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, MeleeRange)
+                        && SamuraiPolicy.ReadyOnTarget(frame, Shinten, attackTarget, withinRange: true)));
+            if (!canDumpKenkiFirst)
+                return new(ThirdEye.Key, ActionTarget.Self);
+        }
 
         return null;
     }

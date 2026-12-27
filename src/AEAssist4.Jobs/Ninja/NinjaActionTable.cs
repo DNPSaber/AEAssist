@@ -344,7 +344,7 @@ public static class NinjaActionTable
 
     private static SimulatedActionSpec MudraStart(ActionCatalogEntry action, byte level) =>
         SimulatedActionSpec.Gcd(action.CanonicalId, recastMs: MudraRecastMs, rangeYalms: 0f,
-            recastGroup: MudraRecastGroup, animationLockMs: 450f) with
+            recastGroup: MudraRecastGroup, animationLockMs: 350f) with
         {
             Level = level,
             Charges = 2,
@@ -354,7 +354,7 @@ public static class NinjaActionTable
 
     private static SimulatedActionSpec MudraStep(ActionCatalogEntry action, byte level, ushort recastGroup) =>
         SimulatedActionSpec.Gcd(action.CanonicalId, recastMs: 500f, rangeYalms: 0f,
-            recastGroup: recastGroup, animationLockMs: 450f) with
+            recastGroup: recastGroup, animationLockMs: 350f) with
         {
             Level = level,
             Charges = 1,

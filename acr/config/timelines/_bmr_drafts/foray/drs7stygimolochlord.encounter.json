@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "drs7stygimolochlord",
+  "title": "DRS7StygimolochLord",
+  "contentId": 761,
+  "patch": "Shadowbringers",
+  "schedule": {
+    "lengthMs": 57800,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "DRS7StygimolochLord (Draft)",
+          "expectedDurationMs": 57800,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 22487,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 22482,
+              "name": "Action 22482",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 10000,
+              "actionId": 22477,
+              "name": "Action 22477",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 10000,
+              "actionId": 22488,
+              "name": "Center aoe",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 16000,
+              "actionId": 22485,
+              "name": "Action 22485",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 21000,
+              "actionId": 22479,
+              "name": "Cone 1",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 24000,
+              "actionId": 22467,
+              "name": "Action 22467",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 27000,
+              "actionId": 22473,
+              "name": "Action 22473",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 32000,
+              "actionId": 22471,
+              "name": "Action 22471",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 35000,
+              "actionId": 22468,
+              "name": "Action 22468",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 38000,
+              "actionId": 22475,
+              "name": "Puddles first",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 41000,
+              "actionId": 22471,
+              "name": "Action 22471",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 46800,
+              "actionId": 22475,
+              "name": "Puddles first",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 49800,
+              "actionId": 22475,
+              "name": "Puddles first",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -28,10 +28,13 @@ internal static class InterfaceSearchItems
         catalog.AddItem(Module, 0, appearance, "config.glass_effect", keywords: "mouse");
         catalog.Add(Module, 0, appearance, GlassDetails.AsSpan());
 
+        const string visibility = "interface.visibility_section";
         const string capsule = "interface.capsule_section";
         const string tank = "interface.tank_support_section";
         const string overlay = "config.overlay_style_section";
-        catalog.Add(Module, 1, "interface.tab_overlay", capsule, tank, overlay);
+        catalog.Add(Module, 1, "interface.tab_overlay", visibility, capsule, tank, overlay);
+        catalog.Add(Module, 1, visibility, "interface.visibility_controls", "interface.visibility_hotkeys",
+            "interface.visibility_capsule", "interface.visibility_tank", "interface.visibility_radar");
         catalog.Add(Module, 1, capsule, "interface.capsule_visible", "interface.capsule_compact",
             "interface.capsule_compact_hide_overlays", "interface.capsule_activity_visible",
             "interface.capsule_scale", "interface.capsule_background_alpha");

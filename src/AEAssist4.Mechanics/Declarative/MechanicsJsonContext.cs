@@ -11,6 +11,8 @@ namespace AEAssist4.Mechanics;
     WriteIndented = true)]
 [JsonSerializable(typeof(DutyManifest))]
 [JsonSerializable(typeof(DutiesMetadataDocument))]
+[JsonSerializable(typeof(OverworldRegistryDocument))]
+[JsonSerializable(typeof(OverworldEntry))]
 [JsonSerializable(typeof(DutyStrategiesDocument))]
 [JsonSerializable(typeof(DutyWaymarksDocument))]
 [JsonSerializable(typeof(StrategyChoreographyCueDto))]

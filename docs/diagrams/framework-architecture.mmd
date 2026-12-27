@@ -9,7 +9,7 @@ flowchart TB
     subgraph P1["接入路径 1 · Dalamud 标准插件直接加载"]
         direction TB
         PLUGIN["AEAssist4.Plugin : IDalamudPlugin<br/>Dalamud PluginLoadContext 直接装载<br/>经 GitHub Releases + 自定义插件库分发与更新"]
-        DIINJ["构造注入 20 个 Dalamud 服务<br/>不标 [PluginService] (AEAS0002)"]
+        DIINJ["构造注入 21 个 Dalamud 服务<br/>不标 [PluginService] (AEAS0002)"]
         LAYOUT["RuntimePathLayout 目录分离<br/>安装目录放只读程序与随包资源<br/>pluginConfigs/AEAssist4/ 持久化日志/外部 ACR/第三方时间轴"]
         PLUGIN --> DIINJ --> LAYOUT
     end

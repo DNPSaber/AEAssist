@@ -16,7 +16,9 @@ public enum ArenaBoundsKind : byte
     /// <summary>凸多边形场地。</summary>
     ConvexPolygon = 3,
     /// <summary>组合场地（外边界减去若干内部挖空洞）。</summary>
-    Composite = 4
+    Composite = 4,
+    /// <summary>预烘焙复杂多边形场地（支持多外轮廓、多孔洞、凹多边形及 &gt;8 顶点）。</summary>
+    ComplexPolygon = 5
 }
 
 /// <summary>统一可行走域查询接口。</summary>
@@ -42,6 +44,7 @@ public readonly struct ArenaBounds : IWalkableDomain
 
     private readonly ImmutableArray<Vector2> _vertices;
     private readonly ImmutableArray<ArenaBounds> _holes;
+    private readonly ComplexPolygonArena? _complexPolygon;
 
     private ArenaBounds(
         ArenaBoundsKind kind,
@@ -51,7 +54,8 @@ public readonly struct ArenaBounds : IWalkableDomain
         float rotationRadians,
         float playerEdgeInsetYalms,
         ImmutableArray<Vector2> vertices,
-        ImmutableArray<ArenaBounds> holes)
+        ImmutableArray<ArenaBounds> holes,
+        ComplexPolygonArena? complexPolygon = null)
     {
         Kind = kind;
         Center = center;
@@ -61,6 +65,7 @@ public readonly struct ArenaBounds : IWalkableDomain
         PlayerEdgeInsetYalms = playerEdgeInsetYalms;
         _vertices = vertices;
         _holes = holes;
+        _complexPolygon = complexPolygon;
     }
 
     /// <summary>场地边界形状类别。</summary>
@@ -86,6 +91,9 @@ public readonly struct ArenaBounds : IWalkableDomain
 
     /// <summary>组合场地内部洞列表（索引 0 为外轮廓）。</summary>
     public ImmutableArray<ArenaBounds> Holes => _holes.IsDefault ? ImmutableArray<ArenaBounds>.Empty : _holes;
+
+    /// <summary>预烘焙复杂多边形几何实例（仅 <see cref="ArenaBoundsKind.ComplexPolygon"/> 有效）。</summary>
+    public ComplexPolygonArena? ComplexPolygon => _complexPolygon;
 
     /// <summary>是否为无界域。</summary>
     public bool IsUnbounded => Kind == ArenaBoundsKind.Unbounded;
@@ -160,9 +168,22 @@ public readonly struct ArenaBounds : IWalkableDomain
             outer.RotationRadians, inset, default, builder.MoveToImmutable());
     }
 
+    /// <summary>创建基于预烘焙 <see cref="ComplexPolygonArena"/> 的复杂多边形场地（支持多外轮廓、多孔洞与凹多边形）。</summary>
+    public static ArenaBounds CreateComplexPolygon(
+        ComplexPolygonArena complexPolygon,
+        float playerEdgeInsetYalms = DefaultPlayerEdgeInsetYalms)
+    {
+        ArgumentNullException.ThrowIfNull(complexPolygon);
+        var maxRadius = MathF.Max(
+            Vector2.Distance(complexPolygon.Centroid, complexPolygon.Min),
+            Vector2.Distance(complexPolygon.Centroid, complexPolygon.Max));
+        return new ArenaBounds(ArenaBoundsKind.ComplexPolygon, complexPolygon.Centroid, maxRadius, 0f, 0f,
+            MathF.Max(0f, playerEdgeInsetYalms), default, default, complexPolygon);
+    }
+
     /// <summary>返回调整玩家边缘内缩后的副本。</summary>
     public ArenaBounds WithPlayerEdgeInset(float playerEdgeInsetYalms) =>
-        new(Kind, Center, Param1, Param2, RotationRadians, MathF.Max(0f, playerEdgeInsetYalms), _vertices, _holes);
+        new(Kind, Center, Param1, Param2, RotationRadians, MathF.Max(0f, playerEdgeInsetYalms), _vertices, _holes, _complexPolygon);
 
     /// <summary>返回整体内缩（正值）或外扩（负值）后的等效场地边界。</summary>
     public ArenaBounds WithInset(float insetDeltaYalms) =>
@@ -184,6 +205,7 @@ public readonly struct ArenaBounds : IWalkableDomain
             ArenaBoundsKind.Rect => SignedDistanceInsideRect(point, inset),
             ArenaBoundsKind.ConvexPolygon => SignedDistanceInsidePolygon(point, inset),
             ArenaBoundsKind.Composite => SignedDistanceInsideComposite(point, applyPlayerInset, extraMargin),
+            ArenaBoundsKind.ComplexPolygon => _complexPolygon is not null ? _complexPolygon.SignedDistance(point, inset) : float.PositiveInfinity,
             _ => float.PositiveInfinity
         };
     }
@@ -207,6 +229,7 @@ public readonly struct ArenaBounds : IWalkableDomain
             ArenaBoundsKind.Rect => ClampInsideRect(point, inset),
             ArenaBoundsKind.ConvexPolygon => SignedDistanceInsidePolygon(point, inset) >= 0f ? point : ClampInsidePolygon(point, inset),
             ArenaBoundsKind.Composite => ClampInsideComposite(point, applyPlayerInset, extraMargin),
+            ArenaBoundsKind.ComplexPolygon => _complexPolygon is not null ? _complexPolygon.Clamp(point, inset) : point,
             _ => point
         };
     }
@@ -262,6 +285,8 @@ public readonly struct ArenaBounds : IWalkableDomain
                 }
                 return best;
             }
+            case ArenaBoundsKind.ComplexPolygon when _complexPolygon is not null:
+                return _complexPolygon.Clamp(point, inset);
             default:
                 return point;
         }
@@ -293,6 +318,7 @@ public readonly struct ArenaBounds : IWalkableDomain
             ArenaBoundsKind.Rect => TryRaycastExitRect(origin, dirUnit, maxDistance, inset, out hitDistance, out hitPoint),
             ArenaBoundsKind.ConvexPolygon => TryRaycastExitPolygon(origin, dirUnit, maxDistance, inset, out hitDistance, out hitPoint),
             ArenaBoundsKind.Composite when !_holes.IsDefaultOrEmpty => TryRaycastExitComposite(origin, dirUnit, maxDistance, applyPlayerInset, extraMargin, out hitDistance, out hitPoint),
+            ArenaBoundsKind.ComplexPolygon when _complexPolygon is not null => _complexPolygon.TryRaycastExit(origin, dirUnit, maxDistance, out hitDistance, out hitPoint, inset),
             _ => false
         };
     }
@@ -321,6 +347,9 @@ public readonly struct ArenaBounds : IWalkableDomain
                 return true;
             case ArenaBoundsKind.Composite when !_holes.IsDefaultOrEmpty:
                 return _holes[0].TryComputeAabb(out min, out max);
+            case ArenaBoundsKind.ComplexPolygon when _complexPolygon is not null:
+                _complexPolygon.ComputeAabb(out min, out max);
+                return true;
             default:
                 min = Vector2.Zero;
                 max = Vector2.Zero;

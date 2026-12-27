@@ -53,7 +53,12 @@ public sealed class T07zeromusEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new ChasingAoeComponent(this, 36137u, 36131u, 10f, intervalSec: 1.55f, numHits: 3, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 2.5f, shape: HazardShape.Circle, param2: 0f));
         ActivatePersistentComponent(new TowerComponent(this, 35603u, defaultRadiusYalms: 5f, defaultMinSoakers: 1, defaultMaxSoakers: 8));
         ActivatePersistentComponent(new VoidzoneComponent(this, 2.2f, entityDataId: 16556u, dropActionId: 0u));
+        var wc_35570 = new WildChargeComponent(this, 35570u, 6f, lengthYalms: 60f, iconId: 0u);
+        wc_35570.SetPlayerRole(0, WildChargePlayerRole.Target);
+        wc_35570.SetPlayerRole(1, WildChargePlayerRole.Share);
+        ActivatePersistentComponent(wc_35570);
     }
 }

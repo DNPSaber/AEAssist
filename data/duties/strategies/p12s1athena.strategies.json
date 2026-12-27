@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p12s1athena",
+  "source": "P12S1AthenaConfig.cs",
+  "options": [
+    {
+      "key": "EngravementOfSouls1Strategy",
+      "choices": [
+        "None",
+        "Default"
+      ]
+    }
+  ]
+}

@@ -401,11 +401,44 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                     }
                 }
 
+                if (_cloudActive)
+                {
+                    sink.SubmitPlatformIsland(new PlatformIslandSpec
+                    {
+                        IslandId = 0,
+                        Bounds = ArenaBoundsSpec.Rect(BottomCenter, 19.5f, 19.5f),
+                        ElevationY = 150f,
+                        IsWalkableNow = true
+                    });
+                    sink.SubmitPlatformIsland(new PlatformIslandSpec
+                    {
+                        IslandId = 1,
+                        Bounds = ArenaBoundsSpec.Rect(TopPlatformCenter, 9.5f, 5.5f),
+                        ElevationY = 160f,
+                        IsWalkableNow = true
+                    });
+                }
+
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var g = ref _geysers[i];
                     if (i == safeIdx)
                     {
+                        sink.SubmitAffordance(new AffordanceSpec
+                        {
+                            Id = 22926u + (uint)i,
+                            TriggerKind = AffordanceTriggerKind.WalkInZone,
+                            LaunchMode = AffordanceLaunchMode.FixedLanding,
+                            FromIslandId = 0,
+                            ToIslandId = 1,
+                            TriggerXZ = g.OriginXZ,
+                            TriggerRadiusYalms = 6f,
+                            LandingXZ = TopPlatformCenter,
+                            StartY = 150f,
+                            HasStartY = true,
+                            EndY = 160f,
+                            HasEndY = true
+                        });
                         sink.SubmitGoal(new GoalHintSpec
                         {
                             Kind = GoalHintKind.SoakDisk,

@@ -545,12 +545,14 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
             PlanNeedsMove = true,
             WantSprint = false,
             UrgencyTier = GuideUrgencyTier.Comfortable,
+            EarliestThreatSec = float.PositiveInfinity,
+            SlackToDeadlineSec = float.PositiveInfinity,
             TimeUntilMandatoryMoveSec = float.PositiveInfinity,
             RequiredMoveDistanceYalms = 9.4f,
             TargetPoint = new Vector2(9.4f, 0f)
         };
 
-        // Frame 1 (t=10.000s): 1-frame transient no-TTI jump -> must NOT submit Sprint yet.
+        // 0. 无有限 TTI（ttiSec=-1/+Inf）近战输出疾跑即使持续 300ms 也必须被拦截（防 T1345 0020 误交疾跑）。
         SprintReservationSystem.Update(
             ref state, in frame, in noTtiUptimeResult, in meleeGoal,
             goalIsMandatory: false, sinkWantSprint: false, sinkSuppressActions: false,
@@ -560,13 +562,10 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
             isDelayingMobility: false, isMobilityReEngageOnly: false, isCombatRangeApproach: false,
             isSoftChoreographyDrift: false, hasTimelineOrStrategySprintReserve: false,
             playerXZ: Vector2.Zero, combatRoutine: stubRoutine);
-        Assert.Empty(stubRoutine.SubmittedRequests);
-
-        // Frame 2 (t=10.050s, 50ms elapsed < 100ms): still debounced.
         SprintReservationSystem.Update(
             ref state, in frame, in noTtiUptimeResult, in meleeGoal,
             goalIsMandatory: false, sinkWantSprint: false, sinkSuppressActions: false,
-            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.05f, nowMs: 10_050L,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.30f, nowMs: 10_300L,
             inCombat: true, isTurretMode: false, isCombatPaused: false,
             autoSprintEnabled: true, sprintAllowed: true, takeoverActive: true,
             isDelayingMobility: false, isMobilityReEngageOnly: false, isCombatRangeApproach: false,
@@ -574,11 +573,41 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
             playerXZ: Vector2.Zero, combatRoutine: stubRoutine);
         Assert.Empty(stubRoutine.SubmittedRequests);
 
-        // Frame 3 (t=10.120s, >= 100ms sustained): submits UptimeOptimization Sprint.
+        // 1. 有限迫近威胁的 UptimeOptimization 需要 250ms 稳定落点才提交疾跑。
+        var finiteUptimeResult = noTtiUptimeResult with
+        {
+            EarliestThreatSec = 13.0f,
+            SlackToDeadlineSec = 1.5f,
+            TimeUntilMandatoryMoveSec = 2.5f
+        };
         SprintReservationSystem.Update(
-            ref state, in frame, in noTtiUptimeResult, in meleeGoal,
+            ref state, in frame, in finiteUptimeResult, in meleeGoal,
             goalIsMandatory: false, sinkWantSprint: false, sinkSuppressActions: false,
-            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.12f, nowMs: 10_120L,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.40f, nowMs: 10_400L,
+            inCombat: true, isTurretMode: false, isCombatPaused: false,
+            autoSprintEnabled: true, sprintAllowed: true, takeoverActive: true,
+            isDelayingMobility: false, isMobilityReEngageOnly: false, isCombatRangeApproach: false,
+            isSoftChoreographyDrift: false, hasTimelineOrStrategySprintReserve: false,
+            playerXZ: Vector2.Zero, combatRoutine: stubRoutine);
+        Assert.Empty(stubRoutine.SubmittedRequests);
+
+        // Frame 2 (120ms elapsed < 250ms): still debounced.
+        SprintReservationSystem.Update(
+            ref state, in frame, in finiteUptimeResult, in meleeGoal,
+            goalIsMandatory: false, sinkWantSprint: false, sinkSuppressActions: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.52f, nowMs: 10_520L,
+            inCombat: true, isTurretMode: false, isCombatPaused: false,
+            autoSprintEnabled: true, sprintAllowed: true, takeoverActive: true,
+            isDelayingMobility: false, isMobilityReEngageOnly: false, isCombatRangeApproach: false,
+            isSoftChoreographyDrift: false, hasTimelineOrStrategySprintReserve: false,
+            playerXZ: Vector2.Zero, combatRoutine: stubRoutine);
+        Assert.Empty(stubRoutine.SubmittedRequests);
+
+        // Frame 3 (260ms >= 250ms sustained): submits UptimeOptimization Sprint.
+        SprintReservationSystem.Update(
+            ref state, in frame, in finiteUptimeResult, in meleeGoal,
+            goalIsMandatory: false, sinkWantSprint: false, sinkSuppressActions: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.66f, nowMs: 10_660L,
             inCombat: true, isTurretMode: false, isCombatPaused: false,
             autoSprintEnabled: true, sprintAllowed: true, takeoverActive: true,
             isDelayingMobility: false, isMobilityReEngageOnly: false, isCombatRangeApproach: false,

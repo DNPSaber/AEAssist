@@ -36,6 +36,7 @@ public sealed class P8nhephaistosEncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: 30987u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 30981u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 30974u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 30973u, statusId: 0u, severity: 3, hintCode: "mitigation");
     }
 
     protected override void OnInitializeComponents()

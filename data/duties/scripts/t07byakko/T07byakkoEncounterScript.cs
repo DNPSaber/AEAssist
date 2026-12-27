@@ -29,7 +29,6 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
         b.SimpleAoe(10800u, HazardShape.Donut, 25f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10796u, HazardShape.Rect, 50f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10801u, HazardShape.Rect, 50f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(10802u, HazardShape.Cone, 17.75f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(10819u, HazardShape.Rect, 44.75f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10822u, HazardShape.Donut, 25f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10798u, HazardShape.Cone, 28.5f, 2.356f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -46,8 +45,9 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 8441u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 8441u, dropActionId: 0u, moveHintLength: 2f));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 10793u));
+        ActivatePersistentComponent(new CleaveComponent(this, 10802u, HazardShape.Cone, 17.75f, 1.047f, enemyOids: [0x20F8u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 15f, durationSec: 5.2f, clearActionId: 10828u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 101u, 6f, durationSec: 8.1f, clearActionId: 10811u));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 10797u, 3f));

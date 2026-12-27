@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a34eulogia",
+  "title": "A34Eulogia",
+  "contentId": 962,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 111400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A34Eulogia (Draft)",
+          "expectedDurationMs": 111400,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 35331,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5200,
+              "actionId": 35350,
+              "name": "Action 35350",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 9200,
+              "actionId": 35328,
+              "name": "Tankbusters",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 14200,
+              "actionId": 35375,
+              "name": "Raidwide",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 21200,
+              "actionId": 35376,
+              "name": "Action 35376",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 30300,
+              "actionId": 35377,
+              "name": "Action 35377",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 33300,
+              "actionId": 35387,
+              "name": "Action 35387",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 37800,
+              "actionId": 35392,
+              "name": "Solar fans resolve",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 40800,
+              "actionId": 35383,
+              "name": "Action 35383",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 46900,
+              "actionId": 35378,
+              "name": "Action 35378",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 52900,
+              "actionId": 36076,
+              "name": "Action 36076",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 58900,
+              "actionId": 35395,
+              "name": "Action 35395",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 63900,
+              "actionId": 35403,
+              "name": "Action 35403",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 66900,
+              "actionId": 35406,
+              "name": "Action 35406",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 68900,
+              "actionId": 35410,
+              "name": "Jump",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 77200,
+              "actionId": 35433,
+              "name": "Wide cleave",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 84200,
+              "actionId": 35372,
+              "name": "Action 35372",
+              "castMs": 22200,
+              "impactOffsetMs": 22200,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -146,11 +146,15 @@ public sealed class CombatHintsComponent : EncounterComponent
         {
             ref readonly var h = ref _active[i];
             var severity = h.Severity > 0 ? h.Severity : (byte)3;
+            var targetPartyMask = h.Kind is CombatHintKind.Cleanse or CombatHintKind.TankBuster
+                ? (world.TryFindPartySlot(h.TargetEntityId, out var slot) ? PartyBitMask.FromSlot(slot) : PartyBitMask.Empty)
+                : PartyBitMask.Empty;
             sink.SubmitCombatHint(new CombatHintSpec
             {
                 Kind = h.Kind,
                 SourceEntityId = h.SourceEntityId,
                 TargetEntityId = h.TargetEntityId,
+                TargetPartyMask = targetPartyMask,
                 ActionOrStatusId = h.Id,
                 TriggerAtSec = h.TriggerAtSec,
                 Severity = severity,

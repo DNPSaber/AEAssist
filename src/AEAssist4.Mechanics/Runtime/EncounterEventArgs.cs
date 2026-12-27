@@ -82,3 +82,18 @@ public readonly struct DirectorUpdateEvent
     /// <summary>观测时刻（秒）。</summary>
     public float ObservedAtSec { get; init; }
 }
+
+/// <summary>系统日志消息（SystemLogMessage）事件载荷。</summary>
+public readonly struct SystemLogMessageEvent
+{
+    /// <summary>消息 ID。</summary>
+    public uint MessageId { get; init; }
+    /// <summary>参数 1。</summary>
+    public uint Param1 { get; init; }
+    /// <summary>参数 2。</summary>
+    public uint Param2 { get; init; }
+    /// <summary>参数 3。</summary>
+    public uint Param3 { get; init; }
+    /// <summary>观测时刻（秒）。</summary>
+    public float ObservedAtSec { get; init; }
+}

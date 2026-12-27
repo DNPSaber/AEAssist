@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using AEAssist4.Mechanics;
 
@@ -158,34 +159,12 @@ internal static class BmrEcsScriptEmitter
         return (fileName, sb.ToString(), totalEmissions, todos);
     }
 
-    /// <summary>根据组件名、基类名与额外提示文本推断 StayMove 状态极性，避免盲标热病。</summary>
-    internal static StatusFactPolarity InferStayMovePolarity(string? componentName, string? baseTypeName, string? stringParam)
-    {
-        var hint = $"{componentName} {baseTypeName} {stringParam}";
-        if (hint.Contains("Freez", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("KeepMov", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("MustMov", StringComparison.OrdinalIgnoreCase)
-            || (hint.Contains("Move", StringComparison.OrdinalIgnoreCase)
-                && !hint.Contains("StayMove", StringComparison.OrdinalIgnoreCase)
-                && !hint.Contains("NoMove", StringComparison.OrdinalIgnoreCase)
-                && !hint.Contains("DoNotMove", StringComparison.OrdinalIgnoreCase)))
-        {
-            return StatusFactPolarity.Freezing;
-        }
-
-        if (hint.Contains("NoMove", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("DoNotMove", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("Accel", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("Chain", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("Stop", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("Stay2", StringComparison.OrdinalIgnoreCase)
-            || hint.Contains("Condemn", StringComparison.OrdinalIgnoreCase))
-        {
-            return StatusFactPolarity.NoMovement;
-        }
-
-        return StatusFactPolarity.Pyretic;
-    }
+    private static bool RequiresSpecializedSimpleAoe(BmrEmission em) =>
+        em.MaxCasts > 0
+        || em.RiskyWithSecondsLeft > 0f
+        || MathF.Abs(em.DirectionOffsetRad) > 1e-4f
+        || em.Inverted
+        || em.Shape is "TriCone" or "ArcCapsule";
 
     private static int EmitBlueprintBody(StringBuilder sb, BmrParsedModule boss, string indent, List<string> globalTodos)
     {
@@ -201,7 +180,7 @@ internal static class BmrEcsScriptEmitter
         sb.AppendLine($"{indent}// Source: {SanitizeAsciiComment(boss.RelativePath)}");
         sb.AppendLine($"{indent}b.BaseArena({FormatArenaBounds(boss.Arena)});");
 
-        if (boss.Arena.IsDynamic)
+        if (boss.Arena.IsDynamic && boss.Arena.MapEffectArenaRules.Count == 0)
             RecordCustomReason($"{boss.ClassName}: dynamic Arena.Bounds changes");
 
         foreach (var r in boss.ModuleCustomReasons)
@@ -224,6 +203,38 @@ internal static class BmrEcsScriptEmitter
             }
         }
 
+        // Dynamic arena transitions extracted from OnMapEffect switch cases.
+        if (boss.Arena.MapEffectArenaRules.Count > 0)
+        {
+            ushort nextModId = 1;
+            var seenMapEffects = new HashSet<(byte, uint)>();
+            foreach (var rule in boss.Arena.MapEffectArenaRules)
+            {
+                if (!seenMapEffects.Add((rule.Index, rule.State)))
+                    continue;
+                if (!rule.HasBounds && !rule.HasCenter)
+                    continue;
+
+                var targetBounds = rule.HasBounds ? rule.Bounds : CloneArenaWithCenter(boss.Arena, rule.CenterXZ);
+                if (rule.HasBounds && rule.HasCenter)
+                {
+                    targetBounds.CenterXZ = rule.CenterXZ;
+                    targetBounds.CenterResolved = true;
+                }
+                else if (rule.HasBounds && !targetBounds.CenterResolved)
+                {
+                    targetBounds.CenterXZ = boss.Arena.CenterXZ;
+                    targetBounds.CenterResolved = boss.Arena.CenterResolved;
+                }
+
+                var tag = nextTag++;
+                var modId = nextModId++;
+                sb.AppendLine($"{indent}b.MapEffect({rule.Index}, 0x{rule.State:X}u, {tag});");
+                sb.AppendLine($"{indent}b.On(MechEventKind.MapEffect, {tag}).SetArenaModifier({modId}, 10, ArenaModifierOp.ReplaceOuter, {FormatArenaBounds(targetBounds)});");
+                count++;
+            }
+        }
+
         var seenAoes = new HashSet<uint>();
         var seenStatuses = new HashSet<uint>();
         var seenHintKeys = new HashSet<(string, uint, uint)>();
@@ -237,6 +248,8 @@ internal static class BmrEcsScriptEmitter
                 {
                     case "SimpleAoe":
                     {
+                        if (RequiresSpecializedSimpleAoe(em))
+                            continue;
                         var hazardShape = ParseHazardShapeLiteral(em.Shape);
                         var origin = em.Flag1 ? "AoeOriginSource.SourceActor" : "AoeOriginSource.CastLocation";
                         var isCharge = em.Flag1 ? "true" : "false";
@@ -249,31 +262,19 @@ internal static class BmrEcsScriptEmitter
                         }
                         break;
                     }
-                    case "Cleave":
-                    {
-                        var hazardShape = em.Shape switch
-                        {
-                            "Rect" => "HazardShape.Rect",
-                            "Circle" => "HazardShape.Circle",
-                            _ => "HazardShape.Cone"
-                        };
-                        foreach (var aid in em.ActionIds)
-                        {
-                            if (aid == 0u || !seenAoes.Add(aid))
-                                continue;
-                            sb.AppendLine($"{indent}b.SimpleAoe({aid}u, {hazardShape}, {F(MathF.Max(1f, em.Param1))}, {F(em.Param2)}, 0f, AoeOriginSource.SourceActor, isCharge: false);");
-                            count++;
-                        }
-                        break;
-                    }
                     case "StayMove":
                     {
-                        var polarity = InferStayMovePolarity(comp.ClassName, comp.BaseTypeName, em.StringParam);
-                        foreach (var sid in em.StatusIds)
+                        foreach (var pair in em.StayMovePairs)
                         {
-                            if (sid == 0u || !seenStatuses.Add(sid))
+                            if (pair.StatusId == 0u || pair.Role == StayMoveRole.Unknown || !seenStatuses.Add(pair.StatusId))
                                 continue;
-                            sb.AppendLine($"{indent}b.StayMoveStatus({sid}u, StatusFactPolarity.{polarity});");
+                            var polarity = pair.Role switch
+                            {
+                                StayMoveRole.Freezing => "Freezing",
+                                StayMoveRole.NoMovement => "NoMovement",
+                                _ => "Pyretic"
+                            };
+                            sb.AppendLine($"{indent}b.StayMoveStatus({pair.StatusId}u, StatusFactPolarity.{polarity});");
                             count++;
                         }
                         break;
@@ -300,6 +301,26 @@ internal static class BmrEcsScriptEmitter
         return count;
     }
 
+    private static BmrArenaSpec CloneArenaWithCenter(BmrArenaSpec src, Vector2 center)
+    {
+        var copy = new BmrArenaSpec
+        {
+            Kind = src.Kind,
+            CenterXZ = center,
+            HalfWidthOrRadius = src.HalfWidthOrRadius,
+            HalfLength = src.HalfLength,
+            RotationRad = src.RotationRad,
+            ArenaResolved = src.ArenaResolved,
+            CenterResolved = true,
+            IsSimpleBossModule = src.IsSimpleBossModule
+        };
+        copy.Cutouts.AddRange(src.Cutouts);
+        copy.OuterVertices.AddRange(src.OuterVertices);
+        foreach (var p in src.OuterParts) copy.OuterParts.Add([.. p]);
+        foreach (var h in src.HolePolygons) copy.HolePolygons.Add([.. h]);
+        return copy;
+    }
+
     private static List<(BmrEmission Emission, string BaseTypeName)> CollectSpecializedEmissions(BmrParsedModule boss)
     {
         var list = new List<(BmrEmission, string)>();
@@ -307,8 +328,11 @@ internal static class BmrEcsScriptEmitter
         {
             foreach (var em in comp.Emissions)
             {
-                if (em.Kind is "SimpleAoe" or "Cleave" or "StayMove" or "Hints")
+                if (em.Kind is "StayMove" or "Hints")
                     continue;
+                if (em.Kind == "SimpleAoe" && !RequiresSpecializedSimpleAoe(em))
+                    continue;
+                // Cleave now always emits CleaveComponent (never static b.SimpleAoe).
                 list.Add((em, comp.BaseTypeName));
             }
         }
@@ -326,7 +350,7 @@ internal static class BmrEcsScriptEmitter
         return count;
     }
 
-    private static string ParseHazardShapeLiteral(string? shape) => shape switch
+    internal static string ParseHazardShapeLiteral(string? shape) => shape switch
     {
         "Donut" => "HazardShape.Donut",
         "Cone" => "HazardShape.Cone",
@@ -334,10 +358,12 @@ internal static class BmrEcsScriptEmitter
         "Cross" => "HazardShape.Cross",
         "DonutSector" => "HazardShape.DonutSector",
         "Capsule" => "HazardShape.Capsule",
+        "ArcCapsule" => "HazardShape.ArcCapsule",
+        "TriCone" => "HazardShape.Polygon",
         _ => "HazardShape.Circle"
     };
 
-    private static string FormatArenaBounds(BmrArenaSpec arena)
+    internal static string FormatArenaBounds(BmrArenaSpec arena)
     {
         if (!arena.ArenaResolved && !arena.IsSimpleBossModule)
             return "ArenaBoundsSpec.Unbounded()";
@@ -345,14 +371,96 @@ internal static class BmrEcsScriptEmitter
         var cx = F(arena.CenterXZ.X);
         var cz = F(arena.CenterXZ.Y);
         var center = $"new Vector2({cx}, {cz})";
-        return arena.Kind switch
+
+        switch (arena.Kind)
         {
-            BmrArenaKind.Square => $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})",
-            BmrArenaKind.Rect => $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})",
-            BmrArenaKind.Unbounded => "ArenaBoundsSpec.Unbounded()",
-            _ => $"ArenaBoundsSpec.Circle({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})"
-        };
+            case BmrArenaKind.Unbounded:
+                return "ArenaBoundsSpec.Unbounded()";
+            case BmrArenaKind.Square:
+            {
+                var hw = F(MathF.Max(1f, arena.HalfWidthOrRadius));
+                return MathF.Abs(arena.RotationRad) > 1e-4f
+                    ? $"ArenaBoundsSpec.Rect({center}, {hw}, {hw}, {F(arena.RotationRad)})"
+                    : $"ArenaBoundsSpec.Rect({center}, {hw}, {hw})";
+            }
+            case BmrArenaKind.Rect:
+                return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
+            case BmrArenaKind.Custom:
+            {
+                // Single convex polygon with 3..8 vertices and no holes/cutouts -> ConvexPolygon.
+                if (arena.OuterParts.Count <= 1
+                    && arena.HolePolygons.Count == 0
+                    && arena.Cutouts.Count == 0
+                    && arena.OuterVertices.Count is >= 3 and <= 8
+                    && BmrAstParser.IsConvexPolygon(arena.OuterVertices))
+                {
+                    return $"ArenaBoundsSpec.ConvexPolygon([{FormatVector2List(arena.OuterVertices)}])";
+                }
+
+                // Multi-part outer, polygon holes, >8 vertices, or concave outer -> ComplexPolygonArena.
+                if (arena.OuterParts.Count > 1
+                    || arena.HolePolygons.Count > 0
+                    || arena.OuterVertices.Count > 8
+                    || (arena.OuterVertices.Count >= 3 && !BmrAstParser.IsConvexPolygon(arena.OuterVertices)))
+                {
+                    var outers = arena.OuterParts.Count > 0
+                        ? arena.OuterParts
+                        : [BuildFallbackRectRing(arena.CenterXZ, MathF.Max(1f, arena.HalfWidthOrRadius), MathF.Max(1f, arena.HalfLength), arena.RotationRad)];
+                    var outerLit = string.Join(", ", outers.Where(p => p.Count >= 3).Select(p => $"new Vector2[] {{ {FormatVector2List(p)} }}"));
+                    if (string.IsNullOrEmpty(outerLit))
+                        return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
+
+                    if (arena.HolePolygons.Count > 0)
+                    {
+                        var holeLit = string.Join(", ", arena.HolePolygons.Where(h => h.Count >= 3).Select(h => $"new Vector2[] {{ {FormatVector2List(h)} }}"));
+                        return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}], [{holeLit}]))";
+                    }
+                    return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}]))";
+                }
+
+                // Outer Circle/Rect minus Circle/Rect cutouts -> CustomDiff / CustomMultiDiff.
+                if (arena.Cutouts.Count == 1)
+                {
+                    var c = arena.Cutouts[0];
+                    var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
+                    var cHalfLen = c.IsRect ? F(MathF.Max(0.25f, c.Param2)) : "0f";
+                    return $"ArenaBoundsSpec.CustomDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(0f, arena.HalfLength))}, {cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {cHalfLen})";
+                }
+
+                if (arena.Cutouts.Count > 1)
+                {
+                    var cap = Math.Min(arena.Cutouts.Count, 16);
+                    var items = new string[cap];
+                    for (var i = 0; i < cap; i++)
+                    {
+                        var c = arena.Cutouts[i];
+                        var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
+                        items[i] = c.IsRect
+                            ? $"ArenaCutout.Rect({cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {F(MathF.Max(0.25f, c.Param2))}, {F(c.RotationRad)})"
+                            : $"ArenaCutout.Circle({cCenter}, {F(MathF.Max(0.25f, c.Param1))})";
+                    }
+                    return $"ArenaBoundsSpec.CustomMultiDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(0f, arena.HalfLength))}, [{string.Join(", ", items)}], {F(arena.RotationRad)})";
+                }
+
+                // Fallback for unresolved custom arenas: Rect bounding box (NOT Circle!).
+                return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
+            }
+            default:
+                return $"ArenaBoundsSpec.Circle({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})";
+        }
     }
+
+    private static List<Vector2> BuildFallbackRectRing(Vector2 center, float hw, float hl, float rotRad)
+    {
+        var sin = MathF.Sin(rotRad);
+        var cos = MathF.Cos(rotRad);
+        var fwd = new Vector2(sin, cos) * hl;
+        var right = new Vector2(cos, -sin) * hw;
+        return [center - fwd - right, center + fwd - right, center + fwd + right, center - fwd + right];
+    }
+
+    private static string FormatVector2List(IReadOnlyList<Vector2> verts) =>
+        string.Join(", ", verts.Select(v => $"new Vector2({F(v.X)}, {F(v.Y)})"));
 
     private static string F(float value)
     {

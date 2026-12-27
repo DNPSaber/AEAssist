@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -176,10 +177,61 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new SuperiorStoneIIArenaComponent(this));
             ActivatePersistentComponent(new StackWithCastComponent(this, 50185u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 50211u, 6f, repeatActionId: 50212u, repeatCount: 3));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 50204u, 5f));
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 50214u, iconId: 0u));
+        }
+
+        private sealed class SuperiorStoneIIArenaComponent : EncounterComponent
+        {
+            private const ushort ModIdCutoffs = 10;
+            private const short ModPrioCutoffs = 20;
+            private const uint AidSuperiorStoneIITelegraph = 50194u;
+            private const uint AidSuperiorStoneII = 50193u;
+            private const uint AidGroundbreakingQuake1 = 50196u;
+            private static readonly Vector2[] BaseRect =
+            [
+                new Vector2(-24f, -750f),
+                new Vector2(24f, -750f),
+                new Vector2(24f, -690f),
+                new Vector2(-24f, -690f)
+            ];
+            private readonly List<Vector2[]> _cutoffs = new(8);
+
+            public SuperiorStoneIIArenaComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _cutoffs.Clear();
+                Module.ClearArenaModifier(ModIdCutoffs);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidSuperiorStoneIITelegraph)
+                    return;
+                var dir = MechanicsMath.DirectionFromFacing(cast.RotationRad);
+                var center = caster.PosXZ + (dir * 10.5f);
+                var right = new Vector2(-dir.Y, dir.X) * 6.1f;
+                var fwd = dir * 10.5f;
+                _cutoffs.Add([center - right - fwd, center + right - fwd, center + right + fwd, center - right + fwd]);
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidSuperiorStoneII && _cutoffs.Count > 0)
+                {
+                    var bounds = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([BaseRect], _cutoffs));
+                    Module.SetArenaModifier(ModIdCutoffs, ModPrioCutoffs, ArenaModifierOp.ReplaceOuter, in bounds);
+                }
+                else if (cast.ActionId == AidGroundbreakingQuake1)
+                {
+                    _cutoffs.Clear();
+                    Module.ClearArenaModifier(ModIdCutoffs);
+                }
+            }
         }
     }
 

@@ -39,7 +39,6 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(125f, 107.75f), 19f, 19f));
             b.Oid(0xDCAu, 10, isBoss: true);
             b.SimpleAoe(3214u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(3211u, HazardShape.Cone, 8.6f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         }
 
         protected override void OnInitializeComponents()
@@ -51,6 +50,7 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xDCBu], priority: 10));
+            ActivatePersistentComponent(new CleaveComponent(this, 3211u, HazardShape.Cone, 8.6f, 0.785f, originAtTarget: false));
         }
     }
 
@@ -60,15 +60,16 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public D302SlithyZoloolJaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(43f, -232f), 19f))
+            : base(ArenaBoundsSpec.ConvexPolygon([new Vector2(29.5f, -252f), new Vector2(56.5f, -252f), new Vector2(62f, -247f), new Vector2(62f, -216.5f), new Vector2(57.5f, -212f), new Vector2(28f, -212f), new Vector2(24f, -216.5f), new Vector2(24f, -247.5f)]))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D30WanderersPalaceHard/D302SlithyZoloolJa.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(43f, -232f), 19f));
+            b.BaseArena(ArenaBoundsSpec.ConvexPolygon([new Vector2(29.5f, -252f), new Vector2(56.5f, -252f), new Vector2(62f, -247f), new Vector2(62f, -216.5f), new Vector2(57.5f, -212f), new Vector2(28f, -212f), new Vector2(24f, -216.5f), new Vector2(24f, -247.5f)]));
             b.Oid(0xDCCu, 10, isBoss: true);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 3219u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 3217u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
     }
@@ -79,7 +80,7 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public D303ManxomeMolaaJaJaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(72.75f, -438.5f), 31.25f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(64f, -465f), new Vector2(82f, -465f), new Vector2(92f, -460f), new Vector2(98.5f, -453.5f), new Vector2(104f, -439f), new Vector2(103.5f, -427.5f), new Vector2(98.5f, -417f), new Vector2(93f, -412f), new Vector2(53f, -412f), new Vector2(47.5f, -417f), new Vector2(41.5f, -435f), new Vector2(47.5f, -453.5f), new Vector2(54f, -460f) }])))
         {
             RegisterComponents();
         }
@@ -87,7 +88,7 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D30WanderersPalaceHard/D303ManxomeMolaaJaJa.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(72.75f, -438.5f), 31.25f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(64f, -465f), new Vector2(82f, -465f), new Vector2(92f, -460f), new Vector2(98.5f, -453.5f), new Vector2(104f, -439f), new Vector2(103.5f, -427.5f), new Vector2(98.5f, -417f), new Vector2(93f, -412f), new Vector2(53f, -412f), new Vector2(47.5f, -417f), new Vector2(41.5f, -435f), new Vector2(47.5f, -453.5f), new Vector2(54f, -460f) }])));
             b.Oid(0xDCEu, 10, isBoss: true);
             b.SimpleAoe(3229u, HazardShape.Cone, 42.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3228u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

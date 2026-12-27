@@ -28,7 +28,9 @@ public enum HazardShape : byte
     /// <summary>线段胶囊。</summary>
     Capsule = 6,
     /// <summary>多边形（最多 8 个顶点，保留真实顶点几何而不降级为外接圆）。</summary>
-    Polygon = 7
+    Polygon = 7,
+    /// <summary>弧形胶囊（圆心 + 半径 + 中心朝向 + 半角 + 管道半宽）。</summary>
+    ArcCapsule = 8
 }
 
 /// <summary>危险原语归属确定性层级。</summary>
@@ -123,6 +125,9 @@ public readonly struct HazardSpec
     /// 是否抑制 P0 抢占边沿哈希中的 0.5y 连续坐标/速度抖动（仅限移动队友携带型分散/点名圈，禁止用于敌方读条与定向 AoE）。
     /// </summary>
     public bool SuppressSpatialPreemptionJitter { get; init; }
+
+    /// <summary>是否反转安全区语义（true = 形状内部安全，形状外部危险）。</summary>
+    public bool IsInvertedSafeZone { get; init; }
 
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
@@ -358,6 +363,9 @@ public readonly struct HazardSpec
                 OriginXZ, SecondaryXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, LinearVelocity, MotionRefSec),
             HazardShape.Polygon => ToPolygonPrimitive(),
+            HazardShape.ArcCapsule => HazardPrimitive.CreateArcCapsule(
+                OriginXZ, FacingRad, Param1, Param2, Param3, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
             _ => HazardPrimitive.CreateCircle(
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, LinearVelocity, MotionRefSec)
@@ -366,6 +374,8 @@ public readonly struct HazardSpec
             prim = prim with { StateCondition = StateCondition };
         if (SuppressSpatialPreemptionJitter)
             prim = prim with { SuppressSpatialPreemptionJitter = true };
+        if (IsInvertedSafeZone)
+            prim = prim with { IsInvertedSafeZone = true };
         return prim;
     }
 
@@ -393,7 +403,9 @@ public enum ArenaShape : byte
     /// <summary>凸多边形场地（最多 8 顶点）。</summary>
     ConvexPolygon = 3,
     /// <summary>自定义差集场地（外边界减去中心或指定挖空洞）。</summary>
-    CustomDiff = 4
+    CustomDiff = 4,
+    /// <summary>复杂多边形场地（支持多外轮廓、多孔洞、凹多边形与 &gt;8 顶点）。</summary>
+    ComplexPolygon = 5
 }
 
 /// <summary>单个场地挖空洞描述（圆形或可旋转矩形，零堆分配）。</summary>
@@ -482,6 +494,24 @@ public readonly struct ArenaBoundsSpec
 
     /// <summary>有效多挖空洞数量（0..16）。</summary>
     public byte CutoutCount { get; init; }
+
+    /// <summary>预烘焙复杂多边形场地实例（仅 <see cref="ArenaShape.ComplexPolygon"/> 有效）。</summary>
+    public ComplexPolygonArena? ComplexPolygon { get; init; }
+
+    /// <summary>创建复杂多边形场地规约。</summary>
+    public static ArenaBoundsSpec FromComplexPolygon(
+        ComplexPolygonArena complexPolygon,
+        float edgeInsetYalms = DefaultEdgeInsetYalms)
+    {
+        ArgumentNullException.ThrowIfNull(complexPolygon);
+        return new ArenaBoundsSpec
+        {
+            Shape = ArenaShape.ComplexPolygon,
+            CenterXZ = complexPolygon.Centroid,
+            ComplexPolygon = complexPolygon,
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+    }
 
     /// <summary>创建无界场地。</summary>
     public static ArenaBoundsSpec Unbounded() => new() { Shape = ArenaShape.Unbounded };
@@ -623,7 +653,8 @@ public readonly struct ArenaBoundsSpec
             || CutoutCenterXZ != other.CutoutCenterXZ
             || CutoutRadiusOrHalfWidth != other.CutoutRadiusOrHalfWidth
             || CutoutHalfLength != other.CutoutHalfLength
-            || CutoutCount != other.CutoutCount)
+            || CutoutCount != other.CutoutCount
+            || !ReferenceEquals(ComplexPolygon, other.ComplexPolygon))
         {
             return false;
         }
@@ -716,6 +747,8 @@ public readonly struct ArenaBoundsSpec
                 ArenaBounds[] singleHole = [hole];
                 return ArenaBounds.CreateComposite(outer, singleHole, PlayerEdgeInsetYalms);
             }
+            case ArenaShape.ComplexPolygon when ComplexPolygon is not null:
+                return ArenaBounds.CreateComplexPolygon(ComplexPolygon, PlayerEdgeInsetYalms);
             default:
                 return ArenaBounds.CreateUnbounded();
         }

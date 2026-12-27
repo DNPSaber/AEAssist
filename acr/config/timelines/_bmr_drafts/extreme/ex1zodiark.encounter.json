@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex1zodiark",
+  "title": "Ex1Zodiark",
+  "contentId": 803,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 113300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex1Zodiark (Draft)",
+          "expectedDurationMs": 113300,
+          "windows": [
+            {
+              "offsetMs": 75600,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 91200,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 6100,
+              "actionId": 27744,
+              "name": "Kokytos",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 13600,
+              "actionId": 26613,
+              "name": "Enrage",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 21600,
+              "actionId": 26607,
+              "name": "Action 26607",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 25600,
+              "actionId": 26608,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 29600,
+              "actionId": 26609,
+              "name": "Action 26609",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 35600,
+              "actionId": 26611,
+              "name": "Action 26611",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 35600,
+              "actionId": 26564,
+              "name": "TripleRay",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 42600,
+              "actionId": 26559,
+              "name": "Action 26559",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 45600,
+              "actionId": 26561,
+              "name": "Action 26561",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 52700,
+              "actionId": 26560,
+              "name": "Exo2 (front)",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 59700,
+              "actionId": 26562,
+              "name": "TriExo",
+              "castMs": 13000,
+              "impactOffsetMs": 13000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 72700,
+              "actionId": 26603,
+              "name": "Puddles",
+              "castMs": 2900,
+              "impactOffsetMs": 2900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 91200,
+              "actionId": 26563,
+              "name": "Eclipse",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

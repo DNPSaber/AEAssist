@@ -185,21 +185,19 @@ internal static class BmrScriptEmitter
         {
             case "SimpleAoe":
             {
-                var hazardShape = em.Shape switch
-                {
-                    "Donut" => "HazardShape.Donut",
-                    "Cone" => "HazardShape.Cone",
-                    "Rect" => "HazardShape.Rect",
-                    "Cross" => "HazardShape.Cross",
-                    "DonutSector" => "HazardShape.DonutSector",
-                    "Capsule" => "HazardShape.Capsule",
-                    _ => "HazardShape.Circle"
-                };
+                var hazardShape = BmrEcsScriptEmitter.ParseHazardShapeLiteral(em.Shape);
                 var origin = em.Flag1 ? "AoeOriginSource.SourceActor" : "AoeOriginSource.CastLocation";
+                var extra = new StringBuilder();
+                if (MathF.Abs(em.DirectionOffsetRad) > 1e-4f)
+                    extra.Append($", facingOffsetRad: {F(em.DirectionOffsetRad)}");
+                if (em.MaxCasts > 0)
+                    extra.Append($", maxCasts: {em.MaxCasts}");
+                if (em.RiskyWithSecondsLeft > 0f)
+                    extra.Append($", riskyWithSecondsLeft: {F(em.RiskyWithSecondsLeft)}");
                 foreach (var aid in em.ActionIds)
                 {
                     var isCharge = em.Flag1 ? "true" : "false";
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new SimpleAoeComponent(this, {aid}u, {hazardShape}, {F(em.Param1)}, {F(em.Param2)}, {F(em.Param3)}, {origin}, isChargeRect: {isCharge}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new SimpleAoeComponent(this, {aid}u, {hazardShape}, {F(em.Param1)}, {F(em.Param2)}, {F(em.Param3)}, {origin}, isChargeRect: {isCharge}{extra}));");
                     emitted++;
                 }
                 break;
@@ -268,11 +266,80 @@ internal static class BmrScriptEmitter
                     "Cross" => "HazardShape.Cross",
                     _ => "HazardShape.Circle"
                 };
-                var aid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
                 var icon = em.IconIds.Length > 0 ? em.IconIds[0] : 0u;
                 var tether = em.TetherIds.Length > 0 ? em.TetherIds[0] : 0u;
                 var tb = em.Flag1 ? "true" : "false";
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new BaitAwayComponent(this, {hazardShape}, {F(MathF.Max(0.5f, em.Param1))}, {F(em.Param2)}, actionId: {aid}u, iconId: {icon}u, tetherId: {tether}u, isTankBuster: {tb}));");
+                var centerAtTarget = em.Flag2 ? ", centerAtTarget: true" : string.Empty;
+                var iconIdsArg = em.IconIds.Length > 1 ? $", iconIds: {FormatUIntArray(em.IconIds)}" : string.Empty;
+                if (em.ActionIds.Length > 1)
+                {
+                    foreach (var aid in em.ActionIds)
+                    {
+                        sb.AppendLine($"{indent}ActivatePersistentComponent(new BaitAwayComponent(this, {hazardShape}, {F(MathF.Max(0.5f, em.Param1))}, {F(em.Param2)}, actionId: {aid}u, iconId: {icon}u, tetherId: {tether}u, isTankBuster: {tb}{centerAtTarget}{iconIdsArg}));");
+                        emitted++;
+                    }
+                }
+                else
+                {
+                    var aid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new BaitAwayComponent(this, {hazardShape}, {F(MathF.Max(0.5f, em.Param1))}, {F(em.Param2)}, actionId: {aid}u, iconId: {icon}u, tetherId: {tether}u, isTankBuster: {tb}{centerAtTarget}{iconIdsArg}));");
+                    emitted++;
+                }
+                break;
+            }
+            case "Exaflare":
+            {
+                var hazardShape = BmrEcsScriptEmitter.ParseHazardShapeLiteral(em.Shape);
+                var firstAid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                var restAid = em.SecondaryActionIds.Length > 0 ? em.SecondaryActionIds[0] : firstAid;
+                var adv = em.Flag1 ? "true" : "false";
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new ExaflareComponent(this, {firstAid}u, {restAid}u, {F(MathF.Max(0.5f, em.Param1))}, {F(MathF.Max(0.5f, em.DelaySec))}, {F(MathF.Max(0.2f, em.IntervalSec))}, totalExplosions: {Math.Clamp(em.NumHits, 1, 12)}, advanceOnCastFinished: {adv}, shape: {hazardShape}, param2: {F(em.Param2)}, param3: {F(em.Param3)}));");
+                emitted++;
+                break;
+            }
+            case "ChasingAoe":
+            {
+                var hazardShape = BmrEcsScriptEmitter.ParseHazardShapeLiteral(em.Shape);
+                var firstAid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                var restAid = em.SecondaryActionIds.Length > 0 ? em.SecondaryActionIds[0] : firstAid;
+                var icon = em.IconIds.Length > 0 ? em.IconIds[0] : 0u;
+                var tether = em.TetherIds.Length > 0 ? em.TetherIds[0] : 0u;
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new ChasingAoeComponent(this, {firstAid}u, {restAid}u, {F(MathF.Max(0.5f, em.Param1))}, intervalSec: {F(MathF.Max(0.2f, em.IntervalSec))}, numHits: {Math.Clamp(em.NumHits, 1, 16)}, iconId: {icon}u, tetherId: {tether}u, initialDelaySec: {F(em.DelaySec)}, moveDistanceYalms: {F(em.MinDistance)}, shape: {hazardShape}, param2: {F(em.Param2)}));");
+                emitted++;
+                break;
+            }
+            case "StackTogether":
+            {
+                var icon = em.IconIds.Length > 0 ? em.IconIds[0] : 0u;
+                var status = em.StatusIds.Length > 0 ? em.StatusIds[0] : 0u;
+                var resolveAid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new StackTogetherComponent(this, {icon}u, statusId: {status}u, radiusYalms: {F(MathF.Max(1f, em.Param1))}, durationSec: {F(MathF.Max(0.5f, em.DurationSec))}, resolveActionId: {resolveAid}u));");
+                emitted++;
+                break;
+            }
+            case "StrictStackSpread":
+            {
+                var aid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new StrictStackSpreadComponent(this, triggerActionId: {aid}u, goalRadiusYalms: {F(MathF.Max(0.5f, em.Param1))}, defaultDurationSec: {F(MathF.Max(0.5f, em.DurationSec))}));");
+                emitted++;
+                break;
+            }
+            case "WildCharge":
+            {
+                var aid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
+                var icon = em.IconIds.Length > 0 ? em.IconIds[0] : 0u;
+                if (em.WildChargeRoles.Length > 0)
+                {
+                    var varName = $"wc_{aid}";
+                    sb.AppendLine($"{indent}var {varName} = new WildChargeComponent(this, {aid}u, {F(MathF.Max(1f, em.Param1))}, lengthYalms: {F(MathF.Max(5f, em.Param2))}, iconId: {icon}u);");
+                    foreach (var (slot, role) in em.WildChargeRoles)
+                        sb.AppendLine($"{indent}{varName}.SetPlayerRole({slot}, WildChargePlayerRole.{role});");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent({varName});");
+                }
+                else
+                {
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new WildChargeComponent(this, {aid}u, {F(MathF.Max(1f, em.Param1))}, lengthYalms: {F(MathF.Max(5f, em.Param2))}, iconId: {icon}u));");
+                }
                 emitted++;
                 break;
             }
@@ -292,27 +359,38 @@ internal static class BmrScriptEmitter
                     "Circle" => "HazardShape.Circle",
                     _ => "HazardShape.Cone"
                 };
+                var oidsArg = em.DataIds.Length > 0 ? $", enemyOids: {FormatUIntArray(em.DataIds)}" : string.Empty;
+                var originTargetArg = em.OriginAtTarget ? ", originAtTarget: true" : ", originAtTarget: false";
                 foreach (var aid in em.ActionIds)
                 {
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new CleaveComponent(this, {aid}u, {hazardShape}, {F(MathF.Max(1f, em.Param1))}, {F(em.Param2)}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new CleaveComponent(this, {aid}u, {hazardShape}, {F(MathF.Max(1f, em.Param1))}, {F(em.Param2)}{oidsArg}{originTargetArg}));");
                     emitted++;
                 }
                 break;
             }
             case "Knockback":
+            {
+                var extra = new StringBuilder();
+                if (em.StopAtWall) extra.Append(", stopAtWall: true");
+                if (em.StopAfterWall) extra.Append(", stopAfterWall: true");
+                if (em.MinDistance > 0f) extra.Append($", minDistanceYalms: {F(em.MinDistance)}");
                 foreach (var aid in em.ActionIds)
                 {
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new KnockbackComponent(this, {aid}u, {F(MathF.Max(0.5f, em.Param1))}, isRadial: {(em.Flag1 ? "true" : "false")}, ignoreImmunity: {(em.Flag2 ? "true" : "false")}, isDrawIn: {(em.Flag3 ? "true" : "false")}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new KnockbackComponent(this, {aid}u, {F(MathF.Max(0.5f, em.Param1))}, isRadial: {(em.Flag1 ? "true" : "false")}, ignoreImmunity: {(em.Flag2 ? "true" : "false")}, isDrawIn: {(em.Flag3 ? "true" : "false")}{extra}));");
                     emitted++;
                 }
                 break;
+            }
             case "Gaze":
+            {
+                var fwdArg = MathF.Abs(em.ForwardOffsetRad) > 1e-4f ? $", forwardOffsetRad: {F(em.ForwardOffsetRad)}" : string.Empty;
                 foreach (var aid in em.ActionIds)
                 {
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new Gaze(this, {aid}u, invertLookAt: {(em.Flag1 ? "true" : "false")}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new Gaze(this, {aid}u, invertLookAt: {(em.Flag1 ? "true" : "false")}{fwdArg}));");
                     emitted++;
                 }
                 break;
+            }
             case "Tower":
                 foreach (var aid in em.ActionIds)
                 {
@@ -331,14 +409,22 @@ internal static class BmrScriptEmitter
             {
                 var oid = em.DataIds.Length > 0 ? em.DataIds[0] : 0u;
                 var aid = em.ActionIds.Length > 0 ? em.ActionIds[0] : 0u;
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new VoidzoneComponent(this, {F(MathF.Max(0.5f, em.Param1))}, entityDataId: {oid}u, dropActionId: {aid}u));");
+                var extra = new StringBuilder();
+                if (em.MoveHintLength > 0f) extra.Append($", moveHintLength: {F(em.MoveHintLength)}");
+                if (em.Inverted) extra.Append(", inverted: true");
+                if (em.DataIds.Length > 1) extra.Append($", entityDataIds: {FormatUIntArray(em.DataIds)}");
+                if (em.ActionIds.Length > 1) extra.Append($", dropActionIds: {FormatUIntArray(em.ActionIds)}");
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new VoidzoneComponent(this, {F(MathF.Max(0.5f, em.Param1))}, entityDataId: {oid}u, dropActionId: {aid}u{extra}));");
                 emitted++;
                 break;
             }
             case "Adds":
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new AddsPriorityComponent(this, {FormatUIntArray(em.DataIds)}, priority: {em.IntParam1}));");
+            {
+                var kindArg = em.Flag1 ? ", kind: PriorityTargetKind.Forbidden, reasonCode: \"pointless_add\"" : string.Empty;
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new AddsPriorityComponent(this, {FormatUIntArray(em.DataIds)}, priority: {em.IntParam1}{kindArg}));");
                 emitted++;
                 break;
+            }
             case "Tether":
             {
                 var kind = em.StringParam switch
@@ -347,38 +433,50 @@ internal static class BmrScriptEmitter
                     "StretchTether" => "TetherMechanicKind.StretchTether",
                     _ => "TetherMechanicKind.InterceptTether"
                 };
+                var spreadArg = !em.SpreadChains ? ", spreadChains: false" : string.Empty;
                 foreach (var tid in em.TetherIds)
                 {
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new TetherComponent(this, {tid}u, {kind}, distanceYalms: {F(MathF.Max(2f, em.Param1))}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new TetherComponent(this, {tid}u, {kind}, distanceYalms: {F(MathF.Max(2f, em.Param1))}{spreadArg}));");
                     emitted++;
                 }
                 break;
             }
             case "StayMove":
             {
-                var sid = em.StatusIds.Length > 0 ? em.StatusIds[0] : 0u;
-                var polarity = BmrEcsScriptEmitter.InferStayMovePolarity(em.SourceComponent, baseTypeName, em.StringParam);
-                var argName = polarity switch
+                foreach (var pair in em.StayMovePairs)
                 {
-                    StatusFactPolarity.Freezing => "freezingStatusId",
-                    StatusFactPolarity.NoMovement => "noMovementStatusId",
-                    _ => "pyreticStatusId"
-                };
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new StayMoveComponent(this, {argName}: {sid}u));");
-                emitted++;
+                    if (pair.StatusId == 0u || pair.Role == StayMoveRole.Unknown)
+                        continue;
+                    var argName = pair.Role switch
+                    {
+                        StayMoveRole.Freezing => "freezingStatusId",
+                        StayMoveRole.NoMovement => "noMovementStatusId",
+                        _ => "pyreticStatusId"
+                    };
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new StayMoveComponent(this, {argName}: {pair.StatusId}u));");
+                    emitted++;
+                }
                 break;
             }
             case "ForcedMarch":
             {
                 var s = em.StatusIds;
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new ForcedMarchComponent(this, {s[0]}u, backwardStatusId: {(s.Length > 1 ? s[1] : 0u)}u, leftStatusId: {(s.Length > 2 ? s[2] : 0u)}u, rightStatusId: {(s.Length > 3 ? s[3] : 0u)}u, marchDistanceYalms: {F(MathF.Max(4f, em.Param1))}));");
+                var extra = new StringBuilder();
+                if (em.StopAtWall) extra.Append(", stopAtWall: true");
+                if (em.StopAfterWall) extra.Append(", stopAfterWall: true");
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new ForcedMarchComponent(this, {s[0]}u, backwardStatusId: {(s.Length > 1 ? s[1] : 0u)}u, leftStatusId: {(s.Length > 2 ? s[2] : 0u)}u, rightStatusId: {(s.Length > 3 ? s[3] : 0u)}u, marchDistanceYalms: {F(MathF.Max(4f, em.Param1))}{extra}));");
                 emitted++;
                 break;
             }
             case "ThinIce":
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new ThinIceComponent(this, {em.StatusIds[0]}u, slideDistanceYalms: {F(MathF.Max(1f, em.Param1))}));");
+            {
+                var extra = new StringBuilder();
+                if (em.StopAtWall) extra.Append(", stopAtWall: true");
+                if (em.Flag1) extra.Append(", createForbiddenZones: true");
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new ThinIceComponent(this, {em.StatusIds[0]}u, slideDistanceYalms: {F(MathF.Max(1f, em.Param1))}{extra}));");
                 emitted++;
                 break;
+            }
             case "Misdirection":
                 sb.AppendLine($"{indent}ActivatePersistentComponent(new MisdirectionComponent(this, {em.StatusIds[0]}u));");
                 emitted++;
@@ -391,19 +489,7 @@ internal static class BmrScriptEmitter
         return emitted;
     }
 
-    private static string FormatArenaBounds(BmrArenaSpec arena)
-    {
-        var cx = F(arena.CenterXZ.X);
-        var cz = F(arena.CenterXZ.Y);
-        var center = $"new Vector2({cx}, {cz})";
-        return arena.Kind switch
-        {
-            BmrArenaKind.Square => $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})",
-            BmrArenaKind.Rect => $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})",
-            BmrArenaKind.Unbounded => "ArenaBoundsSpec.Unbounded()",
-            _ => $"ArenaBoundsSpec.Circle({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})"
-        };
-    }
+    private static string FormatArenaBounds(BmrArenaSpec arena) => BmrEcsScriptEmitter.FormatArenaBounds(arena);
 
     private static string FormatUIntArray(uint[] values)
     {

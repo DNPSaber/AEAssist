@@ -36,6 +36,8 @@ public class MockDalamudHost : IDalamudHost, IDisposable
     public IGameInteropProvider GameInteropProvider { get; } = new MockGameInteropProvider();
     public IDutyState DutyState { get; }
     public IDtrBar DtrBar { get; } = new MockDtrBar();
+    public IGameConfig GameConfig => MockGameConfig.Service;
+    public MockGameConfig MockGameConfig { get; } = new();
 
     public MockFramework MockFramework { get; }
     public MockUiBuilder MockUiBuilder { get; }

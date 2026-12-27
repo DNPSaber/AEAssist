@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "p12s1athena",
+  "title": "P12S1Athena",
+  "contentId": 943,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 128100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "P12S1Athena (Draft)",
+          "expectedDurationMs": 128100,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 8000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 64300,
+              "durationMs": 12800,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 8000,
+              "actionId": 33540,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 13000,
+              "actionId": 33532,
+              "name": "Action 33532",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 18000,
+              "actionId": 33517,
+              "name": "Action 33517",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 21000,
+              "actionId": 33517,
+              "name": "Action 33517",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 27700,
+              "actionId": 33541,
+              "name": "Action 33541",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 31700,
+              "actionId": 33498,
+              "name": "Action 33498",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 39900,
+              "actionId": 33541,
+              "name": "Action 33541",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 43900,
+              "actionId": 33517,
+              "name": "Action 33517",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 50100,
+              "actionId": 33541,
+              "name": "Action 33541",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 57300,
+              "actionId": 33503,
+              "name": "Fixed towers",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 79500,
+              "actionId": 33525,
+              "name": "Limit cut start",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 92300,
+              "actionId": 33530,
+              "name": "Raidwide",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 99300,
+              "actionId": 34554,
+              "name": "Action 34554",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 104300,
+              "actionId": 34555,
+              "name": "Action 34555",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 112500,
+              "actionId": 33517,
+              "name": "Action 33517",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 120700,
+              "actionId": 33539,
+              "name": "Action 33539",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 123100,
+              "actionId": 33503,
+              "name": "Action 33503",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

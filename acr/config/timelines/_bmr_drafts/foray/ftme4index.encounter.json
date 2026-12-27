@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ftme4index",
+  "title": "FTME4Index",
+  "contentId": 1114,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 92900,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "FTME4Index (Draft)",
+          "expectedDurationMs": 92900,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 48407,
+              "name": "Action 48407",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5100,
+              "actionId": 48415,
+              "name": "Raidwide x2",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 10100,
+              "actionId": 48403,
+              "name": "KB \u002B Quadrilogy start",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 13100,
+              "actionId": 50472,
+              "name": "Action 50472",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 13100,
+              "actionId": 48394,
+              "name": "Raidwide \u002B Arena change",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 17100,
+              "actionId": 48434,
+              "name": "Elementary Chemistry",
+              "castMs": 20000,
+              "impactOffsetMs": 20000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 37100,
+              "actionId": 48408,
+              "name": "Summon adds",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 43200,
+              "actionId": 48444,
+              "name": "Exaflares start",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 55300,
+              "actionId": 48453,
+              "name": "Bladeblitz start",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 60300,
+              "actionId": 48906,
+              "name": "Quadrilogy start",
+              "castMs": 13600,
+              "impactOffsetMs": 13600,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 73900,
+              "actionId": 48394,
+              "name": "Raidwide \u002B Arena change",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 77900,
+              "actionId": 48917,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

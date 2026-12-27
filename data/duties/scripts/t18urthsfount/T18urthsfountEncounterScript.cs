@@ -28,6 +28,7 @@ public sealed class T18urthsfountEncounterScript : EcsEncounterModule
         b.Oid(0xD35u, 10, isBoss: true);
         b.SimpleAoe(3148u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(3145u, HazardShape.Circle, 10.2f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 3155u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Cleanse, actionId: 0u, statusId: 561u, severity: 4, hintCode: "cleanse");
         b.CombatHint(CombatHintKind.Cleanse, actionId: 0u, statusId: 273u, severity: 4, hintCode: "cleanse");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 3144u, statusId: 0u, severity: 3, hintCode: "raidwide");

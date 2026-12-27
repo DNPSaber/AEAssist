@@ -62,8 +62,115 @@ public sealed class A31deathgazehollowEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1910u], priority: 10));
             ActivatePersistentComponent(new KnockbackComponent(this, 7310u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new VoidAeroIVComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 6418u, dropActionId: 0u));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 70u, 5f, durationSec: 5.9f, clearActionId: 7308u));
+        }
+
+        private sealed class VoidAeroIVComponent : EncounterComponent
+        {
+            private const uint AidVoidAeroIV = 7311u;
+            private readonly ulong[] _crystalIds = new ulong[8];
+            private int _crystalCount;
+            private bool _active;
+            private Vector2 _originXZ;
+            private float _dirRad;
+            private float _startSec;
+            private float _endSec;
+
+            public VoidAeroIVComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _crystalCount = 0;
+                _active = false;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidVoidAeroIV);
+            }
+
+            public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
+            {
+                if (actor.DataId is < 0x1EA233u or > 0x1EA238u)
+                    return;
+                var state = ((uint)param1 << 16) | param2;
+                if (state == 0x00040008u)
+                {
+                    for (var i = 0; i < _crystalCount; i++)
+                    {
+                        if (_crystalIds[i] == actor.EntityId)
+                            return;
+                    }
+                    if (_crystalCount < _crystalIds.Length)
+                        _crystalIds[_crystalCount++] = actor.EntityId;
+                }
+                else if (state == 0x00010002u)
+                {
+                    for (var i = 0; i < _crystalCount; i++)
+                    {
+                        if (_crystalIds[i] == actor.EntityId)
+                        {
+                            _crystalIds[i] = _crystalIds[--_crystalCount];
+                            return;
+                        }
+                    }
+                }
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidVoidAeroIV)
+                    return;
+                _active = true;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _dirRad = cast.RotationRad;
+                _startSec = nowSec;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3f;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidVoidAeroIV)
+                    _active = false;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.5f)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+                var fwd = MechanicsMath.DirectionFromFacing(_dirRad);
+                var side = new Vector2(-fwd.Y, fwd.X) * 2f;
+                var buf = default(SafeWallSegmentBuffer8);
+                byte count = 0;
+                for (var i = 0; i < _crystalCount && count < 8; i++)
+                {
+                    if (world.TryFindActor(_crystalIds[i], out var crystal) && !crystal.IsDead)
+                        buf[count++] = new SafeWallSegment(crystal.PosXZ - side, crystal.PosXZ + side);
+                }
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = _originXZ,
+                    DirectionRad = _dirRad,
+                    DistanceYalms = 37f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsRadial = false,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8,
+                    StopAtWall = false,
+                    SafeWalls = buf,
+                    SafeWallCount = count
+                });
+            }
         }
     }
 
@@ -149,7 +256,7 @@ public sealed class A31deathgazehollowEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x196Bu, 0x1969u, 0x1968u], priority: 10));
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 7596u, 8f, durationSec: 5.6f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 7587u, 40f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
+            ActivatePersistentComponent(new KnockbackComponent(this, 7587u, 40f, isRadial: true, ignoreImmunity: false, isDrawIn: true, stopAtWall: true));
         }
     }
 

@@ -375,6 +375,7 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
     public uint CurrentCastingActionId() => world.CurrentCastingActionId();
     public BattleCastRead? ReadCurrentCast() => world.ReadCurrentCast();
     public void SuppressCombatActions(ulong expectedPlayerId) => world.SuppressCombatActions(expectedPlayerId);
+    public void SuppressPendingCombatActions(ulong expectedPlayerId) => world.SuppressPendingCombatActions(expectedPlayerId);
     public void SuppressAutoAttack(ulong expectedPlayerId) => _inner.SuppressAutoAttack(expectedPlayerId);
     public bool TryCancelCast(ulong expectedPlayerId) => world.TryCancelCast(expectedPlayerId);
 

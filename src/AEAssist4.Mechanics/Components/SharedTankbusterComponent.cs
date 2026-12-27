@@ -19,17 +19,29 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         float radiusYalms,
         uint actionId = 0u,
         uint iconId = 0u,
-        float defaultDurationSec = 5f)
+        float defaultDurationSec = 5f,
+        HazardShape shape = HazardShape.Circle,
+        float param2 = 0f,
+        bool originAtTarget = true)
         : base(module)
     {
         RadiusYalms = MathF.Max(1f, radiusYalms);
+        Param2 = MathF.Max(0f, param2);
+        Shape = shape;
+        OriginAtTarget = originAtTarget;
         ActionId = actionId;
         IconId = iconId;
         DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
     }
 
-    /// <summary>分摊死刑半径。</summary>
+    /// <summary>分摊死刑半径或主尺寸。</summary>
     public float RadiusYalms { get; }
+    /// <summary>次尺寸（扇形半角/矩形半宽）。</summary>
+    public float Param2 { get; }
+    /// <summary>分摊死刑形状（支持 Circle/Cone/Rect）。</summary>
+    public HazardShape Shape { get; }
+    /// <summary>原点是否位于被点名坦克脚下（false 时从 Boss 指向坦克）。</summary>
+    public bool OriginAtTarget { get; }
     /// <summary>触发动作 ID。</summary>
     public uint ActionId { get; }
     /// <summary>触发头顶标点 ID。</summary>
@@ -141,11 +153,13 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
             return;
 
+        var tbMask = world.TryFindPartySlot(_targetId, out var tbSlot) ? PartyBitMask.FromSlot(tbSlot) : PartyBitMask.Empty;
         sink.SubmitCombatHint(new CombatHintSpec
         {
             Kind = CombatHintKind.TankBuster,
             SourceEntityId = _sourceId,
             TargetEntityId = _targetId,
+            TargetPartyMask = tbMask,
             ActionOrStatusId = ActionId != 0u ? ActionId : IconId,
             TriggerAtSec = _endSec,
             Severity = 5,
@@ -160,7 +174,7 @@ public sealed class SharedTankbusterComponent : EncounterComponent
                 {
                     Kind = GoalHintKind.StackOnAlly,
                     TargetXZ = target.PosXZ,
-                    RadiusYalms = MathF.Max(1f, RadiusYalms * 0.8f),
+                    RadiusYalms = MathF.Max(1f, Shape == HazardShape.Circle ? RadiusYalms * 0.8f : MathF.Max(1.5f, Param2 * 0.8f)),
                     TargetEntityId = _targetId,
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                     Weight = 6f,
@@ -173,9 +187,29 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         else
         {
             var startSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
-            sink.SubmitHazard(HazardSpec.Circle(
-                target.PosXZ, RadiusYalms, startSec, _endSec,
-                HazardCertainty.DeterministicStatic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f, actionId: ActionId));
+            var hzId = ActionId != 0u ? ActionId : IconId;
+            if (Shape != HazardShape.Circle && !OriginAtTarget)
+            {
+                EncounterActor src;
+                if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var foundSrc) && foundSrc.IsAlive)
+                    src = foundSrc;
+                else if (world.HasPrimaryBoss && world.PrimaryBoss.IsAlive)
+                    src = world.PrimaryBoss;
+                else
+                    return;
+
+                var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
+                var spec = Shape == HazardShape.Rect
+                    ? HazardSpec.Rect(src.PosXZ, facing, RadiusYalms, Param2, startSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: _targetId, id: hzId, dangerWeight: 4f, actionId: ActionId)
+                    : HazardSpec.Cone(src.PosXZ, facing, RadiusYalms, Param2, startSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: _targetId, id: hzId, dangerWeight: 4f, actionId: ActionId);
+                sink.SubmitHazard(in spec);
+            }
+            else
+            {
+                sink.SubmitHazard(HazardSpec.Circle(
+                    target.PosXZ, RadiusYalms, startSec, _endSec,
+                    HazardCertainty.DeterministicStatic, _targetId, hzId, dangerWeight: 4f, actionId: ActionId));
+            }
         }
     }
 }

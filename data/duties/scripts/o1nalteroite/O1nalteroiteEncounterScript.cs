@@ -41,7 +41,9 @@ public sealed class O1nalteroiteEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new KnockbackComponent(this, 9186u, 20f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new ThinIceComponent(this, 911u, slideDistanceYalms: 15f));
+        ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 9185u, 6f, durationSec: 5f));
+        ActivatePersistentComponent(new SpreadFromIconComponent(this, 108u, 6f, durationSec: 5f, clearActionId: 9178u));
+        ActivatePersistentComponent(new KnockbackComponent(this, 9186u, 20f, isRadial: false, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
+        ActivatePersistentComponent(new ThinIceComponent(this, 911u, slideDistanceYalms: 15f, stopAtWall: true, createForbiddenZones: true));
     }
 }

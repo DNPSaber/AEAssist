@@ -48,6 +48,7 @@ public sealed partial class HybridAvoidanceSolver
     private const float SafeTargetCrossTierMarginYalms = 1.6f;
     private const float SafeTargetCommitOverrideCostYalms = 4.0f;
     private const float SafeTargetSwitchResetRadiusYalms = 1.0f;
+    private const float AftermathOverrideL0MarginYalms = 0.85f;
 
     private bool _hasLastEmergencyTarget;
     private Vector2 _lastEmergencyTarget;
@@ -58,6 +59,7 @@ public sealed partial class HybridAvoidanceSolver
     private float _lastSafeTargetSec;
     private float _lastSafeSwitchSec;
     private SolveTier _lastSafeTier;
+    private bool _lastSafeHadWait;
 
     // 预分配 Wave 0 阶段降级过滤缓冲（零堆分配），避免多波联合无解时回退至盲目 Unavoidable。
     private readonly HazardPrimitive[] _wave0Hazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
@@ -80,6 +82,7 @@ public sealed partial class HybridAvoidanceSolver
         _lastSafeTargetSec = 0f;
         _lastSafeSwitchSec = 0f;
         _lastSafeTier = SolveTier.None;
+        _lastSafeHadWait = false;
         _hasLastEmergencyTarget = false;
         _lastEmergencyTarget = Vector2.Zero;
         _lastEmergencySec = 0f;
@@ -102,7 +105,10 @@ public sealed partial class HybridAvoidanceSolver
             _lastSafeTarget = safeTargetXZ;
             _lastSafeTargetSec = safeTargetSec;
             if (changed)
+            {
                 _lastSafeSwitchSec = safeTargetSec;
+                _lastSafeHadWait = false;
+            }
         }
         if (hasEmergencyTarget)
         {
@@ -583,13 +589,16 @@ public sealed partial class HybridAvoidanceSolver
                 && finalResult.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined
                 && finalResult.TargetMinHazardSdf >= 0f)
             {
+                var finalHasWait = finalResult.HasSippWait || finalResult.UsedAftermathCandidate;
                 var safeTargetChanged = !_hasLastSafeTarget
                     || Vector2.Distance(_lastSafeTarget, finalResult.TargetPoint) > SafeTargetSwitchResetRadiusYalms
-                    || (_lastSafeTier != SolveTier.None && _lastSafeTier != finalResult.Tier);
+                    || (_lastSafeTier != SolveTier.None && _lastSafeTier != finalResult.Tier)
+                    || _lastSafeHadWait != finalHasWait;
                 _hasLastSafeTarget = true;
                 _lastSafeTarget = finalResult.TargetPoint;
                 _lastSafeTargetSec = nowSec;
                 _lastSafeTier = finalResult.Tier;
+                _lastSafeHadWait = finalHasWait;
                 if (safeTargetChanged)
                     _lastSafeSwitchSec = nowSec;
             }
@@ -597,6 +606,7 @@ public sealed partial class HybridAvoidanceSolver
             {
                 _hasLastSafeTarget = false;
                 _lastSafeTier = SolveTier.None;
+                _lastSafeHadWait = false;
                 _lastSafeSwitchSec = 0f;
             }
         }

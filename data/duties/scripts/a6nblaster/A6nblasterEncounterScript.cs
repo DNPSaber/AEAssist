@@ -138,7 +138,7 @@ public sealed class A6nblasterEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 5922u, 80f, [0x15D1u], mode: LineOfSightMode.Radial));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 67u, 6f, durationSec: 5.2f, clearActionId: 5927u));
             ActivatePersistentComponent(new StackWithIconComponent(this, 68u, 5924u, 8f, durationSec: 21f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 5928u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 5928u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 }

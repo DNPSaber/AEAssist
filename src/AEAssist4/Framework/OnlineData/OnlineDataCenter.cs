@@ -27,6 +27,15 @@ public sealed class OnlineDataCenter : IDisposable
     internal const string SharedDamageVfxFile = "SharedDamageVfx.json";
     internal const string SpreadDamageVfxFile = "SpreadDamageVfx.json";
     internal const string TankBusterVfxFile = "TankBusterVfx.json";
+
+    // BossModReborn AIHintsBuilder 的 32 个核心无敌状态离线兜底基线（仅在尚未下载/缓存 InvincibleStatus.json 时启用）。
+    public static readonly ImmutableHashSet<uint> BaselineInvincibleStatuses = ImmutableHashSet.Create(
+        151u, 198u, 325u, 328u, 385u, 394u,
+        469u, 529u, 592u, 656u, 671u, 775u,
+        776u, 895u, 969u, 981u, 1240u, 1302u,
+        1303u, 1567u, 1570u, 1697u, 1829u, 1936u,
+        2413u, 2654u, 3012u, 3039u, 3052u, 3054u,
+        4410u, 4175u);
     private readonly OnlineJsonResource<ImmutableHashSet<uint>> _aoeActions;
     private readonly OnlineJsonResource<ImmutableHashSet<uint>> _tankDeathSentence;
     private readonly OnlineJsonResource<ImmutableHashSet<uint>> _invincibleStatus;
@@ -86,8 +95,8 @@ public sealed class OnlineDataCenter : IDisposable
     /// <summary>来自在线资源或其有效缓存的坦克死刑动作 ID。尚无有效名单时为 null。</summary>
     public IReadOnlySet<uint>? TankDeathSentence => _tankDeathSentence.Current;
 
-    /// <summary>来自在线资源或其有效缓存的无敌状态 ID。尚无有效名单时为 null。</summary>
-    public IReadOnlySet<uint>? InvincibleStatus => _invincibleStatus.Current;
+    /// <summary>来自在线资源或其有效缓存的无敌状态 ID；尚无有效在线名单时回退到内置 32 项离线基线。</summary>
+    public IReadOnlySet<uint>? InvincibleStatus => _invincibleStatus.Current ?? BaselineInvincibleStatuses;
 
     /// <summary>来自在线资源或其有效缓存的停手状态规则表。尚无有效名单时为 null。</summary>
     public NoCastingStatusTable? NoCastingStatusRules => _noCastingStatus.Current;

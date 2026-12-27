@@ -28,14 +28,14 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D101OtakeMaruModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-71.48f, 129.62f), 20.67f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-70.35f, 109.84f), new Vector2(-76.61f, 109.84f), new Vector2(-78.74f, 110.41f), new Vector2(-83.23f, 112.32f), new Vector2(-84.54f, 113.5f), new Vector2(-85.57f, 115.58f), new Vector2(-87.99f, 118.93f), new Vector2(-89.03f, 119.86f), new Vector2(-90.3f, 124.61f), new Vector2(-91.44f, 126.47f), new Vector2(-91.88f, 127.89f), new Vector2(-92.15f, 131.13f), new Vector2(-91.86f, 133.32f), new Vector2(-90.68f, 134.95f), new Vector2(-87.71f, 140.88f), new Vector2(-85.01f, 143.33f), new Vector2(-84.64f, 144f), new Vector2(-79.38f, 148.34f), new Vector2(-74.36f, 149.41f), new Vector2(-66.12f, 149.41f), new Vector2(-60.49f, 146.79f), new Vector2(-57.53f, 144.3f), new Vector2(-54.8f, 141.11f), new Vector2(-51.35f, 135.68f), new Vector2(-50.81f, 133.44f), new Vector2(-50.98f, 128.55f), new Vector2(-51.8f, 124.49f), new Vector2(-54.91f, 119.09f), new Vector2(-55.54f, 117.02f), new Vector2(-57.4f, 114.87f), new Vector2(-58.97f, 114.28f), new Vector2(-64.1f, 110.79f), new Vector2(-65.87f, 109.83f), new Vector2(-68.25f, 109.84f) }])))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Dungeon/D10HellsLid/D101OtakeMaru.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-71.48f, 129.62f), 20.67f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-70.35f, 109.84f), new Vector2(-76.61f, 109.84f), new Vector2(-78.74f, 110.41f), new Vector2(-83.23f, 112.32f), new Vector2(-84.54f, 113.5f), new Vector2(-85.57f, 115.58f), new Vector2(-87.99f, 118.93f), new Vector2(-89.03f, 119.86f), new Vector2(-90.3f, 124.61f), new Vector2(-91.44f, 126.47f), new Vector2(-91.88f, 127.89f), new Vector2(-92.15f, 131.13f), new Vector2(-91.86f, 133.32f), new Vector2(-90.68f, 134.95f), new Vector2(-87.71f, 140.88f), new Vector2(-85.01f, 143.33f), new Vector2(-84.64f, 144f), new Vector2(-79.38f, 148.34f), new Vector2(-74.36f, 149.41f), new Vector2(-66.12f, 149.41f), new Vector2(-60.49f, 146.79f), new Vector2(-57.53f, 144.3f), new Vector2(-54.8f, 141.11f), new Vector2(-51.35f, 135.68f), new Vector2(-50.81f, 133.44f), new Vector2(-50.98f, 128.55f), new Vector2(-51.8f, 124.49f), new Vector2(-54.91f, 119.09f), new Vector2(-55.54f, 117.02f), new Vector2(-57.4f, 114.87f), new Vector2(-58.97f, 114.28f), new Vector2(-64.1f, 110.79f), new Vector2(-65.87f, 109.83f), new Vector2(-68.25f, 109.84f) }])));
             b.Oid(0x20BCu, 10, isBoss: true);
             b.SimpleAoe(10181u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(10178u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -87,7 +87,7 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D103GenbuModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(62f, -475f), 19.25f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(58.15f, -495.005f), new Vector2(65.85f, -495.005f), new Vector2(69.7f, -488.337f), new Vector2(77.4f, -488.337f), new Vector2(81.25f, -481.668f), new Vector2(77.4f, -475f), new Vector2(81.25f, -468.332f), new Vector2(77.4f, -461.663f), new Vector2(69.7f, -461.663f), new Vector2(65.85f, -454.995f), new Vector2(58.15f, -454.995f), new Vector2(54.3f, -461.663f), new Vector2(46.6f, -461.663f), new Vector2(42.75f, -468.332f), new Vector2(46.6f, -475f), new Vector2(42.75f, -481.668f), new Vector2(46.6f, -488.337f), new Vector2(54.3f, -488.337f) }])))
         {
             RegisterComponents();
         }
@@ -95,7 +95,7 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Dungeon/D10HellsLid/D103Genbu.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(62f, -475f), 19.25f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(58.15f, -495.005f), new Vector2(65.85f, -495.005f), new Vector2(69.7f, -488.337f), new Vector2(77.4f, -488.337f), new Vector2(81.25f, -481.668f), new Vector2(77.4f, -475f), new Vector2(81.25f, -468.332f), new Vector2(77.4f, -461.663f), new Vector2(69.7f, -461.663f), new Vector2(65.85f, -454.995f), new Vector2(58.15f, -454.995f), new Vector2(54.3f, -461.663f), new Vector2(46.6f, -461.663f), new Vector2(42.75f, -468.332f), new Vector2(46.6f, -475f), new Vector2(42.75f, -481.668f), new Vector2(46.6f, -488.337f), new Vector2(54.3f, -488.337f) }])));
             b.Oid(0x20BFu, 10, isBoss: true);
             b.SimpleAoe(10192u, HazardShape.Cross, 50f, 3.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 10195u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -110,8 +110,8 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 10195u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new KnockbackComponent(this, 10878u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 10195u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
+            ActivatePersistentComponent(new KnockbackComponent(this, 10878u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 43u, 8f, durationSec: 3.1f, clearActionId: 10194u));
         }
     }

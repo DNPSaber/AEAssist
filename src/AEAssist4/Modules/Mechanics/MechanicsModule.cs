@@ -7,6 +7,7 @@ using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
+using AEAssist4.Interface;
 using AEAssist4.Movement;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -31,6 +32,7 @@ internal sealed class MechanicsModule : IModule
     private readonly string[] _tabLabels = new string[2];
     private readonly Card _coreCard;
     private readonly Card _visualsCard;
+    private readonly OverlayVisibilitySelector _radarVisibility = new();
     private readonly Card _debugLayersCard;
     private readonly Card _debugDiagCard;
     private readonly Card _debugListsCard;
@@ -323,16 +325,6 @@ internal sealed class MechanicsModule : IModule
             SettingSearch.MarkLastItem("mechanics.radar_click_through");
             UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 开启后鼠标点击直接穿透雷达窗口，无法拖动或缩放（HUD 布局编辑模式下临时恢复操作）。
 
-            var autoHideOutOfCombat = settings.Radar.AutoHideOutOfCombat;
-            var autoHideLabel = _localization.Translate("mechanics.radar_auto_hide_out_of_combat"); // 脱战后自动隐藏
-            if (ConfigCheckbox.Draw(autoHideLabel, ref autoHideOutOfCombat))
-            {
-                settings.Radar.AutoHideOutOfCombat = autoHideOutOfCombat;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_auto_hide_out_of_combat");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_auto_hide_out_of_combat_hint")); // 非战斗状态下自动隐藏 2D 战术雷达，进战后立即显示（HUD 布局编辑模式下保持可见）。
-
             var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
             if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
                 UiLayout.SameLine();
@@ -344,6 +336,11 @@ internal sealed class MechanicsModule : IModule
             }
             SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
             UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口标题栏、底色与边框，仅显示场地轮廓、危险区与标记（未开穿透时仍可拖动缩放）。
+
+            var visibilityChanged = false;
+            settings.Radar.Visibility = _radarVisibility.Draw("mechanics.radar_visibility", settings.Radar.Visibility, ref visibilityChanged);
+            if (visibilityChanged)
+                _configuration.Save(_pluginInterface);
         }
 
         UiLayout.Divider();

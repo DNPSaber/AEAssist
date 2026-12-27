@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c011nsilkie",
+  "title": "C011NSilkie",
+  "contentId": 878,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 87700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C011NSilkie (Draft)",
+          "expectedDurationMs": 87700,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 3200,
+              "actionId": 31200,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 13200,
+              "actionId": 0,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 18200,
+              "actionId": 0,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 23200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 28200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 33300,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 37300,
+              "actionId": 0,
+              "name": "Knockback",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 42300,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 42300,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 45300,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 51400,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 54400,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 60500,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 64500,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 69600,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 73600,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 78700,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

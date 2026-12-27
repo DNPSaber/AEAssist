@@ -35,8 +35,19 @@ public sealed class RadarUiSettings
     /// <summary>是否开启 2D 战术雷达鼠标穿透（默认关闭；HUD 布局编辑模式下临时恢复操作）。</summary>
     public bool ClickThrough { get; set; }
 
-    /// <summary>是否在脱战后自动隐藏 2D 战术雷达（默认关闭；HUD 布局编辑模式下保持可见）。</summary>
-    public bool AutoHideOutOfCombat { get; set; }
+    private OverlayVisibilityMode? _visibility;
+
+    public OverlayVisibilityMode Visibility
+    {
+        get => _visibility ?? OverlayVisibilityMode.Always;
+        set => _visibility = value;
+    }
+
+    // Accept legacy JSON without overriding an explicit mode in either property order.
+    public bool AutoHideOutOfCombat
+    {
+        set => _visibility ??= value ? OverlayVisibilityMode.CombatOnly : OverlayVisibilityMode.Always;
+    }
 
     /// <summary>是否使用透明背景显示 2D 战术雷达（默认关闭；隐藏标题栏、底色与外框）。</summary>
     public bool TransparentBackground { get; set; }
@@ -54,6 +65,7 @@ public sealed class RadarUiSettings
     public void Normalize()
     {
         ZoomScale = float.IsFinite(ZoomScale) ? Math.Clamp(ZoomScale, 0.5f, 3.0f) : 1.0f;
+        Visibility = Visibility.Normalize();
     }
 }
 

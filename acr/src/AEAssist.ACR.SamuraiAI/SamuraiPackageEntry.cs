@@ -39,7 +39,7 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
         _timelineSource ??= _host?.Services.Get<ICombatTimeline>();
         var debugMonitor = new AcrDebugMonitor<SamuraiDebugMetrics>();
         var debugPanel = new SamuraiDebugPanel(debugMonitor);
-        var policy = new SamuraiPolicy(_timelineSource);
+        var policy = new SamuraiPolicy(_timelineSource, () => _host?.Log);
         var targeting = new SamuraiTargeting(policy);
         var positionalPublisher = new MeleePositionalPlanPublisher(() => _host);
 
@@ -69,9 +69,7 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
                 debugMonitor.Observe(frame, SamuraiDebugPanel.Sample);
                 var plan = policy.EvaluatePositionalPlan(frame, context);
                 positionalPublisher.Publish(in plan);
-                var desiredPositional = plan.TrueNorthBuffActive
-                    ? JobActionPositional.None
-                    : plan.Primary.RequiredSide;
+                var desiredPositional = SamuraiPolicy.ResolveDesiredPositional(frame, in plan);
                 context.TrySetFact(
                     "melee.desired_positional",
                     SettingValue.FromInt64(desiredPositional));

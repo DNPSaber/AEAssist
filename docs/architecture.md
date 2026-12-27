@@ -22,7 +22,7 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 
 ## 依赖边界
 
-- **标准 Dalamud 插件入口**：`src/AEAssist4/Plugin.cs` 直接实现 `IDalamudPlugin`，由 Dalamud 自身的 `PluginLoadContext` 装载与卸载，通过构造注入接收 20 个 Dalamud 服务并转发至 `CoreEntry.Initialize`。分发与版本更新由 GitHub Releases 与 Dalamud 自定义插件仓库承担，详见 [github-release-and-custom-repo.md](github-release-and-custom-repo.md)。
+- **标准 Dalamud 插件入口**：`src/AEAssist4/Plugin.cs` 直接实现 `IDalamudPlugin`，由 Dalamud 自身的 `PluginLoadContext` 装载与卸载，通过构造注入接收 21 个 Dalamud 服务并转发至 `CoreEntry.Initialize`。分发与版本更新由 GitHub Releases 与 Dalamud 自定义插件仓库承担，详见 [github-release-and-custom-repo.md](github-release-and-custom-repo.md)。
 - **安装目录与持久化目录分离**：生产期只读随包内容（`AEAssist4.dll`、`Duties/`、`TimelineSkills/`、随包 `ACR/` 与 `Timelines/_baseline/`）位于 Dalamud 版本化安装目录，用户持久化数据（`Log/`、外部 `ACR/`、第三方 `Timelines/`）位于 `pluginConfigs/AEAssist4/`。
 - **Core 引用**：`CombatRoutine.Contracts`、`AEAssist4.Jobs`、`ImGuiEx`、`AEAssist4.Scripting`、`AEAssist4.Mechanics`、`AEAssist4.DutyFlow`、`Analyzers`（编译期）。
 - **职业定义与策略独立**：宿主不引用任何 `acr/` 工程。Core 和模拟世界通过只读 `JobCatalog` 按 `JobId` 或 `JobGaugeKind` 查询内置定义。重载 ACR 只替换策略，不影响职业事实、动作表和量谱。详见 [contracts/jobs.md](contracts/jobs.md)。

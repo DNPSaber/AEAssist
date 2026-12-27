@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a10rhalgremissary",
+  "title": "A10RhalgrEmissary",
+  "contentId": 866,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 35600,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A10RhalgrEmissary (Draft)",
+          "expectedDurationMs": 35600,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 28896,
+              "name": "Frontal cleave",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 14700,
+              "actionId": 28897,
+              "name": "Action 28897",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 18600,
+              "actionId": 28896,
+              "name": "Action 28896",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 18600,
+              "actionId": 28899,
+              "name": "Action 28899",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 23600,
+              "actionId": 28892,
+              "name": "Action 28892",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 25600,
+              "actionId": 28889,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -126,7 +126,9 @@ public readonly record struct ActionGeometryInfo(
     float ConeHalfAngleRad = 0f,
     float DonutInnerRatio = 0f,
     bool IsBidirectionalRect = false,
-    bool HasOmenPath = false);
+    bool HasOmenPath = false,
+    uint VfxId = 0,
+    bool IsAutoGaze = false);
 
 // 用于判断仅能抵御某种伤害的技能能否生效。
 public enum ActionDamageType : byte

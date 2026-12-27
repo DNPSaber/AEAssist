@@ -465,4 +465,84 @@ public sealed partial class EncounterPerceptionPipeline
 
         return count;
     }
+
+    /// <summary>扩展原生战斗事件类别（供 Wave 4 接入 MemApiCombatFrameSnapshotSource 捕获链路）。</summary>
+    internal enum ExtendedNativeEventKind : byte
+    {
+        SystemLogMessage = 0,
+        TargetVfx = 1,
+        ActionRejected = 2,
+        EffectResult = 3,
+        PlayActionTimelineSync = 4,
+        DirectorUpdate = 5,
+    }
+
+    /// <summary>实时场地标点摄入钩子（零堆分配，兼容 IMemApiFieldMarkers.TryReadAll 输出）。</summary>
+    internal static int IngestLiveFieldWaymarks(
+        ReadOnlySpan<Vector3> worldWaymarks,
+        uint activeMask,
+        Span<Vector2> destXZ)
+    {
+        var count = 0;
+        var limit = Math.Min(worldWaymarks.Length, 32);
+        for (var i = 0; i < limit && count < destXZ.Length; i++)
+        {
+            if ((activeMask & (1u << i)) == 0u)
+                continue;
+            var p = worldWaymarks[i];
+            if (!float.IsFinite(p.X) || !float.IsFinite(p.Z))
+                continue;
+            destXZ[count++] = new Vector2(p.X, p.Z);
+        }
+        return count;
+    }
+
+    /// <summary>实时目标头顶标记摄入钩子（将目标标记提交给雷达提示缓冲，零堆分配）。</summary>
+    internal static void IngestTargetSign(
+        EncounterMechanicSink sink,
+        ulong targetObjectId,
+        uint signId,
+        Vector2 targetXZ,
+        float expiresAtSec = 0f)
+    {
+        if (targetObjectId == 0UL || signId == 0u)
+            return;
+        sink.SubmitRadarMarker(new RadarMarkerSpec
+        {
+            Id = signId,
+            PosXZ = targetXZ,
+            RadiusYalms = 0.75f,
+            ExpiresAtSec = expiresAtSec
+        });
+    }
+
+    /// <summary>转发扩展原生战斗事件（目前处理团灭 DirectorUpdate 重置标记，其余类别预留给 Wave 4 事件总线）。</summary>
+    internal static bool ForwardExtendedNativeEvent(
+        ExtendedNativeEventKind kind,
+        uint param1,
+        uint param2,
+        uint param3,
+        uint param4,
+        out bool signalsWipe)
+    {
+        signalsWipe = false;
+        if (kind == ExtendedNativeEventKind.DirectorUpdate
+            && (param2 == DirectorUpdateWipeFadeOut
+                || param2 == DirectorUpdateWipeRecommenceAlt
+                || param2 == DirectorUpdateWipeRecommence
+                || param1 == DirectorUpdateWipeFadeOut
+                || param1 == 0x40000001u
+                || param2 == 0x40000001u))
+        {
+            signalsWipe = true;
+            return true;
+        }
+        _ = param3;
+        _ = param4;
+        return kind is ExtendedNativeEventKind.SystemLogMessage
+            or ExtendedNativeEventKind.TargetVfx
+            or ExtendedNativeEventKind.ActionRejected
+            or ExtendedNativeEventKind.EffectResult
+            or ExtendedNativeEventKind.PlayActionTimelineSync;
+    }
 }

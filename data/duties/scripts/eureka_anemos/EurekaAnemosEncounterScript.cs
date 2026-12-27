@@ -48,7 +48,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/SabotenderCorrido.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2163u, 10, isBoss: true);
             b.SimpleAoe(10876u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -70,7 +69,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/LordOfAnemos.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2127u, 10, isBoss: true);
             b.SimpleAoe(10976u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -103,7 +101,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Teles.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2164u, 10, isBoss: true);
             b.SimpleAoe(10740u, HazardShape.Donut, 50f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -135,7 +132,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/EmperorOfAnemos.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2126u, 10, isBoss: true);
             b.SimpleAoe(10842u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -156,7 +152,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Callisto.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2180u, 10, isBoss: true);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 10869u, statusId: 0u, severity: 4, hintCode: "tankbuster");
@@ -177,9 +172,9 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Number.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x217Eu, 10, isBoss: true);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 10959u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
 
         protected override void OnInitializeComponents()
@@ -208,7 +203,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Jahannam.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x217Du, 10, isBoss: true);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 10968u, statusId: 0u, severity: 4, hintCode: "tankbuster");
@@ -240,7 +234,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Amemet.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2165u, 10, isBoss: true);
             b.SimpleAoe(10846u, HazardShape.Cone, 44.9f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -262,7 +255,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Caym.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2021u, 10, isBoss: true);
         }
@@ -292,7 +284,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Bombadeel.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2022u, 10, isBoss: true);
             b.SimpleAoe(10860u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -313,7 +304,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Serket.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2124u, 10, isBoss: true);
         }
@@ -343,7 +333,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Polyphemus.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2166u, 10, isBoss: true);
             b.SimpleAoe(10866u, HazardShape.Rect, 19f, 3.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -365,7 +354,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/SimurghsStrider.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2123u, 10, isBoss: true);
             b.SimpleAoe(10751u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -386,7 +374,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/KingHazmat.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2177u, 10, isBoss: true);
             b.SimpleAoe(10747u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -418,7 +405,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Fafnir.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2125u, 10, isBoss: true);
             b.SimpleAoe(10681u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -452,7 +438,6 @@ public sealed class EurekaAnemosEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Foray/Anemos/Pazuzu.cs
-            // Unbounded reason: Open-world Eureka Anemos NM (BMR AnemosNM : SimpleBossModule)
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x205Fu, 10, isBoss: true);
             b.SimpleAoe(10729u, HazardShape.Circle, 8.08f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

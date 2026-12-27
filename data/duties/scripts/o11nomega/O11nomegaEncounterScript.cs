@@ -50,7 +50,7 @@ public sealed class O11nomegaEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new TetherComponent(this, 12928u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 12933u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002331u, dropActionId: 0u));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 12927u, iconId: 101u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 12927u, iconId: 101u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 12935u, 5f));
     }
 }

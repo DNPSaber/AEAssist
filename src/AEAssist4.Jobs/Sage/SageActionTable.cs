@@ -267,7 +267,7 @@ public static class SageActionTable
             {
                 AppliedStatuses = [SelfStatus(PhilosophiaStatus, 20_000), SelfStatus(EudaimoniaStatus, 20_000)]
             },
-            Ability(Icarus, 45, 45_000) with { RangeYalms = AttackRange },
+            Ability(Icarus, 45, 45_000) with { RangeYalms = AttackRange, AnimationLockMs = 700f },
 
             Ability(Surecast, 44, 120_000) with { AppliedStatuses = [SelfStatus(SurecastStatus, 6_000)] },
             Ability(Swiftcast, 18, level >= 94 ? 40_000 : 60_000) with { AppliedStatuses = [SelfStatus(SwiftcastStatus, 10_000)] },

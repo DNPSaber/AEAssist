@@ -103,6 +103,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
             }
 
             DiffEnemyCasts(nowMs);
+            _lastTargetSigns = ReadAllTargetSignsSnapshot();
             _battleCharasCaptured = true;
             return true;
         }
@@ -253,6 +254,37 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
     private ReadOnlySpan<GameObjectId> ReadTargetMarkers() =>
         configuration?.TargetSelector is { } settings
             ? NativeTargetMarkers.Read(settings.PrioritizeAttackMarkers, settings.ExcludeIgnoreMarkedTargets) : default;
+
+    // 借用原生 MarkingController 的全部 17 个标记槽位并映射回战斗帧 EntityId（零堆分配）。
+    private unsafe TargetSignSnapshot ReadAllTargetSignsSnapshot()
+    {
+        if (clientState is not { IsLoggedIn: true })
+            return default;
+
+        var controller = MarkingController.StaticAddressPointers.pInstance;
+        if (controller == null)
+            return default;
+
+        var markers = controller->Markers;
+        var limit = Math.Min(markers.Length, TargetSignSnapshot.MaxSlots);
+        TargetSignBuffer targets = default;
+        uint activeMask = 0;
+        for (var i = 0; i < limit; i++)
+        {
+            var gameObjectId = markers[i].Id;
+            if (gameObjectId is 0 or 0xE0000000)
+                continue;
+            var entityId = _gameObjectToEntityId.TryGetValue(gameObjectId, out var mapped)
+                ? mapped
+                : (gameObjectId <= uint.MaxValue ? (uint)gameObjectId : 0u);
+            if (entityId == 0u)
+                continue;
+            targets[i] = entityId;
+            activeMask |= 1u << i;
+        }
+
+        return new TargetSignSnapshot(targets, activeMask);
+    }
 
     private static unsafe ushort? ReadActiveFateId()
     {

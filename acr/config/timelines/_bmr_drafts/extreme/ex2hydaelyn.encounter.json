@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex2hydaelyn",
+  "title": "Ex2Hydaelyn",
+  "contentId": 791,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 113300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex2Hydaelyn (Draft)",
+          "expectedDurationMs": 113300,
+          "windows": [
+            {
+              "offsetMs": 19500,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 9500,
+              "actionId": 24571,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 29700,
+              "actionId": 26259,
+              "name": "Lightwave1",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 35000,
+              "actionId": 26217,
+              "name": "Action 26217",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 35000,
+              "actionId": 26259,
+              "name": "Lightwave2",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 43700,
+              "actionId": 26024,
+              "name": "Glory1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 49200,
+              "actionId": 26024,
+              "name": "Glory2",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 54200,
+              "actionId": 26049,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 59200,
+              "actionId": 26050,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 64200,
+              "actionId": 26048,
+              "name": "Shared Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 69200,
+              "actionId": 26021,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 74200,
+              "actionId": 26036,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 79200,
+              "actionId": 26047,
+              "name": "AOE Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 84200,
+              "actionId": 26824,
+              "name": "Stack",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 89100,
+              "actionId": 26028,
+              "name": "Orbs",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 95100,
+              "actionId": 26032,
+              "name": "Parhelion",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 103300,
+              "actionId": 27734,
+              "name": "Subparhelion",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

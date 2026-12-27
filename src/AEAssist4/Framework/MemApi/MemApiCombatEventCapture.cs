@@ -2,9 +2,12 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi.NetworkCapture;
 using AEAssist4.Framework.Services;
 using Dalamud.Game;
 using Dalamud.Hooking;
@@ -12,6 +15,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
+using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace AEAssist4.Framework.MemApi;
@@ -25,11 +29,21 @@ internal sealed unsafe class MemApiCombatEventCapture(
     IObjectTable objectTable,
     IClock clock,
     IMemApiEnemyActionEffects? enemyActionEffects = null,
-    IFramework? framework = null)
+    IFramework? framework = null,
+    Configuration? configuration = null,
+    ISigScanner? sigScanner = null)
     : IMemApiCombatEventCapture, IActionEffectTargetSource, IDisposable
 {
     internal const int RingCapacity = 512;
+    internal const int ExtendedRingCapacity = 256;
     internal const ushort CaptureSourceOrdinal = 2;
+    internal const int MaxRsvCacheEntries = 512;
+    private const int MaxRsvKeyBytes = 48;
+    private const int MaxRsvValueBytes = 4096;
+    private const int MaxEffectResultEntries = 16;
+    private const int MaxEffectResultBasicEntries = 64;
+    private const int MaxMultiMapEffectEntries = 12;
+    private const uint ActionLoSBlockedCode = 562u;
 
     private const ulong InvalidObjectId = 0xE000_0000;
     private const int MaxActionEffectTargets = 32;
@@ -51,8 +65,20 @@ internal sealed unsafe class MemApiCombatEventCapture(
         "48 83 EC 68 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 ?? 0F 10 41 10";
     private const string MapEffectSignature =
         "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 8B FA 41 0F B7 E8";
+    private const string MultiMapEffectSignature = "40 55 41 57 48 83 EC ?? 48 83 B9";
+    private const string SystemLogMessageSignature = "E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 0F B6 47 28";
+    private const string EffectResultSignature = "48 8B C4 44 88 40 18 89 48 08";
+    private const string EffectResultBasicSignature = "40 53 41 54 41 55 48 83 EC 40 83 3D ?? ?? ?? ?? ??";
+    private const string RsvDataSignature = "44 8B 09 4C 8D 41 34";
+    private const string FateInfoSignature = "E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 0F B7 4F 10 48 8D 57 12 41 B8";
 
     private readonly CombatEvent[] _ring = new CombatEvent[RingCapacity];
+    private readonly ExtendedCombatEvent[] _extendedRing = new ExtendedCombatEvent[ExtendedRingCapacity];
+    private readonly BoundedRsvCache _rsvCache = new(MaxRsvCacheEntries);
+    private int _extHead;
+    private int _extCount;
+    private ActionLoSFailure? _lastLoSFailure;
+    private ReadOnlyPacketInterceptor? _packetInterceptor;
     private readonly ulong[] _effectTargets = new ulong[RingCapacity * MaxActionEffectTargets];
     private readonly EffectTargetEntry[] _effectTargetEntries = new EffectTargetEntry[RingCapacity];
     private readonly ActorCastCacheEntry[] _lastCasts = new ActorCastCacheEntry[ActorCastCacheCapacity];
@@ -84,6 +110,15 @@ internal sealed unsafe class MemApiCombatEventCapture(
     private Hook<ProcessPlayActionTimelineSyncDelegate>? _timelineSyncHook;
     private Hook<ProcessPacketNpcYellDelegate>? _npcYellHook;
     private Hook<ProcessMapEffectDelegate>? _mapEffectHook;
+    private Hook<ProcessMultiMapEffectDelegate>? _mapEffect4Hook;
+    private Hook<ProcessMultiMapEffectDelegate>? _mapEffect8Hook;
+    private Hook<ProcessMultiMapEffectDelegate>? _mapEffect12Hook;
+    private Hook<ProcessSystemLogMessageDelegate>? _systemLogMessageHook;
+    private Hook<ProcessPacketEffectResultDelegate>? _effectResultHook;
+    private Hook<ProcessPacketEffectResultDelegate>? _effectResultBasicHook;
+    private Hook<ProcessPacketRsvDataDelegate>? _rsvDataHook;
+    private Hook<ProcessPacketFateInfoDelegate>? _fateInfoHook;
+    private Hook<ActionManager.Delegates.GetActionInRangeOrLoS>? _getActionInRangeOrLoSHook;
     private Hook<EventFramework.Delegates.SetDirectorData>? _setDirectorDataHook;
 
     private delegate void ProcessPacketActorCastDelegate(uint casterId, nint packet);
@@ -97,6 +132,81 @@ internal sealed unsafe class MemApiCombatEventCapture(
     private delegate void ProcessPacketNpcYellDelegate(nint packet);
 
     private delegate void ProcessMapEffectDelegate(void* self, uint index, ushort s1, ushort s2);
+
+    private delegate void ProcessMultiMapEffectDelegate(ContentDirector* director, byte* packet);
+
+    private delegate void* ProcessSystemLogMessageDelegate(uint entityId, uint messageId, int* args, byte argCount);
+
+    private delegate void ProcessPacketEffectResultDelegate(uint targetId, byte* packet, byte replaying);
+
+    private delegate void ProcessPacketRsvDataDelegate(byte* packet);
+
+    private delegate void* ProcessPacketFateInfoDelegate(ulong fateId, long startTimestamp, ulong durationSecs);
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct EffectResultEntryHeader
+    {
+        public uint RelatedActionSequence;
+        public uint ActorId;
+        public uint CurHp;
+        public uint MaxHp;
+        public ushort CurMp;
+        public byte RelatedTargetIndex;
+        public byte ClassId;
+        public byte ShieldValue;
+        public byte EffectCount;
+        public ushort Padding;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct EffectResultBasicEntry
+    {
+        public uint RelatedActionSequence;
+        public uint ActorId;
+        public uint CurHp;
+        public byte RelatedTargetIndex;
+        public byte UnknownD;
+        public ushort UnknownE;
+    }
+
+    private const int EffectResultEntryStride = 0x58;
+
+    private sealed class BoundedRsvCache(int capacity) : IMemApiRsvCache
+    {
+        private readonly Dictionary<string, string> _map = new(StringComparer.Ordinal);
+        private readonly Queue<string> _order = new();
+
+        public int Count => _map.Count;
+
+        public bool TryGetValue(string key, out string value) => _map.TryGetValue(key, out value!);
+
+        public void Set(string key, string value)
+        {
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            if (_map.ContainsKey(key))
+            {
+                _map[key] = value;
+                return;
+            }
+
+            while (_order.Count >= capacity)
+            {
+                var oldest = _order.Dequeue();
+                _map.Remove(oldest);
+            }
+
+            _map[key] = value;
+            _order.Enqueue(key);
+        }
+
+        public void Clear()
+        {
+            _map.Clear();
+            _order.Clear();
+        }
+    }
 
     [StructLayout(LayoutKind.Explicit, Size = 0x20)]
     internal struct ActorCastPacket
@@ -123,6 +233,10 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     public bool IsActionEffectHookActive => _started && _actionEffectHookActive;
 
+    public ActionLoSFailure? LastLoSFailure => _lastLoSFailure;
+
+    public IMemApiRsvCache RsvCache => _rsvCache;
+
     public void Start()
     {
         if (framework is not null && !framework.IsInFrameworkUpdateThread)
@@ -140,7 +254,19 @@ internal sealed unsafe class MemApiCombatEventCapture(
         TryInstallHook(ref _mapEffectHook, MapEffectSignature, OnMapEffect, WarnFlag.MapEffect, "MapEffect");
         if (_mapEffectHook is not null)
             TryInstallMultiMapEffects();
+        TryInstallRelativeCallHook(ref _systemLogMessageHook, SystemLogMessageSignature, OnSystemLogMessage,
+            WarnFlag.SystemLogMessage, "SystemLogMessage");
+        TryInstallHook(ref _effectResultHook, EffectResultSignature, OnEffectResult,
+            WarnFlag.EffectResult, "EffectResult");
+        TryInstallHook(ref _effectResultBasicHook, EffectResultBasicSignature, OnEffectResultBasic,
+            WarnFlag.EffectResultBasic, "EffectResultBasic");
+        TryInstallHook(ref _rsvDataHook, RsvDataSignature, OnRsvData, WarnFlag.RsvData, "RsvData");
+        TryInstallRelativeCallHook(ref _fateInfoHook, FateInfoSignature, OnFateInfo, WarnFlag.FateInfo, "FateInfo");
+        TryInstallGetActionInRangeOrLoS();
         TryInstallSetDirectorData();
+
+        if (configuration?.EnableReadOnlyPacketCapture == true)
+            SetReadOnlyPacketCaptureEnabled(true);
     }
 
     public void Stop()
@@ -155,13 +281,75 @@ internal sealed unsafe class MemApiCombatEventCapture(
         DisposeHook(ref _timelineSyncHook);
         DisposeHook(ref _npcYellHook);
         DisposeHook(ref _mapEffectHook);
+        DisposeHook(ref _mapEffect4Hook);
+        DisposeHook(ref _mapEffect8Hook);
+        DisposeHook(ref _mapEffect12Hook);
+        DisposeHook(ref _systemLogMessageHook);
+        DisposeHook(ref _effectResultHook);
+        DisposeHook(ref _effectResultBasicHook);
+        DisposeHook(ref _rsvDataHook);
+        DisposeHook(ref _fateInfoHook);
+        DisposeHook(ref _getActionInRangeOrLoSHook);
         DisposeHook(ref _setDirectorDataHook);
+        Interlocked.Exchange(ref _packetInterceptor, null)?.Dispose();
 
         _head = 0;
         _count = 0;
         _overflowed = false;
+        _extHead = 0;
+        _extCount = 0;
+        _lastLoSFailure = null;
+        _rsvCache.Clear();
         Array.Clear(_effectTargetEntries);
         ClearLastCasts();
+    }
+
+    public void SetReadOnlyPacketCaptureEnabled(bool enabled)
+    {
+        if (!enabled)
+        {
+            _packetInterceptor?.SetEnabled(false);
+            return;
+        }
+
+        _packetInterceptor ??= new ReadOnlyPacketInterceptor(interop, sigScanner);
+        _packetInterceptor.SetEnabled(true);
+    }
+
+    public int DrainExtendedEvents(Span<ExtendedCombatEvent> destination)
+    {
+        var toCopy = Math.Min(_extCount, destination.Length);
+        for (var i = 0; i < toCopy; i++)
+            destination[i] = _extendedRing[(_extHead + i) % ExtendedRingCapacity];
+
+        _extHead = (_extHead + toCopy) % ExtendedRingCapacity;
+        _extCount -= toCopy;
+        return toCopy;
+    }
+
+    internal void EnqueueExtended(
+        ExtendedCombatEventKind kind,
+        ulong actorObjectId,
+        uint actionId,
+        long observedAtMs,
+        ulong targetObjectId = 0,
+        uint p1 = 0,
+        uint p2 = 0,
+        uint p3 = 0,
+        uint p4 = 0,
+        uint p5 = 0,
+        uint p6 = 0)
+    {
+        var ev = new ExtendedCombatEvent(kind, actorObjectId, actionId, observedAtMs, targetObjectId, p1, p2, p3, p4, p5, p6);
+        if (_extCount == ExtendedRingCapacity)
+        {
+            _extendedRing[_extHead] = ev;
+            _extHead = (_extHead + 1) % ExtendedRingCapacity;
+            return;
+        }
+
+        _extendedRing[(_extHead + _extCount) % ExtendedRingCapacity] = ev;
+        _extCount++;
     }
 
     internal static bool TryDecodeActorCast(
@@ -679,6 +867,141 @@ internal sealed unsafe class MemApiCombatEventCapture(
         auxiliaryValue = (byte)index;
     }
 
+    internal static int TryDecodeSplitMultiMapEffect(
+        byte* data,
+        int maxEntries,
+        byte offLow,
+        byte offIndex,
+        Span<(byte Index, uint State)> destination)
+    {
+        if (data == null || maxEntries is <= 0 or > MaxMultiMapEffectEntries || destination.IsEmpty)
+            return 0;
+
+        var totalBytes = offIndex + maxEntries;
+        if (totalBytes > 128)
+            return 0;
+
+        Span<byte> buffer = stackalloc byte[totalBytes];
+        if (!NativeCaptureMemory.TryCopy(data, buffer))
+            return 0;
+
+        var entryCount = buffer[0];
+        if (entryCount > maxEntries)
+            return 0;
+
+        var written = 0;
+        for (var i = 0; i < entryCount && written < destination.Length; i++)
+        {
+            var high = BinaryPrimitives.ReadUInt16LittleEndian(buffer[(2 + i * 2)..]);
+            var low = BinaryPrimitives.ReadUInt16LittleEndian(buffer[(offLow + i * 2)..]);
+            var index = buffer[offIndex + i];
+            destination[written++] = (index, low | ((uint)high << 16));
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// 检查多槽位 MapEffect 处理函数的机器码指令位移，严格区分 4/8/12 槽偏移对（禁止仅凭 .text 地址顺序盲绑）。
+    /// </summary>
+    internal static bool TryClassifyMultiMapEffectHandler(
+        ReadOnlySpan<byte> code,
+        out int slotCapacity,
+        out byte offLow,
+        out byte offIndex)
+    {
+        slotCapacity = 0;
+        offLow = 0;
+        offIndex = 0;
+        if (code.Length < 16)
+            return false;
+
+        var saw10 = false;
+        var saw18 = false;
+        var saw26 = false;
+        var saw34 = false;
+        var saw50 = false;
+
+        // 扫描常见的 x64 disp8 内存寻址指令：movzx word/byte、mov byte、lea（显式排除栈帧 [rsp+disp8]）。
+        for (var i = 0; i < code.Length - 2; i++)
+        {
+            byte modrm;
+            int dispOffset;
+
+            if (code[i] == 0x0F && (code[i + 1] == 0xB7 || code[i + 1] == 0xB6))
+            {
+                if (i + 3 >= code.Length)
+                    break;
+                modrm = code[i + 2];
+                dispOffset = i + 3;
+            }
+            else if (code[i] is 0x8A or 0x8D)
+            {
+                modrm = code[i + 1];
+                dispOffset = i + 2;
+            }
+            else
+            {
+                continue;
+            }
+
+            // 仅接受 ModRM mod=01（disp8）。
+            if ((modrm & 0xC0) != 0x40)
+                continue;
+
+            var rm = modrm & 0x07;
+            if (rm == 4)
+            {
+                if (dispOffset + 1 >= code.Length)
+                    break;
+                var sib = code[dispOffset];
+                // 跳过无索引的栈槽访问 [rsp+disp8]（sib == 0x24），避免帧布局偏移造成误判。
+                if (sib == 0x24)
+                    continue;
+                dispOffset++;
+            }
+
+            var disp = code[dispOffset];
+            switch (disp)
+            {
+                case 10: saw10 = true; break;
+                case 18: saw18 = true; break;
+                case 26: saw26 = true; break;
+                case 34: saw34 = true; break;
+                case 50: saw50 = true; break;
+            }
+        }
+
+        var match4 = saw10 && saw18 && !saw26 && !saw34 && !saw50;
+        var match8 = saw18 && saw34 && !saw10 && !saw26 && !saw50;
+        var match12 = saw26 && saw50 && !saw10 && !saw18 && !saw34;
+
+        var matches = (match4 ? 1 : 0) + (match8 ? 1 : 0) + (match12 ? 1 : 0);
+        if (matches != 1)
+            return false;
+
+        if (match4)
+        {
+            slotCapacity = 4;
+            offLow = 10;
+            offIndex = 18;
+            return true;
+        }
+
+        if (match8)
+        {
+            slotCapacity = 8;
+            offLow = 18;
+            offIndex = 34;
+            return true;
+        }
+
+        slotCapacity = 12;
+        offLow = 26;
+        offIndex = 50;
+        return true;
+    }
+
     internal static int TryDecodeMultiMapEffect(void* data, int maxEntries, Span<(byte Index, uint State)> destination)
     {
         if (data == null || maxEntries is <= 0 or > 16 || destination.IsEmpty)
@@ -890,10 +1213,45 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started && (framework is null || framework.IsInFrameworkUpdateThread)
-                && TryDecodeActorControl(actorId, category, p1, p2, p3, out var resolvedActorId,
-                    out var kind, out var actionId, out var resolvedTarget, out var aux))
-                Enqueue(kind, resolvedActorId, actionId, clock.ElapsedMs, resolvedTarget, aux);
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                var nowMs = clock.ElapsedMs;
+                if (TryDecodeActorControl(actorId, category, p1, p2, p3, out var resolvedActorId,
+                        out var kind, out var actionId, out var resolvedTarget, out var aux))
+                    Enqueue(kind, resolvedActorId, actionId, nowMs, resolvedTarget, aux);
+
+                switch (category)
+                {
+                    case 109:
+                        // 保留完整 p1..p6 导演更新参数供机制/流程消费者使用。
+                        EnqueueExtended(
+                            ExtendedCombatEventKind.DirectorUpdate,
+                            p1 != 0 ? p1 : actorId,
+                            p2,
+                            nowMs,
+                            SanitizeObjectId(targetId),
+                            p1, p2, p3, p4, p5, p6);
+                        break;
+                    case 184:
+                        EnqueueExtended(
+                            ExtendedCombatEventKind.TargetVfx,
+                            SanitizeObjectId(actorId),
+                            p1,
+                            nowMs,
+                            SanitizeObjectId(targetId),
+                            p1, p2);
+                        break;
+                    case 700:
+                        EnqueueExtended(
+                            ExtendedCombatEventKind.ActionRejected,
+                            SanitizeObjectId(actorId),
+                            p3,
+                            nowMs,
+                            SanitizeObjectId(targetId),
+                            p1, p2, p4, p5, p6);
+                        break;
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -1068,13 +1426,424 @@ internal sealed unsafe class MemApiCombatEventCapture(
         }
     }
 
+    private void OnMultiMapEffect4(ContentDirector* director, byte* packet) =>
+        OnMultiMapEffectCore(Volatile.Read(ref _mapEffect4Hook), 4, 10, 18, director, packet);
+
+    private void OnMultiMapEffect8(ContentDirector* director, byte* packet) =>
+        OnMultiMapEffectCore(Volatile.Read(ref _mapEffect8Hook), 8, 18, 34, director, packet);
+
+    private void OnMultiMapEffect12(ContentDirector* director, byte* packet) =>
+        OnMultiMapEffectCore(Volatile.Read(ref _mapEffect12Hook), 12, 26, 50, director, packet);
+
+    private void OnMultiMapEffectCore(
+        Hook<ProcessMultiMapEffectDelegate>? hook,
+        int slotCapacity,
+        byte offLow,
+        byte offIndex,
+        ContentDirector* director,
+        byte* packet)
+    {
+        if (hook is null)
+            return;
+        var original = hook.Original;
+        try
+        {
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                Span<(byte Index, uint State)> entries = stackalloc (byte, uint)[MaxMultiMapEffectEntries];
+                var count = TryDecodeSplitMultiMapEffect(packet, slotCapacity, offLow, offIndex, entries[..slotCapacity]);
+                if (count > 0)
+                {
+                    var nowMs = clock.ElapsedMs;
+                    for (var i = 0; i < count; i++)
+                        Enqueue(CombatEventKind.MapEffect, 0, entries[i].State, nowMs, auxiliaryValue: entries[i].Index);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.MultiMapEffectRuntime, "MultiMapEffect runtime capture failed", exception);
+        }
+        finally
+        {
+            original(director, packet);
+        }
+    }
+
+    private void* OnSystemLogMessage(uint entityId, uint messageId, int* args, byte argCount)
+    {
+        var hook = Volatile.Read(ref _systemLogMessageHook);
+        if (hook is null)
+            return null;
+        var result = hook.Original(entityId, messageId, args, argCount);
+        try
+        {
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                Span<int> copied = stackalloc int[6];
+                var toCopy = Math.Min((int)argCount, 6);
+                if (toCopy > 0 && args != null && !NativeCaptureMemory.TryCopy(args, copied[..toCopy]))
+                    toCopy = 0;
+
+                EnqueueExtended(
+                    ExtendedCombatEventKind.SystemLogMessage,
+                    SanitizeObjectId(entityId),
+                    messageId,
+                    clock.ElapsedMs,
+                    argCount,
+                    (uint)copied[0],
+                    (uint)copied[1],
+                    (uint)copied[2],
+                    (uint)copied[3],
+                    (uint)copied[4],
+                    (uint)copied[5]);
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.SystemLogMessageRuntime, "SystemLogMessage runtime capture failed", exception);
+        }
+        return result;
+    }
+
+    private void OnEffectResult(uint targetId, byte* packet, byte replaying)
+    {
+        var hook = Volatile.Read(ref _effectResultHook);
+        if (hook is null)
+            return;
+        var original = hook.Original;
+        try
+        {
+            if (_started && packet != null && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                byte count = 0;
+                if (NativeCaptureMemory.TryCopy(packet, new Span<byte>(ref count)) && count > 0)
+                {
+                    var bounded = Math.Min((int)count, MaxEffectResultEntries);
+                    var nowMs = clock.ElapsedMs;
+                    var sanitizedTarget = SanitizeObjectId(targetId);
+                    Span<EffectResultEntryHeader> entry = stackalloc EffectResultEntryHeader[1];
+                    for (var i = 0; i < bounded; i++)
+                    {
+                        var entryPtr = (EffectResultEntryHeader*)(packet + 4 + i * EffectResultEntryStride);
+                        if (!NativeCaptureMemory.TryCopy(entryPtr, entry))
+                            break;
+
+                        ref readonly var e = ref entry[0];
+                        EnqueueExtended(
+                            ExtendedCombatEventKind.EffectResult,
+                            SanitizeObjectId(e.ActorId),
+                            e.RelatedActionSequence,
+                            nowMs,
+                            sanitizedTarget,
+                            e.RelatedTargetIndex,
+                            e.CurHp,
+                            e.MaxHp,
+                            e.CurMp);
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.EffectResultRuntime, "EffectResult runtime capture failed", exception);
+        }
+        finally
+        {
+            original(targetId, packet, replaying);
+        }
+    }
+
+    private void OnEffectResultBasic(uint targetId, byte* packet, byte replaying)
+    {
+        var hook = Volatile.Read(ref _effectResultBasicHook);
+        if (hook is null)
+            return;
+        var original = hook.Original;
+        try
+        {
+            if (_started && packet != null && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                byte count = 0;
+                if (NativeCaptureMemory.TryCopy(packet, new Span<byte>(ref count)) && count > 0)
+                {
+                    var bounded = Math.Min((int)count, MaxEffectResultBasicEntries);
+                    var nowMs = clock.ElapsedMs;
+                    var sanitizedTarget = SanitizeObjectId(targetId);
+                    Span<EffectResultBasicEntry> entries = stackalloc EffectResultBasicEntry[bounded];
+                    if (NativeCaptureMemory.TryCopy((EffectResultBasicEntry*)(packet + 4), entries))
+                    {
+                        for (var i = 0; i < bounded; i++)
+                        {
+                            ref readonly var e = ref entries[i];
+                            EnqueueExtended(
+                                ExtendedCombatEventKind.EffectResult,
+                                SanitizeObjectId(e.ActorId),
+                                e.RelatedActionSequence,
+                                nowMs,
+                                sanitizedTarget,
+                                e.RelatedTargetIndex,
+                                e.CurHp);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.EffectResultBasicRuntime, "EffectResultBasic runtime capture failed", exception);
+        }
+        finally
+        {
+            original(targetId, packet, replaying);
+        }
+    }
+
+    private void OnRsvData(byte* packet)
+    {
+        var hook = Volatile.Read(ref _rsvDataHook);
+        if (hook is null)
+            return;
+        var original = hook.Original;
+        original(packet);
+        try
+        {
+            if (_started && packet != null && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                var valueLen = 0;
+                if (!NativeCaptureMemory.TryCopy((int*)packet, new Span<int>(ref valueLen))
+                    || valueLen is <= 0 or > MaxRsvValueBytes)
+                    return;
+
+                Span<byte> keyBytes = stackalloc byte[MaxRsvKeyBytes];
+                if (!NativeCaptureMemory.TryCopy(packet + 4, keyBytes))
+                    return;
+
+                var nullIdx = keyBytes.IndexOf((byte)0);
+                var keySpan = nullIdx >= 0 ? keyBytes[..nullIdx] : keyBytes;
+                if (keySpan.IsEmpty)
+                    return;
+
+                var valueBytes = new byte[valueLen];
+                if (!NativeCaptureMemory.TryCopy(packet + 0x34, valueBytes))
+                    return;
+
+                var key = Encoding.UTF8.GetString(keySpan);
+                var value = Encoding.UTF8.GetString(valueBytes);
+                _rsvCache.Set(key, value);
+                EnqueueExtended(
+                    ExtendedCombatEventKind.RsvData,
+                    0,
+                    (uint)valueLen,
+                    clock.ElapsedMs,
+                    p1: (uint)keySpan.Length,
+                    p2: (uint)valueLen);
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.RsvDataRuntime, "RsvData runtime capture failed", exception);
+        }
+    }
+
+    private void* OnFateInfo(ulong fateId, long startTimestamp, ulong durationSecs)
+    {
+        var hook = Volatile.Read(ref _fateInfoHook);
+        if (hook is null)
+            return null;
+        var result = hook.Original(fateId, startTimestamp, durationSecs);
+        try
+        {
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                var ts = (ulong)startTimestamp;
+                EnqueueExtended(
+                    ExtendedCombatEventKind.FateInfo,
+                    0,
+                    (uint)fateId,
+                    clock.ElapsedMs,
+                    p1: (uint)(ts & 0xFFFF_FFFFUL),
+                    p2: (uint)(ts >> 32),
+                    p3: (uint)durationSecs);
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.FateInfoRuntime, "FateInfo runtime capture failed", exception);
+        }
+        return result;
+    }
+
+    private uint OnGetActionInRangeOrLoS(uint actionId, GameObject* sourceObject, GameObject* targetObject)
+    {
+        var hook = Volatile.Read(ref _getActionInRangeOrLoSHook);
+        if (hook is null)
+            return 0;
+
+        var result = hook.Original(actionId, sourceObject, targetObject);
+        try
+        {
+            if (_started
+                && result == ActionLoSBlockedCode
+                && sourceObject != null
+                && targetObject != null
+                && (framework is null || framework.IsInFrameworkUpdateThread))
+            {
+                var localId = SanitizeObjectId(objectTable.LocalPlayer?.EntityId ?? 0UL);
+                if (localId != 0 && sourceObject->EntityId == localId)
+                {
+                    var nowMs = clock.ElapsedMs;
+                    var sanitizedTarget = SanitizeObjectId(targetObject->EntityId);
+                    _lastLoSFailure = new ActionLoSFailure(actionId, sanitizedTarget, nowMs);
+                    EnqueueExtended(
+                        ExtendedCombatEventKind.ActionRejected,
+                        localId,
+                        actionId,
+                        nowMs,
+                        sanitizedTarget,
+                        ActionLoSBlockedCode);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            WarnOnce(WarnFlag.LoSRuntime, "GetActionInRangeOrLoS runtime capture failed", exception);
+        }
+        return result;
+    }
+
+    private void TryInstallRelativeCallHook<T>(ref Hook<T>? field, string signature, T detour, WarnFlag flag, string label) where T : Delegate
+    {
+        if (field is not null || !OperatingSystem.IsWindows())
+            return;
+
+        try
+        {
+            var scanner = sigScanner ?? new SigScanner();
+            if (!scanner.TryScanText(signature, out var callSite) || callSite == 0)
+                throw new InvalidOperationException("Relative call signature not found.");
+
+            Span<byte> instr = stackalloc byte[5];
+            if (!NativeCaptureMemory.TryCopy((byte*)callSite, instr) || instr[0] != 0xE8)
+                throw new InvalidOperationException("Matched site is not a rel32 CALL instruction.");
+
+            var rel32 = BinaryPrimitives.ReadInt32LittleEndian(instr[1..]);
+            var target = callSite + 5 + rel32;
+            if (!NativeCaptureMemory.IsExecutable(target))
+                throw new InvalidOperationException("Resolved CALL target address is not executable.");
+
+            var hook = interop.HookFromAddress(target, detour);
+            Volatile.Write(ref field, hook);
+            hook.Enable();
+        }
+        catch (Exception exception)
+        {
+            DisposeHook(ref field);
+            WarnOnce(flag, $"Combat event capture {label} hook unavailable", exception);
+        }
+    }
+
     private void TryInstallMultiMapEffects()
     {
-        // 禁止仅凭短序言与 .text 地址顺序盲目绑定 4/8/12 槽处理函数（客户端更新或链接重排会错位解析并越界读取包体）；
-        // 须在真机采集并核验 3 条独立且可区分槽位数的长签名后再重新启用挂钩。
-        WarnOnce(
-            WarnFlag.MultiMapEffect,
-            "Combat event capture MultiMapEffect hooks disabled pending verified per-size signatures.");
+        if (_mapEffect4Hook is not null || _mapEffect8Hook is not null || _mapEffect12Hook is not null)
+            return;
+
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        try
+        {
+            var scanner = sigScanner ?? new SigScanner();
+            var addresses = scanner.ScanAllText(MultiMapEffectSignature);
+            if (addresses.Length != 3)
+            {
+                WarnOnce(
+                    WarnFlag.MultiMapEffect,
+                    $"Combat event capture MultiMapEffect fail-closed: expected 3 handlers, got {addresses.Length}.");
+                return;
+            }
+
+            nint addr4 = 0, addr8 = 0, addr12 = 0;
+            var seenMask = 0;
+            Span<byte> code = stackalloc byte[256];
+            for (var i = 0; i < addresses.Length; i++)
+            {
+                var addr = addresses[i];
+                if (!NativeCaptureMemory.IsExecutable(addr) || !NativeCaptureMemory.TryCopy((byte*)addr, code))
+                {
+                    WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect fail-closed: unreadable handler.");
+                    return;
+                }
+
+                if (!TryClassifyMultiMapEffectHandler(code, out var capacity, out _, out _))
+                {
+                    WarnOnce(
+                        WarnFlag.MultiMapEffect,
+                        $"Combat event capture MultiMapEffect fail-closed: ambiguous handler at 0x{addr:X}.");
+                    return;
+                }
+
+                var bit = capacity switch { 4 => 1, 8 => 2, 12 => 4, _ => 0 };
+                if (bit == 0 || (seenMask & bit) != 0)
+                {
+                    WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect fail-closed: duplicate slot capacity.");
+                    return;
+                }
+
+                seenMask |= bit;
+                switch (capacity)
+                {
+                    case 4: addr4 = addr; break;
+                    case 8: addr8 = addr; break;
+                    case 12: addr12 = addr; break;
+                }
+            }
+
+            if (seenMask != 0b111 || addr4 == 0 || addr8 == 0 || addr12 == 0)
+            {
+                WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect fail-closed: incomplete slot coverage.");
+                return;
+            }
+
+            var h4 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(addr4, OnMultiMapEffect4);
+            var h8 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(addr8, OnMultiMapEffect8);
+            var h12 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(addr12, OnMultiMapEffect12);
+            Volatile.Write(ref _mapEffect4Hook, h4);
+            Volatile.Write(ref _mapEffect8Hook, h8);
+            Volatile.Write(ref _mapEffect12Hook, h12);
+            h4.Enable();
+            h8.Enable();
+            h12.Enable();
+        }
+        catch (Exception exception)
+        {
+            DisposeHook(ref _mapEffect4Hook);
+            DisposeHook(ref _mapEffect8Hook);
+            DisposeHook(ref _mapEffect12Hook);
+            WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect hooks unavailable", exception);
+        }
+    }
+
+    private void TryInstallGetActionInRangeOrLoS()
+    {
+        if (_getActionInRangeOrLoSHook is not null)
+            return;
+
+        try
+        {
+            var address = (nint)ActionManager.MemberFunctionPointers.GetActionInRangeOrLoS;
+            if (address == 0 || !NativeCaptureMemory.IsExecutable(address))
+                return;
+
+            var hook = interop.HookFromAddress<ActionManager.Delegates.GetActionInRangeOrLoS>(address, OnGetActionInRangeOrLoS);
+            Volatile.Write(ref _getActionInRangeOrLoSHook, hook);
+            hook.Enable();
+        }
+        catch (Exception exception)
+        {
+            DisposeHook(ref _getActionInRangeOrLoSHook);
+            WarnOnce(WarnFlag.LoS, "Combat event capture GetActionInRangeOrLoS hook unavailable", exception);
+        }
     }
 
     private void TryInstallSetDirectorData()
@@ -1134,5 +1903,17 @@ internal sealed unsafe class MemApiCombatEventCapture(
         SetDirectorDataRuntime = 12,
         ActorCast = 13,
         ActorCastRuntime = 14,
+        SystemLogMessage = 15,
+        SystemLogMessageRuntime = 16,
+        EffectResult = 17,
+        EffectResultRuntime = 18,
+        EffectResultBasic = 19,
+        EffectResultBasicRuntime = 20,
+        RsvData = 21,
+        RsvDataRuntime = 22,
+        FateInfo = 23,
+        FateInfoRuntime = 24,
+        LoS = 25,
+        LoSRuntime = 26,
     }
 }

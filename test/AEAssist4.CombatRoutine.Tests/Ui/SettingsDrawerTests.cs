@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
@@ -206,13 +207,7 @@ public sealed class SettingsDrawerTests
     [Fact]
     public void CompactHidesOverlaysOnlySuppressesWhenCapsuleIsVisibleCompactAndLinked()
     {
-        var baseLayout = new OverlayLayout(
-            OverlayLayoutLimits.SchemaVersion,
-            new SettingsOwner(new RotationIdentity(new PackageId("pkg"), new RotationId("rot"))),
-            1,
-            [],
-            OverlayLayoutLimits.DefaultAccentColor(),
-            Clickthrough: false);
+        var baseLayout = CreateLayout();
 
         Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout));
         Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = true, CapsuleCompact = true, CapsuleCompactHidesOverlays = false }));
@@ -220,4 +215,42 @@ public sealed class SettingsDrawerTests
         Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = false, CapsuleCompact = true, CapsuleCompactHidesOverlays = true }));
         Assert.True(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = true, CapsuleCompact = true, CapsuleCompactHidesOverlays = true }));
     }
+
+    [Fact]
+    public void VisibilityModesFilterEachOverlayIndependentlyAndLeaveStandalonePanelsAlone()
+    {
+        var layout = CreateLayout() with { CapsuleVisible = true };
+        var modes = new OverlayVisibilitySettings
+        {
+            Controls = OverlayVisibilityMode.CombatOnly,
+            Hotkeys = OverlayVisibilityMode.DutyOnly,
+            Capsule = OverlayVisibilityMode.CombatOrDuty,
+        };
+
+        Assert.Equal((false, false, false, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, false, false));
+        Assert.Equal((true, false, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, true, false, false));
+        Assert.Equal((false, true, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, true, false));
+        Assert.Equal((true, true, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, true, true, false));
+        Assert.Equal((true, true, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, false, true));
+        Assert.True(layout.CapsuleVisible);
+    }
+
+    [Fact]
+    public void TemporaryVisibilityPreservesCompactModeAndManualCapsulePreference()
+    {
+        var layout = CreateLayout() with { CapsuleVisible = true, CapsuleCompact = true, CapsuleCompactHidesOverlays = true };
+        var modes = new OverlayVisibilitySettings { Capsule = OverlayVisibilityMode.CombatOnly };
+
+        Assert.Equal((false, false, false, false), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, false, false));
+        Assert.Equal((false, false, true, false), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, false, true));
+        Assert.Equal((true, true, false, true), RotationOverlayRenderer.ResolveVisibility(layout with { CapsuleVisible = false }, modes, true, true, true));
+    }
+
+    private static OverlayLayout CreateLayout() => new(
+        OverlayLayoutLimits.SchemaVersion,
+        new SettingsOwner(new RotationIdentity(new PackageId("pkg"), new RotationId("rot"))),
+        1,
+        [],
+        OverlayLayoutLimits.DefaultAccentColor(),
+        Clickthrough: false);
 }

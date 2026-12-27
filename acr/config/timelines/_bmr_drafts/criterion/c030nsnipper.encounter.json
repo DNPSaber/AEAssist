@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c030nsnipper",
+  "title": "C030NSnipper",
+  "contentId": 979,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 18600,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C030NSnipper (Draft)",
+          "expectedDurationMs": 18600,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Stack",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 0,
+              "name": "Cleave front",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 12100,
+              "actionId": 0,
+              "name": "Cleave back",
+              "castMs": 1500,
+              "impactOffsetMs": 1500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -437,6 +437,27 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
             private const float BlockedGapHalfAngle = 0.5890486f; // 33.75 deg
             private const float AlcoveAnchorDist = 13f;
 
+            private static SafeWallSegmentBuffer8 BuildRotatedSafeWalls()
+            {
+                var buf = default(SafeWallSegmentBuffer8);
+                var w0a = new Vector2(227.487f, 16.825f);
+                var w0b = new Vector2(226.567f, 13.39f);
+                var w1b = new Vector2(227.392f, 10.301f);
+                for (var i = 0; i < 4; i++)
+                {
+                    var (sin, cos) = MathF.SinCos((i * 90f) * (MathF.PI / 180f));
+                    buf[i * 2] = new SafeWallSegment(RotateAroundArena(w0a, sin, cos), RotateAroundArena(w0b, sin, cos));
+                    buf[(i * 2) + 1] = new SafeWallSegment(RotateAroundArena(w0b, sin, cos), RotateAroundArena(w1b, sin, cos));
+                }
+                return buf;
+            }
+
+            private static Vector2 RotateAroundArena(Vector2 p, float sin, float cos)
+            {
+                var d = p - TrueArenaCenter;
+                return new Vector2(TrueArenaCenter.X + (d.X * cos) + (d.Y * sin), TrueArenaCenter.Y - (d.X * sin) + (d.Y * cos));
+            }
+
             private bool _active;
             private float _startSec;
             private float _endSec;
@@ -481,6 +502,21 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
+
+                var safeWalls = BuildRotatedSafeWalls();
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = TrueArenaCenter,
+                    DistanceYalms = 30f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8,
+                    SafeWalls = safeWalls,
+                    SafeWallCount = 8
+                });
 
                 var bestDistSq = float.PositiveInfinity;
                 var hasOpenAlcove = false;

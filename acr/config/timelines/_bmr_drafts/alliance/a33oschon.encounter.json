@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a33oschon",
+  "title": "A33Oschon",
+  "contentId": 962,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A33Oschon (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": []
+        }
+      ]
+    }
+  }
+}

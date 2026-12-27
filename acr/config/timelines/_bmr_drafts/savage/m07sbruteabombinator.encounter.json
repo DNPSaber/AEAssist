@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m07sbruteabombinator",
+  "title": "M07SBruteAbombinator",
+  "contentId": 1024,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 97400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M07SBruteAbombinator (Draft)",
+          "expectedDurationMs": 97400,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 19700,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 19700,
+              "actionId": 42331,
+              "name": "Action 42331",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 24700,
+              "actionId": 42345,
+              "name": "Action 42345",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 38500,
+              "actionId": 42364,
+              "name": "Raidwide",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 47400,
+              "actionId": 42375,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 52400,
+              "actionId": 42376,
+              "name": "Thorny Deathmatch",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 56200,
+              "actionId": 42375,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 61200,
+              "actionId": 42390,
+              "name": "Demolition Deathmatch",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 67300,
+              "actionId": 42391,
+              "name": "Action 42391",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 72200,
+              "actionId": 42375,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 83400,
+              "actionId": 42398,
+              "name": "Raidwide",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 89400,
+              "actionId": 42416,
+              "name": "Demolition Deathmatch",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

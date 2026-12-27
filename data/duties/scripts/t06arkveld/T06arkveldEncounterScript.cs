@@ -36,6 +36,12 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
         b.SimpleAoe(45061u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(45063u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(43849u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(43840u, HazardShape.Rect, 40f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(43839u, HazardShape.Rect, 40f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(45072u, HazardShape.Rect, 40f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(45073u, HazardShape.Rect, 40f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(43836u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(45070u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(43835u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(43838u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(45069u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);

@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c021nshishio",
+  "title": "C021NShishio",
+  "contentId": 946,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 77700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C021NShishio (Draft)",
+          "expectedDurationMs": 77700,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 5200,
+              "actionId": 0,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 15200,
+              "actionId": 0,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 20200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 25400,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 2500,
+              "impactOffsetMs": 2500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 30000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 30000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 35200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 2500,
+              "impactOffsetMs": 2500,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 39800,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 42800,
+              "actionId": 0,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 50000,
+              "actionId": 0,
+              "name": "Back cleave",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 52000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 52000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 57200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 60200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 63200,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 67700,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 67700,
+              "actionId": 0,
+              "name": "In",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

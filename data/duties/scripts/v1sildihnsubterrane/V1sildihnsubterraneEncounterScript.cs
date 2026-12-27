@@ -2050,7 +2050,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             }
             else
             {
-                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 1f, actionId: 30285u);
+                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 1f, actionId: 30286u);
                 sink.SubmitHazard(in hazard);
 
                 if (_activationSec < float.MaxValue * 0.5f)

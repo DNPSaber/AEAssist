@@ -60,6 +60,67 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.World.SetEncounter(savedEncounter);
         });
 
+        session.RecordStep("Combat and duty transitions filter overlays independently", () =>
+        {
+            var ui = CurrentBardSession(session);
+            var layout = ui.OverlayLayout;
+            var encounter = session.World.Encounter;
+            var settings = session.Configuration.OverlayVisibility;
+            var edit = App.Resolve<HudEditModeService>();
+            var editing = edit.IsActive;
+            try
+            {
+                ui.ApplyOverlayLayout(layout with { CapsuleVisible = true, CapsuleCompact = false });
+                SetPaneVisible(ui, "controls", true);
+                SetPaneVisible(ui, "hotkeys", true);
+                session.Configuration.OverlayVisibility = new OverlayVisibilitySettings
+                {
+                    Controls = OverlayVisibilityMode.CombatOnly,
+                    Hotkeys = OverlayVisibilityMode.DutyOnly,
+                    Capsule = OverlayVisibilityMode.CombatOrDuty,
+                };
+
+                void Check(bool combat, DutyState duty, bool controls, bool hotkeys, bool capsule)
+                {
+                    session.World.SetEncounter(encounter with { InCombat = combat, DutyState = duty, IsDutyStarted = false });
+                    session.StepFrame(24);
+                    bool Visible(string id) => session.TryFindWindow(id) is { Visible: true };
+                    var state = $"combat={combat}, duty={duty}, editing={edit.IsActive}";
+                    Require(Visible(Popup2Win) == controls, $"Wrong controls visibility for {state}");
+                    Require(Visible(Popup1Win) == hotkeys, $"Wrong hotkeys visibility for {state}");
+                    Require(Visible(CombatRoutine.StatusCapsule.WindowId) == capsule, $"Wrong capsule visibility for {state}");
+                }
+
+                edit.Exit();
+                Check(false, DutyState.None, false, false, false);
+                Check(true, DutyState.None, true, false, true);
+                Check(true, DutyState.InProgress, true, true, true);
+                Check(false, DutyState.InProgress, false, true, true);
+                session.Locate(CombatRoutine.StatusCapsule.WindowId, UiWidgetRole.Button, idContains: "##capsule-settings").Click();
+                session.StepFrame(18);
+                Require(session.RequireWindow(SettingsDrawer.WindowId).Visible, "Settings should open before leaving duty");
+                Check(false, DutyState.None, false, false, false);
+                Require(session.TryFindWindow(SettingsDrawer.WindowId) is not { Visible: true }, "Settings must hide with the capsule");
+                Require(FindPane(ui.OverlayLayout, "controls").Visible && FindPane(ui.OverlayLayout, "hotkeys").Visible
+                    && ui.OverlayLayout.CapsuleVisible, "Automatic hiding changed saved visibility");
+                edit.Enter();
+                Check(false, DutyState.None, true, true, true);
+                Require(session.TryFindWindow(SettingsDrawer.WindowId) is not { Visible: true }, "A hidden drawer must not reopen");
+                SetPaneVisible(ui, "hotkeys", false);
+                Check(false, DutyState.None, true, false, true);
+                edit.Exit();
+                Check(true, DutyState.InProgress, true, false, true);
+            }
+            finally
+            {
+                edit.SetActive(editing);
+                session.Configuration.OverlayVisibility = settings;
+                session.World.SetEncounter(encounter);
+                ui.ApplyOverlayLayout(layout);
+                session.StepFrame(24);
+            }
+        });
+
         session.RecordStep("Quick launcher strip toggles Popup 1, Popup 2, Popup 3, and Debug Panel", () =>
         {
             var ui = CurrentBardSession(session);

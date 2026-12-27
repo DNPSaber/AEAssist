@@ -2189,6 +2189,24 @@ public sealed class AcrCommonTests
         Assert.True(HardcastGuard.CannotHardcast(movePressureFrame, 1_300, tracker.LastCastCancelledAtMs));
         Assert.False(HardcastGuard.CannotHardcast(movePressureFrame with { Header = new(5_600, 1, 1) }, 1_300, tracker.LastCastCancelledAtMs));
 
+        // 3b. 活跃 WorldHints 下刚强断条后即使脚下暂时安全，也有 250ms 无条件退避（防同拍双断条），临近特殊模式保留完整 450ms 宽限；
+        //     而离线无 WorldHints 时保留立即可重试语义。
+        var calmAfterCancel = baseFrame with
+        {
+            Header = new(5_150, 1, 1),
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = true, MaxCastTimeMs = 2_000 }
+        };
+        Assert.True(HardcastGuard.CannotHardcast(calmAfterCancel, 1_300, tracker.LastCastCancelledAtMs));
+        Assert.False(HardcastGuard.CannotHardcast(calmAfterCancel with { Header = new(5_300, 1, 1) }, 1_300, tracker.LastCastCancelledAtMs));
+        var specialAfterCancel = calmAfterCancel with
+        {
+            Header = new(5_400, 1, 1),
+            WorldHints = calmAfterCancel.WorldHints with { ImminentSpecialMode = WorldSpecialMode.Pyretic }
+        };
+        Assert.True(HardcastGuard.CannotHardcast(specialAfterCancel, 1_300, tracker.LastCastCancelledAtMs));
+        Assert.False(HardcastGuard.CannotHardcast(specialAfterCancel with { Header = new(5_500, 1, 1) }, 1_300, tracker.LastCastCancelledAtMs));
+        Assert.False(HardcastGuard.CannotHardcast(calmAfterCancel with { WorldHints = default }, 1_300, tracker.LastCastCancelledAtMs));
+
         // 4. MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs & TrySelectFeint(isPreparation)。
         var raidwideFrame = baseFrame with
         {

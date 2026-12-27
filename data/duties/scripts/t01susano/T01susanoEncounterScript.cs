@@ -29,6 +29,9 @@ public sealed class T01susanoEncounterScript : EcsEncounterModule
         b.SimpleAoe(8588u, HazardShape.Rect, 40.5f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(9631u, HazardShape.Rect, 53f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(8222u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 8225u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 9506u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 8226u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 8230u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 

@@ -16,18 +16,29 @@ public sealed class Ex4ifritEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex4ifritEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
+        RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: RealmReborn/Extreme/Ex4Ifrit/Ex4Ifrit.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f));
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0xD3u, 10, isBoss: true);
         b.SimpleAoe(1677u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(1528u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(1359u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1532u, HazardShape.Rect, 49f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        ActivatePersistentComponent(new CleaveComponent(this, 1528u, HazardShape.Circle, 5f, 0f, originAtTarget: false));
     }
 }

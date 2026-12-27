@@ -35,6 +35,7 @@ public sealed class O9nchaosEncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: 12646u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 12647u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 12645u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 12636u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 12623u, statusId: 0u, severity: 4, hintCode: "tankbuster");
     }
 
@@ -48,8 +49,8 @@ public sealed class O9nchaosEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new KnockbackComponent(this, 13336u, 15f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 12653u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 5f, actionId: 12652u, iconId: 153u, tetherId: 0u, isTankBuster: false));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 15f, 0f, actionId: 12638u, iconId: 87u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 5f, actionId: 12652u, iconId: 153u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 15f, 0f, actionId: 12638u, iconId: 87u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 12637u, 6f, durationSec: 6.1f));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 96u, 5f, durationSec: 5.5f, clearActionId: 12651u));
     }

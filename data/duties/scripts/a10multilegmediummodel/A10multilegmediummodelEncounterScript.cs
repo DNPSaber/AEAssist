@@ -59,9 +59,9 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 11363u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 11365u, dropActionId: 0u));
-            ActivatePersistentComponent(new KnockbackComponent(this, 18627u, 8f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 11363u, dropActionId: 0u, moveHintLength: 3.5f));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 11365u, dropActionId: 0u, moveHintLength: 4f));
+            ActivatePersistentComponent(new KnockbackComponent(this, 18627u, 8f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -93,7 +93,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 11385u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 11385u, dropActionId: 0u, moveHintLength: 4f));
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public A12HobbesModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
         {
             RegisterComponents();
         }
@@ -111,8 +111,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A12Hobbes/A12Hobbes.cs
-            // Unbounded reason: Disconnected 3-platform arena around (-805,-240): W (-831,-225), N (-805,-270), E (-779,-225) r=20f each
-            b.BaseArena(ArenaBoundsSpec.Unbounded());
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
             b.Oid(0x2C2Bu, 10, isBoss: true);
             b.SimpleAoe(18450u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18887u, HazardShape.Donut, 19f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -121,6 +120,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
             b.SimpleAoe(18448u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18885u, HazardShape.Cone, 20f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18447u, HazardShape.Cone, 20f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 18438u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 18437u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 
@@ -133,6 +133,12 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 18453u, 8f));
+            var wc_18440 = new WildChargeComponent(this, 18440u, 4f, lengthYalms: 60f, iconId: 0u);
+            wc_18440.SetPlayerRole(0, WildChargePlayerRole.Target);
+            wc_18440.SetPlayerRole(1, WildChargePlayerRole.Ignore);
+            wc_18440.SetPlayerRole(2, WildChargePlayerRole.Share);
+            wc_18440.SetPlayerRole(3, WildChargePlayerRole.Ignore);
+            ActivatePersistentComponent(wc_18440);
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 18460u, iconId: 0u, tetherId: 84u, isTankBuster: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2010854u, dropActionId: 18443u));
         }
@@ -153,7 +159,6 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
             // Source: Shadowbringers/Alliance/A13GoliathTank/A13GoliathTank.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-780f, 555f), 30f));
             b.Oid(0x2C7Eu, 10, isBoss: true);
-            b.Oid(0x2C80u, 10, isBoss: true);
             b.SimpleAoe(18752u, HazardShape.Cone, 48f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18747u, HazardShape.Rect, 85f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 18753u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -176,12 +181,14 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
             // Source: Shadowbringers/Alliance/A13Engels/A13Engels.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(900f, 670f), 30f, 30f));
             b.Oid(0x2557u, 10, isBoss: true);
-            b.SimpleAoe(18263u, HazardShape.Cone, 30f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(18263u, HazardShape.Cone, 30f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18228u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18251u, HazardShape.Rect, 20f, 15f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18255u, HazardShape.Rect, 30f, 30f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18684u, HazardShape.Rect, 30f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18247u, HazardShape.Rect, 15f, 15f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 18252u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 18241u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 18261u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 
@@ -194,7 +201,9 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2C0Au, 0x2C09u], priority: 10));
+            ActivatePersistentComponent(new CleaveComponent(this, 18263u, HazardShape.Cone, 30f, 0.785f, enemyOids: [0x2C07u], originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2C08u, 0x2C07u], priority: 10));
+            ActivatePersistentComponent(new ChasingAoeComponent(this, 18230u, 18231u, 6f, intervalSec: 1f, numHits: 4, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 5.5f, shape: HazardShape.Circle, param2: 0f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2010824u, dropActionId: 18233u));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 23u, 8f, durationSec: 9.1f, clearActionId: 18233u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 18260u, 6f));
@@ -226,6 +235,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
             b.SimpleAoe(19060u, HazardShape.Rect, 90f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 18668u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 18672u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 0u, statusId: 775u, severity: 2, hintCode: "invincible");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 18677u, statusId: 0u, severity: 4, hintCode: "tankbuster");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 18678u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }

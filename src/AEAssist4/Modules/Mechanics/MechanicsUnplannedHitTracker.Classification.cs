@@ -144,12 +144,30 @@ public sealed partial class MechanicsUnplannedHitTracker
         var bestScriptSdf = float.PositiveInfinity;
         var foundAuto = false;
         var bestAutoSdf = float.PositiveInfinity;
+        var ownedNonAvoidable = ContainsActionId(context.EngineOwnedActionIds, actionId)
+            && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId);
+        var foundUnsafeTrackedKb = false;
+        var bestUnsafeKbSdf = float.PositiveInfinity;
 
         for (var i = 0; i < count; i++)
         {
             var sdf = hazards[i].SignedDistanceAt(playerXZ, context.NowSec);
             if (float.IsFinite(sdf) && sdf < nearestHazardSdf)
                 nearestHazardSdf = sdf;
+
+            var metaActionId = i < metaCount ? metas[i].ActionId : 0u;
+            if (hazards[i].Kind == HazardKind.KnockbackPreImage
+                && ownedNonAvoidable
+                && (metaActionId == 0u || metaActionId == actionId)
+                && float.IsFinite(sdf)
+                && sdf < 0f
+                && context.NowSec >= hazards[i].EndSec - KnockbackHitLeadWindowSec
+                && context.NowSec <= hazards[i].EndSec + RecentKnockbackGraceSec)
+            {
+                foundUnsafeTrackedKb = true;
+                if (sdf < bestUnsafeKbSdf)
+                    bestUnsafeKbSdf = sdf;
+            }
 
             if (i >= metaCount || metas[i].ActionId != actionId)
                 continue;
@@ -174,6 +192,11 @@ public sealed partial class MechanicsUnplannedHitTracker
             return bestScriptSdf <= 0f ? "script_active_hit_inside" : "script_active_hit_outside";
         if (foundAuto)
             return bestAutoSdf <= 0f ? "auto_active_hit_inside" : "auto_active_hit_outside";
+        if (foundUnsafeTrackedKb)
+        {
+            matchingHazardCount++;
+            return "script_active_hit_inside";
+        }
         if (ContainsActionId(context.EngineOwnedActionIds, actionId))
             return "script_owned_not_active";
         return hasCastTelegraph ? "untracked_has_cast" : "untracked_no_cast";
@@ -550,16 +573,144 @@ public sealed partial class MechanicsUnplannedHitTracker
 
     private static double Round3(float v) => Math.Round(v, 3);
 
-    private bool IsBasicAutoAttack(uint actionId)
+    private void ObserveActiveKnockbackPreImages(in CombatFrame frame, in UnplannedHitContext context)
     {
+        var hazards = context.ActiveHazards;
+        if (hazards.IsEmpty)
+            return;
+
+        var hasPlayerPos = frame.Player.PositionYalms.HasValue;
+        var playerXZ = frame.Player.PositionYalms is { } playerPos3D
+            ? new Vector2(playerPos3D.X, playerPos3D.Z)
+            : default;
+        var metas = context.ActiveHazardMeta;
+
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.Kind != HazardKind.KnockbackPreImage)
+                continue;
+
+            var sdf = hasPlayerPos ? h.SignedDistanceAt(playerXZ, context.NowSec) : float.NaN;
+            var metaActionId = i < metas.Length ? metas[i].ActionId : 0u;
+            UpsertRecentKnockbackPreImage(h.Id, metaActionId, h.EndSec, context.NowSec, sdf);
+        }
+    }
+
+    private void UpsertRecentKnockbackPreImage(uint hazardId, uint actionId, float endSec, float nowSec, float playerSdf)
+    {
+        var targetIndex = -1;
+        var oldestIndex = 0;
+        var oldestSeen = float.PositiveInfinity;
+
+        for (var i = 0; i < _recentKnockbacks.Length; i++)
+        {
+            if (_recentKnockbacks[i].Used)
+            {
+                if (_recentKnockbacks[i].HazardId == hazardId)
+                {
+                    targetIndex = i;
+                    break;
+                }
+
+                if (_recentKnockbacks[i].LastSeenSec < oldestSeen)
+                {
+                    oldestSeen = _recentKnockbacks[i].LastSeenSec;
+                    oldestIndex = i;
+                }
+            }
+            else if (targetIndex < 0)
+            {
+                targetIndex = i;
+            }
+        }
+
+        if (targetIndex < 0)
+            targetIndex = oldestIndex;
+
+        _recentKnockbacks[targetIndex] = new RecentKnockbackPreImage
+        {
+            HazardId = hazardId,
+            ActionId = actionId,
+            EndSec = endSec,
+            LastSeenSec = nowSec,
+            LastPlayerSdf = playerSdf,
+            Used = true
+        };
+    }
+
+    private bool IsSafeTrackedKnockbackHit(in UnplannedHitContext context, uint actionId, Vector2 playerXZ)
+    {
+        var hazards = context.ActiveHazards;
+        var metas = context.ActiveHazardMeta;
+        var nowSec = context.NowSec;
+
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.Kind != HazardKind.KnockbackPreImage)
+                continue;
+
+            var metaActionId = i < metas.Length ? metas[i].ActionId : 0u;
+            if (metaActionId != 0u && metaActionId != actionId)
+                continue;
+
+            if (nowSec < h.EndSec - KnockbackHitLeadWindowSec || nowSec > h.EndSec + RecentKnockbackGraceSec)
+                continue;
+
+            var sdf = h.SignedDistanceAt(playerXZ, nowSec);
+            if (float.IsFinite(sdf) && sdf >= 0f)
+                return true;
+        }
+
+        for (var i = 0; i < _recentKnockbacks.Length; i++)
+        {
+            ref readonly var kb = ref _recentKnockbacks[i];
+            if (!kb.Used)
+                continue;
+
+            if (kb.ActionId != 0u && kb.ActionId != actionId)
+                continue;
+
+            if (nowSec - kb.LastSeenSec > RecentKnockbackGraceSec)
+                continue;
+
+            if (nowSec < kb.EndSec - KnockbackHitLeadWindowSec || nowSec > kb.EndSec + RecentKnockbackGraceSec)
+                continue;
+
+            if (float.IsFinite(kb.LastPlayerSdf) && kb.LastPlayerSdf >= 0f)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsBasicAutoAttack(in CombatFrame frame, in UnplannedHitContext context, in CombatEvent ev)
+    {
+        var actionId = ev.ActionId;
         // FFXIV 通用物理/魔法自动攻击 ID（与具体首领无关）。
         if (actionId is 7u or 8u or 870u or 871u or 872u or 873u)
             return true;
 
-        if (_data is not null && actionId != 0u && _data.TryGetActionGeometry(actionId, out var geom))
-            return geom.CastType == 1 && !geom.TargetArea && geom.OmenId == 0 && geom.EffectRange <= 3;
+        if (actionId == 0u || _data is null || !_data.TryGetActionGeometry(actionId, out var geom))
+            return false;
 
-        return false;
+        if (!(geom.CastType == 1 && !geom.TargetArea && geom.OmenId == 0 && geom.EffectRange <= 3))
+            return false;
+
+        // 脚本已认领的技能绝不按普攻静默丢弃。
+        if (ContainsActionId(context.EngineOwnedActionIds, actionId))
+            return false;
+
+        // 不可选中的机制辅助实体（如扫描仪/触发器 Helper）不会发动常规自动攻击。
+        if (TryFindEntity(in frame, ev.ActorObjectId, out var src) && src.IsTargetable == false)
+            return false;
+
+        // 单次伤害达到玩家最大血量 50% 以上的非通用普攻 ID 属于机制惩罚/高伤点名，不得静默吞掉。
+        if (frame.Player.MaxHp is > 0u and var maxHp && ev.AuxiliaryValue >= (maxHp / 2u))
+            return false;
+
+        return true;
     }
 
     private static bool IsPartyOrFriendlyOwnedEntity(ulong objectId, in CombatFrame frame)

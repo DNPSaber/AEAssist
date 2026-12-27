@@ -66,6 +66,7 @@ public sealed partial class CombatRoutineService
 
     private void OnDutyWiped(IDutyStateEventArgs args)
     {
+        _partyCooldownTracker.Reset();
         FaceAwayController.Stop();
         ClearActivityState();
         if (CombatLog.IsActive)

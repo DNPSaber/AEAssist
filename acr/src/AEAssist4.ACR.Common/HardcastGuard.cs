@@ -14,6 +14,9 @@ public static class HardcastGuard
     /// <summary>默认断条防抖宽限期（毫秒）。</summary>
     public const long DefaultCastCancelGraceMs = 450;
 
+    /// <summary>默认无条件断条防重入冷却（毫秒，覆盖静止/热病/凝视等非移动压力强制断条）。</summary>
+    public const long DefaultUnconditionalCancelGraceMs = 250;
+
     /// <summary>
     /// 判断当前帧是否禁止发起指定读条时长（毫秒）的普通读条：
     /// 除 <see cref="FrameQuery.CannotHardcast"/> 外，进一步校验 <see cref="WorldHints.MaxCastTimeMs"/> 是否足以完成该读条。
@@ -47,15 +50,31 @@ public static class HardcastGuard
         && frame.Header.SampledAtMs - lastCastCancelledAtMs <= graceMs;
 
     /// <summary>
-    /// 综合判定当前帧是否禁止发起指定读条时长的普通读条（含近期断条 + 活跃移动压力防抖）。
+    /// 综合判定当前帧是否禁止发起指定读条时长的普通读条（含近期断条无条件短冷却、特殊禁止模式防重入及活跃移动压力防抖）。
     /// </summary>
     public static bool CannotHardcast(
         ICombatFrame frame,
         long castTimeMs,
         long lastCastCancelledAtMs,
         long cancelGraceMs = DefaultCastCancelGraceMs,
-        long movePressureWindowMs = DefaultMovePressureWindowMs) =>
-        CannotHardcast(frame, castTimeMs)
-        || (WasCastCancelledRecently(frame, lastCastCancelledAtMs, cancelGraceMs)
-            && HasActiveMovePressure(frame, movePressureWindowMs));
+        long movePressureWindowMs = DefaultMovePressureWindowMs)
+    {
+        if (CannotHardcast(frame, castTimeMs))
+            return true;
+
+        if (!WasCastCancelledRecently(frame, lastCastCancelledAtMs, cancelGraceMs)
+            || !frame.WorldHints.IsAvailable)
+        {
+            return false;
+        }
+
+        if (HasActiveMovePressure(frame, movePressureWindowMs)
+            || frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.None)
+        {
+            return true;
+        }
+
+        var unconditionalGraceMs = Math.Min(cancelGraceMs, DefaultUnconditionalCancelGraceMs);
+        return WasCastCancelledRecently(frame, lastCastCancelledAtMs, unconditionalGraceMs);
+    }
 }

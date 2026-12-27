@@ -38,6 +38,7 @@ public sealed class T12nabrialesEncounterScript : MultiBossEncounterScript
             b.Oid(0xE41u, 10, isBoss: true);
             b.SimpleAoe(3424u, HazardShape.Cone, 50.8f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3434u, HazardShape.Rect, 51f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 3420u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 3437u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 3432u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }

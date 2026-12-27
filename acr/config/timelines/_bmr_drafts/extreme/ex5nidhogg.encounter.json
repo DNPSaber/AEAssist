@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex5nidhogg",
+  "title": "Ex5Nidhogg",
+  "contentId": 170,
+  "patch": "Heavensward",
+  "schedule": {
+    "lengthMs": 93000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex5Nidhogg (Draft)",
+          "expectedDurationMs": 93000,
+          "windows": [
+            {
+              "offsetMs": 6900,
+              "durationMs": 2000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 12000,
+              "durationMs": 7100,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 50300,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 23700,
+              "actionId": 6039,
+              "name": "Cauterize",
+              "castMs": 4500,
+              "impactOffsetMs": 4500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 31300,
+              "actionId": 6076,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 41300,
+              "actionId": 6068,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 45300,
+              "actionId": 6061,
+              "name": "Stack",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 59100,
+              "actionId": 6039,
+              "name": "Cauterize 1",
+              "castMs": 4500,
+              "impactOffsetMs": 4500,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 68400,
+              "actionId": 6039,
+              "name": "Cauterize 2",
+              "castMs": 4500,
+              "impactOffsetMs": 4500,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 74900,
+              "actionId": 6072,
+              "name": "Akh Morn 1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 82300,
+              "actionId": 6044,
+              "name": "Hot wing",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 88000,
+              "actionId": 6046,
+              "name": "Action 6046",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

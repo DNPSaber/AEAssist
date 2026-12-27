@@ -1048,9 +1048,10 @@ public static class DeathwallBoundaryMiner
         // 2. 计算最小外接旋转矩形（并强制对比 0° 与 45° 经典角度）。
         var rectFit = FitMinimumBoundingRect(positives, center);
 
-        // 3. 多信号联合过滤负样本。
+        // 3. 多信号联合过滤负样本（同步收集场地内部的潜在挖空洞/裂隙负样本）。
         var accepted = new List<DeathwallNegativeSample>();
         var acceptRaw = new List<CandidateNegative>();
+        var interiorNegatives = new List<CandidateNegative>();
         var rawDedup = DeduplicateGlobalNegatives(rawNegatives, opts.NegativeDedupWindowMs);
 
         for (var i = 0; i < rawDedup.Count; i++)
@@ -1062,6 +1063,16 @@ public static class DeathwallBoundaryMiner
             var normRect = MathF.Max(
                 rectFit.HalfWidth > 0.1f ? absU / rectFit.HalfWidth : 0f,
                 rectFit.HalfLength > 0.1f ? absV / rectFit.HalfLength : 0f);
+
+            var isStrictlyInterior = r < rIn * 0.78f && normRect < 0.80f;
+            if (isStrictlyInterior
+                && cand.HasNoRecentEnemyAttack
+                && cand.EvidenceKind is DeathwallNegativeEvidenceKind.EnvironmentalDeath
+                    or DeathwallNegativeEvidenceKind.EnvironmentalLethalDamage
+                    or DeathwallNegativeEvidenceKind.BoundaryDotStatus)
+            {
+                interiorNegatives.Add(cand);
+            }
 
             var passesHardGate = opts.ShapeHint == DeathwallShapeHint.Rect
                 ? normRect >= 0.82f
@@ -1140,7 +1151,219 @@ public static class DeathwallBoundaryMiner
             candidate = BuildCircleCandidate(center, rIn, positives.Count, accepted, opts, warnings);
         }
 
+        // 5. 检测外边界内部的挖空洞/裂隙（仅当存在强证据内部死区负样本簇时升级为 CustomDiff）。
+        var cutouts = DetectInteriorVoidPits(center, positives, interiorNegatives, shape, rIn, rectFit, opts);
+        if (cutouts.Count > 0)
+        {
+            candidate = new MinedBoundsCandidate
+            {
+                Shape = DeathwallGeometryKind.CustomDiff,
+                OuterShape = shape,
+                CenterX = candidate.CenterX,
+                CenterZ = candidate.CenterZ,
+                RotationRad = candidate.RotationRad,
+                InnerBoundYalms = candidate.InnerBoundYalms,
+                OuterBoundYalms = candidate.OuterBoundYalms,
+                RecommendedRadiusYalms = candidate.RecommendedRadiusYalms,
+                InnerHalfWidthYalms = candidate.InnerHalfWidthYalms,
+                InnerHalfLengthYalms = candidate.InnerHalfLengthYalms,
+                OuterHalfWidthYalms = candidate.OuterHalfWidthYalms,
+                OuterHalfLengthYalms = candidate.OuterHalfLengthYalms,
+                RecommendedHalfWidthYalms = candidate.RecommendedHalfWidthYalms,
+                RecommendedHalfLengthYalms = candidate.RecommendedHalfLengthYalms,
+                GapYalms = candidate.GapYalms,
+                Confidence = candidate.Confidence,
+                ConfidenceReason = $"{candidate.ConfidenceReason} Detected {cutouts.Count} interior void cutout(s).",
+                InteriorCutouts = cutouts,
+            };
+        }
+
         return new EvaluationResult(candidate, accepted);
+    }
+
+    private static List<MinedVoidCutout> DetectInteriorVoidPits(
+        Vector2 arenaCenter,
+        List<Vector2> positives,
+        List<CandidateNegative> interiorNegatives,
+        DeathwallGeometryKind outerShape,
+        float outerRIn,
+        RectFitResult rectFit,
+        DeathwallMiningOptions opts)
+    {
+        if (interiorNegatives.Count < 2 || positives.Count < opts.MinPositiveSamplesPerSegment)
+            return [];
+
+        var outerMinRadius = outerShape == DeathwallGeometryKind.Rect
+            ? MathF.Min(rectFit.HalfWidth, rectFit.HalfLength)
+            : outerRIn;
+        if (outerMinRadius < 4.0f)
+            return [];
+
+        // 按邻近距离（单链接聚类）分组内部死区负样本。
+        const float clusterLinkDistSq = 6.5f * 6.5f;
+        var visited = new bool[interiorNegatives.Count];
+        var cutouts = new List<MinedVoidCutout>();
+
+        for (var i = 0; i < interiorNegatives.Count; i++)
+        {
+            if (visited[i])
+                continue;
+
+            var cluster = new List<CandidateNegative>();
+            var queue = new Queue<int>();
+            visited[i] = true;
+            queue.Enqueue(i);
+
+            while (queue.Count > 0)
+            {
+                var idx = queue.Dequeue();
+                var curr = interiorNegatives[idx];
+                cluster.Add(curr);
+
+                for (var j = 0; j < interiorNegatives.Count; j++)
+                {
+                    if (visited[j])
+                        continue;
+                    if (Vector2.DistanceSquared(curr.Position, interiorNegatives[j].Position) <= clusterLinkDistSq)
+                    {
+                        visited[j] = true;
+                        queue.Enqueue(j);
+                    }
+                }
+            }
+
+            if (cluster.Count < 2)
+                continue;
+
+            var sum = Vector2.Zero;
+            for (var c = 0; c < cluster.Count; c++)
+                sum += cluster[c].Position;
+            var centroid = sum / cluster.Count;
+
+            // 若极靠近场地中心（月环中心洞典型形态），优先吸附到场地中心。
+            if (Vector2.Distance(centroid, arenaCenter) <= 2.5f)
+                centroid = arenaCenter;
+
+            // 判断负样本簇是圆形洞（月环中心坑）还是拉长裂隙（split-rift）。
+            var negPoints = new List<Vector2>(cluster.Count);
+            var maxNegR = 0f;
+            for (var c = 0; c < cluster.Count; c++)
+            {
+                var p = cluster[c].Position;
+                negPoints.Add(p);
+                var d = Vector2.Distance(p, centroid);
+                if (d > maxNegR)
+                    maxNegR = d;
+            }
+
+            var minPosDist = float.PositiveInfinity;
+            for (var p = 0; p < positives.Count; p++)
+            {
+                var d = Vector2.Distance(positives[p], centroid);
+                if (d < minPosDist)
+                    minPosDist = d;
+            }
+
+            var fitRect = FitMinimumBoundingRect(negPoints, centroid);
+            var majorHalf = MathF.Max(fitRect.HalfWidth, fitRect.HalfLength);
+            var minorHalf = MathF.Max(0.1f, MathF.Min(fitRect.HalfWidth, fitRect.HalfLength));
+            var isElongatedRift = cluster.Count >= 3 && majorHalf >= 3.0f && (majorHalf / minorHalf) >= 1.8f;
+
+            if (isElongatedRift)
+            {
+                var hw = MathF.Max(0.75f, fitRect.HalfWidth + 0.25f);
+                var hl = MathF.Max(0.75f, fitRect.HalfLength + 0.25f);
+                var cos = MathF.Cos(fitRect.RotationRad);
+                var sin = MathF.Sin(fitRect.RotationRad);
+                var deepPosInside = 0;
+                for (var p = 0; p < positives.Count; p++)
+                {
+                    var rel = positives[p] - centroid;
+                    var u = MathF.Abs((rel.X * cos) + (rel.Y * sin));
+                    var v = MathF.Abs((-rel.X * sin) + (rel.Y * cos));
+                    if (u < hw * 0.75f && v < hl * 0.75f)
+                        deepPosInside++;
+                }
+
+                // 若裂隙内部出现大量安全正样本，说明是机制伤害而非真实地形裂隙。
+                if (deepPosInside > Math.Max(2, positives.Count / 20))
+                    continue;
+
+                var conf = deepPosInside == 0 && cluster.Count >= 4
+                    ? DeathwallConfidenceLevel.High
+                    : DeathwallConfidenceLevel.Medium;
+
+                cutouts.Add(new MinedVoidCutout
+                {
+                    Shape = DeathwallGeometryKind.Rect,
+                    CenterX = RoundCoord(centroid.X),
+                    CenterZ = RoundCoord(centroid.Y),
+                    RadiusOrHalfWidthYalms = RoundSize(hw),
+                    HalfLengthYalms = RoundSize(hl),
+                    RotationRad = fitRect.RotationRad,
+                    NegativeSampleCount = cluster.Count,
+                    Confidence = conf,
+                });
+                continue;
+            }
+
+            // 圆形内部挖空洞（donut）：要求中心区明显少有安全正样本且未吞并外圈。
+            if (!float.IsFinite(minPosDist) || minPosDist < 1.25f)
+                continue;
+
+            var maxAllowedRadius = outerMinRadius * 0.80f;
+            float recRadius;
+            DeathwallConfidenceLevel circleConf;
+            if (minPosDist > maxNegR + 1e-3f)
+            {
+                var midpoint = (maxNegR + minPosDist) * 0.5f;
+                var lo = MathF.Max(0.75f, maxNegR);
+                var hi = MathF.Min(maxAllowedRadius, minPosDist - 0.1f);
+                recRadius = hi >= lo ? Math.Clamp(midpoint, lo, hi) : hi;
+                var gap = minPosDist - maxNegR;
+                circleConf = cluster.Count >= 3 && gap <= opts.HighConfidenceGapYalms * 2.0f
+                    ? DeathwallConfidenceLevel.High
+                    : DeathwallConfidenceLevel.Medium;
+            }
+            else
+            {
+                // 若存在少量坠落/边缘抖动重叠，回退至最近安全正样本内侧半径。
+                recRadius = MathF.Min(maxAllowedRadius, minPosDist - opts.NegativeSafetyInsetYalms);
+                if (recRadius < 0.75f)
+                    continue;
+                circleConf = DeathwallConfidenceLevel.Medium;
+            }
+
+            if (recRadius < 0.75f || recRadius > maxAllowedRadius)
+                continue;
+
+            var deepPosCount = 0;
+            var deepRadSq = (recRadius * 0.8f) * (recRadius * 0.8f);
+            for (var p = 0; p < positives.Count; p++)
+            {
+                if (Vector2.DistanceSquared(positives[p], centroid) < deepRadSq)
+                    deepPosCount++;
+            }
+            if (deepPosCount > Math.Max(1, positives.Count / 40))
+                continue;
+
+            cutouts.Add(new MinedVoidCutout
+            {
+                Shape = DeathwallGeometryKind.Circle,
+                CenterX = RoundCoord(centroid.X),
+                CenterZ = RoundCoord(centroid.Y),
+                RadiusOrHalfWidthYalms = RoundSize(recRadius),
+                HalfLengthYalms = 0f,
+                RotationRad = 0f,
+                NegativeSampleCount = cluster.Count,
+                Confidence = circleConf,
+            });
+        }
+
+        if (cutouts.Count > ArenaBoundsSpec.MaxCutouts)
+            cutouts.RemoveRange(ArenaBoundsSpec.MaxCutouts, cutouts.Count - ArenaBoundsSpec.MaxCutouts);
+
+        return cutouts;
     }
 
     private static List<CandidateNegative> DeduplicateGlobalNegatives(List<CandidateNegative> candidates, long dedupWindowMs)
@@ -1637,10 +1860,13 @@ public static class DeathwallBoundaryMiner
     {
         if (a.Shape != b.Shape)
             return false;
+        if ((a.InteriorCutouts?.Count ?? 0) != (b.InteriorCutouts?.Count ?? 0))
+            return false;
         if (Vector2.Distance(new Vector2(a.CenterX, a.CenterZ), new Vector2(b.CenterX, b.CenterZ)) > toleranceYalms * 2f)
             return false;
 
-        if (a.Shape == DeathwallGeometryKind.Rect)
+        var effShape = a.OuterShape ?? a.Shape;
+        if (effShape == DeathwallGeometryKind.Rect)
         {
             var angleDiff = MathF.Abs(NormalizeQuarterTurn(a.RotationRad) - NormalizeQuarterTurn(b.RotationRad));
             if (angleDiff > AngleSnapToleranceRad * 2f)
@@ -1715,6 +1941,21 @@ public static class DeathwallBoundaryMiner
                 summary.Errors.Add($"[{cluster.ClusterId}] Non-positive/non-finite HalfWidthOrRadius ({spec.HalfWidthOrRadius}).");
             if (spec.Shape == ArenaShape.Rect && (!float.IsFinite(spec.HalfLength) || spec.HalfLength <= 0f))
                 summary.Errors.Add($"[{cluster.ClusterId}] Non-positive/non-finite HalfLength ({spec.HalfLength}).");
+            if (spec.Shape == ArenaShape.CustomDiff)
+            {
+                if (!IsFinite(spec.CutoutCenterXZ.X, spec.CutoutCenterXZ.Y))
+                    summary.Errors.Add($"[{cluster.ClusterId}] Non-finite CutoutCenterXZ ({spec.CutoutCenterXZ.X}, {spec.CutoutCenterXZ.Y}).");
+                for (var c = 0; c < spec.CutoutCount; c++)
+                {
+                    var cut = spec.Cutouts[c];
+                    if (!IsFinite(cut.CenterXZ.X, cut.CenterXZ.Y) || !float.IsFinite(cut.RotationRad)
+                        || !float.IsFinite(cut.Radius) || cut.Radius <= 0f
+                        || (cut.IsRect && (!float.IsFinite(cut.HalfLength) || cut.HalfLength <= 0f)))
+                    {
+                        summary.Errors.Add($"[{cluster.ClusterId}] Invalid interior cutout[{c}].");
+                    }
+                }
+            }
 
             if (cluster.Candidate.OuterBoundYalms is { } outer && outer < cluster.Candidate.InnerBoundYalms)
                 summary.Warnings.Add($"[{cluster.ClusterId}] OuterBoundYalms ({outer:F2}) < InnerBoundYalms ({cluster.Candidate.InnerBoundYalms:F2}); check wall-hit lag or center drift.");

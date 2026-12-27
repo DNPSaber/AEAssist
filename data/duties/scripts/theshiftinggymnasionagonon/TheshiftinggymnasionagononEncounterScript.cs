@@ -40,14 +40,14 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouLeonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouLeon.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D27u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -70,7 +70,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouTigrisModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -78,7 +78,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouTigris.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D29u, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -110,14 +110,14 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouPithekosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouPithekos.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D2Bu, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -140,7 +140,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouSatyrosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -148,7 +148,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouSatyros.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D2Du, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32225u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -175,7 +175,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouTritonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -183,7 +183,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouTriton.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D30u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -213,14 +213,14 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouMegakanthaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouMegakantha.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D33u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -242,7 +242,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouStyphnolobionModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -250,7 +250,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouStyphnolobion.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D37u, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -281,7 +281,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouMeganereisModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -289,7 +289,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouMeganereis.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D39u, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -314,7 +314,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 32260u, 8f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 32258u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 32258u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -324,7 +324,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouSphinxModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -332,7 +332,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouSphinx.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D3Bu, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -367,14 +367,14 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouAcheloiosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouAcheloios.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D3Eu, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -396,18 +396,30 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public LampasChrysineModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/LampasChrysine.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D40u, 10, isBoss: true);
-            b.SimpleAoe(32294u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32292u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 32288u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 32290u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32294u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
         }
     }
 
@@ -417,14 +429,14 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public GymnasiouMandragorasModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/GymnasiouMandragoras.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D41u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -432,6 +444,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
             b.SimpleAoe(32303u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32305u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32299u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 32300u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 32297u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
     }
@@ -442,7 +455,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public LyssaChrysineModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -450,11 +463,12 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/LyssaChrysine.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D43u, 10, isBoss: true);
             b.SimpleAoe(32316u, HazardShape.Rect, 80f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32309u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 32296u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 32306u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
 
@@ -476,7 +490,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public NarkissosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -484,7 +498,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/Narkissos.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D48u, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32338u, HazardShape.Cone, 25f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -506,7 +520,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
             ActivatePersistentComponent(new MisdirectionComponent(this, 1422u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 32340u, 6f));
             ActivatePersistentComponent(new Gaze(this, 32332u, invertLookAt: false));
-            ActivatePersistentComponent(new ForcedMarchComponent(this, 1958u, backwardStatusId: 1959u, leftStatusId: 1960u, rightStatusId: 1961u, marchDistanceYalms: 4f));
+            ActivatePersistentComponent(new ForcedMarchComponent(this, 1958u, backwardStatusId: 1959u, leftStatusId: 1960u, rightStatusId: 1961u, marchDistanceYalms: 12f));
         }
     }
 
@@ -516,7 +530,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public HippomenesModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -524,7 +538,7 @@ public sealed class TheshiftinggymnasionagononEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/TreasureHunt/TheShiftingGymnasionAgonon/Hippomenes.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3D49u, 10, isBoss: true);
             b.SimpleAoe(32317u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

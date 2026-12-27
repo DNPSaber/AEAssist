@@ -11,6 +11,16 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed partial class CombatObjectiveBuilder
 {
+    /// <summary>木人（Striking Dummy）的标准 NameId（541）。</summary>
+    internal const uint StrikingDummyNameId = 541u;
+
+    /// <summary>
+    /// 判断目标是否为木人：结合快照 <see cref="EntitySnapshot.IsDummy"/> 与可选 NameId（541），
+    /// 避免木人测试时被当作面向玩家的 Boss 处理。
+    /// </summary>
+    internal static bool IsStrikingDummy(in EntitySnapshot entity, uint? nameId = null) =>
+        entity.IsDummy == true || (nameId ?? entity.BattleNpcNameId) == StrikingDummyNameId;
+
     /// <summary>
     /// 脱离 DutyFlow 时为当前已确认目标同时构造 <see cref="CombatValueField"/> 与兼容 <see cref="GoalSpec"/>（零堆分配）：
     /// 复用 <see cref="MeleePositionalSnapshotChannel"/> 与真北可用状态、读条滑步预算、多槽 <see cref="SpatialValueZoneSet"/> 及精确 <c>DirectionalParries</c> 弧段。
@@ -72,11 +82,12 @@ public sealed partial class CombatObjectiveBuilder
             targetInAttackRing = centerDist <= combinedHitbox + meleeReach + 0.02f;
 
             var targetFacing = target.FacingRadians is { } tf && float.IsFinite(tf) ? tf : 0f;
-            var isOmni = target.IsOmnidirectional == true;
+            var isOmni = JobActionPositional.IsTargetOmnidirectional(in frame, in target);
+            var isDummyTarget = IsStrikingDummy(in target, target.BattleNpcNameId);
             var desiredSide = PositionalSide.Any;
             var trueNorthWeight = 0f;
 
-            if (role == JobRole.MeleeDps && target.FacingRadians is { } facing && float.IsFinite(facing))
+            if (role == JobRole.MeleeDps && !isDummyTarget && target.FacingRadians is { } facing && float.IsFinite(facing))
             {
                 if (directionalParryActive)
                 {
@@ -141,7 +152,7 @@ public sealed partial class CombatObjectiveBuilder
                     CastInterruptPenalty = CombatValueField.DefaultCastInterruptPenalty
                 };
             }
-            if (hasExactParryArc)
+            if (hasExactParryArc && !isDummyTarget)
                 combatValue = combatValue.WithDirectionalParry(parrySourceXZ, parryCenterAngleRad, parryHalfAngleRad);
             return true;
         }

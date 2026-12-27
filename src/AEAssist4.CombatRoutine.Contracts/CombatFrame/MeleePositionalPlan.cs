@@ -19,6 +19,8 @@ public enum MeleePositionalStepFlags : byte
     AllowsTrueNorth = 1 << 3,
     /// <summary>该步之前的能力技插槽拥挤，建议在锁窗确定时提前穿插真北。</summary>
     WeaveCongested = 1 << 4,
+    /// <summary>该步本身是需要咏唱的读条战技（如居合术/奥义斩浪/团契），读条落地前禁止平静帧身位微调或抢跑预站位。</summary>
+    IsCastGcd = 1 << 5,
 }
 
 /// <summary>
@@ -99,6 +101,9 @@ public readonly record struct MeleePositionalStep
 
     /// <summary>该步之前插槽是否拥挤。</summary>
     public bool IsWeaveCongested => (Flags & MeleePositionalStepFlags.WeaveCongested) != 0;
+
+    /// <summary>该步本身是否为需要咏唱的读条战技。</summary>
+    public bool IsCastGcd => (Flags & MeleePositionalStepFlags.IsCastGcd) != 0;
 }
 
 /// <summary>

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "t05twintania",
+  "title": "T05Twintania",
+  "contentId": 97,
+  "patch": "RealmReborn",
+  "schedule": {
+    "lengthMs": 72700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "T05Twintania (Draft)",
+          "expectedDurationMs": 72700,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": []
+        }
+      ]
+    }
+  }
+}

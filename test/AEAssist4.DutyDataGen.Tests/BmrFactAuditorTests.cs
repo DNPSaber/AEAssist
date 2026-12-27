@@ -652,19 +652,19 @@ public sealed class BmrFactAuditorTests
                 {
                     ClassName = "DeepFreeze",
                     BaseTypeName = "StayMove",
-                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [2001u] } }
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [2001u], StayMovePairs = [(2001u, StayMoveRole.Freezing)] } }
                 },
                 new BmrComponentSpec
                 {
                     ClassName = "ChainsOfCondemnation",
                     BaseTypeName = "StayMove",
-                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "ChainsOfCondemnation", StatusIds = [2002u] } }
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "ChainsOfCondemnation", StatusIds = [2002u], StayMovePairs = [(2002u, StayMoveRole.NoMovement)] } }
                 },
                 new BmrComponentSpec
                 {
                     ClassName = "PyreticHeat",
                     BaseTypeName = "StayMove",
-                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "PyreticHeat", StatusIds = [2003u] } }
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "PyreticHeat", StatusIds = [2003u], StayMovePairs = [(2003u, StayMoveRole.Pyretic)] } }
                 },
                 new BmrComponentSpec
                 {
@@ -758,9 +758,9 @@ public sealed class BmrFactAuditorTests
             Arena = new BmrArenaSpec { Kind = BmrArenaKind.Circle, CenterXZ = Vector2.Zero, HalfWidthOrRadius = 20f, ArenaResolved = true, CenterResolved = true },
             Components =
             {
-                new BmrComponentSpec { ClassName = "DeepFreeze", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [10u] } } },
-                new BmrComponentSpec { ClassName = "AccelBomb", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "AccelBomb", StatusIds = [11u] } } },
-                new BmrComponentSpec { ClassName = "HeatWave", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "HeatWave", StatusIds = [12u] } } }
+                new BmrComponentSpec { ClassName = "DeepFreeze", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [10u], StayMovePairs = [(10u, StayMoveRole.Freezing)] } } },
+                new BmrComponentSpec { ClassName = "AccelBomb", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "AccelBomb", StatusIds = [11u], StayMovePairs = [(11u, StayMoveRole.NoMovement)] } } },
+                new BmrComponentSpec { ClassName = "HeatWave", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "HeatWave", StatusIds = [12u], StayMovePairs = [(12u, StayMoveRole.Pyretic)] } } }
             }
         };
 

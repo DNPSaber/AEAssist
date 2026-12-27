@@ -53,7 +53,9 @@ public sealed class T05rubicanteEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 60f, 1.047f, actionId: 32150u, iconId: 230u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 31973u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, 31972u, 5f));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 60f, 1.047f, actionId: 32150u, iconId: 230u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 31962u, 5f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 31957u, 3f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3D88u, 0x3D89u, 0x3D8Au, 0x3D8Bu], priority: 10));

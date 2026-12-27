@@ -482,6 +482,8 @@ internal sealed class MemApiData : IMemApiData
         if (sheet.TryGetRow(actionId, out var row))
         {
             var omenId = (ushort)row.Omen.RowId;
+            var vfxId = row.VFX.RowId;
+            var isAutoGaze = vfxId == 25u && actionId is not (27503u or 33626u);
             OmenGeometryInfo omenGeom = default;
             if (omenId != 0 && !TryResolveOmenGeometry(omenId, out omenGeom))
             {
@@ -492,7 +494,9 @@ internal sealed class MemApiData : IMemApiData
                     XAxisModifier: row.XAxisModifier,
                     Range: row.Range,
                     TargetArea: row.TargetArea,
-                    OmenId: omenId);
+                    OmenId: omenId,
+                    VfxId: vfxId,
+                    IsAutoGaze: isAutoGaze);
                 return true;
             }
             resolved = new ActionGeometryInfo(
@@ -505,7 +509,9 @@ internal sealed class MemApiData : IMemApiData
                 ConeHalfAngleRad: omenGeom.ConeHalfAngleRad,
                 DonutInnerRatio: omenGeom.DonutInnerRatio,
                 IsBidirectionalRect: omenGeom.IsBidirectionalRect,
-                HasOmenPath: omenGeom.HasOmenPath);
+                HasOmenPath: omenGeom.HasOmenPath,
+                VfxId: vfxId,
+                IsAutoGaze: isAutoGaze);
         }
         _actionGeometryCache[actionId] = resolved;
         info = resolved ?? default;

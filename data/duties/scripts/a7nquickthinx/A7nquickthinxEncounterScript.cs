@@ -26,7 +26,6 @@ public sealed class A7nquickthinxEncounterScript : EcsEncounterModule
         // Source: Heavensward/Raid/A7NQuickthinx/A7NQuickthinx.cs
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 29.5f, 29.5f));
         b.Oid(0x1505u, 10, isBoss: true);
-        b.SimpleAoe(5812u, HazardShape.Rect, 8.1f, 2.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(5613u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(5566u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Interrupt, actionId: 5815u, statusId: 0u, severity: 4, hintCode: "interrupt");
@@ -42,6 +41,7 @@ public sealed class A7nquickthinxEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new CleaveComponent(this, 5812u, HazardShape.Rect, 8.1f, 2.5f, enemyOids: [0x1506u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 41u, 6f, durationSec: 9.3f, clearActionId: 5567u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 64f, 3f, actionId: 5614u, iconId: 24u, tetherId: 0u, isTankBuster: false));
     }

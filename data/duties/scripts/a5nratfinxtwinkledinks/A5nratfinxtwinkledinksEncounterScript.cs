@@ -27,6 +27,7 @@ public sealed class A5nratfinxtwinkledinksEncounterScript : EcsEncounterModule
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, -195.5f), 18.5f, 14.5f, 0f));
         b.Oid(0x14E9u, 10, isBoss: true);
         b.SimpleAoe(5534u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 5522u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 5532u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 

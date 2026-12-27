@@ -50,6 +50,7 @@ public sealed class Ex6sophiaEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new KnockbackComponent(this, 6594u, 25f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new DirectionalParryComponent(this, 680u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2007449u, dropActionId: 6586u));
         ActivatePersistentComponent(new Gaze(this, 6582u, invertLookAt: false));
     }

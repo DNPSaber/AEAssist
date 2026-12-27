@@ -345,28 +345,34 @@ public sealed class UiRadarCanvasTests
         Assert.False(settings.Enabled);
         Assert.False(settings.ShowRangeRings);
         Assert.False(settings.ClickThrough);
-        Assert.False(settings.AutoHideOutOfCombat);
+        Assert.Equal(OverlayVisibilityMode.Always, settings.Visibility);
         Assert.False(settings.TransparentBackground);
         Assert.True(settings.ShowBossHitboxRings);
     }
 
     [Theory]
-    [InlineData(false, true, false, false, false)]
-    [InlineData(false, false, true, true, false)]
-    [InlineData(true, false, false, false, true)]
-    [InlineData(true, false, true, false, false)]
-    [InlineData(true, true, true, false, true)]
-    [InlineData(true, false, true, true, true)]
-    public void ShouldRenderRadarHonorsVisibilityCombatAndHudEditMode(
+    [InlineData(false, OverlayVisibilityMode.Always, true, false, false, false)]
+    [InlineData(false, OverlayVisibilityMode.CombatOnly, false, false, true, false)]
+    [InlineData(true, OverlayVisibilityMode.Always, false, false, false, true)]
+    [InlineData(true, OverlayVisibilityMode.CombatOnly, false, false, false, false)]
+    [InlineData(true, OverlayVisibilityMode.CombatOnly, true, false, false, true)]
+    [InlineData(true, OverlayVisibilityMode.CombatOnly, false, false, true, true)]
+    [InlineData(true, OverlayVisibilityMode.DutyOnly, false, true, false, true)]
+    [InlineData(true, OverlayVisibilityMode.DutyOnly, true, false, false, false)]
+    [InlineData(true, OverlayVisibilityMode.CombatOrDuty, false, true, false, true)]
+    [InlineData(true, OverlayVisibilityMode.CombatOrDuty, true, false, false, true)]
+    [InlineData(true, OverlayVisibilityMode.CombatOrDuty, false, false, false, false)]
+    public void ShouldRenderRadarHonorsVisibilityCombatDutyAndHudEditMode(
         bool isRadarVisible,
+        OverlayVisibilityMode visibility,
         bool inCombat,
-        bool autoHideOutOfCombat,
+        bool inDuty,
         bool hudEditing,
         bool expected)
     {
         Assert.Equal(
             expected,
-            MechanicsRadarOverlayRenderer.ShouldRenderRadar(isRadarVisible, inCombat, autoHideOutOfCombat, hudEditing));
+            MechanicsRadarOverlayRenderer.ShouldRenderRadar(isRadarVisible, visibility, inCombat, inDuty, hudEditing));
     }
 
     [Fact]

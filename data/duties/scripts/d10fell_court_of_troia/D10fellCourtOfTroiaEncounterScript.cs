@@ -508,13 +508,61 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                 if (!_vacuumActive)
                     return;
 
-                // KinematicsSpec lacks a SafeWall segment list, so emit forbidden sectors for every broken/pending wall
-                // and anchor the player straight onto the center ray of the nearest surviving non-pending wall.
                 var usableMask = _safeWallMask & ~_pendingWallMask;
                 if (usableMask == 0u)
                     return;
 
                 var playerPos = world.Player.PosXZ;
+                var safeWalls = default(SafeWallSegmentBuffer8);
+                byte safeWallCount = 0;
+
+                // Select up to 8 closest surviving non-pending wall segments for real SafeWall physics.
+                Span<int> wallOrder = stackalloc int[12];
+                Span<float> wallDistSq = stackalloc float[12];
+                var candCount = 0;
+                for (var i = 0; i < 12; i++)
+                {
+                    if ((usableMask & (1u << i)) == 0u)
+                        continue;
+                    wallOrder[candCount] = i;
+                    wallDistSq[candCount] = Vector2.DistanceSquared(playerPos, SafeWallCutouts[i].CenterXZ);
+                    candCount++;
+                }
+                for (var i = 0; i < candCount - 1; i++)
+                {
+                    for (var j = i + 1; j < candCount; j++)
+                    {
+                        if (wallDistSq[j] < wallDistSq[i])
+                        {
+                            (wallDistSq[i], wallDistSq[j]) = (wallDistSq[j], wallDistSq[i]);
+                            (wallOrder[i], wallOrder[j]) = (wallOrder[j], wallOrder[i]);
+                        }
+                    }
+                }
+                var take = Math.Min(candCount, 8);
+                for (var i = 0; i < take; i++)
+                {
+                    var w = SafeWallCutouts[wallOrder[i]];
+                    var radial = MechanicsMath.NormalizeOrDefault(w.CenterXZ - ArenaCenterXZ, new Vector2(0f, -1f));
+                    var tangent = new Vector2(-radial.Y, radial.X) * WallHalfWidth;
+                    var innerCenter = w.CenterXZ - (radial * WallHalfHeight);
+                    safeWalls[safeWallCount++] = new SafeWallSegment(innerCenter - tangent, innerCenter + tangent);
+                }
+
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = ArenaCenterXZ,
+                    DistanceYalms = 30f,
+                    StartSec = _vacuumStartSec,
+                    EndSec = _vacuumEndSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8,
+                    SafeWalls = safeWalls,
+                    SafeWallCount = safeWallCount
+                });
+
                 var bestFound = false;
                 var bestAnchor = ArenaCenterXZ;
                 var bestDistSq = float.PositiveInfinity;

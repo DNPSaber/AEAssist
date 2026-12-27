@@ -37,6 +37,7 @@ public sealed class E11fatebreakerEncounterScript : EcsEncounterModule
         b.SimpleAoe(22064u, HazardShape.Rect, 80f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(22083u, HazardShape.Rect, 80f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(22085u, HazardShape.Rect, 80f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 22077u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 22094u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 22096u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }

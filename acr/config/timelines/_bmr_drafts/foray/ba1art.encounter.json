@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ba1art",
+  "title": "BA1Art",
+  "contentId": 639,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 32100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "BA1Art (Draft)",
+          "expectedDurationMs": 32100,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 14644,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 14645,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 8000,
+              "actionId": 14631,
+              "name": "Spawn spears",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 10000,
+              "actionId": 14631,
+              "name": "Spawn spears",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 18100,
+              "actionId": 14640,
+              "name": "Spreads",
+              "castMs": 2500,
+              "impactOffsetMs": 2500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 20600,
+              "actionId": 14642,
+              "name": "Circle AOE \u002B stop moving",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 27100,
+              "actionId": 14639,
+              "name": "Action 14639",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

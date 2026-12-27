@@ -10,10 +10,32 @@ internal static class OccultCrescentCatalog
 
     public static readonly System.Collections.Immutable.ImmutableArray<uint> RaiseActionIds = [41634, 49070];
 
+    /// <summary>4 个高价值辅助功能技能（默认需显式开启，不主动抢占输出循环）。</summary>
+    public static readonly FrozenSet<uint> UtilityActionIds = new uint[]
+    {
+        41621u, // OccultSlowga
+        41622u, // OccultDispel
+        41648u, // TrapDetection
+        41651u, // OccultTreasuresight
+    }.ToFrozenSet();
+
+    /// <summary>6 个高风险或需手动控制的辅助技能（默认禁用且标记为风险动作）。</summary>
+    public static readonly FrozenSet<uint> RiskyActionIds = new uint[]
+    {
+        41592u, // Rage（自晕眩）
+        41600u, // OccultFeatherfoot
+        41601u, // OccultFalcon
+        46606u, // InquiringMind
+        49075u, // OccultToad
+        49078u, // StepForth（位移）
+    }.ToFrozenSet();
+
     private static readonly PhantomJob[] JobEntries =
     [
         new(0, [ // 辅助自由人
             new(41650, true, PhantomTrigger.SelfHeal, 65), // 魔急救
+            new(41651, false, PhantomTrigger.PreEngage, OptInOnly: true), // 探索宝箱（功能）
+            new(46606, false, PhantomTrigger.PreEngage, OptInOnly: true, IsRisky: true), // 探究之心（仅显式启用）
         ]),
         new(1, [ // 辅助骑士
             new(41588, false, PhantomTrigger.SelfDefense, 4231, Mitigation: PhantomMitigation.Self), // 防护
@@ -22,6 +44,7 @@ internal static class OccultCrescentCatalog
             new(41591, false, PhantomTrigger.EmergencyGuard, 4234, Mitigation: PhantomMitigation.Ally), // 起誓
         ]),
         new(2, [ // 辅助狂战士
+            new(41592, false, PhantomTrigger.SelfMaintenance, 4235, OptInOnly: true, IsRisky: true), // 暴走（自晕眩与防击退，高风险）
             new(41594, true, PhantomTrigger.Attack), // 一击
         ]),
         new(3, [ // 辅助武僧
@@ -32,6 +55,8 @@ internal static class OccultCrescentCatalog
         ]),
         new(4, [ // 辅助猎人
             new(41599, false, PhantomTrigger.CombatBuff, 4240), // 狙击
+            new(41600, false, PhantomTrigger.SelfMaintenance, OptInOnly: true, IsRisky: true), // 轻羽步（仅显式启用）
+            new(41601, false, PhantomTrigger.PreEngage, OptInOnly: true, IsRisky: true), // 魔猎鹰（仅显式启用）
             new(41602, false, PhantomTrigger.PartyDefense, 4243, Mitigation: PhantomMitigation.Party, MitigationRadius: 15), // 魔独角兽
         ]),
         new(5, [ // 辅助武士
@@ -59,6 +84,8 @@ internal static class OccultCrescentCatalog
             new(41618, true, PhantomTrigger.CombatBuff, 4256), // 以太浴
         ]),
         new(8, [ // 辅助时魔法师
+            new(41621, true, PhantomTrigger.EnemyDebuff, 3493, OptInOnly: true), // 魔缓慢（功能）
+            new(41622, true, PhantomTrigger.EnemyDebuff, OptInOnly: true), // 魔驱散（功能）
             new(41623, true, PhantomTrigger.Attack), // 魔彗星
             new(41624, false, PhantomTrigger.EnemyDebuff, 4259), // 魔封魔
             new(41625, true, PhantomTrigger.CombatBuff, 4260), // 魔神速
@@ -91,6 +118,7 @@ internal static class OccultCrescentCatalog
             new(41646, false, PhantomTrigger.Travel, 4276, MinimumIntervalMs: 10000), // 魔冲刺
             new(41645, false, PhantomTrigger.Attack), // 偷盗
             new(41647, false, PhantomTrigger.PreEngage, 4277), // 警戒
+            new(41648, false, PhantomTrigger.PreEngage, OptInOnly: true), // 陷阱感知（功能）
             new(41649, false, PhantomTrigger.EnemyDebuff, 4279), // 偷盗武器
         ]),
         new(13, [ // 辅助魔法剑士
@@ -133,10 +161,12 @@ internal static class OccultCrescentCatalog
             new(49072, true, PhantomTrigger.Attack, Weakness: PhantomWeakness.Fire, WeaknessPotency: 520), // 魔爆炎
             new(49073, true, PhantomTrigger.Attack, Weakness: PhantomWeakness.Ice, WeaknessPotency: 520), // 魔冰封
             new(49074, true, PhantomTrigger.Attack, Weakness: PhantomWeakness.Lightning, WeaknessPotency: 520), // 魔暴雷
+            new(49075, true, PhantomTrigger.EnemyDebuff, OptInOnly: true, IsRisky: true), // 魔蛙变（仅显式启用）
             new(49076, true, PhantomTrigger.Attack), // 魔核爆
         ]),
         new(19, [ // 辅助龙骑士
             new(49077, true, PhantomTrigger.Attack, Mitigation: PhantomMitigation.Counterattack), // 魔跳跃
+            new(49078, false, PhantomTrigger.Travel, OptInOnly: true, IsRisky: true), // 突进（位移，高风险）
             new(49079, false, PhantomTrigger.Attack), // 龙剑
         ]),
         new(20, [ // 辅助召唤师

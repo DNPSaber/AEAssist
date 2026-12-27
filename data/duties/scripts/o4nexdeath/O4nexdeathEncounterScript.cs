@@ -28,7 +28,6 @@ public sealed class O4nexdeathEncounterScript : EcsEncounterModule
         b.Oid(0x1E77u, 10, isBoss: true);
         b.SimpleAoe(9420u, HazardShape.Cone, 24.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.StayMoveStatus(960u, StatusFactPolarity.Pyretic);
-        b.StayMoveStatus(3480u, StatusFactPolarity.Pyretic);
         b.SimpleAoe(9409u, HazardShape.Circle, 14.8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(9404u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 9415u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -45,7 +44,7 @@ public sealed class O4nexdeathEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 7802u, dropActionId: 0u));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 12f, 0f, actionId: 9411u, iconId: 87u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 12f, 0f, actionId: 9411u, iconId: 87u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 9413u, 6f, durationSec: 5.1f));
         ActivatePersistentComponent(new KnockbackComponent(this, 9400u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 9402u, 4f));

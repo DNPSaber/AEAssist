@@ -205,6 +205,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <summary>最近一帧宿主与机制协同产出的近战身位可行性与真北规划反馈。</summary>
     public MeleePositionalFeedback LastMeleePositionalFeedback => _objectiveBuilder.LastMeleePositionalFeedback;
 
+    /// <summary>最近一帧近战身位执行协调状态机终态。</summary>
+    public PositionalExecutionState LastPositionalExecutionState => _objectiveBuilder.LastPositionalExecutionState;
+
     /// <summary>最近一帧本地玩家是否处于移动即打断的引导/定身态（如忍者天地人、武士默想）。</summary>
     internal bool LastChannelFreezeActive => _objectiveBuilder.LastChannelFreezeActive;
 

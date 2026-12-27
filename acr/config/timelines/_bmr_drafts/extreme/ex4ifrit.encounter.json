@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex4ifrit",
+  "title": "Ex4Ifrit",
+  "contentId": 63,
+  "patch": "RealmReborn",
+  "schedule": {
+    "lengthMs": 30400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex4Ifrit (Draft)",
+          "expectedDurationMs": 30400,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 2700,
+              "actionId": 1536,
+              "name": "Action 1536",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 10000,
+              "actionId": 1356,
+              "name": "Action 1356",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

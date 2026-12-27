@@ -767,6 +767,24 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         {
             if (_expressActive)
             {
+                var walls = default(SafeWallSegmentBuffer8);
+                byte wallCount = 0;
+                if (_arena.Car == 1u)
+                {
+                    walls[0] = new SafeWallSegment(new Vector2(104.51f, 94.99f), new Vector2(100.48991f, 94.99f));
+                    walls[1] = new SafeWallSegment(new Vector2(99.50995f, 104.9898f), new Vector2(95.49f, 104.9898f));
+                    walls[2] = new SafeWallSegment(new Vector2(90f, 114.5f), new Vector2(110f, 114.5f));
+                    wallCount = 3;
+                }
+                else if (_arena.Car == 2u)
+                {
+                    walls[0] = new SafeWallSegment(new Vector2(95.49f, 144.99001f), new Vector2(99.50995f, 144.99001f));
+                    walls[1] = new SafeWallSegment(new Vector2(100.48991f, 154.98981f), new Vector2(104.51f, 154.98981f));
+                    walls[2] = new SafeWallSegment(new Vector2(110.075f, 144.575f), new Vector2(105.075f, 144.575f));
+                    walls[3] = new SafeWallSegment(new Vector2(95.075f, 154.425f), new Vector2(90.075f, 154.425f));
+                    walls[4] = new SafeWallSegment(new Vector2(90f, 164.5f), new Vector2(110f, 164.5f));
+                    wallCount = 5;
+                }
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Knockback,
@@ -777,12 +795,34 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     EndSec = _expressEndSec,
                     IsRadial = false,
                     ImmuneCanNegate = true,
-                    TargetPartyMask = PartyBitMask.All8
+                    TargetPartyMask = PartyBitMask.All8,
+                    StopAtWall = wallCount == 0,
+                    StopAfterWall = wallCount == 0,
+                    SafeWalls = walls,
+                    SafeWallCount = wallCount
                 });
             }
 
             if (_windpipeActive)
             {
+                var walls = default(SafeWallSegmentBuffer8);
+                byte wallCount = 0;
+                if (_arena.Car == 1u)
+                {
+                    walls[0] = new SafeWallSegment(new Vector2(104.51f, 100.01f), new Vector2(100.49f, 100.01f));
+                    walls[1] = new SafeWallSegment(new Vector2(95.49f, 110.01f), new Vector2(99.51f, 110.01f));
+                    walls[2] = new SafeWallSegment(new Vector2(110f, 85.5f), new Vector2(90f, 85.5f));
+                    wallCount = 3;
+                }
+                else if (_arena.Car == 2u)
+                {
+                    walls[0] = new SafeWallSegment(new Vector2(110.075f, 150.575f), new Vector2(105.075f, 150.575f));
+                    walls[1] = new SafeWallSegment(new Vector2(95.075f, 160.425f), new Vector2(90.075f, 160.425f));
+                    walls[2] = new SafeWallSegment(new Vector2(95.49f, 150.01f), new Vector2(99.51f, 150.00998f));
+                    walls[3] = new SafeWallSegment(new Vector2(100.49f, 160.01f), new Vector2(104.51f, 160.01f));
+                    walls[4] = new SafeWallSegment(new Vector2(110f, 135.5f), new Vector2(90f, 135.5f));
+                    wallCount = 5;
+                }
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Knockback,
@@ -793,38 +833,12 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     EndSec = _windpipeEndSec,
                     IsRadial = false,
                     ImmuneCanNegate = true,
-                    TargetPartyMask = PartyBitMask.All8
+                    TargetPartyMask = PartyBitMask.All8,
+                    StopAtWall = wallCount == 0,
+                    StopAfterWall = wallCount == 0,
+                    SafeWalls = walls,
+                    SafeWallCount = wallCount
                 });
-
-                if (!world.HasKnockbackImmunity(world.Player.EntityId))
-                {
-                    Span<LineOfSightBlocker> raw = stackalloc LineOfSightBlocker[16];
-                    var rawCount = _arena.FillActiveCrateBlockers(raw);
-                    if (rawCount > 0)
-                    {
-                        var buf = default(LineOfSightBlockerBuffer16);
-                        for (var i = 0; i < rawCount; i++)
-                            buf[i] = raw[i];
-                        var northEdge = new Vector2(100f, _arena.CarCenterXZ.Y - 15f);
-                        sink.SubmitLineOfSightShelter(new LineOfSightShelterSpec
-                        {
-                            Id = 74000u + AidWindpipe,
-                            Mode = LineOfSightMode.Rect,
-                            OriginXZ = northEdge,
-                            FacingRad = 0f,
-                            MaxRangeYalms = 30f,
-                            HalfWidthYalms = 10.5f,
-                            StartSec = _windpipeStartSec,
-                            EndSec = _windpipeEndSec,
-                            SafeInsideHitbox = false,
-                            BlockersImpassable = true,
-                            DangerWeight = 1.5f,
-                            TargetPartyMask = PartyBitMask.All8,
-                            Blockers = buf,
-                            BlockerCount = (byte)rawCount
-                        });
-                    }
-                }
             }
 
             if (_blastpipeActive)

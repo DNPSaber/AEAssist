@@ -153,6 +153,9 @@ public sealed class DutyDataCatalog
         public static readonly CatalogSnapshot Empty = new(
             new Dictionary<string, DutyDataBundle>(StringComparer.OrdinalIgnoreCase),
             [],
+            [],
+            [],
+            Array.Empty<OverworldEntry>(),
             null,
             null,
             null,
@@ -161,6 +164,9 @@ public sealed class DutyDataCatalog
 
         public readonly Dictionary<string, DutyDataBundle> ByKey;
         public readonly Dictionary<uint, DutyDataBundle> ByTerritory;
+        public readonly Dictionary<uint, DutyDataBundle> ByCfcId;
+        public readonly Dictionary<uint, OverworldEntry> OverworldByDataId;
+        public readonly IReadOnlyList<OverworldEntry> OverworldEntries;
         public readonly DutyManifest? Manifest;
         public readonly string? RootDirectory;
         public readonly string? BundledRootDirectory;
@@ -170,6 +176,9 @@ public sealed class DutyDataCatalog
         public CatalogSnapshot(
             Dictionary<string, DutyDataBundle> byKey,
             Dictionary<uint, DutyDataBundle> byTerritory,
+            Dictionary<uint, DutyDataBundle> byCfcId,
+            Dictionary<uint, OverworldEntry> overworldByDataId,
+            IReadOnlyList<OverworldEntry> overworldEntries,
             DutyManifest? manifest,
             string? rootDirectory,
             string? bundledRootDirectory,
@@ -178,6 +187,9 @@ public sealed class DutyDataCatalog
         {
             ByKey = byKey;
             ByTerritory = byTerritory;
+            ByCfcId = byCfcId;
+            OverworldByDataId = overworldByDataId;
+            OverworldEntries = overworldEntries;
             Manifest = manifest;
             RootDirectory = rootDirectory;
             BundledRootDirectory = bundledRootDirectory;
@@ -201,6 +213,9 @@ public sealed class DutyDataCatalog
     /// <summary>热重载版本号（每次成功加载递增）。</summary>
     public int ReloadVersion => Volatile.Read(ref _snapshot).ReloadVersion;
 
+    /// <summary>已索引野外/开放区域条目只读列表。</summary>
+    public IReadOnlyList<OverworldEntry> OverworldEntries => Volatile.Read(ref _snapshot).OverworldEntries;
+
     /// <summary>从单目录急切加载索引（<c>manifest.json</c> + <c>duties.json</c>），攻略与标点按需懒加载。</summary>
     public DutyCatalogLoadReport LoadFromDirectory(string rootDirectory, IMechanicLogger? logger = null)
     {
@@ -215,11 +230,15 @@ public sealed class DutyDataCatalog
 
         var nextByKey = new Dictionary<string, DutyDataBundle>(StringComparer.OrdinalIgnoreCase);
         var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
+        var nextByCfcId = new Dictionary<uint, DutyDataBundle>();
+        var nextOverworldByDataId = new Dictionary<uint, OverworldEntry>();
+        var nextOverworldList = new List<OverworldEntry>();
         var manifest = LoadManifestLayer(
             rootDirectory,
             overrideRoot: null,
             nextByKey,
             nextByTerritory,
+            nextByCfcId,
             inheritedMetadata: null,
             report,
             required: true,
@@ -227,9 +246,12 @@ public sealed class DutyDataCatalog
         if (manifest is null)
             return report;
 
+        LoadOptionalOverworldLayer(rootDirectory, nextOverworldByDataId, nextOverworldList, report);
+
         var nextVersion = Volatile.Read(ref _snapshot).ReloadVersion + 1;
         Volatile.Write(ref _snapshot, new CatalogSnapshot(
-            nextByKey, nextByTerritory, manifest, rootDirectory, null, rootDirectory, nextVersion));
+            nextByKey, nextByTerritory, nextByCfcId, nextOverworldByDataId, nextOverworldList,
+            manifest, rootDirectory, null, rootDirectory, nextVersion));
         report.LoadedDutyCount = nextByKey.Count;
 
         if (!report.IsSuccess)
@@ -279,6 +301,9 @@ public sealed class DutyDataCatalog
 
         var nextByKey = new Dictionary<string, DutyDataBundle>(StringComparer.OrdinalIgnoreCase);
         var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
+        var nextByCfcId = new Dictionary<uint, DutyDataBundle>();
+        var nextOverworldByDataId = new Dictionary<uint, OverworldEntry>();
+        var nextOverworldList = new List<OverworldEntry>();
         var mergedEntries = new List<DutyManifestEntry>();
         var entryIndexByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DutyMetadataEntry>? bundledMetadata = null;
@@ -291,10 +316,12 @@ public sealed class DutyDataCatalog
                 hasUser ? normalizedUser : null,
                 nextByKey,
                 nextByTerritory,
+                nextByCfcId,
                 inheritedMetadata: null,
                 report,
                 required: true,
                 out bundledMetadata);
+            LoadOptionalOverworldLayer(normalizedBundled, nextOverworldByDataId, nextOverworldList, report);
             if (bundledManifest is not null)
             {
                 effectiveManifest = bundledManifest;
@@ -316,10 +343,12 @@ public sealed class DutyDataCatalog
                 overrideRoot: null,
                 nextByKey,
                 nextByTerritory,
+                nextByCfcId,
                 inheritedMetadata: bundledMetadata,
                 report,
                 required: !hasBundled,
                 out _);
+            LoadOptionalOverworldLayer(normalizedUser!, nextOverworldByDataId, nextOverworldList, report);
             if (userManifest is not null)
             {
                 effectiveManifest ??= userManifest;
@@ -354,6 +383,9 @@ public sealed class DutyDataCatalog
         Volatile.Write(ref _snapshot, new CatalogSnapshot(
             nextByKey,
             nextByTerritory,
+            nextByCfcId,
+            nextOverworldByDataId,
+            nextOverworldList,
             mergedManifest,
             normalizedUser ?? normalizedBundled,
             normalizedBundled,
@@ -506,11 +538,53 @@ public sealed class DutyDataCatalog
         }
     }
 
+    private static void LoadOptionalOverworldLayer(
+        string rootDirectory,
+        Dictionary<uint, OverworldEntry> nextByDataId,
+        List<OverworldEntry> nextEntries,
+        DutyCatalogLoadReport report)
+    {
+        var path = Path.Combine(rootDirectory, "overworld", "overworld.json");
+        if (!File.Exists(path))
+            return;
+
+        try
+        {
+            var doc = JsonSerializer.Deserialize(File.ReadAllText(path), MechanicsJsonContext.Default.OverworldRegistryDocument);
+            if (doc?.Entries is null)
+                return;
+
+            foreach (var entry in doc.Entries)
+            {
+                if (entry is null || entry.DataId == 0u)
+                    continue;
+                if (nextByDataId.TryGetValue(entry.DataId, out var existing))
+                {
+                    var idx = nextEntries.IndexOf(existing);
+                    if (idx >= 0)
+                        nextEntries[idx] = entry;
+                    else
+                        nextEntries.Add(entry);
+                }
+                else
+                {
+                    nextEntries.Add(entry);
+                }
+                nextByDataId[entry.DataId] = entry;
+            }
+        }
+        catch (Exception ex)
+        {
+            report.Errors.Add($"Failed to parse optional overworld registry '{path}': {ex.Message}");
+        }
+    }
+
     private static DutyManifest? LoadManifestLayer(
         string rootDirectory,
         string? overrideRoot,
         Dictionary<string, DutyDataBundle> nextByKey,
         Dictionary<uint, DutyDataBundle> nextByTerritory,
+        Dictionary<uint, DutyDataBundle> nextByCfcId,
         Dictionary<string, DutyMetadataEntry>? inheritedMetadata,
         DutyCatalogLoadReport report,
         bool required,
@@ -612,12 +686,18 @@ public sealed class DutyDataCatalog
                 var prevTid = prevBundle.Metadata.TerritoryId;
                 if (prevTid != 0u && nextByTerritory.TryGetValue(prevTid, out var mapped) && ReferenceEquals(mapped, prevBundle))
                     nextByTerritory.Remove(prevTid);
+                var prevCfc = prevBundle.Metadata.ContentFinderConditionId;
+                if (prevCfc != 0u && nextByCfcId.TryGetValue(prevCfc, out var mappedCfc) && ReferenceEquals(mappedCfc, prevBundle))
+                    nextByCfcId.Remove(prevCfc);
             }
 
             nextByKey[key] = bundle;
             var tid = meta.TerritoryId != 0u ? meta.TerritoryId : entry.TerritoryId;
             if (tid != 0u)
                 nextByTerritory[tid] = bundle;
+            var cfcId = meta.ContentFinderConditionId != 0u ? meta.ContentFinderConditionId : entry.ContentFinderConditionId;
+            if (cfcId != 0u)
+                nextByCfcId[cfcId] = bundle;
         }
 
         return manifest;
@@ -709,6 +789,32 @@ public sealed class DutyDataCatalog
             return true;
         }
         bundle = null!;
+        return false;
+    }
+
+    /// <summary>按真实 ContentFinderConditionId 查询副本束（不会主动加载未访问过的策略/标点 JSON）。</summary>
+    public bool TryGetByCfcId(uint cfcId, out DutyDataBundle bundle)
+    {
+        var snap = Volatile.Read(ref _snapshot);
+        if (cfcId != 0u && snap.ByCfcId.TryGetValue(cfcId, out var found))
+        {
+            bundle = found;
+            return true;
+        }
+        bundle = null!;
+        return false;
+    }
+
+    /// <summary>按野外/开放区域敌对目标 DataId/OID 查询可选注册条目。</summary>
+    public bool TryGetOverworldByDataId(uint dataId, out OverworldEntry entry)
+    {
+        var snap = Volatile.Read(ref _snapshot);
+        if (dataId != 0u && snap.OverworldByDataId.TryGetValue(dataId, out var found))
+        {
+            entry = found;
+            return true;
+        }
+        entry = null!;
         return false;
     }
 }

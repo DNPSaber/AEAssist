@@ -120,24 +120,74 @@ public static class DeathwallCSharpEmitter
     {
         var outerText = c.OuterBoundYalms.HasValue ? FormatFloat(c.OuterBoundYalms.Value) : "none";
         var gapText = c.GapYalms.HasValue ? FormatFloat(c.GapYalms.Value) : "none";
-        if (c.Shape == DeathwallGeometryKind.Rect)
+        var cutoutSuffix = c.InteriorCutouts is { Count: > 0 } ? $" | Cutouts={c.InteriorCutouts.Count}" : string.Empty;
+        var effectiveShape = c.OuterShape ?? c.Shape;
+        if (effectiveShape == DeathwallGeometryKind.Rect)
         {
             var hwIn = c.InnerHalfWidthYalms ?? c.InnerBoundYalms;
             var hlIn = c.InnerHalfLengthYalms ?? c.InnerBoundYalms;
             var hwOut = c.OuterHalfWidthYalms.HasValue ? FormatFloat(c.OuterHalfWidthYalms.Value) : "none";
             var hlOut = c.OuterHalfLengthYalms.HasValue ? FormatFloat(c.OuterHalfLengthYalms.Value) : "none";
             return FormattableString.Invariant(
-                $"{clusterId}: Rect | In=({FormatFloat(hwIn)}, {FormatFloat(hlIn)}) Out=({hwOut}, {hlOut}) Gap={gapText} | Pos={positives} Neg={negatives} | Conf={c.Confidence}");
+                $"{clusterId}: {c.Shape} | In=({FormatFloat(hwIn)}, {FormatFloat(hlIn)}) Out=({hwOut}, {hlOut}) Gap={gapText}{cutoutSuffix} | Pos={positives} Neg={negatives} | Conf={c.Confidence}");
         }
 
         return FormattableString.Invariant(
-            $"{clusterId}: Circle | R_in={FormatFloat(c.InnerBoundYalms)} R_out={outerText} Gap={gapText} | Pos={positives} Neg={negatives} | Conf={c.Confidence}");
+            $"{clusterId}: {c.Shape} | R_in={FormatFloat(c.InnerBoundYalms)} R_out={outerText} Gap={gapText}{cutoutSuffix} | Pos={positives} Neg={negatives} | Conf={c.Confidence}");
     }
 
     private static string FormatBoundsSpec(MinedBoundsCandidate c)
     {
         var cx = FormatFloatLiteral(c.CenterX);
         var cz = FormatFloatLiteral(c.CenterZ);
+        if (c.InteriorCutouts is { Count: > 0 })
+        {
+            var isRectOuter = c.OuterShape == DeathwallGeometryKind.Rect
+                || (c.OuterShape is null && c.RecommendedHalfWidthYalms.HasValue && c.RecommendedHalfLengthYalms.HasValue);
+            var outerRorHw = MathF.Max(0.1f, isRectOuter
+                ? (c.RecommendedHalfWidthYalms ?? c.InnerHalfWidthYalms ?? c.RecommendedRadiusYalms)
+                : c.RecommendedRadiusYalms);
+            var outerHl = isRectOuter
+                ? MathF.Max(0.1f, c.RecommendedHalfLengthYalms ?? c.InnerHalfLengthYalms ?? c.RecommendedRadiusYalms)
+                : 0f;
+
+            if (c.InteriorCutouts.Count == 1
+                && MathF.Abs(c.RotationRad) < 1e-4f
+                && MathF.Abs(c.InteriorCutouts[0].RotationRad) < 1e-4f)
+            {
+                var cut = c.InteriorCutouts[0];
+                var cutCx = FormatFloatLiteral(cut.CenterX);
+                var cutCz = FormatFloatLiteral(cut.CenterZ);
+                var cutRorHw = FormatFloatLiteral(MathF.Max(0.1f, cut.RadiusOrHalfWidthYalms));
+                var cutHl = cut.Shape == DeathwallGeometryKind.Rect
+                    ? FormatFloatLiteral(MathF.Max(0f, cut.HalfLengthYalms))
+                    : "0f";
+                return $"ArenaBoundsSpec.CustomDiff(new Vector2({cx}, {cz}), {FormatFloatLiteral(outerRorHw)}, {FormatFloatLiteral(outerHl)}, new Vector2({cutCx}, {cutCz}), {cutRorHw}, {cutHl})";
+            }
+
+            var items = new List<string>(Math.Min(c.InteriorCutouts.Count, 16));
+            for (var i = 0; i < c.InteriorCutouts.Count && i < 16; i++)
+            {
+                var cut = c.InteriorCutouts[i];
+                var cutCx = FormatFloatLiteral(cut.CenterX);
+                var cutCz = FormatFloatLiteral(cut.CenterZ);
+                var cutRorHw = FormatFloatLiteral(MathF.Max(0.1f, cut.RadiusOrHalfWidthYalms));
+                if (cut.Shape == DeathwallGeometryKind.Rect && cut.HalfLengthYalms > 0f)
+                {
+                    var cutHl = FormatFloatLiteral(MathF.Max(0.1f, cut.HalfLengthYalms));
+                    items.Add(MathF.Abs(cut.RotationRad) < 1e-4f
+                        ? $"ArenaCutout.Rect(new Vector2({cutCx}, {cutCz}), {cutRorHw}, {cutHl})"
+                        : $"ArenaCutout.Rect(new Vector2({cutCx}, {cutCz}), {cutRorHw}, {cutHl}, {FormatFloatLiteral(cut.RotationRad, 4)})");
+                }
+                else
+                {
+                    items.Add($"ArenaCutout.Circle(new Vector2({cutCx}, {cutCz}), {cutRorHw})");
+                }
+            }
+
+            return $"ArenaBoundsSpec.CustomMultiDiff(new Vector2({cx}, {cz}), {FormatFloatLiteral(outerRorHw)}, {FormatFloatLiteral(outerHl)}, [{string.Join(", ", items)}], {FormatFloatLiteral(c.RotationRad, 4)})";
+        }
+
         if (c.Shape == DeathwallGeometryKind.Rect)
         {
             var hw = MathF.Max(0.1f, c.RecommendedHalfWidthYalms ?? c.InnerHalfWidthYalms ?? c.RecommendedRadiusYalms);

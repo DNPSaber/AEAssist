@@ -27,8 +27,6 @@ public sealed class Ex3titanEncounterScript : EcsEncounterModule
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 25f));
         b.Oid(0xF8u, 10, isBoss: true);
         b.SimpleAoe(1470u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(1464u, HazardShape.Cone, 21.25f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(1463u, HazardShape.Cone, 11.25f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
     }
 
     protected override void OnInitializeComponents()
@@ -40,5 +38,7 @@ public sealed class Ex3titanEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2002831u, dropActionId: 0u));
+        ActivatePersistentComponent(new CleaveComponent(this, 1464u, HazardShape.Cone, 21.25f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1463u, HazardShape.Cone, 11.25f, 1.047f, originAtTarget: false));
     }
 }

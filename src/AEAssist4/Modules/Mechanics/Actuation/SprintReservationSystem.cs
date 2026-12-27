@@ -18,7 +18,10 @@ internal static class SprintReservationSystem
     private const float UptimeSprintMinDistanceYalms = 6.0f;
     private const float UptimeSprintReleaseDistanceYalms = 4.5f;
     private const float UnavoidableSurvivalSprintMinDistanceYalms = 2.0f;
-    private const long UptimeSprintNoTtiSustainMs = 100L;
+    private const long UptimeSprintSustainMs = 250L;
+    private const float UptimeSprintTargetJumpResetYalms = 2.0f;
+    private const float MeleeUptimeMaxRemainingThreatSec = 8.0f;
+    private const float MeleeUptimeMaxSlackSec = 4.0f;
     private const float CasterUptimeSprintMinDistanceYalms = 12.0f;
     private const float CasterUptimeMaxRemainingThreatSec = 8.0f;
     private const float CasterUptimeMaxSlackSec = 4.0f;
@@ -82,14 +85,19 @@ internal static class SprintReservationSystem
             && !wasActiveUptimeSprint;
         if (uptimeNeedsSustain)
         {
-            if (state.UptimeCandidateSinceMs <= 0L)
+            if (state.UptimeCandidateSinceMs <= 0L
+                || Vector2.Distance(result.TargetPoint, state.UptimeCandidateAnchorXZ) >= UptimeSprintTargetJumpResetYalms)
+            {
                 state.UptimeCandidateSinceMs = nowMs;
-            if (nowMs - state.UptimeCandidateSinceMs < UptimeSprintNoTtiSustainMs)
+                state.UptimeCandidateAnchorXZ = result.TargetPoint;
+            }
+            if (nowMs - state.UptimeCandidateSinceMs < UptimeSprintSustainMs)
                 hasCandidate = false;
         }
         else
         {
             state.UptimeCandidateSinceMs = 0L;
+            state.UptimeCandidateAnchorXZ = Vector2.Zero;
         }
 
         if (hasCandidate)
@@ -293,9 +301,16 @@ internal static class SprintReservationSystem
 
         var role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
         var hasAttackableTarget = FrameQuery.HasAttackableTarget(in frame, includeInvincible: true);
+        // 近战 UptimeOptimization 必须绑定有限且迫近的真实威胁死线（<=8s 且松弛 <=4s，排除 ttiSec=-1/+Inf 假阳性与远期预告），
+        // 避免无威胁或目标点反复横跳期间误交疾跑。
+        var hasFiniteImminentMeleeThreat = float.IsFinite(remainingToThreatSec)
+            && remainingToThreatSec <= MeleeUptimeMaxRemainingThreatSec
+            && (!float.IsFinite(result.SlackToDeadlineSec) || result.SlackToDeadlineSec <= MeleeUptimeMaxSlackSec)
+            && float.IsFinite(result.TimeUntilMandatoryMoveSec);
         var meleeUptimeBenefit = (role is JobRole.MeleeDps or JobRole.Tank
                 || goal.Kind is GoalKind.MeleeTargetRing or GoalKind.PositionalSector)
-            && hasAttackableTarget;
+            && hasAttackableTarget
+            && hasFiniteImminentMeleeThreat;
         // 法系 UptimeOptimization 仅在目标可攻击、PlannedInstant（排除已可零损滑步的 SlidecastRatchet）、
         // 真正长距（>=12y，疾跑能实质省出整发瞬发 GCD）且存在迫近有限威胁死线时触发，避免宽裕/软目标/停机乱交疾跑。
         var casterUptimeBenefit = isTurretMode

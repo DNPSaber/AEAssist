@@ -33,10 +33,10 @@ public sealed class T02innocenceEncounterScript : EcsEncounterModule
         b.SimpleAoe(18064u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16075u, HazardShape.Rect, 42f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16056u, HazardShape.Rect, 21f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(16049u, HazardShape.DonutSector, 20f, 15f, 0.349f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16051u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(16029u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.TankBuster, actionId: 16031u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18065u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 16106u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 16030u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 16026u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -50,8 +50,9 @@ public sealed class T02innocenceEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 16069u, iconId: 138u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 16069u, iconId: 138u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 16070u, lengthYalms: 40f, halfWidthYalms: 3f, durationSec: 4.7f, castActionId: 14588u));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 16049u, HazardShape.DonutSector, 20f, 15f, 0.349f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
         ActivatePersistentComponent(new Gaze(this, 16025u, invertLookAt: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 3f, 0f, actionId: 16035u, iconId: 0u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x28FCu, 0x28FDu, 0x2900u, 0x2BEEu, 0x2BEFu, 0x2902u], priority: 10));

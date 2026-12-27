@@ -32,14 +32,52 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public C010NTrash1Module()
             : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C010Trash/C010Trash1.cs
-            // Unbounded reason: Irregular winding trash corridor X=[-405.66,-264.82] Z=[-114.93,-59.62] with 2 holes
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x3AD3u, 10, isBoss: true);
+            b.SimpleAoe(31095u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31093u, HazardShape.Cone, 30f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31092u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31091u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31071u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31069u, HazardShape.Cone, 30f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31068u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31067u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31101u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31100u, HazardShape.Cone, 30f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31099u, HazardShape.Cone, 30f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31077u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31076u, HazardShape.Cone, 30f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31075u, HazardShape.Cone, 30f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31090u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31089u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31088u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31087u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31066u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31065u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31064u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31063u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31096u, HazardShape.Donut, 40f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31072u, HazardShape.Donut, 40f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 31098u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 31074u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new Gaze(this, 31097u, invertLookAt: false));
+            ActivatePersistentComponent(new Gaze(this, 31073u, invertLookAt: false));
         }
     }
 
@@ -51,6 +89,7 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public C011NSilkieModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-335f, -155f), 29.5f, 29.5f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -58,6 +97,30 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Criterion/C01ASS/C011Silkie/C011Silkie.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-335f, -155f), 29.5f, 29.5f));
             b.Oid(0x39F2u, 10, isBoss: true);
+            b.SimpleAoe(30605u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30604u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30603u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30570u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30569u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30568u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30592u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30557u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30585u, HazardShape.Cone, 60f, 1.963f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30584u, HazardShape.Cone, 60f, 1.963f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30550u, HazardShape.Cone, 60f, 1.963f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30549u, HazardShape.Cone, 60f, 1.963f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new KnockbackComponent(this, 30607u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 30572u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         }
     }
 
@@ -66,18 +129,28 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
-        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(-34.937f, -198.475f), 33.89f, 21.428f, [ArenaCutout.Rect(new Vector2(-35.5f, -207f), 3f, 4.19f), ArenaCutout.Rect(new Vector2(-35.5f, -189.9f), 3f, 4.19f), ArenaCutout.Rect(new Vector2(-17.51f, -198.5f), 4.98f, 13f), ArenaCutout.Rect(new Vector2(-52.5f, -198.5f), 4.98f, 13f), ArenaCutout.Rect(new Vector2(-69.3f, -185.3f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-69.3f, -211.801f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-52.5f, -220.201f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-17.4f, -220.201f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-0.8f, -211.777f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-0.791f, -185.378f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-17.5f, -176.801f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-35f, -176.801f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-52.4f, -176.801f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(-43.2f, -220.2f), 1.942f, 1.942f), ArenaCutout.Rect(new Vector2(-27.1f, -220.2f), 1.942f, 1.942f)]);
-
         public C010NTrash2Module()
-            : base(BmrArena)
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-68.827f, -219.903f), new Vector2(-68.827f, -177.047f), new Vector2(-1.047f, -177.047f), new Vector2(-1.047f, -219.903f) }, new Vector2[] { new Vector2(-40.261f, -220.322f), new Vector2(-40.261f, -218.078f), new Vector2(-29.739f, -218.078f), new Vector2(-29.739f, -220.322f) }])))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C010Trash/C010Trash2.cs
-            b.BaseArena(BmrArena);
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-68.827f, -219.903f), new Vector2(-68.827f, -177.047f), new Vector2(-1.047f, -177.047f), new Vector2(-1.047f, -219.903f) }, new Vector2[] { new Vector2(-40.261f, -220.322f), new Vector2(-40.261f, -218.078f), new Vector2(-29.739f, -218.078f), new Vector2(-29.739f, -220.322f) }])));
             b.Oid(0x3AD7u, 10, isBoss: true);
+            b.SimpleAoe(31102u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31078u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31106u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31082u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 31105u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 31104u, statusId: 0u, severity: 3, hintCode: "mitigation");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 31081u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 31080u, statusId: 0u, severity: 3, hintCode: "mitigation");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 31108u, statusId: 0u, severity: 3, hintCode: "mitigation");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 31107u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 31084u, statusId: 0u, severity: 3, hintCode: "mitigation");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 31083u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
     }
 
@@ -89,6 +162,7 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public C012NGladiatorModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-35f, -271f), 19.5f, 19.5f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -96,6 +170,40 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Criterion/C01ASS/C012Gladiator/C012Gladiator.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-35f, -271f), 19.5f, 19.5f));
             b.Oid(0x39A5u, 10, isBoss: true);
+            b.SimpleAoe(30621u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30299u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30622u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30300u, HazardShape.Cone, 60f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30625u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30624u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30623u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30303u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30302u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30301u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30628u, HazardShape.Donut, 30f, 18f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30627u, HazardShape.Donut, 30f, 13f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30626u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30306u, HazardShape.Donut, 30f, 18f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30305u, HazardShape.Donut, 30f, 13f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(30304u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new WildChargeComponent(this, 30638u, 4f, lengthYalms: 50f, iconId: 0u));
+            ActivatePersistentComponent(new WildChargeComponent(this, 30316u, 4f, lengthYalms: 50f, iconId: 0u));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 30630u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 30308u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 30653u, 8f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 30348u, 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 30634u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 30312u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
         }
     }
 
@@ -105,15 +213,30 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public C013NShadowcasterModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(289f, -105f), 24.5f, 29.5f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C013Shadowcaster/C013Shadowcaster.cs
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(289f, -105f), 24.5f, 29.5f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x39AAu, 10, isBoss: true);
+            b.SimpleAoe(30399u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(29857u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 30404u, HazardShape.Cone, 40f, 0.524f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 29869u, HazardShape.Cone, 40f, 0.524f, originAtTarget: false));
         }
     }
 }

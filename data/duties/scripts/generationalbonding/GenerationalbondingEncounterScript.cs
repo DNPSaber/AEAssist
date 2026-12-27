@@ -38,6 +38,7 @@ public sealed class GenerationalbondingEncounterScript : EcsEncounterModule
         b.SimpleAoe(32631u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(31401u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(32711u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 31403u, statusId: 0u, severity: 3, hintCode: "mitigation");
     }
 
     protected override void OnInitializeComponents()

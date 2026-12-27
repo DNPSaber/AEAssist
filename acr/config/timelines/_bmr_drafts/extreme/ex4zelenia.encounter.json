@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex4zelenia",
+  "title": "Ex4Zelenia",
+  "contentId": 1031,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 33400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex4Zelenia (Draft)",
+          "expectedDurationMs": 33400,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 43166,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 43181,
+              "name": "Select bait order",
+              "castMs": 13000,
+              "impactOffsetMs": 13000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 18000,
+              "actionId": 43186,
+              "name": "Mechanic",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 22300,
+              "actionId": 43181,
+              "name": "Action 43181",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 22300,
+              "actionId": 43186,
+              "name": "Mechanic",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 28400,
+              "actionId": 43181,
+              "name": "Action 43181",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

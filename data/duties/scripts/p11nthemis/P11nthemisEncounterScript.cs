@@ -46,5 +46,7 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 33249u, 6f));
+        ActivatePersistentComponent(new KnockbackComponent(this, 33275u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new KnockbackComponent(this, 33274u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
     }
 }

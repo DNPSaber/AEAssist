@@ -28,6 +28,8 @@ public sealed class HazardGeometrySoa
     public const byte FlagMovingOrRotating = 1 << 0;
     /// <summary>在常规窗口 SDF 评估中是否跳过该原语（如击退逆像）。</summary>
     public const byte FlagSkipInWindowSdf = 1 << 1;
+    /// <summary>是否反转安全区语义（形状内部安全、外部危险）。</summary>
+    public const byte FlagInvertedSafeZone = 1 << 2;
 
     /// <summary>最大主危险槽容量。</summary>
     public readonly int Capacity;
@@ -161,6 +163,7 @@ public sealed class HazardGeometrySoa
         var aux = AuxIndex[index];
         var kind = (HazardKind)Kind[index];
         var isMoving = (Flags[index] & FlagMovingOrRotating) != 0;
+        var isInverted = (Flags[index] & FlagInvertedSafeZone) != 0;
 
         Vector2Buffer8 polyVerts = default;
         byte polyCount = 0;
@@ -221,7 +224,8 @@ public sealed class HazardGeometrySoa
             LoSBlockers = losBlockers,
             LoSBlockerCount = losCount,
             LoSSafeInsideHitbox = losSafeInside,
-            LoSBlockersImpassable = losImpassable
+            LoSBlockersImpassable = losImpassable,
+            IsInvertedSafeZone = isInverted
         };
     }
 
@@ -241,6 +245,8 @@ public sealed class HazardGeometrySoa
             flags |= FlagMovingOrRotating;
         if (h.Kind == HazardKind.KnockbackPreImage)
             flags |= FlagSkipInWindowSdf;
+        if (h.IsInvertedSafeZone)
+            flags |= FlagInvertedSafeZone;
         Flags[index] = flags;
 
         Id[index] = h.Id;

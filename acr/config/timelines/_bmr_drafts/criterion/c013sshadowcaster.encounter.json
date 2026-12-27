@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c013sshadowcaster",
+  "title": "C013SShadowcaster",
+  "contentId": 879,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 186800,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C013SShadowcaster (Draft)",
+          "expectedDurationMs": 186800,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4800,
+              "actionId": 29887,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 14800,
+              "actionId": 0,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 19800,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 24800,
+              "actionId": 29841,
+              "name": "Action 29841",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 32000,
+              "actionId": 29844,
+              "name": "Action 29844",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 42200,
+              "actionId": 29872,
+              "name": "Action 29872",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 50200,
+              "actionId": 29875,
+              "name": "Action 29875",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 55100,
+              "actionId": 29841,
+              "name": "Action 29841",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 62300,
+              "actionId": 29878,
+              "name": "Action 29878",
+              "castMs": 8300,
+              "impactOffsetMs": 8300,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 77300,
+              "actionId": 29850,
+              "name": "Action 29850",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 85000,
+              "actionId": 29841,
+              "name": "Action 29841",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 85000,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 93200,
+              "actionId": 29882,
+              "name": "Action 29882",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 101700,
+              "actionId": 29884,
+              "name": "Action 29884",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 109900,
+              "actionId": 29846,
+              "name": "Action 29846",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 113900,
+              "actionId": 29841,
+              "name": "Action 29841",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 121100,
+              "actionId": 29844,
+              "name": "Action 29844",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 131300,
+              "actionId": 29872,
+              "name": "Action 29872",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 139300,
+              "actionId": 29875,
+              "name": "Action 29875",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 144200,
+              "actionId": 29841,
+              "name": "Action 29841",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 152400,
+              "actionId": 29882,
+              "name": "Action 29882",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_22",
+              "offsetMs": 160600,
+              "actionId": 29878,
+              "name": "Action 29878",
+              "castMs": 8300,
+              "impactOffsetMs": 8300,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_23",
+              "offsetMs": 176900,
+              "actionId": 29855,
+              "name": "Action 29855",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_24",
+              "offsetMs": 181800,
+              "actionId": 29850,
+              "name": "Action 29850",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

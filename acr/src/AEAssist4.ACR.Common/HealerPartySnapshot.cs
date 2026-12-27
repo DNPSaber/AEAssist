@@ -57,6 +57,12 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
     /// <summary>处于「死而不僵」且剩余时间最短（并列取最低血量）的成员。</summary>
     public HealerAlly? WalkingDead { get; private set; }
 
+    /// <summary>处于需抬至满血的「宣告死亡」（1769）且剩余时间最短（并列取最低血量）的成员。</summary>
+    public HealerAlly? DoomHealToFull { get; private set; }
+
+    /// <summary>排除 14 个免抢奶状态（剩余超过 1.5s 且无满血死宣）后的最低血量成员。</summary>
+    public HealerAlly? LowestExcludingNoHeal { get; private set; }
+
     /// <summary>作废当前帧缓存（保留已分配数组容量）。</summary>
     public void Invalidate()
     {
@@ -82,7 +88,11 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
         LowestExcludingOnlyLivingDead = null;
         LowestTank = null;
         WalkingDead = null;
+        DoomHealToFull = null;
+        LowestExcludingNoHeal = null;
         var bestWalkingDeadRemain = long.MaxValue;
+        var bestDoomRemain = long.MaxValue;
+        const long noHealSkipThresholdMs = 1_500;
 
         if (ReadSelf(frame) is { } self)
         {
@@ -92,6 +102,8 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
 
             var hasWalkingDead = HealerStatusQuery.HasWalkingDead(frame, self.Id, out var selfWdRemain);
             var isLivingDead = !hasWalkingDead && HealerStatusQuery.HasLivingDead(frame, self.Id);
+            var hasDoom = HealerStatusQuery.HasHealToFullDoom(frame, self.Id, out var selfDoomRemain);
+            var hasNoHeal = HealerStatusQuery.HasNoHealStatus(frame, self.Id, out var selfNoHealRemain);
             if (hasWalkingDead)
             {
                 WalkingDead = self;
@@ -101,6 +113,15 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
             {
                 LowestWithoutLivingDead = self;
             }
+
+            if (hasDoom)
+            {
+                DoomHealToFull = self;
+                bestDoomRemain = selfDoomRemain;
+            }
+
+            if (hasDoom || !(hasNoHeal && selfNoHealRemain > noHealSkipThresholdMs))
+                LowestExcludingNoHeal = self;
 
             if (!isLivingDead)
             {
@@ -121,6 +142,8 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
 
             var hasWalkingDead = HealerStatusQuery.HasWalkingDead(frame, ally.Id, out var wdRemain);
             var isLivingDead = !hasWalkingDead && HealerStatusQuery.HasLivingDead(frame, ally.Id);
+            var hasDoom = HealerStatusQuery.HasHealToFullDoom(frame, ally.Id, out var doomRemain);
+            var hasNoHeal = HealerStatusQuery.HasNoHealStatus(frame, ally.Id, out var noHealRemain);
             if (hasWalkingDead)
             {
                 if (WalkingDead is not { } prevWd
@@ -135,6 +158,23 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
             {
                 if (LowestWithoutLivingDead is not { } prevNormal || ally.Hp < prevNormal.Hp)
                     LowestWithoutLivingDead = ally;
+            }
+
+            if (hasDoom)
+            {
+                if (DoomHealToFull is not { } prevDoom
+                    || doomRemain < bestDoomRemain
+                    || (doomRemain == bestDoomRemain && ally.Hp < prevDoom.Hp))
+                {
+                    DoomHealToFull = ally;
+                    bestDoomRemain = doomRemain;
+                }
+            }
+
+            if (hasDoom || !(hasNoHeal && noHealRemain > noHealSkipThresholdMs))
+            {
+                if (LowestExcludingNoHeal is not { } prevEligible || ally.Hp < prevEligible.Hp)
+                    LowestExcludingNoHeal = ally;
             }
 
             if (!isLivingDead)

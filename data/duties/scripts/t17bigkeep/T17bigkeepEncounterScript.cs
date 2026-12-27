@@ -37,11 +37,9 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Trial/T17BigKeep/T17BigKeep.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-128f, 0f), 23f));
             b.Oid(0xE24u, 10, isBoss: true);
-            b.Oid(0xE26u, 10, isBoss: true);
             b.SimpleAoe(3383u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3321u, HazardShape.Cone, 41.5f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3381u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(3382u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(3476u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }
 
@@ -55,6 +53,7 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 3320u, 6f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 3316u, 4f));
+            ActivatePersistentComponent(new CleaveComponent(this, 3382u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
         }
     }
 
@@ -66,6 +65,7 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
         public T17GilgameshModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(-25.6f, 0f), 21.5f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -79,10 +79,20 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(3327u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3339u, HazardShape.DonutSector, 8.5f, 4f, 0.785f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3513u, HazardShape.DonutSector, 8.5f, 4f, 0.785f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(3350u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(3349u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 3338u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 3512u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 3350u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
         }
     }
 }

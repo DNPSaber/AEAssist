@@ -36,7 +36,9 @@ public sealed class E08shivaEncounterScript : EcsEncounterModule
         b.SimpleAoe(19932u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19967u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19939u, HazardShape.Donut, 20f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Interrupt, actionId: 19951u, statusId: 0u, severity: 4, hintCode: "interrupt");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19945u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19991u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19944u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19937u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 19930u, statusId: 0u, severity: 4, hintCode: "tankbuster");

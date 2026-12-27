@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex3queeneternal",
+  "title": "Ex3QueenEternal",
+  "contentId": 1017,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 142500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex3QueenEternal (Draft)",
+          "expectedDurationMs": 142500,
+          "windows": [
+            {
+              "offsetMs": 136500,
+              "durationMs": 1000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 3200,
+              "actionId": 41034,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 13200,
+              "actionId": 40972,
+              "name": "Action 40972",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 16200,
+              "actionId": 40970,
+              "name": "Tankbuster 1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 21200,
+              "actionId": 40983,
+              "name": "Action 40983",
+              "castMs": 7500,
+              "impactOffsetMs": 7500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 28700,
+              "actionId": 41038,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 33700,
+              "actionId": 40979,
+              "name": "Action 40979",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 37800,
+              "actionId": 40981,
+              "name": "Action 40981",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 40800,
+              "actionId": 41025,
+              "name": "Action 41025",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 50800,
+              "actionId": 40985,
+              "name": "Raidwide (wind platform)",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 61000,
+              "actionId": 40995,
+              "name": "Action 40995",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 68000,
+              "actionId": 40988,
+              "name": "Raidwide \u002B platform end",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 73000,
+              "actionId": 40986,
+              "name": "Raidwide (earth platform)",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 83200,
+              "actionId": 41000,
+              "name": "Action 41000",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 88400,
+              "actionId": 41003,
+              "name": "Action 41003",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 97400,
+              "actionId": 41011,
+              "name": "Action 41011",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 103100,
+              "actionId": 40988,
+              "name": "Raidwide \u002B platform end",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 108100,
+              "actionId": 40987,
+              "name": "Raidwide (ice platform)",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 118300,
+              "actionId": 41013,
+              "name": "Action 41013",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 124400,
+              "actionId": 41013,
+              "name": "Action 41013",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 131500,
+              "actionId": 40988,
+              "name": "Raidwide \u002B platform end",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

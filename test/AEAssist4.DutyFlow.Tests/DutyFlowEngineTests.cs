@@ -360,6 +360,46 @@ public sealed class DutyFlowEngineTests
     };
 
     [Fact]
+    public void AnInteractionFinishingAfterTheRetryDeadlineStillCounts()
+    {
+        var port = new FakeDutyFlowPort();
+        var engine = Started(port, DoorNode, NextNode);
+        Tick(engine, At(1f, Door()));
+        Tick(engine, With(At(15f, Door()), busy: true));
+        Assert.Equal(DutyFlowState.Interacting, Tick(engine, With(At(17f, Door()), busy: true)).State);
+        Assert.Equal("next", Tick(engine, At(18f, Door(closed: false))).NodeId);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InterruptedInteractionsShareOneRetryDeadlineAcrossPauses(bool optional)
+    {
+        var port = new FakeDutyFlowPort();
+        var node = new DutyFlowNode
+        {
+            Id = "key", Kind = DutyFlowNodeKind.Interactable, DataId = 5u, Optional = optional,
+            Position = new DutyFlowVector3(1f, 1f, 0f), InteractTimeoutSec = 8f
+        };
+        var engine = Started(port, node, NextNode);
+        Tick(engine, At(0f, Door()));
+        Tick(engine, With(At(1f, Door()), busy: true));
+        Tick(engine, At(4f, Door()));
+        Tick(engine, With(At(5f, Door()), busy: true));
+        engine.Pause(5.5f);
+        engine.Resume(At(35.5f).PlayerPosition, 35.5f);
+
+        Assert.Equal(DutyFlowState.Interacting, Tick(engine, At(37.9f, Door())).State);
+        var last = Tick(engine, At(38f, Door()));
+        if (optional)
+            Assert.Equal("next", last.NodeId);
+        else
+            Assert.Equal(DutyFlowFailureReason.InteractTimeout, last.FailureReason);
+        Assert.Equal([50UL, 50UL], port.InteractedObjectIds);
+    }
+
+    [Fact]
     public void ADialogTheFlowDidNotDeclareIsAnsweredWhileWaitingForTheDoor()
     {
         var answers = 0;

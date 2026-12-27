@@ -361,7 +361,8 @@ internal static class AnalyticRefiner
         in SolverConfig cfg,
         bool requireEndWalkable = true,
         bool allowDelayedSnapshotEscape = false,
-        bool allowNonMonotonicFiniteExit = false)
+        bool allowNonMonotonicFiniteExit = false,
+        int boundaryExitCircle = -1)
     {
         const float ClearThreshold = -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -387,6 +388,7 @@ internal static class AnalyticRefiner
         var startOccupiedMask = 0UL;
         var delayedOccupiedMask = 0UL;
         var finiteExitAllowedMask = 0UL;
+        var boundaryExitMask = 0UL;
         Span<float> startOccSdf = stackalloc float[64];
         Span<float> prevOccSdf = stackalloc float[64];
         for (var i = 0; i < hazardCount; i++)
@@ -412,6 +414,14 @@ internal static class AnalyticRefiner
                 startOccupiedMask |= bit;
                 if (activatesMidWalk)
                     delayedOccupiedMask |= bit;
+                // 贴着弧形墙面时，通往出口的弦会先靠近圆心。仅放宽这个已踩中的静态圆，
+                // 其余危险的单调性、进入和折返限制仍然生效。
+                if (i == boundaryExitCircle && activeAtStart && h.Kind == HazardKind.Circle
+                    && !h.IsMovingOrRotating && h.SignedDistance(b) >= cfg.SafetyMarginYalms)
+                {
+                    boundaryExitMask = bit;
+                    finiteExitAllowedMask |= bit;
+                }
                 if (allowNonMonotonicFiniteExit
                     && (h.EndSec - h.StartSec) <= 15.0f
                     && endTimeSec < h.EndSec - 1e-4f
@@ -541,6 +551,7 @@ internal static class AnalyticRefiner
             return false;
 
         // 若终点仍未完全脱出某个起点已踩中的活跃危险，至少须有明确逃离进展。
+        activeOccupiedMask &= ~boundaryExitMask;
         if (activeOccupiedMask != 0UL)
         {
             for (var i = 0; i < hazardCount; i++)

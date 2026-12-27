@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m02shoneyblovely",
+  "title": "M02SHoneyBLovely",
+  "contentId": 988,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 127100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M02SHoneyBLovely (Draft)",
+          "expectedDurationMs": 127100,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 12200,
+              "actionId": 37303,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 22200,
+              "actionId": 37251,
+              "name": "Action 37251",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 27200,
+              "actionId": 39972,
+              "name": "Action 39972",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 33400,
+              "actionId": 37279,
+              "name": "Action 37279",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 37500,
+              "actionId": 39805,
+              "name": "Action 39805",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 49700,
+              "actionId": 37279,
+              "name": "Action 37279",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 59900,
+              "actionId": 37263,
+              "name": "Beat 1 end raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 64900,
+              "actionId": 37245,
+              "name": "Action 37245",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 67900,
+              "actionId": 39973,
+              "name": "Action 39973",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 76100,
+              "actionId": 37279,
+              "name": "Action 37279",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 84100,
+              "actionId": 37263,
+              "name": "Beat 2 end raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 91200,
+              "actionId": 37245,
+              "name": "Action 37245",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 97400,
+              "actionId": 37268,
+              "name": "Action 37268",
+              "castMs": 4700,
+              "impactOffsetMs": 4700,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 107100,
+              "actionId": 37288,
+              "name": "Action 37288",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 111100,
+              "actionId": 39974,
+              "name": "Action 39974",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 116100,
+              "actionId": 37263,
+              "name": "Beat 3 end raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 121100,
+              "actionId": 37290,
+              "name": "Action 37290",
+              "castMs": 1000,
+              "impactOffsetMs": 1000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

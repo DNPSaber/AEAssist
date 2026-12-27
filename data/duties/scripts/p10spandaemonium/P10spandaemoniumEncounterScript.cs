@@ -15,8 +15,31 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
+    private static readonly ArenaBoundsSpec MainIsland = ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 13f, 15f);
+    private static readonly ArenaBoundsSpec WestIsland = ArenaBoundsSpec.Rect(new Vector2(75f, 85f), 4f, 15f);
+    private static readonly ArenaBoundsSpec EastIsland = ArenaBoundsSpec.Rect(new Vector2(125f, 85f), 4f, 15f);
+
+    private static readonly Vector2[] MainPoly = MakeRect(new Vector2(100f, 100f), 13f, 15f);
+    private static readonly Vector2[] WestPoly = MakeRect(new Vector2(75f, 85f), 4f, 15f);
+    private static readonly Vector2[] EastPoly = MakeRect(new Vector2(125f, 85f), 4f, 15f);
+    private static readonly Vector2[] LeftBridgePoly = MakeRect(new Vector2(83f, 92.5f), 4f, 1f);
+    private static readonly Vector2[] RightBridgePoly = MakeRect(new Vector2(117f, 92.5f), 4f, 1f);
+
+    private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly]));
+    private static readonly ArenaBoundsSpec ArenaWithLeftBridge = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, LeftBridgePoly]));
+    private static readonly ArenaBoundsSpec ArenaWithRightBridge = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, RightBridgePoly]));
+    private static readonly ArenaBoundsSpec ArenaWithBothBridges = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, LeftBridgePoly, RightBridgePoly]));
+
+    private static Vector2[] MakeRect(Vector2 center, float halfW, float halfL) =>
+    [
+        new Vector2(center.X - halfW, center.Y - halfL),
+        new Vector2(center.X + halfW, center.Y - halfL),
+        new Vector2(center.X + halfW, center.Y + halfL),
+        new Vector2(center.X - halfW, center.Y + halfL)
+    ];
+
     public P10spandaemoniumEncounterScript()
-        : base(ArenaBoundsSpec.Unbounded())
+        : base(DefaultArena)
     {
         RegisterComponents();
     }
@@ -24,8 +47,8 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Savage/P10SPandaemonium/P10SPandaemonium.cs
-        // Unbounded reason: Disconnected 3-platform arena: main (100,100) 13x15, W (75,85) 4x15, E (125,85) 4x15 with dynamic bridges; single static ArenaBoundsSpec cannot exclude void gaps
-        b.BaseArena(ArenaBoundsSpec.Unbounded());
+        // 3-platform arena: main (100,100) 13x15, W (75,85) 4x15, E (125,85) 4x15 with dynamic L/R bridges
+        b.BaseArena(DefaultArena);
         b.Oid(0x3F1Du, 10, isBoss: true);
         b.SimpleAoe(33447u, HazardShape.Donut, 40f, 12f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33446u, HazardShape.Circle, 36f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -74,6 +97,7 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new BorderComponent(this));
         ActivatePersistentComponent(new TowerComponent(this, 33410u, defaultRadiusYalms: 2f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
         ActivatePersistentComponent(new TowerComponent(this, 33434u, defaultRadiusYalms: 4f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
         ActivatePersistentComponent(new TowerComponent(this, 33435u, defaultRadiusYalms: 4f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
@@ -88,5 +112,104 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new StackWithCastComponent(this, 34734u, 4f));
         ActivatePersistentComponent(new TetherComponent(this, 226u, TetherMechanicKind.StretchTether, distanceYalms: 15f));
         ActivatePersistentComponent(new TetherComponent(this, 227u, TetherMechanicKind.StretchTether, distanceYalms: 15f));
+    }
+
+    private sealed class BorderComponent : EncounterComponent
+    {
+        private const ushort ModIdBridges = 10;
+        private const short ModPrioBridges = 20;
+        private bool _lBridgeActive;
+        private bool _rBridgeActive;
+
+        public BorderComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _lBridgeActive = false;
+            _rBridgeActive = false;
+            Module.ClearArenaModifier(ModIdBridges);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.State is not (0x00020001u or 0x00080004u))
+                return;
+
+            if (mapEffect.Index == 0x02)
+                _rBridgeActive = mapEffect.State == 0x00020001u;
+            else if (mapEffect.Index == 0x03)
+                _lBridgeActive = mapEffect.State == 0x00020001u;
+            else
+                return;
+
+            var bounds = (_lBridgeActive, _rBridgeActive) switch
+            {
+                (true, true) => ArenaWithBothBridges,
+                (true, false) => ArenaWithLeftBridge,
+                (false, true) => ArenaWithRightBridge,
+                _ => DefaultArena
+            };
+            Module.SetArenaModifier(ModIdBridges, ModPrioBridges, ArenaModifierOp.ReplaceOuter, in bounds);
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var elevY = world.Player.PositionYalms.Y;
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = MainIsland, ElevationY = elevY, IsWalkableNow = true });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = WestIsland, ElevationY = elevY, IsWalkableNow = true });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 2, Bounds = EastIsland, ElevationY = elevY, IsWalkableNow = true });
+
+            if (_lBridgeActive)
+            {
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1001u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 0,
+                    ToIslandId = 1,
+                    TriggerXZ = new Vector2(87f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(78f, 92.5f)
+                });
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1002u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 1,
+                    ToIslandId = 0,
+                    TriggerXZ = new Vector2(79f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(88f, 92.5f)
+                });
+            }
+
+            if (_rBridgeActive)
+            {
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1003u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 0,
+                    ToIslandId = 2,
+                    TriggerXZ = new Vector2(113f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(122f, 92.5f)
+                });
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1004u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 2,
+                    ToIslandId = 0,
+                    TriggerXZ = new Vector2(121f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(112f, 92.5f)
+                });
+            }
+        }
     }
 }

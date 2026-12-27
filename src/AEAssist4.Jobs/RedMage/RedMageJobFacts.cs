@@ -6,7 +6,7 @@ public static class RedMageJobFacts
     /// <summary>
     /// 赤魔法师事实与动作表的确定性 SHA-256 指纹：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "e5ad1445bf8810185d74799e18d2a11d886e09c90481ffff2d67db1490cfc34b";
+    public const string FactsHash = "8c99a5df0daafbdf5b6698405a0d6e1cc6fac15e49d89a3ccaae9f5d7fb72b18";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -68,6 +68,8 @@ public static class RedMageJobFacts
 
     public const float SpellRange = 25;
     public const float MeleeRange = 3;
+    /// <summary>魔元化状态下的近战三连强化射程（雅尔姆，对应 BossModReborn RDM GetAdjustedRange）。</summary>
+    public const float ManaficationMeleeRange = 25;
     public const float DisplacementRange = 5;
     public const float MoulinetRange = 8;
     public const float HealRange = 30;
@@ -129,6 +131,10 @@ public static class RedMageJobFacts
     public const uint AddleStatus = 1203;
     public const uint LucidDreamingStatus = 1204;
     public const uint RaisePendingStatus = 148;
+
+    /// <summary>根据是否持有魔元化状态返回赤魔近战三连的实际可用射程（雅尔姆）。</summary>
+    public static float GetAdjustedMeleeRange(bool hasManafication) =>
+        hasManafication ? ManaficationMeleeRange : MeleeRange;
 
     /// <summary>
     /// 离线确定性计算赤魔法师公开常量、动作目录、增伤修正、时序与 1..100 级动作表的 SHA-256 指纹。

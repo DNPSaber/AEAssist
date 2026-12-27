@@ -43,6 +43,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new DirectionalParryComponent(this, 680u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2007449u, dropActionId: 6524u));
         ActivatePersistentComponent(new Gaze(this, 6521u, invertLookAt: false));
     }

@@ -188,6 +188,66 @@ public abstract class EncounterModule
                 effective = m.Bounds;
             }
         }
+
+        // 与 ArenaCompositionSystem 保持一致：先采集基础场地挖空洞，再叠加全部活跃 AddCutout 修改器。
+        Span<ArenaCutout> cutouts = stackalloc ArenaCutout[ArenaBoundsSpec.MaxCutouts];
+        var cutoutCount = 0;
+        if (effective.Shape == ArenaShape.CustomDiff)
+        {
+            if (effective.CutoutCount > 0)
+            {
+                var baseBuf = effective.Cutouts;
+                var baseCount = Math.Min(effective.CutoutCount, (byte)ArenaBoundsSpec.MaxCutouts);
+                for (var b = 0; b < baseCount && cutoutCount < ArenaBoundsSpec.MaxCutouts; b++)
+                    cutouts[cutoutCount++] = baseBuf[b];
+            }
+            else if (effective.CutoutRadiusOrHalfWidth > 0f)
+            {
+                cutouts[cutoutCount++] = effective.CutoutHalfLength > 0f
+                    ? ArenaCutout.Rect(effective.CutoutCenterXZ, effective.CutoutRadiusOrHalfWidth, effective.CutoutHalfLength)
+                    : ArenaCutout.Circle(effective.CutoutCenterXZ, effective.CutoutRadiusOrHalfWidth);
+            }
+        }
+
+        for (var i = 0; i < _arenaModifiers.Length; i++)
+        {
+            ref readonly var m = ref _arenaModifiers[i];
+            if (!m.Active || m.Op != ArenaModifierOp.AddCutout)
+                continue;
+            if (!float.IsNaN(m.RequiredPlayerYBelow) && _lastFoldPlayerY >= m.RequiredPlayerYBelow)
+                continue;
+            if (cutoutCount >= ArenaBoundsSpec.MaxCutouts)
+                break;
+
+            if (m.Bounds.Shape == ArenaShape.CustomDiff)
+            {
+                if (m.Bounds.CutoutCount > 0)
+                {
+                    var mbuf = m.Bounds.Cutouts;
+                    var mcount = Math.Min(m.Bounds.CutoutCount, (byte)ArenaBoundsSpec.MaxCutouts);
+                    for (var c = 0; c < mcount && cutoutCount < ArenaBoundsSpec.MaxCutouts; c++)
+                        cutouts[cutoutCount++] = mbuf[c];
+                }
+                else if (m.Bounds.CutoutRadiusOrHalfWidth > 0f)
+                {
+                    cutouts[cutoutCount++] = m.Bounds.CutoutHalfLength > 0f
+                        ? ArenaCutout.Rect(m.Bounds.CutoutCenterXZ, m.Bounds.CutoutRadiusOrHalfWidth, m.Bounds.CutoutHalfLength)
+                        : ArenaCutout.Circle(m.Bounds.CutoutCenterXZ, m.Bounds.CutoutRadiusOrHalfWidth);
+                }
+            }
+            else if (m.Bounds.Shape == ArenaShape.Rect || m.Bounds.HalfLength > 0f)
+            {
+                cutouts[cutoutCount++] = ArenaCutout.Rect(m.Bounds.CenterXZ, m.Bounds.HalfWidthOrRadius, m.Bounds.HalfLength, m.Bounds.RotationRad);
+            }
+            else if (m.Bounds.Shape == ArenaShape.Circle && m.Bounds.HalfWidthOrRadius > 0f)
+            {
+                cutouts[cutoutCount++] = ArenaCutout.Circle(m.Bounds.CenterXZ, m.Bounds.HalfWidthOrRadius);
+            }
+        }
+
+        if (cutoutCount > 0)
+            effective = effective.WithCutouts(cutouts[..cutoutCount]);
+
         CurrentBounds = effective;
     }
 
@@ -548,6 +608,13 @@ public abstract class EncounterModule
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnActorPlayActionTimeline(in actor, timelineId, nowSec);
     }
 
+    /// <summary>派发同步动作时间轴事件。</summary>
+    public void DispatchActorPlayActionTimelineSync(in EncounterActor actor, ushort timelineId, float nowSec)
+    {
+        for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnActorPlayActionTimelineSync(in actor, timelineId, nowSec);
+        for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnActorPlayActionTimelineSync(in actor, timelineId, nowSec);
+    }
+
     /// <summary>派发 NPC 喊话事件。</summary>
     public void DispatchActorNpcYell(in EncounterActor actor, ushort yellId, float nowSec)
     {
@@ -590,5 +657,12 @@ public abstract class EncounterModule
         OnEcsDispatch(new MechEvent { Kind = MechEventKind.DirectorUpdate, TimeSec = directorUpdate.ObservedAtSec, Id = directorUpdate.UpdateId, AuxParam = directorUpdate.Param1, AuxParam2 = directorUpdate.Param2 });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnDirectorUpdate(in directorUpdate);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnDirectorUpdate(in directorUpdate);
+    }
+
+    /// <summary>派发系统日志消息事件。</summary>
+    public void DispatchSystemLogMessage(uint messageId, uint param1, uint param2, uint param3, float nowSec)
+    {
+        for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnSystemLogMessage(messageId, param1, param2, param3, nowSec);
+        for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnSystemLogMessage(messageId, param1, param2, param3, nowSec);
     }
 }

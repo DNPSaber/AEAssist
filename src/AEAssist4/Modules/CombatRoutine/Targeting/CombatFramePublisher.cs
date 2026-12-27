@@ -328,20 +328,29 @@ public sealed class CombatFramePublisher
         var statusIndex = StatusIndex.Build(buffer.StatusIndexBucketsView.Memory, buffer.StatusIndexNextView.Memory, sampledStatuses);
         var entityIndex = EntityIndex.Build(buffer.EntityIndexBucketsView.Memory, sampledEntities);
         _memory.InvalidateRecycledEntities(sampledEntities, entityIndex);
-        if (!sampledStatuses.IsEmpty && InvincibleStatus is { } readInvincible
-            && (encounter.InCombat == true || HasPotentialEnemy(sampledEntities))
-            && readInvincible() is { Count: > 0 } invincible)
+        if (!sampledStatuses.IsEmpty && (encounter.InCombat == true || HasPotentialEnemy(sampledEntities)))
         {
+            var invincible = InvincibleStatus is { } readInvincible ? readInvincible() : null;
+            var checkInvincible = invincible is { Count: > 0 };
             foreach (ref readonly var status in sampledStatuses)
             {
-                if (status.TargetObjectId == playerValue.ObjectId || !invincible.Contains(status.StatusId))
+                if (status.TargetObjectId == playerValue.ObjectId)
+                    continue;
+                var isInvincibleStatus = checkInvincible && invincible!.Contains(status.StatusId);
+                var isOmniStatus = status.StatusId == JobActionPositional.OmnidirectionalStatusId
+                    && status.RemainingMs is null or > 0;
+                if (!isInvincibleStatus && !isOmniStatus)
                     continue;
                 var slot = entityIndex.IndexOf(sampledEntities, status.TargetObjectId);
                 if (slot < 0)
                     continue;
                 ref var entity = ref sampledEntities[slot];
-                if (IsPotentialEnemy(in entity))
+                if (!IsPotentialEnemy(in entity))
+                    continue;
+                if (isInvincibleStatus && !entity.IsInvincible)
                     entity = entity with { IsInvincible = true };
+                if (isOmniStatus && entity.IsOmnidirectional != true)
+                    entity = entity with { IsOmnidirectional = true };
             }
         }
 

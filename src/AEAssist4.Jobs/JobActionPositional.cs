@@ -32,6 +32,8 @@ public static class JobActionPositional
     public const uint TrueNorthActionId = 7546;
     /// <summary>近战共通状态“真北”的状态 ID。</summary>
     public const uint TrueNorthStatusId = 1250;
+    /// <summary>目标临时全向免除身位状态（“免除方向要求”）的状态 ID。</summary>
+    public const uint OmnidirectionalStatusId = 3808;
     /// <summary>近战共通技能“真北”的习得等级。</summary>
     public const byte TrueNorthLevel = 50;
     /// <summary>真北单层充能冷却时长（毫秒，45 秒）。</summary>
@@ -63,6 +65,12 @@ public static class JobActionPositional
 
     /// <summary>判断单字节身位常量是否为有效的背/侧身位要求。</summary>
     public static bool IsPositionalSide(byte side) => side is Rear or Flank;
+
+    /// <summary>判断目标是否为真全向单位（<c>BNpcBase.IsOmnidirectional</c> 或正持有状态 3808“免除方向要求”）。</summary>
+    public static bool IsTargetOmnidirectional<TFrame>(in TFrame frame, in EntitySnapshot target) where TFrame : ICombatFrame =>
+        target.IsOmnidirectional == true
+        || (target.ObjectId != 0UL
+            && FrameQuery.Status(in frame, target.ObjectId, OmnidirectionalStatusId) is { RemainingMs: null or > 0 });
 
     /// <summary>返回给定背/侧身位的对立身位（背↔侧）；其余输入返回 <see cref="None"/>。</summary>
     public static byte OppositePositionalSide(byte side) => side switch

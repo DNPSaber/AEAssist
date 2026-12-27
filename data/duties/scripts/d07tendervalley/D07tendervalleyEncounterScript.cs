@@ -39,7 +39,6 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Dungeon/D07TenderValley/D074GreatestSerpentOfTural.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-130f, -554f), 14.5f, 14.5f));
             b.Oid(0x4164u, 10, isBoss: true);
-            b.SimpleAoe(36754u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(36750u, HazardShape.Rect, 52f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(36749u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 36748u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -56,8 +55,15 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 36755u));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36754u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 10));
             ActivatePersistentComponent(new KnockbackComponent(this, 36756u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 3f, 0f, actionId: 36757u, iconId: 341u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2013832u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2013831u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2013830u, dropActionId: 0u));
+            ActivatePersistentComponent(new StackWithIconComponent(this, 543u, 39981u, 4f, durationSec: 4.6f));
+            ActivatePersistentComponent(new StackWithIconComponent(this, 542u, 39982u, 5f, durationSec: 4.6f));
+            ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 39983u, 6f, durationSec: 4.6f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 3f, 0f, actionId: 36757u, iconId: 341u, tetherId: 0u, isTankBuster: true));
         }
     }
 
@@ -67,14 +73,14 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D073YokHuyAttestantModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(-130f, -475f), 17.9f, 22.5f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/Dungeon/D07TenderValley/D073YokHuyAttestant.cs
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-130f, -475f), 17.9f, 22.5f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x4253u, 10, isBoss: true);
             b.SimpleAoe(39221u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(38539u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

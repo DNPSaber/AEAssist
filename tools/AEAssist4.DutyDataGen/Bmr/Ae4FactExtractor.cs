@@ -578,6 +578,11 @@ internal static class Ae4FactExtractor
         ScriptSymbolTable table,
         Ae4StageFact fact)
     {
+        var declaredTaggedFacts = new List<(string Kind, uint Id, ushort Tag)>();
+        var consumedTags = new HashSet<ushort>();
+        var hasTransformer = false;
+        var hasAnyRuleConsumer = false;
+
         foreach (var inv in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (inv.Expression is not MemberAccessExpressionSyntax ma)
@@ -655,6 +660,8 @@ internal static class Ae4FactExtractor
                     if (!TryUInt(0, out var aid, "actionId") || aid == 0u)
                         break;
                     fact.AllReferencedUIntIds.Add(aid);
+                    if (TryUInt(1, out var aTag, "semanticTag") && aTag > 0u && aTag <= ushort.MaxValue)
+                        declaredTaggedFacts.Add(("Action", aid, (ushort)aTag));
                     if (TryFlt(3, out var p1, "param1") && p1 > 0f)
                     {
                         var shapeExpr = Arg(2, "shape");
@@ -693,6 +700,8 @@ internal static class Ae4FactExtractor
                     var role = MapPolarityToStayMoveRole(polExpr is null ? string.Empty : BmrAstParser.LastSegment(polExpr.ToString()));
                     if (role != StayMoveRole.Unknown)
                         fact.KinematicsStatusFacts.Add(new FactKinematicsStatus("StayMove", [sid], [role], "BuildBlueprint"));
+                    else if (TryUInt(1, out var sTag, "semanticTag") && sTag > 0u && sTag <= ushort.MaxValue)
+                        declaredTaggedFacts.Add(("Status(None)", sid, (ushort)sTag));
                     break;
                 }
                 case "CombatHint":
@@ -715,7 +724,11 @@ internal static class Ae4FactExtractor
                 case "Icon":
                 {
                     if (TryUInt(0, out var iconId, "iconId") && iconId != 0u)
+                    {
                         fact.AllReferencedUIntIds.Add(iconId);
+                        if (TryUInt(1, out var iTag, "semanticTag") && iTag > 0u && iTag <= ushort.MaxValue)
+                            declaredTaggedFacts.Add(("Icon", iconId, (ushort)iTag));
+                    }
                     var clearAid = TryUInt(4, out var ca, "clearActionId") ? ca : 0u;
                     if (clearAid != 0u)
                         fact.AllReferencedUIntIds.Add(clearAid);
@@ -726,6 +739,19 @@ internal static class Ae4FactExtractor
                     }
                     break;
                 }
+                case "On":
+                {
+                    hasAnyRuleConsumer = true;
+                    if (TryUInt(1, out var matchTag, "matchTag") && matchTag > 0u && matchTag <= ushort.MaxValue)
+                        consumedTags.Add((ushort)matchTag);
+                    break;
+                }
+                case "OnOid":
+                    hasAnyRuleConsumer = true;
+                    break;
+                case "Transformer":
+                    hasTransformer = true;
+                    break;
                 case "Oid":
                 {
                     if (!TryUInt(0, out var dataId, "dataId") || dataId == 0u)
@@ -754,6 +780,19 @@ internal static class Ae4FactExtractor
                     fact.Arena = fact.Arena with { IsDynamic = true, HasSetArenaBounds = true };
                     break;
                 }
+            }
+        }
+
+        if (hasAnyRuleConsumer)
+            fact.HasAnyRuleConsumer = true;
+        if (hasTransformer)
+            fact.HasTransformer = true;
+        if (!hasTransformer)
+        {
+            foreach (var (kind, id, tag) in declaredTaggedFacts)
+            {
+                if (!consumedTags.Contains(tag))
+                    fact.InertDeclarations.Add($"{kind}({id}, tag={tag})");
             }
         }
     }

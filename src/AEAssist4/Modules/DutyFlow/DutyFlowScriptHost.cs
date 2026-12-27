@@ -119,6 +119,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
             CacheVersionSalt = "dutyflow-script-v1",
             AssemblyNamePrefix = "DfScript_",
             LoadContextPrefix = "DfScript",
+            CoreAssemblyDirectory = _pathLayout?.CoreDirectory,
             SafetyPolicy = ScriptSafetyPolicy.CreateDutyFlowPolicy(),
             AllowUnsafe = false,
             ImplicitGlobalUsingsSource = ImplicitUsings,

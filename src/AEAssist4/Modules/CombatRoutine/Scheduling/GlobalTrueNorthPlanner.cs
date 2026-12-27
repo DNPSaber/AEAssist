@@ -17,6 +17,15 @@ public readonly ref struct GlobalTrueNorthPlannerInput
     /// <summary>机制可行性评估是否判定目标为挂墙或几何全向（背面无可达可行走区）。</summary>
     public bool IsWallOrGeometricallyOmni { get; init; }
 
+    /// <summary>目标是否仅因贴边/贴墙导致背面被堵（非真正场外挂墙全向 Boss，仍允许对背面交真北及正常打侧面）。</summary>
+    public bool IsRearWallBlocked { get; init; }
+
+    /// <summary>是否处于玩家手动移动让权期（延后真北至末段穿插窗再兜底）。</summary>
+    public bool DeferToUserManualInput { get; init; }
+
+    /// <summary>虽尚未进入 1.4s 步行触发窗，但到点后将由机制步行安全到位（抑制提前误交真北）。</summary>
+    public bool MechanicsWillWalkWhenDue { get; init; }
+
     /// <summary>是否开启自动真北。</summary>
     public bool AutoTrueNorthEnabled { get; init; }
 
@@ -247,17 +256,21 @@ public static class GlobalTrueNorthPlanner
         var rttMs = Math.Max(0, input.EstimatedLatencyMs);
         var weaveWindow = input.WeaveWindowMs > 0 ? input.WeaveWindowMs : (int)JobActionPositional.DefaultTrueNorthWeaveWindowMs;
 
-        // 4. 当前步无身位要求：发布多步前瞻安全扇区、分支推荐；若 Step[1] 处于爆发拥挤且已确认锁定，允许提前 1 拍下发 EarlyWeaveNow。
+        // 4. 当前步无身位要求（或为带读条的 GCD）：发布多步前瞻安全扇区、分支推荐；
+        //    若 Step[0] 为非读条瞬发且 Step[1] 处于爆发拥挤且已确认锁定，允许提前 1 拍下发 EarlyWeaveNow。
         if (!primary.HasPositional)
         {
             var horizonRec = ResolveHorizonRecommendedSide(in input, JobActionPositional.None);
-            var step1EarlyDirective = TryEvaluateStep1EarlyWeave(
-                in input,
-                in plan,
-                currentTimelineLockMode,
-                demands[..demandCount],
-                rttMs,
-                out var step1Reserved);
+            byte step1Reserved = 0;
+            var step1EarlyDirective = primary.IsCastGcd
+                ? TrueNorthDirectiveMode.None
+                : TryEvaluateStep1EarlyWeave(
+                    in input,
+                    in plan,
+                    currentTimelineLockMode,
+                    demands[..demandCount],
+                    rttMs,
+                    out step1Reserved);
             var nonPosFlags = step1EarlyDirective == TrueNorthDirectiveMode.EarlyWeaveNow
                 ? (baseFlags | MeleePositionalFeedbackFlags.TrueNorthActiveOrCommitted)
                 : baseFlags;
@@ -359,8 +372,23 @@ public static class GlobalTrueNorthPlanner
                 nearestLockDurationMs);
         }
 
-        // 7. 走位防竞态：机制正在移动且来得及在落点前 250ms+RTT 到位 -> 暂缓真北。
-        if (walkWillArriveInTime && input.IsActivelyMovingToPositional)
+        // 6b. 玩家手动移动让权期：在进入末段穿插窗之前暂不下发真北指令，把走位决定权留给玩家；若末段仍未到位则继续走真北兜底。
+        if (input.DeferToUserManualInput && primaryEtaMs > weaveWindow)
+        {
+            return BuildFeedback(
+                in input,
+                baseFlags,
+                lockReason,
+                recommendedSide: requiredSide,
+                directive: TrueNorthDirectiveMode.None,
+                reservedCharges: 0,
+                effectiveDesiredSide,
+                nearestLockInMs,
+                nearestLockDurationMs);
+        }
+
+        // 7. 走位防竞态：机制正在移动（或即将进入 1.4s 触发窗安全步行到位）且来得及在落点前到位 -> 暂缓真北。
+        if (walkWillArriveInTime && (input.IsActivelyMovingToPositional || input.MechanicsWillWalkWhenDue))
         {
             return BuildFeedback(
                 in input,
@@ -487,6 +515,7 @@ public static class GlobalTrueNorthPlanner
         reservedCharges = 0;
         if (!input.AutoTrueNorthEnabled
             || input.RemainingWeaveCapacity < 1
+            || plan.Primary.IsCastGcd
             || !plan.TryGetStep(1, out var step1)
             || !step1.HasPositional
             || !step1.AllowsTrueNorth)

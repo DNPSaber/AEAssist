@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m11sthetyrant",
+  "title": "M11STheTyrant",
+  "contentId": 1073,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M11STheTyrant (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 46086,
+              "name": "Crown of Arcadia",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

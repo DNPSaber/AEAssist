@@ -99,18 +99,19 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId != PlainPoundId)
                     return;
+                // The whole sequence shares the opener's center. Effect packets can carry a placeholder location.
                 _centerXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _step = 0;
                 _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
-                AdvanceForAction(cast.ActionId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec);
+                AdvanceForAction(cast.ActionId, nowSec);
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
-                AdvanceForAction(cast.ActionId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec);
+                AdvanceForAction(cast.ActionId, nowSec);
 
-            private void AdvanceForAction(uint actionId, Vector2 posXZ, float nowSec)
+            private void AdvanceForAction(uint actionId, float nowSec)
             {
                 if (_step < 0)
                     return;
@@ -123,7 +124,6 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
                 };
                 if (actionId != expected)
                     return;
-                _centerXZ = posXZ;
                 _step++;
                 if (_step > 2)
                     _step = -1;

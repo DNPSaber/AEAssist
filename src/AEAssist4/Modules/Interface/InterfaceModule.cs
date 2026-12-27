@@ -55,6 +55,8 @@ internal sealed class InterfaceModule : IModule
 
     private readonly Card _languageCard;
     private readonly Card _appearanceCard;
+    private readonly Card _visibilityCard;
+    private readonly OverlayVisibilitySelector _visibility = new();
     private readonly Card _capsuleCard;
     private readonly Card _tankSupportCard;
     private readonly Card _overlayStyleCard;
@@ -107,6 +109,7 @@ internal sealed class InterfaceModule : IModule
 
         _languageCard = new Card { Id = "interface-language", ContentsAction = _drawLanguage };
         _appearanceCard = new Card { Id = "interface-appearance", ContentsAction = _drawAppearance };
+        _visibilityCard = new Card { Id = "interface-visibility", ContentsAction = DrawVisibilitySection };
         _capsuleCard = new Card { Id = "interface-capsule", ContentsAction = _drawCapsule };
         _tankSupportCard = new Card { Id = "interface-tank-support", ContentsAction = _drawTankSupport };
         _overlayStyleCard = new Card { Id = "interface-overlay-style", ContentsAction = _drawOverlayStyle };
@@ -150,6 +153,7 @@ internal sealed class InterfaceModule : IModule
                 _appearanceCard.Draw();
                 break;
             case 1:
+                _visibilityCard.Draw();
                 _capsuleCard.Draw();
                 _tankSupportCard.Draw();
                 _overlayStyleCard.Draw();
@@ -370,6 +374,23 @@ internal sealed class InterfaceModule : IModule
     // ════════════════════════════════════════════════════════════
     //  页签 1：浮层与胶囊
     // ════════════════════════════════════════════════════════════
+
+    private void DrawVisibilitySection()
+    {
+        UiText.Label(SettingSearch.Label("interface.visibility_section"));
+        UiText.Wrapped(App.Loc("interface.visibility_hint"));
+
+        var settings = _configuration.OverlayVisibility;
+        var radar = _configuration.Mechanics.Radar;
+        var changed = false;
+        settings.Controls = _visibility.Draw("interface.visibility_controls", settings.Controls, ref changed);
+        settings.Hotkeys = _visibility.Draw("interface.visibility_hotkeys", settings.Hotkeys, ref changed);
+        settings.Capsule = _visibility.Draw("interface.visibility_capsule", settings.Capsule, ref changed);
+        settings.TankSupportBar = _visibility.Draw("interface.visibility_tank", settings.TankSupportBar, ref changed);
+        radar.Visibility = _visibility.Draw("interface.visibility_radar", radar.Visibility, ref changed);
+        if (changed)
+            _configuration.Save(_pluginInterface);
+    }
 
     // 状态胶囊属于宿主，所有职业共用；若当前有活跃 ACR 会话则通过会话更新并立即落盘。
     private void DrawCapsuleSection()

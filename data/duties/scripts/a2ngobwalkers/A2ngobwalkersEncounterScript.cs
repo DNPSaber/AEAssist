@@ -16,16 +16,28 @@ public sealed class A2ngobwalkersEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public A2ngobwalkersEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(-2.5f, -75f), 26.5f))
+        : base(ArenaBoundsSpec.ConvexPolygon([new Vector2(-24f, -95f), new Vector2(24f, -95f), new Vector2(24f, -55f), new Vector2(-24f, -55f), new Vector2(-29f, -60f), new Vector2(-29f, -90f)]))
     {
+        RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Heavensward/Raid/A2NGobwalkers/A2NGobwalkers.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-2.5f, -75f), 26.5f));
+        b.BaseArena(ArenaBoundsSpec.ConvexPolygon([new Vector2(-24f, -95f), new Vector2(24f, -95f), new Vector2(24f, -55f), new Vector2(-24f, -55f), new Vector2(-29f, -60f), new Vector2(-29f, -90f)]));
         b.Oid(0x11ADu, 10, isBoss: true);
         b.SimpleAoe(4911u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4909u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 4912u, statusId: 0u, severity: 3, hintCode: "mitigation");
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        ActivatePersistentComponent(new CleaveComponent(this, 4909u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0xF16u], originAtTarget: false));
     }
 }

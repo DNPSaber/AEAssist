@@ -80,4 +80,7 @@ public static class RaidBuffQuery
 
         return remaining;
     }
+
+    /// <summary>读取宿主发布的下一次小队团辅预计就绪倒计时（毫秒）；未知或不可用时返回 null。</summary>
+    public static long? NextPartyRaidBuffInMs(ICombatFrame frame) => frame.NextPartyRaidBuffInMs;
 }

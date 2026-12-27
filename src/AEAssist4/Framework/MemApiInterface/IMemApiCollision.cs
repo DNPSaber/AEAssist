@@ -38,4 +38,10 @@ public interface IMemApiCollision
         float referenceY,
         out CollisionRaycastHit hit,
         float waistHeightYalms = 0.9f);
+
+    /// <summary>
+    /// 使用视线遮挡碰撞掩码（0x4000，区别于角色实体掩码 0x2800/0x2000）检测两点间是否存在直线视线。
+    /// 模块不可用或输入非法时返回 false；无阻挡命中时返回 true。
+    /// </summary>
+    bool HasLineOfSight(Vector3 from, Vector3 to) => false;
 }

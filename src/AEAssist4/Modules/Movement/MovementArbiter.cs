@@ -136,6 +136,15 @@ public sealed class MovementArbiter
     /// <summary>Current movement owner.</summary>
     public MovementOwner Owner => _owner;
 
+    /// <summary>当前帧是否由 AE4 自动运动仲裁实际驱动位移（排除面向锁与读条暂停）。</summary>
+    public bool IsAutoDriving =>
+        _owner is MovementOwner.MicroSolver or MovementOwner.CombatPositioning or MovementOwner.MacroNavex
+        && LastLockReason is MovementLockReason.MicroHazard
+            or MovementLockReason.CombatPositioningDirect
+            or MovementLockReason.CombatPositioningNavex
+            or MovementLockReason.MacroNavex
+            or MovementLockReason.MacroDirect;
+
     /// <summary>Latest arbitration decision recorded on the most recent frame update.</summary>
     public MovementArbiterDecision LastDecision { get; private set; }
 

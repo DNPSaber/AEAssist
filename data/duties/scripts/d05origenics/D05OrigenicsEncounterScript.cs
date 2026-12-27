@@ -144,11 +144,18 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId is not (AidPodBurst1 or AidPodBurst2))
                     return;
 
-                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                _sideSignX = pos.X > _arenaCenter.X ? 1f : -1f;
                 if (_count >= MaxPods)
                     return;
 
+                // Helpers stay on the affected side, but individual impacts can cross the center line.
+                // A missing helper has no position. Its impact must not override the known side.
+                var source = caster.PosXZ;
+                if (source != Vector2.Zero && float.IsFinite(source.X) && float.IsFinite(source.Y))
+                    _sideSignX = source.X > _arenaCenter.X ? 1f : -1f;
+                else if (!cast.HasLocation)
+                    return;
+
+                var pos = cast.HasLocation ? cast.LocationXZ : source;
                 var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == AidPodBurst1 ? 5f : 4f);
                 _pods[_count++] = new PodEntry
                 {
@@ -207,7 +214,8 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 {
                     var facing = _sideSignX > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
                     sink.SubmitHazard(HazardSpec.Rect(
-                        _arenaCenter, facing, 20f, 20f, 0f, earliestStart, earliestEnd,
+                        _arenaCenter, facing, 20f, 20f,
+                        startSec: earliestStart, endSec: earliestEnd, backLengthYalms: 0f,
                         HazardCertainty.DeterministicStatic, 0UL, 0x051FFFu, dangerWeight: 1f, actionId: _pods[0].ActionId));
                 }
             }
@@ -417,9 +425,10 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new DeceiverArenaComponent(this));
+            var surgeKb = new KnockbackComponent(this, 36367u, 30f, isRadial: false, isSplitLeftRight: true);
+            ActivatePersistentComponent(new DeceiverArenaComponent(this, surgeKb));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 38320u, 5f, suppressHeadmarkerId: 345u, defaultDurationSec: 8f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 36367u, 30f, isRadial: false, isSplitLeftRight: true));
+            ActivatePersistentComponent(surgeKb);
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4172u, 0x4171u], priority: 10));
         }
 
@@ -427,16 +436,19 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
         {
             private const uint AidElectrowave = 36371u;
             private readonly D052DeceiverModule _script;
+            private readonly KnockbackComponent _surgeKb;
             private bool _shrunk;
 
-            public DeceiverArenaComponent(D052DeceiverModule module) : base(module)
+            public DeceiverArenaComponent(D052DeceiverModule module, KnockbackComponent surgeKb) : base(module)
             {
                 _script = module;
+                _surgeKb = surgeKb;
             }
 
             public override void Reset()
             {
                 _shrunk = false;
+                _surgeKb.ClearSafeWalls();
                 _script.ClearShrunkArena();
             }
 
@@ -452,11 +464,47 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
-                if (mapEffect.State == 0x00080004u || (mapEffect.State == 0x00020001u && mapEffect.Index == 0x12))
+                if (mapEffect.State == 0x00080004u)
+                {
+                    _surgeKb.ClearSafeWalls();
+                    _shrunk = true;
+                    var bounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
+                    _script.SetShrunkArena(in bounds);
+                    return;
+                }
+
+                if (mapEffect.State != 0x00020001u)
+                    return;
+
+                if (mapEffect.Index == 0x12)
                 {
                     _shrunk = true;
                     var bounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
                     _script.SetShrunkArena(in bounds);
+                    return;
+                }
+
+                static SafeWallSegment West(float z1, float z2) => new(new Vector2(-187.5f, z1), new Vector2(-187.5f, z2));
+                static SafeWallSegment East(float z1, float z2) => new(new Vector2(-156.5f, z1), new Vector2(-156.5f, z2));
+                Span<SafeWallSegment> walls = stackalloc SafeWallSegment[4];
+                switch (mapEffect.Index)
+                {
+                    case 0x1B:
+                        walls[0] = West(-142f, -152f); walls[1] = West(-122f, -132f); walls[2] = East(-152f, -162f); walls[3] = East(-132f, -142f);
+                        _surgeKb.SetSafeWalls(walls);
+                        break;
+                    case 0x1E:
+                        walls[0] = West(-142f, -152f); walls[1] = West(-132f, -142f); walls[2] = East(-152f, -162f); walls[3] = East(-122f, -132f);
+                        _surgeKb.SetSafeWalls(walls);
+                        break;
+                    case 0x1D:
+                        walls[0] = West(-152f, -162f); walls[1] = West(-122f, -132f); walls[2] = East(-142f, -152f); walls[3] = East(-132f, -142f);
+                        _surgeKb.SetSafeWalls(walls);
+                        break;
+                    case 0x1C:
+                        walls[0] = West(-152f, -162f); walls[1] = West(-132f, -142f); walls[2] = East(-142f, -152f); walls[3] = East(-122f, -132f);
+                        _surgeKb.SetSafeWalls(walls);
+                        break;
                 }
             }
         }

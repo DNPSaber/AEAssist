@@ -68,6 +68,7 @@ public sealed class CrucibleBoard2EncounterScript : MultiBossEncounterScript
             b.SimpleAoe(48155u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48157u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48143u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 48372u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
 
         protected override void OnInitializeComponents()
@@ -148,9 +149,9 @@ public sealed class CrucibleBoard2EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new ForcedMarchComponent(this, 0u, backwardStatusId: 2162u, leftStatusId: 2163u, rightStatusId: 2164u, marchDistanceYalms: 18f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 19550u, dropActionId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 48181u, iconId: 707u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new ForcedMarchComponent(this, 0u, backwardStatusId: 2162u, leftStatusId: 2163u, rightStatusId: 2164u, marchDistanceYalms: 3f));
         }
     }
 
@@ -188,7 +189,7 @@ public sealed class CrucibleBoard2EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 65f, 4f, actionId: 48204u, iconId: 412u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 65f, 4f, actionId: 48204u, iconId: 412u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new KnockbackComponent(this, 48199u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 48202u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         }

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c030skiwakin",
+  "title": "C030SKiwakin",
+  "contentId": 980,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 19000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C030SKiwakin (Draft)",
+          "expectedDurationMs": 19000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 0,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 9000,
+              "actionId": 0,
+              "name": "AOE",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

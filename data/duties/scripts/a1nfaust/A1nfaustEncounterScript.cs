@@ -37,8 +37,6 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Raid/A1NFaust/A1NFaust.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, -58.25f), 11f, 17f, 0f));
             b.Oid(0x1160u, 10, isBoss: true);
-            b.SimpleAoe(4372u, HazardShape.Cone, 7f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(4370u, HazardShape.Cone, 7.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         }
 
         protected override void OnInitializeComponents()
@@ -50,6 +48,8 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1161u], priority: 10));
+            ActivatePersistentComponent(new CleaveComponent(this, 4372u, HazardShape.Cone, 7f, 0.785f, enemyOids: [0x1161u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4370u, HazardShape.Cone, 7.5f, 0.785f, originAtTarget: false));
         }
     }
 
@@ -69,11 +69,10 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Raid/A1NOppressor/A1NOppressor.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, -160.75f), 19f, 22.5f, 0f));
             b.Oid(0x1162u, 10, isBoss: true);
-            b.Oid(0x1163u, 10, isBoss: true);
             b.SimpleAoe(4391u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(4381u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(4376u, HazardShape.Rect, 64.5f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(4374u, HazardShape.Cone, 21.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 4383u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
 
         protected override void OnInitializeComponents()
@@ -85,6 +84,7 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1164u], priority: 10));
+            ActivatePersistentComponent(new CleaveComponent(this, 4374u, HazardShape.Cone, 21.5f, 0.785f, originAtTarget: false));
         }
     }
 }

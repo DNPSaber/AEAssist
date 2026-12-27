@@ -1,10 +1,42 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>单个场地实时标点快照（A..D, 1..4，零堆分配）。</summary>
+public readonly struct LiveWaymarkEntry
+{
+    /// <summary>标点世界坐标（Y 为高度，X/Z 为平面）。</summary>
+    public Vector3 PositionYalms { get; init; }
+    /// <summary>标点当前是否处于激活显示状态。</summary>
+    public bool IsActive { get; init; }
+    /// <summary>平面 XZ 坐标快捷属性。</summary>
+    public Vector2 PosXZ => new(PositionYalms.X, PositionYalms.Z);
+}
+
+/// <summary>定长 8 槽场地实时标点内联缓冲（A=0..D=3, 1=4..4=7，零堆分配）。</summary>
+[InlineArray(8)]
+public struct LiveWaymarkBuffer8
+{
+    private LiveWaymarkEntry _element0;
+}
+
+/// <summary>定长 17 槽目标头顶标记（Attack1..Stop2）对象 ID 内联缓冲（零堆分配）。</summary>
+[InlineArray(17)]
+public struct TargetSignBuffer17
+{
+    private ulong _element0;
+}
+
 /// <summary>单帧只读战斗世界视图（零堆分配 ref struct）。</summary>
 public readonly ref struct EncounterWorldView
 {
+    /// <summary>场地实时标点最大槽位数（A..D, 1..4）。</summary>
+    public const int WaymarkSlotCount = 8;
+    /// <summary>目标头顶标记最大槽位数。</summary>
+    public const int TargetSignSlotCount = 17;
+
     /// <summary>相对于会话首帧基准的战斗时间（秒，避免长会话 float 精度衰减）。</summary>
     public float NowSec { get; init; }
     /// <summary>距上一帧的增量秒数。</summary>
@@ -33,6 +65,30 @@ public readonly ref struct EncounterWorldView
     public ArenaBoundsSpec Arena { get; init; }
     /// <summary>单场战斗私有跨阶段运行态记忆。</summary>
     public EncounterRunState RunState { get; init; }
+    /// <summary>实时场地标点 8 槽快照（A=0..D=3, 1=4..4=7）。</summary>
+    public LiveWaymarkBuffer8 FieldWaymarks { get; init; }
+    /// <summary>实时目标头顶标记 17 槽对象 ID 快照。</summary>
+    public TargetSignBuffer17 TargetSigns { get; init; }
+
+    /// <summary>查询指定槽位（0..7）的实时场地标点。</summary>
+    public bool TryGetWaymark(int slot, out Vector3 positionYalms)
+    {
+        if ((uint)slot < WaymarkSlotCount)
+        {
+            var entry = FieldWaymarks[slot];
+            if (entry.IsActive)
+            {
+                positionYalms = entry.PositionYalms;
+                return true;
+            }
+        }
+        positionYalms = default;
+        return false;
+    }
+
+    /// <summary>查询指定目标头顶标记槽位（0..16）当前绑定的对象 ID（无标记返回 0）。</summary>
+    public ulong GetTargetSignObjectId(int signIndex) =>
+        (uint)signIndex < TargetSignSlotCount ? TargetSigns[signIndex] : 0UL;
 
     /// <summary>按 ObjectId 在小队与场内实体中查找实体（零堆分配）。</summary>
     public bool TryFindActor(ulong entityId, out EncounterActor actor)

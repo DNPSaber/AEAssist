@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ba1owain",
+  "title": "BA1Owain",
+  "contentId": 639,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 57900,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "BA1Owain (Draft)",
+          "expectedDurationMs": 57900,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 14661,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 14662,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 10000,
+              "actionId": 14646,
+              "name": "Spawn spears",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 14200,
+              "actionId": 14647,
+              "name": "Switch elements",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 16200,
+              "actionId": 14647,
+              "name": "Switch elements",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 18200,
+              "actionId": 14654,
+              "name": "Dorito stacks appear",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 22200,
+              "actionId": 14669,
+              "name": "Action 14669",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 22200,
+              "actionId": 14647,
+              "name": "Switch elements",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 30500,
+              "actionId": 14654,
+              "name": "Dorito stacks appear",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 39900,
+              "actionId": 14647,
+              "name": "Switch elements",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 47900,
+              "actionId": 14661,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

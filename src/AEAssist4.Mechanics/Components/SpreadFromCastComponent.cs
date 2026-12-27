@@ -9,8 +9,8 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class SpreadFromCastComponent : EncounterComponent
 {
-    /// <summary>最大并发分散点名数量。</summary>
-    public const int MaxSpreads = 8;
+    /// <summary>最大并发分散点名数量（支持 24 人大型团队任务全员同时点名）。</summary>
+    public const int MaxSpreads = 24;
 
     /// <summary>FFXIV 玩家默认碰撞体半径补偿（CastType=2 目标中心圆按双方中心距 &lt;= effectRange + 0.5y 判定）。</summary>
     public const float PlayerHitboxClearanceYalms = 0.5f;

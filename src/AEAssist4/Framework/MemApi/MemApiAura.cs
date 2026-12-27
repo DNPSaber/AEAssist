@@ -9,10 +9,26 @@ namespace AEAssist4.Framework.MemApi;
 internal sealed class MemApiAura : IMemApiAura
 {
     private readonly ICondition _condition;
+    private readonly IObjectTable? _objectTable;
 
-    public MemApiAura(ICondition condition)
+    public MemApiAura(ICondition condition, IObjectTable? objectTable = null)
     {
         _condition = condition;
+        _objectTable = objectTable;
+    }
+
+    public bool HasActionReplacingTransformation()
+    {
+        var player = _objectTable?.LocalPlayer;
+        if (player is null)
+            return false;
+
+        foreach (var status in player.StatusList)
+        {
+            if (TransformationStatusCatalog.IsTransformationStatus(status.StatusId))
+                return true;
+        }
+        return false;
     }
 
     public bool IsInCombat() =>

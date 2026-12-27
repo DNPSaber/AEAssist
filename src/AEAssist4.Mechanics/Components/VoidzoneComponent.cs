@@ -1,6 +1,6 @@
 namespace AEAssist4.Mechanics;
 
-/// <summary>持久地面毒池（VoidzoneComponent）组件（零堆分配，同时追踪实时 EventObj/BattleNpc 与落点技能）。</summary>
+/// <summary>持久地面毒池（VoidzoneComponent）组件（零堆分配，支持多 OID/多 ActionId、移动胶囊投影与反转安全区）。</summary>
 public sealed class VoidzoneComponent : EncounterComponent
 {
     private readonly Voidzone _inner;
@@ -13,14 +13,35 @@ public sealed class VoidzoneComponent : EncounterComponent
         uint dropActionId = 0u,
         float dropDurationSec = 30f,
         float dangerWeight = 1.5f,
-        ushort despawnEventState = 0x0004)
+        ushort despawnEventState = 0x0004,
+        bool requireZeroRenderFlags = false,
+        float moveHintLength = 0f,
+        bool inverted = false,
+        uint[]? entityDataIds = null,
+        uint[]? dropActionIds = null)
         : base(module)
     {
-        _inner = new Voidzone(module, radiusYalms, entityDataId, dropActionId, dropDurationSec, dangerWeight, despawnEventState);
+        _inner = new Voidzone(
+            module,
+            radiusYalms,
+            entityDataId,
+            dropActionId,
+            dropDurationSec,
+            dangerWeight,
+            despawnEventState,
+            requireZeroRenderFlags,
+            moveHintLength,
+            inverted,
+            entityDataIds,
+            dropActionIds);
     }
 
     /// <summary>当前活跃毒池数。</summary>
     public int ZoneCount => _inner.ZoneCount;
+    /// <summary>是否要求实体 RenderFlags == 0 才视为有效地面危险区。</summary>
+    public bool RequireZeroRenderFlags => _inner.RequireZeroRenderFlags;
+    /// <summary>是否为反转安全区模式。</summary>
+    public bool Inverted => _inner.Inverted;
 
     /// <inheritdoc />
     public override void Reset() => _inner.Reset();
@@ -34,6 +55,8 @@ public sealed class VoidzoneComponent : EncounterComponent
     public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec) => _inner.OnActorEState(in actor, state, nowSec);
     /// <inheritdoc />
     public override void OnActorEventStateChanged(in EncounterActor actor, byte oldState, byte newState, float nowSec) => _inner.OnActorEventStateChanged(in actor, oldState, newState, nowSec);
+    /// <inheritdoc />
+    public override void OnActorRenderFlagsChanged(in EncounterActor actor, uint oldFlags, uint newFlags, float nowSec) => _inner.OnActorRenderFlagsChanged(in actor, oldFlags, newFlags, nowSec);
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnEventCast(in caster, in cast, nowSec);
     /// <inheritdoc />

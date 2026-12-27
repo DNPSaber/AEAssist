@@ -26,8 +26,6 @@ public sealed class T15hydraEncounterScript : EcsEncounterModule
         // Source: RealmReborn/Trial/T15Hydra/T15Hydra.cs
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-257.04f, 17.44f), 30f));
         b.Oid(0x6A1u, 10, isBoss: true);
-        b.SimpleAoe(1277u, HazardShape.Rect, 17.88f, 5.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(1278u, HazardShape.Cone, 13f, 0.873f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(1280u, HazardShape.Donut, 58f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(689u, HazardShape.Donut, 20f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(685u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -45,6 +43,8 @@ public sealed class T15hydraEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new CleaveComponent(this, 1277u, HazardShape.Rect, 17.88f, 5.5f, enemyOids: [0x6A2u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1278u, HazardShape.Cone, 13f, 0.873f, originAtTarget: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 1279u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
     }
 }

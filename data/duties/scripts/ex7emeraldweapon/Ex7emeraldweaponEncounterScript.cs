@@ -6,7 +6,6 @@ namespace AEAssist4.DutyScripts.Ex7emeraldweapon;
 
 /// <summary>
 /// Generated ECS encounter script from BossModReborn CFC 763 for duty 'ex7emeraldweapon' (Territory 935).
-/// Backfilled with DivideEtImpera protean, MagitekMagnetism, and AetheroplasmProduction tells.
 /// </summary>
 public sealed class Ex7emeraldweaponEncounterScript : EcsEncounterModule
 {
@@ -27,8 +26,6 @@ public sealed class Ex7emeraldweaponEncounterScript : EcsEncounterModule
         // Source: Shadowbringers/Extreme/Ex7EmeraldWeapon/Ex7EmeraldWeapon.cs
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f));
         b.Oid(0x3041u, 10, isBoss: true);
-
-        // Existing verified SimpleAOEs and hints
         b.SimpleAoe(21963u, HazardShape.Cross, 25f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21966u, HazardShape.Cross, 25f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21965u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -57,18 +54,15 @@ public sealed class Ex7emeraldweaponEncounterScript : EcsEncounterModule
         b.SimpleAoe(21887u, HazardShape.Donut, 23f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21885u, HazardShape.Donut, 17f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21883u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 21930u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 21931u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 21908u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 21909u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 21936u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 21937u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 21938u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 23298u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 21950u, statusId: 0u, severity: 3, hintCode: "raidwide");
-
-        // Tells for magnetism, aetheroplasm orbs, and divide et impera visual
-        b.Action(21908u, 100); // MagitekMagnetism1
-        b.Action(21909u, 101); // MagitekMagnetism2
-        b.Action(21930u, 102); // AetheroplasmProduction1
-        b.Action(21931u, 103); // AetheroplasmProduction2
-        b.Action(21851u, 104); // DivideEtImperaVisual
     }
 
     protected override void OnInitializeComponents()
@@ -79,12 +73,8 @@ public sealed class Ex7emeraldweaponEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        // Existing verified components
-        ActivatePersistentComponent(new KnockbackComponent(this, 21891u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new KnockbackComponent(this, 21892u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new KnockbackComponent(this, 21974u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-
-        // DivideEtImpera protean (40y 30-deg cone -> halfAngle 15 deg = 0.262 rad)
-        ActivatePersistentComponent(new Protean(this, 21977u, 40f, 0.262f));
+        ActivatePersistentComponent(new KnockbackComponent(this, 21891u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
+        ActivatePersistentComponent(new KnockbackComponent(this, 21892u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
+        ActivatePersistentComponent(new KnockbackComponent(this, 21974u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
     }
 }

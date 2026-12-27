@@ -61,7 +61,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D072MithridatesModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(200f, 68f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -69,7 +69,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Dungeon/D07Twinning/D072Mithridates.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(200f, 68f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2803u, 10, isBoss: true);
             b.SimpleAoe(15852u, HazardShape.Rect, 50f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 15853u, statusId: 0u, severity: 4, hintCode: "tankbuster");
@@ -93,7 +93,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D073TheTycoonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, -329f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -101,7 +101,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Dungeon/D07Twinning/D073TheTycoon.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, -329f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2805u, 10, isBoss: true);
             b.SimpleAoe(15866u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 15867u, statusId: 0u, severity: 4, hintCode: "tankbuster");

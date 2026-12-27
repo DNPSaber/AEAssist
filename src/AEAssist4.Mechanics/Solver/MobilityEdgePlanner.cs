@@ -657,7 +657,7 @@ internal static class MobilityEdgePlanner
         return true;
     }
 
-    private static bool IsSegmentClearOfFutureHazards(
+    internal static bool IsSegmentClearOfFutureHazards(
         SolverWorkspace ws,
         Vector2 a,
         Vector2 b,

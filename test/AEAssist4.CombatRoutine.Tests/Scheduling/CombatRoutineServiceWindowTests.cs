@@ -208,6 +208,41 @@ public sealed class CombatRoutineServiceWindowTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false, 0u, CastCancelReason.BossModForceCancelCast)]
+    [InlineData(false, true, 0u, CastCancelReason.BossModForceCancelCast)]
+    [InlineData(false, false, 3793u, CastCancelReason.ManualOrOther)]
+    public void DutyFlowSuppressionStillHonorsExplicitCastRestrictions(
+        bool forceCancel, bool pyretic, uint noCastingStatus, CastCancelReason expectedReason)
+    {
+        const uint actionId = 100u;
+        var world = new SimulatedCombatWorld();
+        world.Declare(SimulatedActionSpec.Gcd(actionId, castMs: 2_000));
+        var plugins = CreateBmrPlugins(() => forceCancel, () => false, () => pyretic ? 1 : 0, () => 0.5f);
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+        service.SetExternalCombatSuppressed(true);
+        var dispatcher = new RecordingDispatcher();
+        Assert.True(world.TryUseAction(actionId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(world.Player.ObjectId)).Succeeded);
+        world.Advance(100);
+        Assert.Equal(actionId, world.CastingActionId);
+        if (noCastingStatus != 0)
+        {
+            service.NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(noCastingStatus, NoCastingStopMode.OnExpire)]);
+            world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, noCastingStatus, world.Player.ObjectId, 1_000, 1)]);
+        }
+
+        service.ProcessFrame(CreateHotkeys(dispatcher), new TimelineInterpreter(), dispatcher);
+
+        Assert.True(service.IsExternalCombatSuppressed);
+        Assert.Equal(0u, world.CastingActionId);
+        Assert.Equal(expectedReason, service.Snapshot.Verdicts.LastCastCancel?.Reason);
+    }
+
     [Fact]
     public void BossModPyreticSuppressesActionsDisablesAutoAttackAndResumesCleanly()
     {
@@ -771,8 +806,8 @@ public sealed class CombatRoutineServiceWindowTests
     [InlineData(7506u, 800f)]   // 赤魔法师：短兵相接
     [InlineData(7515u, 800f)]   // 赤魔法师：移转
     [InlineData(16527u, 600f)]  // 赤魔法师：交剑（原地技能保持 600ms）
-    [InlineData(25835u, 800f)]  // 召唤师：深红旋风
-    [InlineData(18325u, 800f)]  // 青魔法师：正义飞踢
+    [InlineData(25835u, 750f)]  // 召唤师：深红旋风
+    [InlineData(18325u, 900f)]  // 青魔法师：正义飞踢
     [InlineData(49235u, 800f)]  // 诗人：4级巧力之宝药
     public void JobCatalogExposesIntrinsicAnimationLockForMovementAndSpecialActions(uint actionId, float expectedLockMs)
     {

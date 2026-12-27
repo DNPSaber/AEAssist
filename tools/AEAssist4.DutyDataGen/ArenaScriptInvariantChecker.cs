@@ -79,7 +79,151 @@ internal static class ArenaScriptInvariantChecker
             var tree = CSharpSyntaxTree.ParseText(src.SourceText, path: src.RelativePath);
             var root = tree.GetRoot();
             CheckConstantBoundsCalls(groupKey, src.RelativePath, root, addError);
+            CheckSafeWallSyntax(groupKey, src.RelativePath, root, addError);
+            CheckComplexPolygonSyntax(groupKey, src.RelativePath, root, addError);
+            CheckPlatformIslandSyntax(groupKey, src.RelativePath, root, addError);
             CheckPersistentDynamicComponents(groupKey, root, addWarning);
+        }
+    }
+
+    private static void CheckSafeWallSyntax(string groupKey, string relPath, SyntaxNode root, Action<string> addError)
+    {
+        foreach (var creation in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        {
+            var typeName = creation switch
+            {
+                ObjectCreationExpressionSyntax oc => GetSimpleTypeName(oc.Type),
+                _ => string.Empty
+            };
+            if (typeName != "SafeWallSegment" || creation.ArgumentList is null)
+                continue;
+
+            var args = creation.ArgumentList.Arguments;
+            if (args.Count < 2)
+                continue;
+
+            var line = creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var aExpr = args[0].Expression;
+            var bExpr = args[1].Expression;
+
+            if (TryEvaluateVector2Literal(aExpr, out var a) && TryEvaluateVector2Literal(bExpr, out var b))
+            {
+                if (!IsFinite(a) || !IsFinite(b))
+                    addError($"[script:{groupKey}] {relPath}:{line} SafeWallSegment has non-finite constant endpoint(s).");
+                else if (Vector2.DistanceSquared(a, b) <= 1e-8f)
+                    addError($"[script:{groupKey}] {relPath}:{line} SafeWallSegment has identical constant endpoints (A == B).");
+                continue;
+            }
+
+            if (SyntaxFactory.AreEquivalent(aExpr, bExpr, topLevel: false))
+                addError($"[script:{groupKey}] {relPath}:{line} SafeWallSegment has identical endpoint expressions (A == B).");
+        }
+    }
+
+    private static void CheckComplexPolygonSyntax(string groupKey, string relPath, SyntaxNode root, Action<string> addError)
+    {
+        foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (inv.Expression is not MemberAccessExpressionSyntax ma)
+                continue;
+
+            if (GetSimpleTypeName(ma.Expression) != "ComplexPolygonArena")
+                continue;
+
+            var methodName = ma.Name.Identifier.ValueText;
+            var args = inv.ArgumentList.Arguments;
+            var line = inv.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+
+            if (methodName == "FromPolygon" && args.Count >= 1)
+            {
+                if (TryGetCollectionElementCount(args[0].Expression, out var count) && count < 3)
+                    addError($"[script:{groupKey}] {relPath}:{line} ComplexPolygonArena.FromPolygon requires at least 3 vertices (got {count}).");
+            }
+            else if (methodName == "Create" && args.Count >= 1)
+            {
+                if (TryGetCollectionElementCount(args[0].Expression, out var outerCount) && outerCount == 0)
+                    addError($"[script:{groupKey}] {relPath}:{line} ComplexPolygonArena.Create requires at least one outer polygon ring.");
+            }
+        }
+    }
+
+    private static void CheckPlatformIslandSyntax(string groupKey, string relPath, SyntaxNode root, Action<string> addError)
+    {
+        foreach (var creation in root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+        {
+            if (GetSimpleTypeName(creation.Type) != "PlatformIslandSpec" || creation.Initializer is null)
+                continue;
+
+            var line = creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            foreach (var expr in creation.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+            {
+                var propName = GetSimpleTypeName(expr.Left);
+                if (!TryEvaluateConstantDouble(expr.Right, out var val))
+                    continue;
+
+                if (propName == "ElevationY" && !double.IsFinite(val))
+                    addError($"[script:{groupKey}] {relPath}:{line} PlatformIslandSpec.ElevationY must be finite (got {expr.Right}).");
+                else if (propName == "ElevationToleranceY" && (!double.IsFinite(val) || val < 0d))
+                    addError($"[script:{groupKey}] {relPath}:{line} PlatformIslandSpec.ElevationToleranceY must be non-negative and finite (got {expr.Right}).");
+                else if (propName == "CollapseAtSec" && (double.IsNaN(val) || double.IsNegativeInfinity(val)))
+                    addError($"[script:{groupKey}] {relPath}:{line} PlatformIslandSpec.CollapseAtSec must not be NaN or NegativeInfinity (got {expr.Right}).");
+            }
+        }
+    }
+
+    private static bool TryEvaluateVector2Literal(ExpressionSyntax expr, out Vector2 value)
+    {
+        value = Vector2.Zero;
+        if (expr is ParenthesizedExpressionSyntax paren)
+            return TryEvaluateVector2Literal(paren.Expression, out value);
+
+        if (expr is MemberAccessExpressionSyntax ma && GetSimpleTypeName(ma.Expression) == "Vector2" && ma.Name.Identifier.ValueText == "Zero")
+        {
+            value = Vector2.Zero;
+            return true;
+        }
+
+        if (expr is BaseObjectCreationExpressionSyntax oc && oc.ArgumentList is not null)
+        {
+            var args = oc.ArgumentList.Arguments;
+            if (args.Count == 2
+                && TryEvaluateConstantDouble(args[0].Expression, out var x)
+                && TryEvaluateConstantDouble(args[1].Expression, out var y))
+            {
+                value = new Vector2((float)x, (float)y);
+                return true;
+            }
+            if (args.Count == 1 && TryEvaluateConstantDouble(args[0].Expression, out var s))
+            {
+                value = new Vector2((float)s, (float)s);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetCollectionElementCount(ExpressionSyntax expr, out int count)
+    {
+        count = 0;
+        switch (expr)
+        {
+            case CollectionExpressionSyntax col:
+                if (col.Elements.Any(static e => e is SpreadElementSyntax))
+                    return false;
+                count = col.Elements.Count;
+                return true;
+
+            case ArrayCreationExpressionSyntax arr when arr.Initializer is not null:
+                count = arr.Initializer.Expressions.Count;
+                return true;
+
+            case ImplicitArrayCreationExpressionSyntax iarr:
+                count = iarr.Initializer.Expressions.Count;
+                return true;
+
+            default:
+                return false;
         }
     }
 
@@ -176,6 +320,10 @@ internal static class ArenaScriptInvariantChecker
                 if (!float.IsFinite(bounds.CutoutHalfLength) || bounds.CutoutHalfLength < 0f)
                     addError($"[script:{groupKey}] {label} CustomDiff has invalid CutoutHalfLength ({bounds.CutoutHalfLength}).");
                 break;
+
+            case ArenaShape.ComplexPolygon:
+                ValidateComplexPolygon(groupKey, label, bounds.ComplexPolygon, addError);
+                break;
         }
 
         if (bounds.CutoutCount > ArenaBoundsSpec.MaxCutouts)
@@ -193,6 +341,150 @@ internal static class ArenaScriptInvariantChecker
                 addError($"[script:{groupKey}] {label} Cutout[{i}] has non-positive/non-finite radius/halfWidth ({c.Radius}).");
             if (c.IsRect && (!float.IsFinite(c.HalfLength) || c.HalfLength <= 0f))
                 addError($"[script:{groupKey}] {label} Cutout[{i}] Rect has non-positive/non-finite halfLength ({c.HalfLength}).");
+        }
+    }
+
+    /// <summary>校验复杂多边形场地（有限顶点/包围盒、非退化外环/孔洞与正值内点 SDF）。</summary>
+    public static void ValidateComplexPolygon(string groupKey, string label, ComplexPolygonArena? polygon, Action<string> addError)
+    {
+        ArgumentNullException.ThrowIfNull(addError);
+
+        if (polygon is null)
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon has null ComplexPolygonArena instance.");
+            return;
+        }
+
+        if (polygon.OuterPartCount <= 0)
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon has no outer polygon parts ({polygon.OuterPartCount}).");
+            return;
+        }
+
+        if (polygon.TotalVertexCount < 3)
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon has insufficient vertices ({polygon.TotalVertexCount} < 3).");
+            return;
+        }
+
+        if (polygon.HoleCount < 0)
+            addError($"[script:{groupKey}] {label} ComplexPolygon has invalid HoleCount ({polygon.HoleCount}).");
+
+        if (!IsFinite(polygon.Min) || !IsFinite(polygon.Max) || !IsFinite(polygon.Centroid))
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon has non-finite bounds/centroid.");
+            return;
+        }
+
+        var spanX = polygon.Max.X - polygon.Min.X;
+        var spanY = polygon.Max.Y - polygon.Min.Y;
+        if (!float.IsFinite(spanX) || !float.IsFinite(spanY) || spanX <= 1e-4f || spanY <= 1e-4f)
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon has degenerate bounds extent ({spanX}, {spanY}).");
+            return;
+        }
+
+        if (polygon.TriangleCount <= 0)
+            addError($"[script:{groupKey}] {label} ComplexPolygon produced zero triangulated outer triangles (degenerate ring).");
+
+        var centroidSdf = polygon.SignedDistance(polygon.Centroid);
+        if (!float.IsFinite(centroidSdf))
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon SignedDistance(Centroid) is non-finite ({centroidSdf}).");
+            return;
+        }
+
+        var clamped = polygon.Clamp(polygon.Centroid);
+        if (!IsFinite(clamped))
+        {
+            addError($"[script:{groupKey}] {label} ComplexPolygon Clamp(Centroid) returned non-finite coordinates.");
+            return;
+        }
+
+        var hasPositiveInterior = centroidSdf > 0f && polygon.Contains(polygon.Centroid);
+        if (!hasPositiveInterior)
+        {
+            const int gridSteps = 5;
+            for (var ix = 1; ix <= gridSteps && !hasPositiveInterior; ix++)
+            {
+                var fx = ix / (float)(gridSteps + 1);
+                var x = polygon.Min.X + (spanX * fx);
+                for (var iy = 1; iy <= gridSteps; iy++)
+                {
+                    var fy = iy / (float)(gridSteps + 1);
+                    var y = polygon.Min.Y + (spanY * fy);
+                    var sample = new Vector2(x, y);
+                    var sdf = polygon.SignedDistance(sample);
+                    if (float.IsFinite(sdf) && sdf > 0f && polygon.Contains(sample))
+                    {
+                        hasPositiveInterior = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!hasPositiveInterior)
+            addError($"[script:{groupKey}] {label} ComplexPolygon has no strictly interior walkable sample with positive SignedDistance.");
+    }
+
+    /// <summary>校验离散平台岛屿集合（唯一 IslandId、有限边界与海拔高度）。</summary>
+    public static void ValidatePlatformIslands(string groupKey, ReadOnlySpan<PlatformIslandSpec> islands, Action<string> addError)
+    {
+        ArgumentNullException.ThrowIfNull(addError);
+
+        if (islands.IsEmpty)
+            return;
+
+        HashSet<byte>? seenIds = islands.Length > 1 ? new HashSet<byte>(islands.Length) : null;
+        for (var i = 0; i < islands.Length; i++)
+        {
+            ref readonly var island = ref islands[i];
+            var islandLabel = $"PlatformIsland[{i}](id={island.IslandId})";
+
+            if (seenIds is not null && !seenIds.Add(island.IslandId))
+                addError($"[script:{groupKey}] {islandLabel} duplicates an existing IslandId ({island.IslandId}).");
+
+            ValidateBounds(groupKey, $"{islandLabel}.Bounds", island.Bounds, addError);
+
+            if (!float.IsFinite(island.ElevationY))
+                addError($"[script:{groupKey}] {islandLabel} has non-finite ElevationY ({island.ElevationY}).");
+
+            if (!float.IsFinite(island.ElevationToleranceY) || island.ElevationToleranceY < 0f)
+                addError($"[script:{groupKey}] {islandLabel} has invalid ElevationToleranceY ({island.ElevationToleranceY}).");
+
+            if (float.IsNaN(island.CollapseAtSec) || float.IsNegativeInfinity(island.CollapseAtSec))
+                addError($"[script:{groupKey}] {islandLabel} has invalid CollapseAtSec ({island.CollapseAtSec}).");
+        }
+    }
+
+    /// <summary>校验安全墙线段内联缓冲（计数合法、端点有限且 A != B）。</summary>
+    public static void ValidateSafeWalls(
+        string groupKey,
+        string label,
+        in SafeWallSegmentBuffer8 buffer,
+        int count,
+        Action<string> addError)
+    {
+        ArgumentNullException.ThrowIfNull(addError);
+
+        if (count < 0 || count > 8)
+        {
+            addError($"[script:{groupKey}] {label} has invalid SafeWallCount ({count}; expected 0..8).");
+            return;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var seg = buffer[i];
+            if (!IsFinite(seg.A) || !IsFinite(seg.B))
+            {
+                addError($"[script:{groupKey}] {label} SafeWall[{i}] has non-finite endpoint(s).");
+                continue;
+            }
+
+            if (Vector2.DistanceSquared(seg.A, seg.B) <= 1e-8f)
+                addError($"[script:{groupKey}] {label} SafeWall[{i}] has degenerate zero-length segment (A == B).");
         }
     }
 

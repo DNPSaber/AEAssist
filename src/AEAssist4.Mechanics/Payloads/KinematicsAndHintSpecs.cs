@@ -1,6 +1,30 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace AEAssist4.Mechanics;
+
+/// <summary>单条安全墙阻挡线段（击退碰墙停下，零堆分配）。</summary>
+public readonly struct SafeWallSegment
+{
+    /// <summary>线段起点 XZ 坐标。</summary>
+    public Vector2 A { get; init; }
+    /// <summary>线段终点 XZ 坐标。</summary>
+    public Vector2 B { get; init; }
+
+    /// <summary>构造安全墙阻挡线段。</summary>
+    public SafeWallSegment(Vector2 a, Vector2 b)
+    {
+        A = a;
+        B = b;
+    }
+}
+
+/// <summary>定长 8 条安全墙阻挡线段的内联缓冲（零堆分配）。</summary>
+[InlineArray(8)]
+public struct SafeWallSegmentBuffer8
+{
+    private SafeWallSegment _element0;
+}
 
 /// <summary>运动学与控场覆写类型。</summary>
 public enum KinematicsKind : byte
@@ -64,22 +88,61 @@ public readonly struct KinematicsSpec
     /// <summary>附加参数（如状态 ExtraParam 或正负方向标志）。</summary>
     public int ExtraParam { get; init; }
 
-    /// <summary>将击退规约转换为求解器 <see cref="KnockbackPreImage"/>（保留定向、径向与左右分裂语义）。</summary>
+    /// <summary>击退碰场地边缘是否停下（不掉崖出界）。</summary>
+    public bool StopAtWall { get; init; }
+
+    /// <summary>击退穿过安全墙/边界后是否立刻终止。</summary>
+    public bool StopAfterWall { get; init; }
+
+    /// <summary>最小击退距离（雅尔姆）。</summary>
+    public float MinDistanceYalms { get; init; }
+
+    /// <summary>是否为反向/垂直拉扯（<c>DirBackward</c>）。</summary>
+    public bool IsPerpendicularPull { get; init; }
+
+    /// <summary>可选安全墙阻挡线段缓冲（最多 8 条）。</summary>
+    public SafeWallSegmentBuffer8 SafeWalls { get; init; }
+
+    /// <summary>有效安全墙线段数量（0..8）。</summary>
+    public byte SafeWallCount { get; init; }
+
+    /// <summary>可选击退作用范围限制形状（仅在此形状内的玩家受击退影响）。</summary>
+    public HazardSpec? ScopeShape { get; init; }
+
+    /// <summary>将击退规约转换为求解器 <see cref="KnockbackPreImage"/>（保留定向、径向、左右分裂与墙体物理语义）。</summary>
     public KnockbackPreImage ToKnockbackPreImage()
     {
         var dist = MathF.Abs(DistanceYalms);
+        KnockbackPreImage preImage;
         if (IsSplitLeftRight)
-            return KnockbackPreImage.CreateSplitLeftRight(OriginXZ, DirectionRad, dist, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
-
-        if (!IsRadial)
+        {
+            preImage = KnockbackPreImage.CreateSplitLeftRight(OriginXZ, DirectionRad, dist, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
+        }
+        else if (!IsRadial)
         {
             var dir = MechanicsMath.DirectionFromFacing(DirectionRad);
-            if (DistanceYalms < 0f)
+            if (DistanceYalms < 0f || IsPerpendicularPull)
                 dir = -dir;
-            return KnockbackPreImage.CreateDirectional(dir, dist, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
+            preImage = KnockbackPreImage.CreateDirectional(dir, dist, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
+        }
+        else
+        {
+            preImage = KnockbackPreImage.CreateRadial(OriginXZ, IsPerpendicularPull ? -dist : DistanceYalms, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
         }
 
-        return KnockbackPreImage.CreateRadial(OriginXZ, DistanceYalms, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
+        if (StopAtWall || StopAfterWall || MinDistanceYalms > 0f || SafeWallCount > 0 || ScopeShape.HasValue)
+        {
+            preImage = preImage with
+            {
+                StopAtWall = StopAtWall,
+                StopAfterWall = StopAfterWall,
+                MinDistanceYalms = MathF.Max(0f, MinDistanceYalms),
+                SafeWalls = SafeWalls,
+                SafeWallCount = Math.Min(SafeWallCount, (byte)8),
+                ScopeShape = ScopeShape
+            };
+        }
+        return preImage;
     }
 }
 
@@ -215,7 +278,18 @@ public enum CombatHintKind : byte
     /// <summary>治疗检测预警（如满血/死宣奶满）。</summary>
     HealCheck = 8,
     /// <summary>自身必吃伤害预警（如自身点名分散或必承伤分摊，仅驱动个人防御/资源增益技能，不触发团队减伤）。</summary>
-    PersonalDamage = 9
+    PersonalDamage = 9,
+    /// <summary>敌方反伤刺（仅暂停自动攻击，不阻断移动/避险）。</summary>
+    EnemySpikes = 10,
+    /// <summary>主动取消自身增益/状态（配合 <see cref="CombatHintSpec.StatusesToCancel"/> 使用）。</summary>
+    CancelOwnStatus = 11
+}
+
+/// <summary>定长 4 个待取消自身状态 ID 的内联缓冲（零堆分配）。</summary>
+[InlineArray(4)]
+public struct StatusIdBuffer4
+{
+    private uint _element0;
 }
 
 /// <summary>战斗协同提示规约（纯值类型）。</summary>
@@ -250,4 +324,13 @@ public readonly struct CombatHintSpec
 
     /// <summary>ASCII 提示编码（零中文）。</summary>
     public string HintCode { get; init; }
+
+    /// <summary>待取消自身状态 ID 内联缓冲（仅 <see cref="CombatHintKind.CancelOwnStatus"/> 使用，最多 4 个）。</summary>
+    public StatusIdBuffer4 StatusesToCancel { get; init; }
+
+    /// <summary>待取消自身状态 ID 有效数量（0..4）。</summary>
+    public byte StatusesToCancelCount { get; init; }
+
+    /// <summary>可选场地投影高程/层级标签（0 表示默认层）。</summary>
+    public byte ArenaProjectionLayer { get; init; }
 }

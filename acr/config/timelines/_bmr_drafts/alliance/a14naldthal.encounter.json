@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a14naldthal",
+  "title": "A14Naldthal",
+  "contentId": 866,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 66000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A14Naldthal (Draft)",
+          "expectedDurationMs": 66000,
+          "windows": [
+            {
+              "offsetMs": 28100,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 34100,
+              "durationMs": 1100,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 40400,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 28961,
+              "name": "Mechanic",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 28958,
+              "name": "Action 28958",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 5000,
+              "actionId": 28954,
+              "name": "Action 28954",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 10000,
+              "actionId": 28956,
+              "name": "Action 28956",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 15000,
+              "actionId": 28942,
+              "name": "Action 28942",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 20100,
+              "actionId": 28947,
+              "name": "Action 28947",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 28100,
+              "actionId": 28962,
+              "name": "Action 28962",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 40400,
+              "actionId": 28965,
+              "name": "Balance check",
+              "castMs": 12500,
+              "impactOffsetMs": 12500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

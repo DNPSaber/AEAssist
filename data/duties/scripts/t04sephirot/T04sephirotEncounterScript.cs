@@ -30,7 +30,7 @@ public sealed class T04sephirotEncounterScript : EcsEncounterModule
         b.SimpleAoe(5866u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(5579u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(5853u, HazardShape.Rect, 49.5f, 22.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(5850u, HazardShape.Cone, 18.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 5868u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 5497u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 5851u, statusId: 0u, severity: 4, hintCode: "tankbuster");
     }
@@ -50,5 +50,6 @@ public sealed class T04sephirotEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new KnockbackComponent(this, 5866u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new StackWithIconComponent(this, 72u, 5855u, 6f, durationSec: 5.7f));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 70u, 5f, durationSec: 5.2f, clearActionId: 5854u));
+        ActivatePersistentComponent(new CleaveComponent(this, 5850u, HazardShape.Cone, 18.5f, 0.785f, originAtTarget: false));
     }
 }

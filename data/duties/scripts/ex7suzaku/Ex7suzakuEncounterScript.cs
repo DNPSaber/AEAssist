@@ -39,7 +39,9 @@ public sealed class Ex7suzakuEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new KnockbackComponent(this, 13019u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new KnockbackComponent(this, 13018u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
+        ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 13024u));
+        ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 13024u));
+        ActivatePersistentComponent(new KnockbackComponent(this, 13019u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAfterWall: true));
+        ActivatePersistentComponent(new KnockbackComponent(this, 13018u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: true, stopAfterWall: true));
     }
 }

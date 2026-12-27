@@ -28,6 +28,8 @@ public sealed class A4nmanipulatorEncounterScript : EcsEncounterModule
         b.Oid(0xF3Eu, 10, isBoss: true);
         b.SimpleAoe(5096u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(5072u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 3934u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 3938u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 4013u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -40,7 +42,7 @@ public sealed class A4nmanipulatorEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 8.8f, entityDataId: 3907u, dropActionId: 0u));
-        ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 3905u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 3905u, dropActionId: 0u, moveHintLength: 3f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0xF42u, 0xF43u], priority: 10));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 4f, 0f, actionId: 0u, iconId: 0u, tetherId: 17u, isTankBuster: false));
     }

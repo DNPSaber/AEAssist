@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "top",
+  "title": "TOP",
+  "contentId": 908,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 19000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "TOP (Draft)",
+          "expectedDurationMs": 19000,
+          "windows": [],
+          "events": []
+        }
+      ]
+    }
+  }
+}

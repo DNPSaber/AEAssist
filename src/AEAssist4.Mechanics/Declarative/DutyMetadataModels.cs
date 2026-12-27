@@ -181,6 +181,46 @@ public sealed class DutyMetadataEntry
     [JsonPropertyName("defaultArena")]
     public ArenaBoundsDto? DefaultArena { get; set; }
 
+    /// <summary>BMR 兼容分类标识（可选，例如 Raid/Trial/Dungeon/Ultimate/DeepDungeon/Hunt）。</summary>
+    [JsonPropertyName("bmrCategory")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BmrCategory { get; set; }
+
+    /// <summary>资料片标识（可选，例如 ARR/HW/SB/ShB/EW/DT）。</summary>
+    [JsonPropertyName("expansion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Expansion { get; set; }
+
+    /// <summary>队伍分组类型（可选，例如 Party/Alliance/Solo/FieldOperation）。</summary>
+    [JsonPropertyName("groupType")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupType { get; set; }
+
+    /// <summary>模块成熟度标识（可选，例如 Verified/WIP/Experimental）。</summary>
+    [JsonPropertyName("maturity")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Maturity { get; set; }
+
+    /// <summary>建议/规划等级（可选，0 表示未指定）。</summary>
+    [JsonPropertyName("planLevel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PlanLevel { get; set; }
+
+    /// <summary>主首领实体 DataId/OID（可选）。</summary>
+    [JsonPropertyName("primaryActorOid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? PrimaryActorOid { get; set; }
+
+    /// <summary>UI 排序权重（可选）。</summary>
+    [JsonPropertyName("sortOrder")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SortOrder { get; set; }
+
+    /// <summary>是否已下线的幻巧战（可选）。</summary>
+    [JsonPropertyName("isRemovedUnreal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsRemovedUnreal { get; set; }
+
     /// <summary>
     /// 按语言代码解析官方本地化副本名（支持大小写无关与区域后缀回退，如 <c>zh-CN</c> 回退到 <c>zh</c>）。
     /// </summary>
@@ -225,4 +265,50 @@ public sealed class DutyMetadataEntry
         value = string.Empty;
         return false;
     }
+}
+
+/// <summary>野外/开放区域 OID 索引条目（<c>overworld/overworld.json</c>）。</summary>
+public sealed class OverworldEntry
+{
+    /// <summary>稳定野外机制键。</summary>
+    [JsonPropertyName("entryKey")]
+    public string EntryKey { get; set; } = string.Empty;
+
+    /// <summary>关联敌对目标 DataId/OID。</summary>
+    [JsonPropertyName("dataId")]
+    public uint DataId { get; set; }
+
+    /// <summary>名称（ASCII 或本地化键）。</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>可选区域 TerritoryId（0 表示跨区域通用）。</summary>
+    [JsonPropertyName("territoryId")]
+    public uint TerritoryId { get; set; }
+
+    /// <summary>可选资料片标识。</summary>
+    [JsonPropertyName("expansion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Expansion { get; set; }
+
+    /// <summary>可选成熟度标识。</summary>
+    [JsonPropertyName("maturity")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Maturity { get; set; }
+
+    /// <summary>是否启用自定义 C# 脚本。</summary>
+    [JsonPropertyName("hasCustomScript")]
+    public bool HasCustomScript { get; set; }
+}
+
+/// <summary>野外/开放区域 OID 索引表文件（<c>overworld/overworld.json</c>）。</summary>
+public sealed class OverworldRegistryDocument
+{
+    /// <summary>schema 版本。</summary>
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion { get; set; } = DutyManifest.CurrentSchemaVersion;
+
+    /// <summary>野外条目列表。</summary>
+    [JsonPropertyName("entries")]
+    public List<OverworldEntry> Entries { get; set; } = [];
 }

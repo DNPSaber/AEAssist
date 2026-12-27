@@ -52,7 +52,7 @@ public sealed class D07smiletonEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 26432u, 5f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 27742u, 8f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 27742u, 8f, isRadial: false, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 

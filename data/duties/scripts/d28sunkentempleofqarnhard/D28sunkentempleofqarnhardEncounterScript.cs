@@ -39,7 +39,6 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-44.5f, -0.75f), 19f));
             b.Oid(0xCD4u, 10, isBoss: true);
             b.SimpleAoe(2898u, HazardShape.Rect, 41.35f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(2897u, HazardShape.Cone, 9.35f, 0.524f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         }
 
         protected override void OnInitializeComponents()
@@ -53,6 +52,7 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
             ActivatePersistentComponent(new VoidzoneComponent(this, 9f, entityDataId: 3324u, dropActionId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 9f, 0f, actionId: 2899u, iconId: 22u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xCFDu], priority: 10));
+            ActivatePersistentComponent(new CleaveComponent(this, 2897u, HazardShape.Cone, 9.35f, 0.524f, originAtTarget: false));
         }
     }
 
@@ -62,7 +62,7 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
         public override uint TerritoryId => MapTerritoryId;
 
         public D282SabotenderEmperatrizModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(238f, -0.25f), 17.5f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(238f, -19.5f), new Vector2(247.5f, -17f), new Vector2(253f, -12.5f), new Vector2(255.5f, -8.5f), new Vector2(255f, 9.5f), new Vector2(247.5f, 17f), new Vector2(242f, 19f), new Vector2(234f, 19f), new Vector2(228.5f, 17f), new Vector2(223f, 12.5f), new Vector2(220.5f, 8.5f), new Vector2(221f, -9.5f), new Vector2(228.5f, -17f) }])))
         {
             RegisterComponents();
         }
@@ -70,10 +70,11 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D28SunkenTempleOfQarnHard/D282SabotenderEmperatriz.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(238f, -0.25f), 17.5f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(238f, -19.5f), new Vector2(247.5f, -17f), new Vector2(253f, -12.5f), new Vector2(255.5f, -8.5f), new Vector2(255f, 9.5f), new Vector2(247.5f, 17f), new Vector2(242f, 19f), new Vector2(234f, 19f), new Vector2(228.5f, 17f), new Vector2(223f, 12.5f), new Vector2(220.5f, 8.5f), new Vector2(221f, -9.5f), new Vector2(228.5f, -17f) }])));
             b.Oid(0xD14u, 10, isBoss: true);
             b.SimpleAoe(3106u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3104u, HazardShape.Circle, 10.8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 3105u, statusId: 0u, severity: 4, hintCode: "interrupt");
         }
 
         protected override void OnInitializeComponents()
@@ -115,7 +116,7 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new VoidzoneComponent(this, 1.5f, entityDataId: 3386u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 1.5f, entityDataId: 3386u, dropActionId: 0u, moveHintLength: 4f));
         }
     }
 }

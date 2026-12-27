@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Log;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -831,6 +832,26 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
 
     private static bool IsRaidwidePrediction(MitigationRequest request) =>
         request is { TargetObjectId: 0, CasterObjectId: 0, EnemyActionId: 0, MarkerKind: DamageMarkerKind.None };
+
+    /// <summary>
+    /// 计算叠加技能生效延迟（application delay）后的有效减伤余量（毫秒）。
+    /// 未传入自定义委托时默认查询 <see cref="ActionApplicationDelayCatalog.TryGetApplicationDelaySec"/>。
+    /// </summary>
+    internal static long ComputeEffectiveApplicationMarginMs(
+        uint actionId,
+        long baseMarginMs,
+        Func<uint, long>? getActionApplicationDelayMs = null)
+    {
+        var baseVal = Math.Max(0L, baseMarginMs);
+        if (actionId == 0u)
+            return baseVal;
+        var extraDelay = getActionApplicationDelayMs is not null
+            ? getActionApplicationDelayMs(actionId)
+            : (ActionApplicationDelayCatalog.TryGetApplicationDelaySec(actionId, out var delaySec) && delaySec > 0f
+                ? (long)MathF.Round(delaySec * 1000f)
+                : 0L);
+        return extraDelay > 0L ? baseVal + extraDelay : baseVal;
+    }
 
     // 用预计结束时间区分同一敌人连续读同一个技能；容忍采样时钟与读条读数的误差。
     private readonly record struct Reaction(MitigationRequest Request, AttemptId? Attempt, long RetryAtMs, bool IsPreparation);

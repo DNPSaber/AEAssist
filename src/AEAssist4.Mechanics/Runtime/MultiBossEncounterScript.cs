@@ -56,10 +56,14 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     }
 
     private const float ActiveStageBoundsHysteresisYalms = 2.0f;
+    private const int MaxTrackedStageMaskBits = 256;
 
     private readonly List<BossStageEntry> _stages = [];
     private DutyStrategySelection? _lastStrategySelection;
-    private ulong _completedStageMask;
+    private ulong _completedMask0;
+    private ulong _completedMask1;
+    private ulong _completedMask2;
+    private ulong _completedMask3;
     private int _activeIndex = -1;
     // 记录最近一帧 CombatFrame.Player.InCombat 是否未知（null），使 Update 的 EncounterWorldView(!InCombat) 与 CombatFrame(== false) 语义一致。
     private bool _lastFrameInCombatUnknown;
@@ -110,8 +114,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             var stageIdx = FindStageByBossDataId(e.DataId);
             if (stageIdx >= 0)
             {
-                if (stageIdx < 64)
-                    _completedStageMask &= ~(1UL << stageIdx);
+                ClearStageCompleted(stageIdx);
                 matchedIdx = stageIdx;
                 break;
             }
@@ -147,8 +150,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             var stageIdx = FindStageByBossDataId(a.DataId);
             if (stageIdx >= 0)
             {
-                if (stageIdx < 64)
-                    _completedStageMask &= ~(1UL << stageIdx);
+                ClearStageCompleted(stageIdx);
                 matchedIdx = stageIdx;
                 break;
             }
@@ -168,7 +170,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     {
         for (var i = 0; i < _stages.Count; i++)
             _stages[i].Module.ResetRun();
-        _completedStageMask = 0UL;
+        ClearAllCompletedStages();
         _activeIndex = -1;
         _lastFrameInCombatUnknown = false;
     }
@@ -197,8 +199,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             active.Update(in world);
             if (active.IsEncounterComplete(in world))
             {
-                if ((uint)_activeIndex < 64u)
-                    _completedStageMask |= 1UL << _activeIndex;
+                SetStageCompleted(_activeIndex);
                 active.ResetRun();
                 _activeIndex = -1;
             }
@@ -245,7 +246,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             return -1;
 
         if (_activeIndex >= 0
-            && (_activeIndex >= 64 || (_completedStageMask & (1UL << _activeIndex)) == 0UL)
+            && !IsStageCompleted(_activeIndex)
             && _stages[_activeIndex].HasTriggerBounds
             && _stages[_activeIndex].CachedTriggerBounds.SignedDistanceInside(playerXZ, applyPlayerInset: false) >= -ActiveStageBoundsHysteresisYalms)
         {
@@ -254,7 +255,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
 
         for (var i = 0; i < _stages.Count; i++)
         {
-            if (i < 64 && (_completedStageMask & (1UL << i)) != 0UL)
+            if (IsStageCompleted(i))
                 continue;
             if (_stages[i].HasTriggerBounds
                 && _stages[i].CachedTriggerBounds.ContainsRawPoint(playerXZ))
@@ -270,5 +271,55 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             _activeIndex = -1;
         }
         return -1;
+    }
+
+    private bool IsStageCompleted(int index)
+    {
+        if ((uint)index >= MaxTrackedStageMaskBits)
+            return false;
+        var bit = 1UL << (index & 63);
+        return (index >> 6) switch
+        {
+            0 => (_completedMask0 & bit) != 0UL,
+            1 => (_completedMask1 & bit) != 0UL,
+            2 => (_completedMask2 & bit) != 0UL,
+            _ => (_completedMask3 & bit) != 0UL
+        };
+    }
+
+    private void SetStageCompleted(int index)
+    {
+        if ((uint)index >= MaxTrackedStageMaskBits)
+            return;
+        var bit = 1UL << (index & 63);
+        switch (index >> 6)
+        {
+            case 0: _completedMask0 |= bit; break;
+            case 1: _completedMask1 |= bit; break;
+            case 2: _completedMask2 |= bit; break;
+            default: _completedMask3 |= bit; break;
+        }
+    }
+
+    private void ClearStageCompleted(int index)
+    {
+        if ((uint)index >= MaxTrackedStageMaskBits)
+            return;
+        var mask = ~(1UL << (index & 63));
+        switch (index >> 6)
+        {
+            case 0: _completedMask0 &= mask; break;
+            case 1: _completedMask1 &= mask; break;
+            case 2: _completedMask2 &= mask; break;
+            default: _completedMask3 &= mask; break;
+        }
+    }
+
+    private void ClearAllCompletedStages()
+    {
+        _completedMask0 = 0UL;
+        _completedMask1 = 0UL;
+        _completedMask2 = 0UL;
+        _completedMask3 = 0UL;
     }
 }

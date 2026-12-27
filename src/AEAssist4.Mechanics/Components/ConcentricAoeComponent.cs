@@ -2,22 +2,34 @@ using System.Numerics;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>同心扩散/收缩环（ConcentricAoeComponent）组件（零堆分配，支持圆→月环1→月环2…序列并向 <c>SubmitFutureHazard</c> 发射后续 1~2 环）。</summary>
+/// <summary>同心扩散/收缩环（ConcentricAoeComponent）组件（零堆分配，支持最多 8 并发序列与任意形状）。</summary>
 public sealed class ConcentricAoeComponent : EncounterComponent
 {
+    /// <summary>最大并发同心序列数。</summary>
+    public const int MaxSequences = 8;
+
     private const int MaxFutureSteps = 2;
     private const float PreSnapshotSec = 0.35f;
 
+    private struct SequenceEntry
+    {
+        public ulong CasterId;
+        public int CurrentIndex;
+        public bool HasAdvanced;
+        public Vector2 CenterXZ;
+        public float FacingRad;
+        public float NextHitSec;
+    }
+
+    private readonly SequenceEntry[] _sequences = new SequenceEntry[MaxSequences];
+    private int _seqCount;
     private readonly uint[] _actionIds;
     private readonly float[] _innerRadii;
     private readonly float[] _outerRadii;
     private readonly float _intervalSec;
     private readonly bool _reverseOrder;
-    private int _currentIndex = -1;
-    private ulong _casterId;
-    private bool _hasAdvanced;
-    private Vector2 _centerXZ;
-    private float _nextHitSec;
+    private readonly HazardShape _shape;
+    private readonly float _param3;
 
     /// <summary>构造同心扩散/收缩环组件。</summary>
     public ConcentricAoeComponent(
@@ -26,7 +38,9 @@ public sealed class ConcentricAoeComponent : EncounterComponent
         float[] innerRadii,
         float[] outerRadii,
         float intervalSec = 2f,
-        bool reverseOrder = false)
+        bool reverseOrder = false,
+        HazardShape shape = HazardShape.Donut,
+        float param3 = 0f)
         : base(module)
     {
         _actionIds = actionIds ?? [];
@@ -34,17 +48,20 @@ public sealed class ConcentricAoeComponent : EncounterComponent
         _outerRadii = outerRadii ?? [];
         _intervalSec = MathF.Max(0.2f, intervalSec);
         _reverseOrder = reverseOrder;
+        _shape = shape;
+        _param3 = MathF.Max(0f, param3);
     }
 
-    /// <summary>当前激活环序号（-1 表示未激活）。</summary>
-    public int CurrentStepIndex => _currentIndex;
+    /// <summary>当前活跃序列数。</summary>
+    public int ActiveSequenceCount => _seqCount;
+    /// <summary>首个活跃环序号（-1 表示未激活）。</summary>
+    public int CurrentStepIndex => _seqCount > 0 ? _sequences[0].CurrentIndex : -1;
 
     /// <inheritdoc />
     public override void Reset()
     {
-        _currentIndex = -1;
-        _casterId = 0UL;
-        _hasAdvanced = false;
+        Array.Clear(_sequences, 0, _seqCount);
+        _seqCount = 0;
     }
 
     /// <inheritdoc />
@@ -62,103 +79,156 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     {
         if (_actionIds.Length == 0 || cast.ActionId != _actionIds[0])
             return;
-        _casterId = caster.EntityId;
-        _hasAdvanced = false;
-        _centerXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-        _currentIndex = _reverseOrder ? _actionIds.Length - 1 : 0;
-        _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+        var center = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        var startIdx = _reverseOrder ? _actionIds.Length - 1 : 0;
+        var hitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+
+        for (var i = 0; i < _seqCount; i++)
+        {
+            if (_sequences[i].CasterId == caster.EntityId && caster.EntityId != 0UL)
+            {
+                _sequences[i] = new SequenceEntry
+                {
+                    CasterId = caster.EntityId,
+                    CurrentIndex = startIdx,
+                    HasAdvanced = false,
+                    CenterXZ = center,
+                    FacingRad = cast.RotationRad,
+                    NextHitSec = hitSec
+                };
+                return;
+            }
+        }
+        if (_seqCount >= MaxSequences)
+            return;
+        _sequences[_seqCount++] = new SequenceEntry
+        {
+            CasterId = caster.EntityId,
+            CurrentIndex = startIdx,
+            HasAdvanced = false,
+            CenterXZ = center,
+            FacingRad = cast.RotationRad,
+            NextHitSec = hitSec
+        };
     }
 
     /// <inheritdoc />
     public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (_currentIndex >= 0
-            && !_hasAdvanced
-            && _actionIds.Length > 0
-            && cast.ActionId == _actionIds[0]
-            && (_casterId == 0UL || caster.EntityId == _casterId))
+        if (_actionIds.Length == 0 || cast.ActionId != _actionIds[0])
+            return;
+        for (var i = _seqCount - 1; i >= 0; i--)
         {
-            _currentIndex = -1;
-            _casterId = 0UL;
+            if (!_sequences[i].HasAdvanced && (_sequences[i].CasterId == 0UL || _sequences[i].CasterId == caster.EntityId))
+                RemoveAt(i);
         }
     }
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (_currentIndex < 0 || _currentIndex >= _actionIds.Length)
-            return;
-        if (cast.ActionId != _actionIds[_currentIndex])
-            return;
-
-        _hasAdvanced = true;
-        _currentIndex += _reverseOrder ? -1 : 1;
-        if (_currentIndex < 0 || _currentIndex >= _actionIds.Length)
+        for (var i = _seqCount - 1; i >= 0; i--)
         {
-            _currentIndex = -1;
-            _casterId = 0UL;
-            _hasAdvanced = false;
+            ref var seq = ref _sequences[i];
+            if (seq.CurrentIndex < 0 || seq.CurrentIndex >= _actionIds.Length)
+                continue;
+            if (cast.ActionId != _actionIds[seq.CurrentIndex])
+                continue;
+            if (_seqCount > 1 && seq.CasterId != 0UL && caster.EntityId != 0UL && seq.CasterId != caster.EntityId)
+                continue;
+
+            seq.HasAdvanced = true;
+            seq.CurrentIndex += _reverseOrder ? -1 : 1;
+            if (seq.CurrentIndex < 0 || seq.CurrentIndex >= _actionIds.Length)
+                RemoveAt(i);
+            else
+                seq.NextHitSec = nowSec + _intervalSec;
+            return;
         }
-        else
-            _nextHitSec = nowSec + _intervalSec;
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_currentIndex >= 0 && world.NowSec > _nextHitSec + (_intervalSec * 2f))
+        for (var i = _seqCount - 1; i >= 0; i--)
         {
-            _currentIndex = -1;
-            _casterId = 0UL;
-            _hasAdvanced = false;
+            if (world.NowSec > _sequences[i].NextHitSec + (_intervalSec * 2f))
+                RemoveAt(i);
         }
     }
 
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (_currentIndex < 0 || _currentIndex >= _outerRadii.Length)
+        if (_seqCount == 0)
             return;
 
         var preSnapshot = MathF.Min(PreSnapshotSec, _intervalSec * 0.5f);
-        if (_nextHitSec > world.NowSec)
-        {
-            var inner = _currentIndex < _innerRadii.Length ? _innerRadii[_currentIndex] : 0f;
-            var outer = _outerRadii[_currentIndex];
-            var actionId = _currentIndex < _actionIds.Length ? _actionIds[_currentIndex] : 0u;
-            var id = actionId != 0u ? actionId : 8400u;
-            var startSec = MathF.Max(world.NowSec, _nextHitSec - preSnapshot);
-            var spec = inner > 0.05f
-                ? HazardSpec.Donut(_centerXZ, inner, outer, startSec, _nextHitSec, id: id, actionId: actionId)
-                : HazardSpec.Circle(_centerXZ, outer, startSec, _nextHitSec, id: id, actionId: actionId);
-            sink.SubmitHazard(in spec);
-        }
-
         var stepDir = _reverseOrder ? -1 : 1;
-        for (var step = 1; step <= MaxFutureSteps; step++)
+
+        for (var s = 0; s < _seqCount; s++)
         {
-            var nextIdx = _currentIndex + (stepDir * step);
-            if (nextIdx < 0 || nextIdx >= _outerRadii.Length || (_actionIds.Length > 0 && nextIdx >= _actionIds.Length))
-                break;
-
-            var hitSec = _nextHitSec + (_intervalSec * step);
-            if (hitSec <= world.NowSec)
+            ref readonly var seq = ref _sequences[s];
+            if (seq.CurrentIndex < 0 || seq.CurrentIndex >= _outerRadii.Length)
                 continue;
 
-            var nextInner = nextIdx < _innerRadii.Length ? _innerRadii[nextIdx] : 0f;
-            var nextOuter = _outerRadii[nextIdx];
-            if (nextOuter <= 0.05f || nextOuter <= nextInner + 0.05f)
-                continue;
+            var seqHash = s == 0 ? 0u : unchecked((uint)seq.CasterId * 2654435761u);
+            if (seq.NextHitSec > world.NowSec)
+            {
+                var inner = seq.CurrentIndex < _innerRadii.Length ? _innerRadii[seq.CurrentIndex] : 0f;
+                var outer = _outerRadii[seq.CurrentIndex];
+                var actionId = seq.CurrentIndex < _actionIds.Length ? _actionIds[seq.CurrentIndex] : 0u;
+                var id = (actionId != 0u ? actionId : 8400u) ^ seqHash;
+                var startSec = MathF.Max(world.NowSec, seq.NextHitSec - preSnapshot);
+                var spec = BuildRingSpec(seq.CenterXZ, seq.FacingRad, inner, outer, startSec, seq.NextHitSec, id, actionId);
+                sink.SubmitHazard(in spec);
+            }
 
-            var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
-            var nextActionId = nextIdx < _actionIds.Length ? _actionIds[nextIdx] : 0u;
-            var nextId = nextActionId != 0u
-                ? nextActionId
-                : unchecked(8400u + (uint)nextIdx);
-            var futureSpec = nextInner > 0.05f
-                ? HazardSpec.Donut(_centerXZ, nextInner, nextOuter, startSec, hitSec, id: nextId, actionId: nextActionId)
-                : HazardSpec.Circle(_centerXZ, nextOuter, startSec, hitSec, id: nextId, actionId: nextActionId);
-            sink.SubmitFutureHazard(in futureSpec);
+            for (var step = 1; step <= MaxFutureSteps; step++)
+            {
+                var nextIdx = seq.CurrentIndex + (stepDir * step);
+                if (nextIdx < 0 || nextIdx >= _outerRadii.Length || (_actionIds.Length > 0 && nextIdx >= _actionIds.Length))
+                    break;
+
+                var hitSec = seq.NextHitSec + (_intervalSec * step);
+                if (hitSec <= world.NowSec)
+                    continue;
+
+                var nextInner = nextIdx < _innerRadii.Length ? _innerRadii[nextIdx] : 0f;
+                var nextOuter = _outerRadii[nextIdx];
+                if (nextOuter <= 0.05f || (_shape is HazardShape.Circle or HazardShape.Donut && nextOuter <= nextInner + 0.05f))
+                    continue;
+
+                var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
+                var nextActionId = nextIdx < _actionIds.Length ? _actionIds[nextIdx] : 0u;
+                var nextId = (nextActionId != 0u ? nextActionId : unchecked(8400u + (uint)nextIdx)) ^ seqHash;
+                var futureSpec = BuildRingSpec(seq.CenterXZ, seq.FacingRad, nextInner, nextOuter, startSec, hitSec, nextId, nextActionId);
+                sink.SubmitFutureHazard(in futureSpec);
+            }
         }
+    }
+
+    private HazardSpec BuildRingSpec(Vector2 center, float facingRad, float inner, float outer, float startSec, float endSec, uint id, uint actionId) =>
+        _shape switch
+        {
+            HazardShape.Rect => HazardSpec.Rect(center, facingRad, outer, inner, startSec, endSec, _param3, id: id, actionId: actionId),
+            HazardShape.Cross => HazardSpec.Cross(center, facingRad, outer, inner, startSec, endSec, id: id, actionId: actionId),
+            HazardShape.Cone => HazardSpec.Cone(center, facingRad, outer, inner, startSec, endSec, id: id, actionId: actionId),
+            HazardShape.DonutSector => new HazardSpec
+            {
+                Id = id, ActionId = actionId, Shape = HazardShape.DonutSector, Certainty = HazardCertainty.DeterministicStatic,
+                OriginXZ = center, FacingRad = facingRad, Param1 = outer, Param2 = inner, Param3 = _param3,
+                TargetPartyMask = PartyBitMask.All8, StartSec = startSec, EndSec = endSec, DangerWeight = 1f
+            },
+            _ => inner > 0.05f
+                ? HazardSpec.Donut(center, inner, outer, startSec, endSec, id: id, actionId: actionId)
+                : HazardSpec.Circle(center, outer, startSec, endSec, id: id, actionId: actionId)
+        };
+
+    private void RemoveAt(int index)
+    {
+        var remaining = _seqCount - index - 1;
+        if (remaining > 0) Array.Copy(_sequences, index + 1, _sequences, index, remaining);
+        _sequences[--_seqCount] = default;
     }
 }

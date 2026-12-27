@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex3titan",
+  "title": "Ex3Titan",
+  "contentId": 64,
+  "patch": "RealmReborn",
+  "schedule": {
+    "lengthMs": 54700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex3Titan (Draft)",
+          "expectedDurationMs": 54700,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 2100,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 11600,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 7400,
+              "actionId": 1467,
+              "name": "Landslide",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 9600,
+              "actionId": 1469,
+              "name": "Action 1469",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 19900,
+              "actionId": 1472,
+              "name": "Geocrush",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 27400,
+              "actionId": 1466,
+              "name": "Knockback",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 34400,
+              "actionId": 1466,
+              "name": "Knockback",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 47500,
+              "actionId": 1467,
+              "name": "Bombs \u0026 Landslide",
+              "castMs": 2200,
+              "impactOffsetMs": 2200,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 49700,
+              "actionId": 1467,
+              "name": "Action 1467",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 49700,
+              "actionId": 1467,
+              "name": "Action 1467",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 49700,
+              "actionId": 1467,
+              "name": "Action 1467",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -28,5 +28,6 @@ public sealed class ThewarringtriadEncounterScript : EcsEncounterModule
         b.SimpleAoe(6027u, HazardShape.Cone, 20.55f, 2.094f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(6031u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(6026u, HazardShape.Rect, 60f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 6032u, statusId: 0u, severity: 3, hintCode: "mitigation");
     }
 }

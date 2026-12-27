@@ -15,6 +15,8 @@
 - `DutyCycleOrchestrator.cs` — 亲信/剧情辅助器/常规排本外层进退本状态机（`IDutyCyclePort`）。
 - `PrepAndRecoveryPlanner.cs` — 装备推荐/修理/精炼/消耗品战备状态机（`IDutyPrepPort`，须经 `IsRepairConfirmed` / `IsMateriaExtractionConfirmed` 真实确认）。
 - `StuckWatchdog.cs` — 确定性三段式防卡死看门狗（3s 微偏 → 7s 重算 → 默认 180s 中止，零墙钟依赖）。
+- `QuestBattleDataCatalog.cs` / `QuestBattleRuntimeAdapter.cs` — 读取 `data/duties/quest-battles/`（119 流程 / 137 交互物 / 187 Roleplay AID / 20 SID）并提供单人任务战运行时适配。
+- `DeepDungeonFloorCatalog.cs` / `DeepDungeonFloorPathfinder.cs` — 读取 `data/duties/deepdungeon/`（90 小怪读条、14,176 陷阱与 8 显形 OID、40 floorsets / 3,920 陷阱圈条目）并提供深宫楼层寻路。
 
 ## 约束与验证
 

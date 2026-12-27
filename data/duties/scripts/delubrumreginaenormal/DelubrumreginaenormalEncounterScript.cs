@@ -124,7 +124,55 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
-        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(0f, 278f), 30f, 0f, [ArenaCutout.Rect(new Vector2(0f, 248f), 7.5f, 0.75f), ArenaCutout.Rect(new Vector2(0f, 307.85f), 7.5f, 0.75f)]);
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.FromComplexPolygon(BuildTrinitySeekerArena());
+
+        private static ComplexPolygonArena BuildTrinitySeekerArena()
+        {
+            var center = new Vector2(0f, 278f);
+            var outer = BuildCircleRing(center, 30f, 48);
+            var holes = new Vector2[6][];
+            const float degToRad = MathF.PI / 180f;
+            for (var i = 0; i < 4; i++)
+                holes[i] = BuildDonutSegmentRing(center, 19.2f, 21.107f, (45f + (90f * i)) * degToRad, 22.5f * degToRad, 6);
+            holes[4] = BuildRectRing(new Vector2(0f, 248f), 7.5f, 0.75f);
+            holes[5] = BuildRectRing(new Vector2(0f, 307.85f), 7.5f, 0.75f);
+            return ComplexPolygonArena.Create([outer], holes);
+        }
+
+        private static Vector2[] BuildCircleRing(Vector2 center, float radius, int sides)
+        {
+            var ring = new Vector2[sides];
+            var step = (MathF.PI * 2f) / sides;
+            for (var i = 0; i < sides; i++)
+            {
+                var (sin, cos) = MathF.SinCos(i * step);
+                ring[i] = new Vector2(center.X + (radius * sin), center.Y + (radius * cos));
+            }
+            return ring;
+        }
+
+        private static Vector2[] BuildDonutSegmentRing(Vector2 center, float innerR, float outerR, float centerDirRad, float halfAngleRad, int edges)
+        {
+            var ring = new Vector2[(2 * edges) + 2];
+            var inc = (2f * halfAngleRad) / edges;
+            var start = centerDirRad - halfAngleRad;
+            var idxInner = (2 * edges) + 1;
+            for (var i = 0; i <= edges; i++)
+            {
+                var (sin, cos) = MathF.SinCos(start + (i * inc));
+                ring[i] = new Vector2(center.X + (outerR * sin), center.Y + (outerR * cos));
+                ring[idxInner - i] = new Vector2(center.X + (innerR * sin), center.Y + (innerR * cos));
+            }
+            return ring;
+        }
+
+        private static Vector2[] BuildRectRing(Vector2 center, float halfW, float halfL) =>
+        [
+            new Vector2(center.X - halfW, center.Y - halfL),
+            new Vector2(center.X + halfW, center.Y - halfL),
+            new Vector2(center.X + halfW, center.Y + halfL),
+            new Vector2(center.X - halfW, center.Y + halfL)
+        ];
 
         public DRN1TrinitySeekerModule()
             : base(BmrArena)

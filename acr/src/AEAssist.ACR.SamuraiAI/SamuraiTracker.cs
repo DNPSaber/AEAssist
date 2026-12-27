@@ -40,6 +40,7 @@ internal sealed class SamuraiTracker
     private ulong _lastRuntimeSessionId;
     private long _lastSampledAtMs = long.MinValue;
     private long _lastWindowEndMs;
+    private int _lastHistoryCount = -1;
     private bool _lastIsCasting;
     private uint _lastCastActionId;
     private bool _inCombat;
@@ -50,6 +51,7 @@ internal sealed class SamuraiTracker
     private long _lastOwnBurstIntervalMs;
     private bool _lastOwnBurstActive;
     private long _lastCastCancelledAtMs = long.MinValue;
+    private long _lastObservedCancelledHistoryAtMs = long.MinValue;
 
     private uint _castingActionId;
     private long _castingStartedAtMs;
@@ -76,6 +78,7 @@ internal sealed class SamuraiTracker
         _lastRuntimeSessionId = 0;
         _lastSampledAtMs = long.MinValue;
         _lastWindowEndMs = 0;
+        _lastHistoryCount = -1;
         _lastIsCasting = false;
         _lastCastActionId = 0;
         _inCombat = false;
@@ -86,6 +89,7 @@ internal sealed class SamuraiTracker
         _lastOwnBurstIntervalMs = 0;
         _lastOwnBurstActive = false;
         _lastCastCancelledAtMs = long.MinValue;
+        _lastObservedCancelledHistoryAtMs = long.MinValue;
         ClearCasting();
         ClearPostCast();
     }
@@ -105,11 +109,13 @@ internal sealed class SamuraiTracker
 
         var isCastingNow = frame.Player.IsCasting == true;
         var castActionNow = frame.Player.CastActionId ?? 0;
+        var historyCountNow = frame.ExecutionHistory.Entries.Length;
         if (_hasObservedFrame
             && _lastTerritoryId == frame.Header.TerritoryId
             && _lastRuntimeSessionId == frame.Header.RuntimeSessionId
             && _lastSampledAtMs == frame.Header.SampledAtMs
             && _lastWindowEndMs == frame.Events.WindowEndMs
+            && _lastHistoryCount == historyCountNow
             && _lastIsCasting == isCastingNow
             && _lastCastActionId == castActionNow)
         {
@@ -121,6 +127,7 @@ internal sealed class SamuraiTracker
         _lastRuntimeSessionId = frame.Header.RuntimeSessionId;
         _lastSampledAtMs = frame.Header.SampledAtMs;
         _lastWindowEndMs = frame.Events.WindowEndMs;
+        _lastHistoryCount = historyCountNow;
         _lastIsCasting = isCastingNow;
         _lastCastActionId = castActionNow;
 
@@ -156,6 +163,7 @@ internal sealed class SamuraiTracker
         if (!inCombat || frame.Player.IsDead == true)
         {
             _lastCastCancelledAtMs = long.MinValue;
+            _lastObservedCancelledHistoryAtMs = long.MinValue;
             ClearCasting();
             ClearPostCast();
             return;
@@ -188,9 +196,15 @@ internal sealed class SamuraiTracker
         var gauge = frame.JobGauge?.Samurai ?? default;
         var historyCancelled = (_castingActionId != 0 && IsHistoryTerminallyFailed(frame, _castingActionId, _castingStartedAtMs))
             || (_postCastActionId != 0 && IsHistoryTerminallyFailed(frame, _postCastActionId, _postCastCompletedAtMs - 2_000));
-        if (sawCastCancelled || historyCancelled)
+        var immediateCancelledAtMs = TryFindNewCancelledCastHistory(frame, _lastObservedCancelledHistoryAtMs);
+        if (immediateCancelledAtMs != long.MinValue)
+            _lastObservedCancelledHistoryAtMs = immediateCancelledAtMs;
+
+        if (sawCastCancelled || historyCancelled || immediateCancelledAtMs != long.MinValue)
         {
-            _lastCastCancelledAtMs = frame.Header.SampledAtMs;
+            _lastCastCancelledAtMs = sawCastCancelled || historyCancelled
+                ? frame.Header.SampledAtMs
+                : (immediateCancelledAtMs > 0 ? immediateCancelledAtMs : frame.Header.SampledAtMs);
             ClearCasting();
             ClearPostCast();
             return;
@@ -397,6 +411,25 @@ internal sealed class SamuraiTracker
         }
 
         return false;
+    }
+
+    private static long TryFindNewCancelledCastHistory(ICombatFrame frame, long lastObservedCancelledAtMs)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return long.MinValue;
+
+        var sinceMs = frame.Header.SampledAtMs - CastCancelGraceMs;
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs || entry.OccurredAtMs <= lastObservedCancelledAtMs)
+                continue;
+            if (entry.State == ExecutionHistoryState.Cancelled && IsCastIaijutsuOrOgi(entry.ActualId))
+                return entry.OccurredAtMs;
+        }
+
+        return long.MinValue;
     }
 
     private static bool IsCastIaijutsuOrOgi(uint actionId) =>

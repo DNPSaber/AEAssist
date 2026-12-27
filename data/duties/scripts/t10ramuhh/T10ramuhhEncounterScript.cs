@@ -29,7 +29,6 @@ public sealed class T10ramuhhEncounterScript : EcsEncounterModule
         b.SimpleAoe(2282u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2277u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2275u, HazardShape.Circle, 7.2f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(2274u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 2279u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -42,5 +41,6 @@ public sealed class T10ramuhhEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 21u, 5f, durationSec: 4.1f, clearActionId: 2278u));
+        ActivatePersistentComponent(new CleaveComponent(this, 2274u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
     }
 }

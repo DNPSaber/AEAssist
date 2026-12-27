@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ftb2deadstars",
+  "title": "FTB2DeadStars",
+  "contentId": 1018,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "FTB2DeadStars (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4800,
+              "actionId": 42437,
+              "name": "Action 42437",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

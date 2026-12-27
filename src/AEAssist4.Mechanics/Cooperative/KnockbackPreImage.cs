@@ -71,6 +71,18 @@ public readonly struct KnockbackPreImage
     public float EndSec { get; init; }
     /// <summary>是否可被防击退技能免疫。</summary>
     public bool CanBePreventedByAntiKnockback { get; init; }
+    /// <summary>碰场地边缘是否停下（不掉崖出界）。</summary>
+    public bool StopAtWall { get; init; }
+    /// <summary>穿过安全墙或边界后是否立即终止位移。</summary>
+    public bool StopAfterWall { get; init; }
+    /// <summary>最小击退距离（雅尔姆）。</summary>
+    public float MinDistanceYalms { get; init; }
+    /// <summary>安全墙阻挡线段缓冲（最多 8 条）。</summary>
+    public SafeWallSegmentBuffer8 SafeWalls { get; init; }
+    /// <summary>有效安全墙线段数量（0..8）。</summary>
+    public byte SafeWallCount { get; init; }
+    /// <summary>可选作用范围限制形状（仅在此形状内受击退影响）。</summary>
+    public HazardSpec? ScopeShape { get; init; }
 
     /// <summary>创建定向击退解析逆像描述。</summary>
     public static KnockbackPreImage CreateDirectional(Vector2 pushDirection, float distanceYalms, float impactSec,
@@ -178,6 +190,15 @@ public readonly struct KnockbackPreImage
             return KnockbackLandingSafety.AmbiguousOrigin;
         }
 
+        if (preImage.ScopeShape is { } scope && scope.ToPrimitive().SignedDistance(originPlayerPos) > 0f)
+        {
+            predictedLanding = originPlayerPos;
+            clampedLanding = arena.IsUnbounded
+                ? originPlayerPos
+                : arena.ClampInside(originPlayerPos, applyPlayerInset: true);
+            return KnockbackLandingSafety.Safe;
+        }
+
         if (preImage.Kind == KnockbackKind.RadialFromOrigin
             && preImage.DistanceYalms > 0f
             && Vector2.DistanceSquared(originPlayerPos, preImage.OriginOrPushDirection)
@@ -190,18 +211,53 @@ public readonly struct KnockbackPreImage
             return KnockbackLandingSafety.AmbiguousOrigin;
         }
 
-        predictedLanding = preImage.ComputeLandingPoint(originPlayerPos);
-        if (!float.IsFinite(predictedLanding.X) || !float.IsFinite(predictedLanding.Y))
+        var rawLanding = preImage.ComputeLandingPoint(originPlayerPos);
+        if (!float.IsFinite(rawLanding.X) || !float.IsFinite(rawLanding.Y))
         {
-            clampedLanding = predictedLanding;
+            predictedLanding = rawLanding;
+            clampedLanding = rawLanding;
             return KnockbackLandingSafety.AmbiguousOrigin;
         }
 
+        var moveVec = rawLanding - originPlayerPos;
+        var moveDist = moveVec.Length();
+        var clampedBySafeWall = false;
+        var clampedByArenaWall = false;
+
+        if (moveDist > 1e-5f)
+        {
+            var moveDir = moveVec / moveDist;
+            if (preImage.SafeWallCount > 0 && TryRaycastSafeWalls(originPlayerPos, moveDir, moveDist, in preImage, out var wallHitDist))
+            {
+                var stopDist = preImage.StopAfterWall
+                    ? MathF.Min(moveDist, wallHitDist)
+                    : MathF.Max(0f, wallHitDist - MathF.Min(ArenaBounds.DefaultPlayerEdgeInsetYalms, wallHitDist));
+                rawLanding = originPlayerPos + (moveDir * stopDist);
+                moveDist = stopDist;
+                clampedBySafeWall = true;
+            }
+
+            if ((preImage.StopAtWall || preImage.StopAfterWall) && !arena.IsUnbounded && moveDist > 1e-5f)
+            {
+                if (arena.TryRaycastExit(originPlayerPos, moveDir, moveDist, out var exitDist, out var exitPt, applyPlayerInset: true))
+                {
+                    rawLanding = exitPt;
+                    clampedByArenaWall = true;
+                }
+                else if (arena.SignedDistanceInside(rawLanding, applyPlayerInset: true) < 0f)
+                {
+                    rawLanding = arena.ClampInside(rawLanding, applyPlayerInset: true);
+                    clampedByArenaWall = true;
+                }
+            }
+        }
+
+        predictedLanding = rawLanding;
         clampedLanding = arena.IsUnbounded
             ? predictedLanding
             : arena.ClampInside(predictedLanding, applyPlayerInset: true);
 
-        if (!arena.IsUnbounded)
+        if (!arena.IsUnbounded && !clampedByArenaWall && !(clampedBySafeWall && arena.SignedDistanceInside(predictedLanding, applyPlayerInset: true) >= 0f))
         {
             var arenaSdf = arena.SignedDistanceInside(predictedLanding, applyPlayerInset: true);
             if (!float.IsFinite(arenaSdf) || arenaSdf < 0f)
@@ -252,23 +308,95 @@ public readonly struct KnockbackPreImage
         CanBePreventedByAntiKnockback && hasObservedImmunityBuff &&
         observedImmunityRemainingSec >= MathF.Max(0f, ImpactSec - nowSec);
 
-    /// <summary>计算击退或径向吸引精确落点（负距离径向吸引最多拉至源点，不会反向穿出）。</summary>
+    /// <summary>计算击退或径向吸引精确落点（负距离径向吸引最多拉至源点，不会反向穿出；遵循 <see cref="MinDistanceYalms"/> 与 <see cref="SafeWalls"/>）。</summary>
     public Vector2 ComputeLandingPoint(Vector2 launchPoint)
     {
+        if (ScopeShape is { } scope && scope.ToPrimitive().SignedDistance(launchPoint) > 0f)
+            return launchPoint;
+
+        var effDist = DistanceYalms >= 0f
+            ? MathF.Max(DistanceYalms, MinDistanceYalms)
+            : DistanceYalms;
+
+        Vector2 raw;
         if (Kind == KnockbackKind.Directional)
-            return launchPoint + (OriginOrPushDirection * DistanceYalms);
-        if (Kind == KnockbackKind.SplitLeftRight)
-            return launchPoint + (ResolveSplitLeftRightDirection(OriginOrPushDirection, ReferenceFacingRad, launchPoint) * DistanceYalms);
-        var delta = launchPoint - OriginOrPushDirection;
-        var len = delta.Length();
-        if (DistanceYalms < 0f)
+            raw = launchPoint + (OriginOrPushDirection * effDist);
+        else if (Kind == KnockbackKind.SplitLeftRight)
+            raw = launchPoint + (ResolveSplitLeftRightDirection(OriginOrPushDirection, ReferenceFacingRad, launchPoint) * effDist);
+        else
         {
-            var pullDist = -DistanceYalms;
-            return len <= pullDist || len < 1e-6f
-                ? OriginOrPushDirection
-                : launchPoint - ((delta / len) * pullDist);
+            var delta = launchPoint - OriginOrPushDirection;
+            var len = delta.Length();
+            if (effDist < 0f)
+            {
+                var pullDist = -effDist;
+                raw = len <= pullDist || len < 1e-6f
+                    ? OriginOrPushDirection
+                    : launchPoint - ((delta / len) * pullDist);
+            }
+            else
+            {
+                raw = launchPoint + ((len > 1e-6f ? delta / len : new Vector2(0f, 1f)) * effDist);
+            }
         }
-        return launchPoint + ((len > 1e-6f ? delta / len : new Vector2(0f, 1f)) * DistanceYalms);
+
+        if (SafeWallCount > 0)
+        {
+            var move = raw - launchPoint;
+            var dist = move.Length();
+            if (dist > 1e-5f)
+            {
+                var dir = move / dist;
+                if (TryRaycastSafeWalls(launchPoint, dir, dist, in this, out var hitDist))
+                {
+                    var stopDist = StopAfterWall
+                        ? MathF.Min(dist, hitDist)
+                        : MathF.Max(0f, hitDist - MathF.Min(ArenaBounds.DefaultPlayerEdgeInsetYalms, hitDist));
+                    return launchPoint + (dir * stopDist);
+                }
+            }
+        }
+
+        return raw;
+    }
+
+    /// <summary>尝试与安全墙线段缓冲求最近正向交点距离（零堆分配）。</summary>
+    public static bool TryRaycastSafeWalls(
+        Vector2 origin,
+        Vector2 dirUnit,
+        float maxDistance,
+        in KnockbackPreImage preImage,
+        out float hitDistance)
+    {
+        hitDistance = 0f;
+        var count = Math.Min(preImage.SafeWallCount, (byte)8);
+        if (count == 0 || maxDistance <= 0f)
+            return false;
+
+        var walls = preImage.SafeWalls;
+        var hasHit = false;
+        var bestT = maxDistance;
+        for (var i = 0; i < count; i++)
+        {
+            var w = walls[i];
+            var ab = w.B - w.A;
+            var denom = (dirUnit.X * ab.Y) - (dirUnit.Y * ab.X);
+            if (MathF.Abs(denom) < 1e-7f)
+                continue;
+
+            var oa = w.A - origin;
+            var t = ((oa.X * ab.Y) - (oa.Y * ab.X)) / denom;
+            var u = ((oa.X * dirUnit.Y) - (oa.Y * dirUnit.X)) / denom;
+            if (t >= 0f && t <= bestT && u >= -1e-4f && u <= 1f + 1e-4f)
+            {
+                bestT = t;
+                hasHit = true;
+            }
+        }
+
+        if (hasHit)
+            hitDistance = bestT;
+        return hasHit;
     }
 
     /// <summary>计算起跳点相对逆像安全域的有符号距离。</summary>

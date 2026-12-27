@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.Deepdungeon601;
 
 /// <summary>
-/// Generated from BossModReborn CFC 212 for duty 'deepdungeon_601' (Territory 601).
+/// Generated ECS encounter script from BossModReborn CFC 212 for duty 'deepdungeon_601' (Territory 601).
 /// </summary>
 public sealed class Deepdungeon601EncounterScript : EcsEncounterModule
 {
@@ -16,21 +16,21 @@ public sealed class Deepdungeon601EncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Deepdungeon601EncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(-300f, -236.05f), 23.6f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
 
-    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
-
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-300f, -236.05f), 23.6f));
+        // Source: Heavensward/DeepDungeon/DD140AhPuch.cs
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
+        b.Oid(0x181Bu, 10, isBoss: true);
         b.SimpleAoe(7143u, HazardShape.Rect, 53.8f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(7142u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(7146u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 7144u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 7145u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 7144u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 7145u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
     protected override void OnInitializeComponents()
@@ -41,8 +41,7 @@ public sealed class Deepdungeon601EncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        // Source: Heavensward/DeepDungeon/DD140AhPuch.cs
-        ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 0u, inverted: true));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1906u], priority: 10));
     }
 }

@@ -23,6 +23,14 @@ public sealed class EncounterWorldTracker
         public ulong EntityId;
         public uint LastSeenGeneration;
         public EncounterActor Actor;
+        public bool HasDispatchedCast;
+        public uint DispatchedCastActionId;
+    }
+
+    private struct DispatchedCastKey
+    {
+        public ulong EntityId;
+        public uint ActionId;
     }
 
     private struct TrackedStatusSlot
@@ -43,16 +51,22 @@ public sealed class EncounterWorldTracker
     private readonly TrackedSlot[] _tracked = new TrackedSlot[MaxTrackedEntities];
     private readonly TrackedStatusSlot[] _trackedStatuses = new TrackedStatusSlot[MaxStatuses];
     private readonly DispatchedStatusKey[] _dispatchedStatusGains = new DispatchedStatusKey[64];
+    private readonly DispatchedCastKey[] _dispatchedCastEvents = new DispatchedCastKey[64];
+    private readonly int[] _pendingCastSynthesisIndices = new int[64];
     private readonly EncounterActor[] _actorsScratch = new EncounterActor[MaxTrackedEntities];
     private readonly EncounterActor[] _partyScratch = new EncounterActor[MaxPartyMembers];
     private readonly EncounterStatus[] _statusesScratch = new EncounterStatus[MaxStatuses];
     private readonly EncounterRunState _fallbackRunState = new();
     private readonly PartyPositionResolver _partyPositionResolver;
+    private LiveWaymarkBuffer8 _liveWaymarks;
+    private TargetSignBuffer17 _targetSigns;
 
     private PartyRosterSnapshot _lastPartyRoster;
     private int _trackedCount;
     private int _trackedStatusCount;
     private int _dispatchedStatusGainCount;
+    private int _dispatchedCastEventCount;
+    private int _pendingCastSynthesisCount;
     private int _lastActorCount;
     private int _lastPartyCount;
     private int _lastStatusCount;
@@ -82,6 +96,43 @@ public sealed class EncounterWorldTracker
     public ReadOnlySpan<EncounterActor> LastActors => _actorsScratch.AsSpan(0, _lastActorCount);
     /// <summary>最近一帧小队成员切片。</summary>
     public ReadOnlySpan<EncounterActor> LastParty => _partyScratch.AsSpan(0, _lastPartyCount);
+    /// <summary>当前缓存的 8 槽场地实时标点快照（零堆分配）。</summary>
+    public LiveWaymarkBuffer8 LiveWaymarks => _liveWaymarks;
+    /// <summary>当前缓存的 17 槽目标头顶标记快照（零堆分配）。</summary>
+    public TargetSignBuffer17 TargetSigns => _targetSigns;
+
+    /// <summary>设置指定槽位（0..7）的实时场地标点。</summary>
+    public void SetWaymark(int slot, Vector3 positionYalms, bool isActive = true)
+    {
+        if ((uint)slot >= EncounterWorldView.WaymarkSlotCount)
+            return;
+        _liveWaymarks[slot] = new LiveWaymarkEntry { PositionYalms = positionYalms, IsActive = isActive };
+    }
+
+    /// <summary>清除指定槽位（0..7）的实时场地标点。</summary>
+    public void ClearWaymark(int slot)
+    {
+        if ((uint)slot >= EncounterWorldView.WaymarkSlotCount)
+            return;
+        _liveWaymarks[slot] = default;
+    }
+
+    /// <summary>清空全部 8 槽场地实时标点。</summary>
+    public void ClearWaymarks() => _liveWaymarks = default;
+
+    /// <summary>设置指定目标头顶标记槽位（0..16）当前绑定的对象 ID。</summary>
+    public void SetTargetSign(int signIndex, ulong objectId)
+    {
+        if ((uint)signIndex >= EncounterWorldView.TargetSignSlotCount)
+            return;
+        _targetSigns[signIndex] = objectId;
+    }
+
+    /// <summary>清除指定目标头顶标记槽位（0..16）。</summary>
+    public void ClearTargetSign(int signIndex) => SetTargetSign(signIndex, 0UL);
+
+    /// <summary>清空全部 17 槽目标头顶标记。</summary>
+    public void ClearTargetSigns() => _targetSigns = default;
 
     /// <summary>清空全部追踪表、时间基准与缓冲。</summary>
     public void Reset()
@@ -91,6 +142,8 @@ public sealed class EncounterWorldTracker
         Array.Clear(_trackedStatuses, 0, _trackedStatusCount);
         _trackedStatusCount = 0;
         _dispatchedStatusGainCount = 0;
+        _dispatchedCastEventCount = 0;
+        _pendingCastSynthesisCount = 0;
         _lastActorCount = 0;
         _lastPartyCount = 0;
         _lastStatusCount = 0;
@@ -101,6 +154,8 @@ public sealed class EncounterWorldTracker
         _hasLastFrame = false;
         LastStatusOverflowed = false;
         _lastPartyRoster = default;
+        _liveWaymarks = default;
+        _targetSigns = default;
         _fallbackRunState.ResetRun();
     }
 
@@ -153,6 +208,8 @@ public sealed class EncounterWorldTracker
         var hasPrimaryBoss = false;
         var primaryBossScore = 0;
         EncounterActor primaryBoss = default;
+        _dispatchedCastEventCount = 0;
+        _pendingCastSynthesisCount = 0;
 
         for (var i = 0; i < entities.Length && actorCount < MaxTrackedEntities; i++)
         {
@@ -162,6 +219,7 @@ public sealed class EncounterWorldTracker
 
             ResolvePartyMeta(entity.ObjectId, partyCount, out var pSlot, out var pPos, out var isBuddy);
             var actor = new EncounterActor(in entity, partySlot: pSlot, partyPosition: pPos, isNpcBuddy: isBuddy);
+            var actorIndex = actorCount;
             _actorsScratch[actorCount++] = actor;
 
             var bossScore = 0;
@@ -180,7 +238,7 @@ public sealed class EncounterWorldTracker
             }
 
             if (actor.EntityId is not 0UL and not 0xE0000000UL)
-                DiffAndTrackEntity(in actor, activeModule, nowSec);
+                DiffAndTrackEntity(in actor, actorIndex, activeModule, nowSec);
         }
         _lastActorCount = actorCount;
 
@@ -192,6 +250,8 @@ public sealed class EncounterWorldTracker
             var eventsSpan = frame.Events.Events.Span;
             for (var i = 0; i < eventsSpan.Length; i++)
                 DispatchCombatEvent(in eventsSpan[i], activeModule, in playerActor, actorCount, partyCount, statusCount, nowSec);
+
+            SynthesizePendingMidCasts(activeModule, nowSec);
         }
 
         // 检测已存在状态的原位 ExtraParam 变更（如海德林 2273 在 0x1B5/0x1B4 间切换，上游仅按 byte 叠层递增发 StatusApplied 会漏报）。
@@ -212,7 +272,9 @@ public sealed class EncounterWorldTracker
             Actors = _actorsScratch.AsSpan(0, actorCount),
             Statuses = _statusesScratch.AsSpan(0, statusCount),
             Arena = activeModule?.CurrentBounds ?? ArenaBoundsSpec.Unbounded(),
-            RunState = activeModule?.RunState ?? _fallbackRunState
+            RunState = activeModule?.RunState ?? _fallbackRunState,
+            FieldWaymarks = _liveWaymarks,
+            TargetSigns = _targetSigns
         };
     }
 
@@ -279,13 +341,35 @@ public sealed class EncounterWorldTracker
         isNpcBuddy = false;
     }
 
-    private void DiffAndTrackEntity(in EncounterActor actor, EncounterModule? activeModule, float nowSec)
+    private void DiffAndTrackEntity(in EncounterActor actor, int actorIndex, EncounterModule? activeModule, float nowSec)
     {
+        // 仅对已实际进入读条进度（CastTotalSec 未提供，或 CastRemainingSec 已低于 CastTotalSec）的实体补发 CastStarted，
+        // 避免将尚未推进的静态预置快照误判为迟入场读条。
+        var isAlreadyMidCast = actor.CastTotalSec <= 0f || actor.CastRemainingSec < actor.CastTotalSec - 0.01f;
+        var isMidCast = !actor.IsPlayer
+            && actor.Category != CombatEntityCategory.PartyMember
+            && actor.IsCasting
+            && actor.CastActionId != 0u
+            && actor.CastRemainingSec > 0.05f
+            && isAlreadyMidCast;
+
         var idx = FindTrackedIndex(actor.EntityId);
         if (idx < 0)
         {
+            var dispatchMidCast = activeModule is not null && isMidCast;
             if (_trackedCount < MaxTrackedEntities)
-                _tracked[_trackedCount++] = new TrackedSlot { EntityId = actor.EntityId, LastSeenGeneration = _generation, Actor = actor };
+            {
+                _tracked[_trackedCount++] = new TrackedSlot
+                {
+                    EntityId = actor.EntityId,
+                    LastSeenGeneration = _generation,
+                    Actor = actor,
+                    HasDispatchedCast = dispatchMidCast,
+                    DispatchedCastActionId = dispatchMidCast ? actor.CastActionId : 0u
+                };
+            }
+            if (dispatchMidCast && _pendingCastSynthesisCount < _pendingCastSynthesisIndices.Length)
+                _pendingCastSynthesisIndices[_pendingCastSynthesisCount++] = actorIndex;
             activeModule?.DispatchActorCreated(in actor, nowSec);
             return;
         }
@@ -296,6 +380,22 @@ public sealed class EncounterWorldTracker
         slot.Actor = actor;
         if (activeModule is null)
             return;
+
+        if (isMidCast)
+        {
+            if (!slot.HasDispatchedCast || slot.DispatchedCastActionId != actor.CastActionId)
+            {
+                slot.HasDispatchedCast = true;
+                slot.DispatchedCastActionId = actor.CastActionId;
+                if (_pendingCastSynthesisCount < _pendingCastSynthesisIndices.Length)
+                    _pendingCastSynthesisIndices[_pendingCastSynthesisCount++] = actorIndex;
+            }
+        }
+        else if (prev.IsCasting && (!actor.IsCasting || actor.CastActionId == 0u))
+        {
+            slot.HasDispatchedCast = false;
+            slot.DispatchedCastActionId = 0u;
+        }
 
         if (!prev.IsDead && actor.IsDead) activeModule.DispatchActorDeath(in actor, nowSec);
         if (!prev.IsTargetable && actor.IsTargetable) activeModule.DispatchActorTargetable(in actor, nowSec);
@@ -336,6 +436,8 @@ public sealed class EncounterWorldTracker
             {
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
                 var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: false);
+                RecordDispatchedCastEvent(ev.ActorObjectId, ev.ActionId);
+                MarkTrackedCastDispatched(ev.ActorObjectId, ev.ActionId);
                 module.DispatchCastStarted(in caster, in cast, evSec);
                 break;
             }
@@ -343,6 +445,8 @@ public sealed class EncounterWorldTracker
             {
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
                 var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: true);
+                RecordDispatchedCastEvent(ev.ActorObjectId, ev.ActionId);
+                ClearTrackedCastDispatched(ev.ActorObjectId, ev.ActionId);
                 module.DispatchCastFinished(in caster, in cast, evSec);
                 break;
             }
@@ -350,6 +454,8 @@ public sealed class EncounterWorldTracker
             {
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
                 var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: true);
+                RecordDispatchedCastEvent(ev.ActorObjectId, ev.ActionId);
+                ClearTrackedCastDispatched(ev.ActorObjectId, ev.ActionId);
                 module.DispatchCastCancelled(in caster, in cast, evSec);
                 break;
             }
@@ -661,6 +767,83 @@ public sealed class EncounterWorldTracker
             }
         }
         return false;
+    }
+
+    private void SynthesizePendingMidCasts(EncounterModule activeModule, float nowSec)
+    {
+        for (var i = 0; i < _pendingCastSynthesisCount; i++)
+        {
+            ref readonly var actor = ref _actorsScratch[_pendingCastSynthesisIndices[i]];
+            if (WasCastEventDispatched(actor.EntityId, actor.CastActionId))
+                continue;
+
+            RecordDispatchedCastEvent(actor.EntityId, actor.CastActionId);
+            var cast = new ActorCastInfo
+            {
+                ActionId = actor.CastActionId,
+                TargetEntityId = actor.CastTargetId,
+                LocationXZ = actor.HasCastLocation ? actor.CastLocationXZ : actor.PosXZ,
+                HasLocation = actor.HasCastLocation,
+                RotationRad = actor.CastRotationRad,
+                StartSec = nowSec,
+                EndSec = nowSec + actor.CastRemainingSec,
+                IsInterruptible = actor.IsCastInterruptible
+            };
+            activeModule.DispatchCastStarted(in actor, in cast, nowSec);
+        }
+    }
+
+    private void RecordDispatchedCastEvent(ulong entityId, uint actionId)
+    {
+        if (entityId == 0UL || actionId == 0u)
+            return;
+        for (var i = 0; i < _dispatchedCastEventCount; i++)
+        {
+            if (_dispatchedCastEvents[i].EntityId == entityId && _dispatchedCastEvents[i].ActionId == actionId)
+                return;
+        }
+        if (_dispatchedCastEventCount < _dispatchedCastEvents.Length)
+        {
+            _dispatchedCastEvents[_dispatchedCastEventCount++] = new DispatchedCastKey
+            {
+                EntityId = entityId,
+                ActionId = actionId
+            };
+        }
+    }
+
+    private bool WasCastEventDispatched(ulong entityId, uint actionId)
+    {
+        for (var i = 0; i < _dispatchedCastEventCount; i++)
+        {
+            if (_dispatchedCastEvents[i].EntityId == entityId && _dispatchedCastEvents[i].ActionId == actionId)
+                return true;
+        }
+        return false;
+    }
+
+    private void MarkTrackedCastDispatched(ulong entityId, uint actionId)
+    {
+        if (entityId == 0UL || actionId == 0u)
+            return;
+        var idx = FindTrackedIndex(entityId);
+        if (idx >= 0)
+        {
+            _tracked[idx].HasDispatchedCast = true;
+            _tracked[idx].DispatchedCastActionId = actionId;
+        }
+    }
+
+    private void ClearTrackedCastDispatched(ulong entityId, uint actionId)
+    {
+        if (entityId == 0UL)
+            return;
+        var idx = FindTrackedIndex(entityId);
+        if (idx >= 0 && (actionId == 0u || _tracked[idx].DispatchedCastActionId == actionId))
+        {
+            _tracked[idx].HasDispatchedCast = false;
+            _tracked[idx].DispatchedCastActionId = 0u;
+        }
     }
 
     private static PartyPosition InferPartyPosition(JobRole role, ref int tankSeen, ref int healerSeen, ref int meleeSeen) =>

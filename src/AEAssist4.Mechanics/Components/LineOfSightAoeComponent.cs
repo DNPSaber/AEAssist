@@ -9,6 +9,7 @@ namespace AEAssist4.Mechanics;
 public sealed class LineOfSightAoeComponent : EncounterComponent
 {
     private readonly uint[] _blockerDataIds;
+    private readonly LineOfSightSegmentBlocker[] _segmentBlockers;
     private readonly byte? _excludeAnimState1;
     private readonly byte? _excludeAnimState2;
     private readonly byte? _excludeEventState;
@@ -45,12 +46,14 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         byte? gateMapEffectIndex = null,
         uint? gateMapEffectState = null,
         float defaultDurationSec = 7f,
-        float dangerWeight = 6f)
+        float dangerWeight = 6f,
+        LineOfSightSegmentBlocker[]? segmentBlockers = null)
         : base(module)
     {
         ActionId = actionId;
         MaxRangeYalms = MathF.Max(1f, maxRangeYalms);
         _blockerDataIds = blockerDataIds ?? [];
+        _segmentBlockers = segmentBlockers ?? [];
         _mode = mode;
         _halfWidthYalms = halfWidthYalms;
         _safeInsideHitbox = safeInsideHitbox;
@@ -151,6 +154,8 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
 
         var blockers = default(LineOfSightBlockerBuffer16);
         byte blockerCount = 0;
+        var segBlockers = default(LineOfSightSegmentBlockerBuffer8);
+        byte segBlockerCount = 0;
 
         if (_mapEffectGateOpen)
         {
@@ -165,6 +170,10 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
 
                 blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
             }
+
+            var segLimit = Math.Min(_segmentBlockers.Length, LineOfSightShelterSpec.MaxSegmentBlockers);
+            for (var i = 0; i < segLimit; i++)
+                segBlockers[segBlockerCount++] = _segmentBlockers[i];
         }
 
         var spec = new LineOfSightShelterSpec
@@ -183,7 +192,9 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
             OwnerEntityId = _casterId,
             TargetPartyMask = PartyBitMask.All8,
             Blockers = blockers,
-            BlockerCount = blockerCount
+            BlockerCount = blockerCount,
+            SegmentBlockers = segBlockers,
+            SegmentBlockerCount = segBlockerCount
         };
         sink.SubmitLineOfSightShelter(in spec);
     }

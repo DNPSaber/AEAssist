@@ -44,6 +44,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private readonly ICombatRoutineService _combat;
     private readonly Configuration _configuration;
     private readonly IMemApiWorldProjection? _worldProjection;
+    private readonly IMemApiDuty? _duty;
     private readonly IMechanicsRadarStateSource _stateSource;
     private readonly ILocalization? _localization;
     private readonly HudEditModeService? _hudEditMode;
@@ -61,11 +62,13 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         IMechanicsRadarStateSource? stateSource = null,
         ILocalization? localization = null,
         HudEditModeService? hudEditMode = null,
-        IDalamudPluginInterface? pluginInterface = null)
+        IDalamudPluginInterface? pluginInterface = null,
+        IMemApiDuty? duty = null)
     {
         _combat = combat;
         _configuration = configuration;
         _worldProjection = worldProjection;
+        _duty = duty;
         _stateSource = stateSource ?? NullMechanicsRadarStateSource.Instance;
         _localization = localization;
         _hudEditMode = hudEditMode;
@@ -93,16 +96,11 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     /// <summary>纯函数：判断当前帧是否应显示 2D 战术雷达窗口。</summary>
     internal static bool ShouldRenderRadar(
         bool isRadarVisible,
+        OverlayVisibilityMode visibility,
         bool inCombat,
-        bool autoHideOutOfCombat,
+        bool inDuty,
         bool hudEditing)
-    {
-        if (!isRadarVisible)
-            return false;
-        if (autoHideOutOfCombat && !inCombat && !hudEditing)
-            return false;
-        return true;
-    }
+        => isRadarVisible && visibility.Allows(inCombat, inDuty, hudEditing);
 
     /// <summary>纯函数：计算 2D 战术雷达窗口的 ImGui 标志（HUD 布局编辑模式下临时解除穿透与透明无框）。</summary>
     internal static ImGuiWindowFlags ComputeRadarWindowFlags(
@@ -126,12 +124,14 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         if (_configuration.ShouldDisableInPvp(_combat.IsPvpArea))
             return;
 
-        if (!_stateSource.IsRadarVisible || !_stateSource.TryGetSnapshot(out var snapshot))
+        var isRadarVisible = _stateSource.IsRadarVisible;
+        if (!isRadarVisible || !_stateSource.TryGetSnapshot(out var snapshot))
             return;
 
         var radarSettings = _configuration.Mechanics.Radar;
         var hudEditing = _hudEditMode?.IsActive == true;
-        if (!ShouldRenderRadar(isRadarVisible: true, snapshot.InCombat, radarSettings.AutoHideOutOfCombat, hudEditing))
+        if (!ShouldRenderRadar(isRadarVisible, radarSettings.Visibility,
+                snapshot.InCombat, _duty?.IsInDutyCondition() == true, hudEditing))
             return;
 
         // P0/P1 fix: read live camera azimuth from active ViewProjection matrix (never hardcode South-up).

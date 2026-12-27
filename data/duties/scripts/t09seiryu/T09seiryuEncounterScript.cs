@@ -44,6 +44,7 @@ public sealed class T09seiryuEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new Phase2ArenaLayersComponent(this));
         ActivatePersistentComponent(new KnockbackComponent(this, 14346u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 15474u, lengthYalms: 84.4f, halfWidthYalms: 4f, durationSec: 5.2f, castActionId: 14277u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 169u, 5f, durationSec: 6f, clearActionId: 14340u));
@@ -52,5 +53,40 @@ public sealed class T09seiryuEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new KnockbackComponent(this, 14349u, 25f, isRadial: false, ignoreImmunity: true, isDrawIn: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 82.6f, 2.5f, actionId: 15389u, iconId: 0u, tetherId: 17u, isTankBuster: false));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 15388u, lengthYalms: 83f, halfWidthYalms: 2.5f, durationSec: 5.9f, castActionId: 14319u));
+    }
+
+    private sealed class Phase2ArenaLayersComponent : EncounterComponent
+    {
+        private const ushort ModIdPhase2 = 10;
+        private const short ModPrioPhase2 = 20;
+        private static readonly Vector2 ArenaCenter = new(100f, 100f);
+        private static readonly ArenaBoundsSpec OuterWaterBounds = ArenaBoundsSpec.Circle(ArenaCenter, 44.5f);
+        private static readonly ArenaBoundsSpec InnerPlatformBounds = ArenaBoundsSpec.Circle(ArenaCenter, 20f);
+        private bool _phase2;
+
+        public Phase2ArenaLayersComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _phase2 = false;
+            Module.ClearArenaModifier(ModIdPhase2);
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == 14334u && !_phase2)
+            {
+                _phase2 = true;
+                Module.SetArenaModifier(ModIdPhase2, ModPrioPhase2, ArenaModifierOp.ReplaceOuter, in OuterWaterBounds);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_phase2)
+                return;
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = OuterWaterBounds, ElevationY = -0.8f, IsWalkableNow = true });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = InnerPlatformBounds, ElevationY = 0f, IsWalkableNow = true });
+        }
     }
 }

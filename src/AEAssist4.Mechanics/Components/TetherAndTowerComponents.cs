@@ -22,6 +22,14 @@ public readonly struct TowerSpec
     public byte StageIndex { get; init; }
     /// <summary>结算时刻（秒）。</summary>
     public float ResolveAtSec { get; init; }
+    /// <summary>塔判定形状（默认 Circle，支持 Rect/Donut/Cone）。</summary>
+    public HazardShape Shape { get; init; }
+    /// <summary>次尺寸（月环内径/矩形半宽/扇形半角）。</summary>
+    public float Param2 { get; init; }
+    /// <summary>朝向弧度（矩形/扇形有效）。</summary>
+    public float FacingRad { get; init; }
+    /// <summary>当前已站在塔内的队友人数（用于 <c>prioritizeInsufficient</c> 排序）。</summary>
+    public int CurrentSoakers { get; init; }
 }
 
 /// <summary>
@@ -39,20 +47,38 @@ public sealed class Towers : EncounterComponent
     private int _count;
 
     /// <summary>构造踩塔机制组件。</summary>
-    public Towers(EncounterModule module, uint actionId = 0u, float defaultRadiusYalms = 3f,
-        int defaultMinSoakers = 1, int defaultMaxSoakers = 1, byte stageIndex = 0) : base(module)
+    public Towers(
+        EncounterModule module,
+        uint actionId = 0u,
+        float defaultRadiusYalms = 3f,
+        int defaultMinSoakers = 1,
+        int defaultMaxSoakers = 1,
+        byte stageIndex = 0,
+        HazardShape defaultShape = HazardShape.Circle,
+        float defaultParam2 = 0f,
+        bool prioritizeInsufficient = false)
+        : base(module)
     {
         ActionId = actionId;
         DefaultRadiusYalms = MathF.Max(0.5f, defaultRadiusYalms);
         DefaultMinSoakers = Math.Max(1, defaultMinSoakers);
         DefaultMaxSoakers = Math.Max(DefaultMinSoakers, defaultMaxSoakers);
         StageIndex = stageIndex;
+        DefaultShape = defaultShape;
+        DefaultParam2 = MathF.Max(0f, defaultParam2);
+        PrioritizeInsufficient = prioritizeInsufficient;
     }
 
     /// <summary>关联动作 ID。</summary>
     public uint ActionId { get; }
-    /// <summary>默认塔半径。</summary>
+    /// <summary>默认塔半径或主尺寸。</summary>
     public float DefaultRadiusYalms { get; }
+    /// <summary>默认塔形状。</summary>
+    public HazardShape DefaultShape { get; }
+    /// <summary>默认次尺寸（月环内径/矩形半宽/扇形半角）。</summary>
+    public float DefaultParam2 { get; }
+    /// <summary>是否优先引导至当前人数不足的塔。</summary>
+    public bool PrioritizeInsufficient { get; }
     /// <summary>默认最小人数。</summary>
     public int DefaultMinSoakers { get; }
     /// <summary>默认最大人数。</summary>
@@ -103,7 +129,10 @@ public sealed class Towers : EncounterComponent
             MinSoakers = DefaultMinSoakers,
             MaxSoakers = DefaultMaxSoakers,
             StageIndex = StageIndex,
-            ResolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f
+            ResolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f,
+            Shape = DefaultShape,
+            Param2 = DefaultParam2,
+            FacingRad = cast.RotationRad
         });
     }
 
@@ -154,12 +183,26 @@ public sealed class Towers : EncounterComponent
                     ? 7000u ^ unchecked((uint)tower.SourceEntityId)
                     : (uint)(7000 + i);
                 var startSec = MathF.Max(world.NowSec, tower.ResolveAtSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, startSec, tower.ResolveAtSec,
-                    id: hazardId, dangerWeight: 5f, actionId: ActionId));
+                var towerSpec = tower.Shape switch
+                {
+                    HazardShape.Rect => HazardSpec.Rect(tower.PosXZ, tower.FacingRad, tower.RadiusYalms, tower.Param2, startSec, tower.ResolveAtSec, id: hazardId, dangerWeight: 5f, actionId: ActionId),
+                    HazardShape.Donut => HazardSpec.Donut(tower.PosXZ, tower.Param2, tower.RadiusYalms, startSec, tower.ResolveAtSec, id: hazardId, dangerWeight: 5f, actionId: ActionId),
+                    HazardShape.Cone => HazardSpec.Cone(tower.PosXZ, tower.FacingRad, tower.RadiusYalms, tower.Param2, startSec, tower.ResolveAtSec, id: hazardId, dangerWeight: 5f, actionId: ActionId),
+                    _ => HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, startSec, tower.ResolveAtSec, id: hazardId, dangerWeight: 5f, actionId: ActionId)
+                };
+                sink.SubmitHazard(in towerSpec);
             }
             else
             {
-                if (singleEligibleIdx < 0) singleEligibleIdx = i;
+                if (singleEligibleIdx < 0)
+                    singleEligibleIdx = i;
+                else if (PrioritizeInsufficient)
+                {
+                    var curShort = Math.Max(0, _towers[singleEligibleIdx].MinSoakers - _towers[singleEligibleIdx].CurrentSoakers);
+                    var candShort = Math.Max(0, tower.MinSoakers - tower.CurrentSoakers);
+                    if (candShort > curShort)
+                        singleEligibleIdx = i;
+                }
                 selfEligibleCount++;
             }
 
@@ -168,14 +211,18 @@ public sealed class Towers : EncounterComponent
             // MECH-011：每个塔独立携带 ForbiddenPartyMask，绝不因为本机被单塔禁止而剔除全局 AllowedPartyMask。
             if (slotCount < 8)
             {
+                var coreR = tower.Shape == HazardShape.Rect && tower.Param2 > 0.5f
+                    ? MathF.Min(tower.RadiusYalms, tower.Param2)
+                    : tower.RadiusYalms;
+                var shortfall = Math.Max(0, tower.MinSoakers - tower.CurrentSoakers);
                 slots[slotCount] = new SlotCandidateSpec
                 {
                     SlotIndex = slotCount,
                     AnchorXZ = tower.PosXZ,
-                    CoreRadiusYalms = tower.RadiusYalms,
+                    CoreRadiusYalms = coreR,
                     AllowedPositions = PartyPositionMask.All,
                     ForbiddenPartyMask = tower.ForbiddenSoakers,
-                    IsVitalSlot = true
+                    IsVitalSlot = !PrioritizeInsufficient || shortfall > 0
                 };
                 slotCount++;
             }
@@ -186,11 +233,14 @@ public sealed class Towers : EncounterComponent
         if (slotCount == 1 && selfEligibleCount == 1 && singleEligibleIdx >= 0)
         {
             ref readonly var chosen = ref _towers[singleEligibleIdx];
+            var soakRadius = chosen.Shape == HazardShape.Rect && chosen.Param2 > 0.5f
+                ? MathF.Min(chosen.RadiusYalms, chosen.Param2)
+                : chosen.RadiusYalms;
             sink.SubmitGoal(new GoalHintSpec
             {
                 Kind = GoalHintKind.SoakDisk,
                 TargetXZ = chosen.PosXZ,
-                RadiusYalms = chosen.RadiusYalms,
+                RadiusYalms = soakRadius,
                 TargetPartyMask = PartyBitMask.All8 & ~chosen.ForbiddenSoakers,
                 Weight = 7f,
                 StartSec = world.NowSec,
@@ -198,6 +248,25 @@ public sealed class Towers : EncounterComponent
                 IsMandatory = true
             });
             return;
+        }
+
+        if (PrioritizeInsufficient && selfEligibleCount > 0 && singleEligibleIdx >= 0)
+        {
+            var curShort = Math.Max(0, _towers[singleEligibleIdx].MinSoakers - _towers[singleEligibleIdx].CurrentSoakers);
+            if (curShort > 0)
+            {
+                // 若存在明确人数不足塔，将其移至槽位 0 以确保优先级队列首选。
+                for (var s = 1; s < slotCount; s++)
+                {
+                    if (Vector2.DistanceSquared(slots[s].AnchorXZ, _towers[singleEligibleIdx].PosXZ) < 0.01f)
+                    {
+                        (slots[0], slots[s]) = (slots[s], slots[0]);
+                        slots[0] = slots[0] with { SlotIndex = 0 };
+                        slots[s] = slots[s] with { SlotIndex = (byte)s };
+                        break;
+                    }
+                }
+            }
         }
 
         // 仅当本机被所有活跃塔禁止时，才从全局 AllowedPartyMask 剔除本机。

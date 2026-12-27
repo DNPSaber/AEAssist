@@ -157,6 +157,9 @@ internal sealed class Ae4StageFact
     public List<FactVoidzone> VoidzoneFacts { get; } = [];
     public List<FactCombatHint> CombatHintFacts { get; } = [];
     public List<FactDirectHazardSwap> DirectDonutSectors { get; } = [];
+    public bool HasAnyRuleConsumer { get; set; }
+    public bool HasTransformer { get; set; }
+    public List<string> InertDeclarations { get; } = [];
 }
 
 /// <summary>单条审计差异发现。</summary>

@@ -1,9 +1,13 @@
 using System.Linq;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.Jobs;
 using AEAssist4.Config;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Plugin;
+using Newtonsoft.Json;
 
 namespace AEAssist4.Simulator.Automation.Suites;
 
@@ -20,6 +24,8 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
     public void Run(UiTestSession session)
     {
         var settings = session.Configuration.TankSupportBar;
+        var visibility = session.Configuration.OverlayVisibility;
+        var savedVisibility = visibility.TankSupportBar;
         var savedEnabled = settings.Enabled;
         var savedLocked = settings.Locked;
         var savedX = settings.X;
@@ -99,6 +105,22 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
                 session.StepFrame(3);
             });
 
+            session.RecordStep("Tank support visibility follows duty state across jobs", () =>
+            {
+                visibility.TankSupportBar = OverlayVisibilityMode.DutyOnly;
+                session.World.SetEncounter(session.World.Encounter with { DutyState = DutyState.None });
+                session.StepFrame(4);
+                Require(session.TryFindWindow(TankBarWin) is not { Visible: true }, "Duty-only support bar appeared outside duty");
+                SetTankWorld(session, JobId.Warrior);
+                session.AdvanceWorld(ticks: 2, stepMs: 50);
+                Require(session.TryFindWindow(TankBarWin) is not { Visible: true }, "Changing jobs lost the duty filter");
+                session.World.SetEncounter(session.World.Encounter with { DutyState = DutyState.InProgress, InCombat = false });
+                session.StepFrame(4);
+                Require(settings.Enabled && session.RequireWindow(TankBarWin).Visible, "Support bar should reappear before combat");
+                visibility.TankSupportBar = savedVisibility;
+                session.World.SetEncounter(session.World.Encounter with { InCombat = true });
+            });
+
             session.RecordStep("Tank support bar states and non-tank visibility", () =>
             {
                 settings.Enabled = true;
@@ -137,16 +159,21 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
                 Require(session.RequireWindow(TankBarWin).Visible, "Support bar should reappear for tanks");
             });
 
+            session.RecordStep("HUD editing temporarily unlocks the tank support bar and saves its position",
+                () => CheckHudDrag(session));
+
             session.RecordStep("Tank support settings live in Interface overlay tab", () =>
             {
                 session.MainWindow.IsOpen = true;
                 session.StepFrame(3);
                 session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.interface")).Click();
-                session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+                session.ArrangeWindow(MainWin, 40f, 10f, 920f, Math.Min(870f, session.Options.ViewportHeight - 20f));
                 session.StepFrame(16);
                 session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-1").Click();
                 session.StepFrame(16);
 
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "interface-tank-support").ExpectVisible();
+                session.StepFrame(4);
                 var enable = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("interface.tank_support_enable"));
                 enable.ExpectVisible();
                 var before = settings.Enabled;
@@ -162,6 +189,7 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
         }
         finally
         {
+            visibility.TankSupportBar = savedVisibility;
             settings.Enabled = savedEnabled;
             settings.Locked = savedLocked;
             settings.X = savedX;
@@ -183,6 +211,115 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
             session.MainWindow.IsOpen = savedMainOpen;
             session.StepFrame(3);
         }
+    }
+
+    private static void CheckHudDrag(UiTestSession session)
+    {
+        var edit = App.Resolve<HudEditModeService>();
+        var plugin = App.Resolve<IDalamudPluginInterface>();
+        var settings = session.Configuration.TankSupportBar;
+        var io = ImGui.GetIO();
+        var originalScale = io.FontGlobalScale;
+        var originalHud = (edit.IsActive, edit.SnapToGrid, edit.GridStep);
+        var originalBar = (settings.Enabled, settings.Locked, settings.X, settings.Y);
+
+        void ExpectSaved(Vector2 expected, bool locked = true)
+        {
+            var position = session.RequireWindow(TankBarWin).Pos;
+            Require(position == expected, $"Tank support bar at {position}, expected {expected}");
+            Require(settings.Locked == locked && settings.X == position.X && settings.Y == position.Y,
+                "Dragging must update the position without changing the lock");
+            var saved = JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(plugin.ConfigFile.FullName))?.TankSupportBar;
+            Require(saved is not null && saved.Locked == locked && saved.X == position.X && saved.Y == position.Y,
+                "Saved tank support position or lock differs from the displayed bar");
+        }
+
+        try
+        {
+            edit.Exit();
+            edit.SnapToGrid = true;
+            edit.GridStep = 16f;
+            io.FontGlobalScale = 1.25f;
+            settings.Locked = true;
+            settings.X = 520f;
+            settings.Y = 70f;
+            session.StepFrame(12);
+
+            var start = session.RequireWindow(TankBarWin).Pos;
+            var delta = new Vector2(43f, 33f);
+            DragBar(session, delta);
+            Require(session.RequireWindow(TankBarWin).Pos == start, "Locked bar moved outside HUD editing");
+
+            edit.Enter();
+            session.StepFrame(16);
+            var cover = session.Locate(TankBarWin, UiWidgetRole.HotkeyTile, idContains: "ts-mode-cover");
+            cover.Click();
+            cover.ExpectChecked(true);
+            session.Locate(TankBarWin, UiWidgetRole.HotkeyTile, idContains: "ts-mode-primary").Click();
+            cover.ExpectChecked(false);
+            DragBar(session, Vector2.Zero);
+            Require(session.RequireWindow(TankBarWin).Pos == start, "Clicking the bar snapped it without dragging");
+            DragBar(session, delta);
+            ExpectSaved(new Vector2(560f, 100f));
+            ClearHover(session);
+            session.CaptureWindow(TankBarWin, "35a_tank_support_hud.png");
+
+            var snap = session.Locate(null, UiWidgetRole.Button, idContains: "##hud-edit-snap");
+            snap.Click();
+            DragBar(session, new Vector2(19f, 11f));
+            ExpectSaved(new Vector2(579f, 111f));
+            snap.Click();
+            settings.Enabled = false;
+            session.StepFrame(2);
+            Require(session.TryFindWindow(TankBarWin) is not { Visible: true }, "HUD editing showed a disabled bar");
+            settings.Enabled = true;
+            session.StepFrame(3);
+            ExpectSaved(new Vector2(579f, 111f));
+
+            var viewport = new Vector2(session.Options.ViewportWidth, session.Options.ViewportHeight);
+            DragBar(session, viewport - new Vector2(72f, 130f) - session.RequireWindow(TankBarWin).Pos);
+            var bar = session.RequireWindow(TankBarWin);
+            Require(bar.Pos.X > viewport.X / 2f && bar.Pos.X + bar.Size.X <= viewport.X
+                && bar.Pos.Y >= 0f && bar.Pos.Y + bar.Size.Y <= viewport.Y,
+                $"Tank support bar outside {viewport}: {bar.Pos} + {bar.Size}");
+            ExpectSaved(bar.Pos);
+
+            session.Locate(null, UiWidgetRole.Button, idContains: "##hud-edit-done").Click();
+            Require(!edit.IsActive, "HUD editing did not end");
+            DragBar(session, -delta);
+            ExpectSaved(bar.Pos);
+
+            settings.Locked = false;
+            edit.Enter();
+            session.StepFrame(3);
+            edit.Exit();
+            session.StepFrame(3);
+            DragBar(session, -delta);
+            ExpectSaved(bar.Pos - delta, locked: false);
+        }
+        finally
+        {
+            io.FontGlobalScale = originalScale;
+            edit.SetActive(originalHud.IsActive);
+            edit.SnapToGrid = originalHud.SnapToGrid;
+            edit.GridStep = originalHud.GridStep;
+            (settings.Enabled, settings.Locked, settings.X, settings.Y) = originalBar;
+            session.Configuration.Save(plugin);
+            ClearHover(session);
+        }
+    }
+
+    private static void DragBar(UiTestSession session, Vector2 delta)
+    {
+        var grab = session.RequireWindow(TankBarWin).Pos + new Vector2(16f, 80f);
+        session.Input.MoveMouse(grab);
+        session.StepFrame(2);
+        session.Input.MouseButton(ImGuiMouseButton.Left, true);
+        session.StepFrame(2);
+        session.Input.MoveMouse(grab + delta);
+        session.StepFrame(3);
+        session.Input.MouseButton(ImGuiMouseButton.Left, false);
+        session.StepFrame();
     }
 
     private static void SetTankWorld(UiTestSession session, JobId job)

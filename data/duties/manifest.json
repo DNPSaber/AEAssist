@@ -3782,6 +3782,18 @@
       "waymarksFile": null,
       "hasCustomScript": true,
       "scriptDirectory": null
+    },
+    {
+      "dutyKey": "deepdungeon_607",
+      "territoryId": 607,
+      "contentFinderConditionId": 218,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "deepdungeon_785",
+      "territoryId": 785,
+      "contentFinderConditionId": 549,
+      "hasCustomScript": false
     }
   ]
 }

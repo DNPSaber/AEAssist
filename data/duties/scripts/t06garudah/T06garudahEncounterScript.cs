@@ -29,7 +29,6 @@ public sealed class T06garudahEncounterScript : EcsEncounterModule
         b.SimpleAoe(1387u, HazardShape.Donut, 25f, 12f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1386u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1382u, HazardShape.Cone, 11.7f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(1380u, HazardShape.Cone, 11.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 1385u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -43,5 +42,6 @@ public sealed class T06garudahEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1390u, 31.7f, [], mode: LineOfSightMode.Radial));
         ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1384u, 24.7f, [], mode: LineOfSightMode.Radial));
+        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.7f, 1.047f, originAtTarget: false));
     }
 }

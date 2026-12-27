@@ -112,7 +112,87 @@ internal sealed partial class BmrAstParser
         string Namespace,
         ClassDeclarationSyntax ClassDecl,
         AttributeSyntax ModuleInfoAttr,
-        NamespaceIndex Index);
+        NamespaceIndex Index,
+        IReadOnlyList<string>? Usings = null);
+
+    /// <summary>Builds a merged scope combining the module's own namespace (highest priority) with any <c>using BossMod.*</c> imports.</summary>
+    internal static NamespaceIndex BuildEffectiveScope(
+        NamespaceIndex localIndex,
+        IReadOnlyList<string>? usings,
+        IReadOnlyDictionary<string, NamespaceIndex> allNamespaces)
+    {
+        if (usings is null || usings.Count == 0 || allNamespaces.Count == 0)
+            return localIndex;
+
+        var matched = new List<NamespaceIndex>();
+        var seen = new HashSet<NamespaceIndex>();
+        seen.Add(localIndex);
+        foreach (var u in usings)
+        {
+            if (allNamespaces.TryGetValue(u, out var imported) && seen.Add(imported))
+                matched.Add(imported);
+        }
+
+        if (matched.Count == 0)
+            return localIndex;
+
+        var merged = new NamespaceIndex();
+        CopyInto(merged, localIndex);
+        foreach (var imp in matched)
+            CopyInto(merged, imp);
+        return merged;
+    }
+
+    private static void CopyInto(NamespaceIndex target, NamespaceIndex src)
+    {
+        foreach (var (enumName, dict) in src.Enums)
+        {
+            if (!target.Enums.TryGetValue(enumName, out var dstDict))
+            {
+                dstDict = new Dictionary<string, uint>(StringComparer.Ordinal);
+                target.Enums[enumName] = dstDict;
+            }
+            foreach (var (k, v) in dict)
+                dstDict.TryAdd(k, v);
+        }
+
+        foreach (var (clsName, cls) in src.Classes)
+            target.Classes.TryAdd(clsName, cls);
+
+        foreach (var (clsName, file) in src.ClassFiles)
+            target.ClassFiles.TryAdd(clsName, file);
+
+        foreach (var (k, expr) in src.StaticFields)
+            target.StaticFields.TryAdd(k, expr);
+
+        foreach (var (k, t) in src.StaticFieldTypes)
+            target.StaticFieldTypes.TryAdd(k, t);
+
+        foreach (var (member, owners) in src.UnqualifiedOwners)
+        {
+            if (!target.UnqualifiedOwners.TryGetValue(member, out var dstOwners))
+            {
+                dstOwners = new HashSet<string>(StringComparer.Ordinal);
+                target.UnqualifiedOwners[member] = dstOwners;
+            }
+            foreach (var o in owners)
+                dstOwners.Add(o);
+        }
+    }
+
+    private static List<string> ExtractBossModUsings(CompilationUnitSyntax root)
+    {
+        var list = new List<string>();
+        foreach (var u in root.Usings)
+        {
+            if (u.Name is null || u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword))
+                continue;
+            var name = u.Name.ToString();
+            if (name.StartsWith("BossMod.", StringComparison.Ordinal))
+                list.Add(name);
+        }
+        return list;
+    }
 
     /// <summary>Parses all CFC BossModule classes under <paramref name="modulesRoot"/>.</summary>
     public List<BmrParsedModule> ParseAllCfcModules(string modulesRoot) =>
@@ -172,6 +252,7 @@ internal sealed partial class BmrAstParser
         var tree = CSharpSyntaxTree.ParseText(text, ParseOptions, filePath);
         var root = tree.GetCompilationUnitRoot();
         var ns = GetNamespace(root);
+        var usings = ExtractBossModUsings(root);
         if (!nsIndexes.TryGetValue(ns, out var index))
         {
             index = new NamespaceIndex();
@@ -198,7 +279,7 @@ internal sealed partial class BmrAstParser
 
             var modAttr = FindModuleInfoAttribute(cls);
             if (modAttr is not null)
-                entries.Add(new IndexedModuleEntry(filePath, ns, cls, modAttr, index));
+                entries.Add(new IndexedModuleEntry(filePath, ns, cls, modAttr, index, usings));
         }
 
         foreach (var st in root.DescendantNodes().OfType<StructDeclarationSyntax>())
@@ -250,15 +331,12 @@ internal sealed partial class BmrAstParser
     /// <summary>Parses both CFC and Foray BossModule classes under <paramref name="modulesRoot"/> in a single pass.</summary>
     public (List<BmrParsedModule> Cfc, List<BmrParsedModule> Foray) ParseCfcAndForayModules(string modulesRoot)
     {
-        var (moduleDecls, _) = IndexDirectory(modulesRoot);
-
-        // Pass 2: build IR separately for strict CFC and Foray buckets.
+        var all = ParseAllModules(modulesRoot);
         var cfcResults = new List<BmrParsedModule>();
         var forayResults = new List<BmrParsedModule>();
-        foreach (var entry in moduleDecls)
+        foreach (var parsed in all)
         {
-            var parsed = ParseModule(modulesRoot, entry.File, entry.Namespace, entry.ClassDecl, entry.ModuleInfoAttr, entry.Index);
-            if (parsed is null || parsed.GroupId == 0u)
+            if (parsed.GroupId == 0u)
                 continue;
 
             if (IsForayModule(parsed))
@@ -272,7 +350,41 @@ internal sealed partial class BmrAstParser
             }
         }
 
-        Comparison<BmrParsedModule> moduleComparison = static (a, b) =>
+        SortModules(cfcResults);
+        SortModules(forayResults);
+        return (cfcResults, forayResults);
+    }
+
+    /// <summary>
+    /// Parses ALL BossModule classes across every GroupType (<c>CFC</c>, Foray*, <c>RemovedUnreal</c>,
+    /// <c>Hunt</c>, <c>Fate</c>, <c>GoldSaucer</c>, <c>Quest</c>).
+    /// </summary>
+    public List<BmrParsedModule> ParseAllModules(string modulesRoot)
+    {
+        var (moduleDecls, nsIndexes) = IndexDirectory(modulesRoot);
+        var results = new List<BmrParsedModule>(moduleDecls.Count);
+        foreach (var entry in moduleDecls)
+        {
+            var effectiveIndex = BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var parsed = ParseModule(modulesRoot, entry.File, entry.Namespace, entry.ClassDecl, entry.ModuleInfoAttr, effectiveIndex);
+            if (parsed is null)
+                continue;
+            // Allow GroupId == 0 for Hunt (HuntRank.B == 0) and GoldSaucer/RemovedUnreal/etc.
+            if (parsed.GroupId == 0u && !string.Equals(parsed.GroupType, "Hunt", StringComparison.Ordinal)
+                && !string.Equals(parsed.GroupType, "GoldSaucer", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            results.Add(parsed);
+        }
+
+        SortModules(results);
+        return results;
+    }
+
+    private static void SortModules(List<BmrParsedModule> list)
+    {
+        list.Sort(static (a, b) =>
         {
             var cmp = a.GroupId.CompareTo(b.GroupId);
             if (cmp != 0) return cmp;
@@ -280,11 +392,7 @@ internal sealed partial class BmrAstParser
             if (cmp != 0) return cmp;
             cmp = a.NameId.CompareTo(b.NameId);
             return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.ClassName, b.ClassName);
-        };
-        cfcResults.Sort(moduleComparison);
-        forayResults.Sort(moduleComparison);
-
-        return (cfcResults, forayResults);
+        });
     }
 
     internal static uint ResolveForayBucketId(string groupType, uint groupId) => groupType switch
@@ -384,9 +492,26 @@ internal sealed partial class BmrAstParser
                         mod.GroupType = LastSegment(expr.ToString());
                         break;
                     case "GroupID":
-                        if (TryEvalUInt(expr, index, mod.ClassName, out var gid))
+                    {
+                        var gidText = expr.ToString();
+                        if (gidText.Contains("HuntRank.", StringComparison.Ordinal))
+                        {
+                            mod.HuntRankName = LastSegment(gidText);
+                            mod.GroupId = mod.HuntRankName switch
+                            {
+                                "B" => 0u,
+                                "A" => 1u,
+                                "S" => 2u,
+                                "SS" => 3u,
+                                _ => 0u
+                            };
+                        }
+                        else if (TryEvalUInt(expr, index, mod.ClassName, out var gid))
+                        {
                             mod.GroupId = gid;
+                        }
                         break;
+                    }
                     case "NameID":
                         if (TryEvalUInt(expr, index, mod.ClassName, out var nid))
                             mod.NameId = nid;
@@ -394,6 +519,10 @@ internal sealed partial class BmrAstParser
                     case "SortOrder":
                         if (TryEvalInt(expr, index, mod.ClassName, out var so))
                             mod.SortOrder = so;
+                        break;
+                    case "PlanLevel":
+                        if (TryEvalInt(expr, index, mod.ClassName, out var pl))
+                            mod.PlanLevel = pl;
                         break;
                     case "Expansion":
                         mod.Expansion = LastSegment(expr.ToString());
@@ -473,7 +602,7 @@ internal sealed partial class BmrAstParser
         var activeComponentNames = new List<string>();
         if (index.Classes.TryGetValue(statesTypeName, out var statesCls))
         {
-            ParseStateMachine(statesCls, mod, activeComponentNames);
+            ParseStateMachineHierarchy(statesCls, index, mod, activeComponentNames);
         }
         else
         {
@@ -494,6 +623,9 @@ internal sealed partial class BmrAstParser
             }
         }
 
+        // Extract module-level OnMapEffect dynamic arena transitions.
+        ParseOnMapEffectArenaRules(cls, index, mod.ClassName, mod.ClassName, mod.Arena.MapEffectArenaRules);
+
         var seenComp = new HashSet<string>(StringComparer.Ordinal);
         foreach (var compName in activeComponentNames)
         {
@@ -507,6 +639,7 @@ internal sealed partial class BmrAstParser
             var compFile = index.ClassFiles.GetValueOrDefault(compName, file);
             var compSpec = ParseComponent(compCls, compFile, index, mod);
             mod.Components.Add(compSpec);
+            ParseOnMapEffectArenaRules(compCls, index, compSpec.ClassName, compSpec.ClassName, mod.Arena.MapEffectArenaRules);
         }
 
         return mod;
@@ -525,120 +658,156 @@ internal sealed partial class BmrAstParser
         return className;
     }
 
-    private static void ParseStateMachine(ClassDeclarationSyntax statesCls, BmrParsedModule mod, List<string> activeComponentNames)
+    private static void ParseStateMachineHierarchy(
+        ClassDeclarationSyntax statesCls,
+        NamespaceIndex index,
+        BmrParsedModule mod,
+        List<string> activeComponentNames)
     {
-        var text = statesCls.ToString();
-        var trivial = text.Contains("TrivialPhase(", StringComparison.Ordinal)
-                      && !text.Contains("Timeout(", StringComparison.Ordinal)
-                      && !text.Contains("ComponentCondition(", StringComparison.Ordinal)
-                      && !text.Contains("Cast(", StringComparison.Ordinal)
-                      && !text.Contains("CastStart(", StringComparison.Ordinal)
-                      && !text.Contains("CastEnd(", StringComparison.Ordinal)
-                      && !text.Contains("Targetable(", StringComparison.Ordinal)
-                      && !text.Contains("MultiPhase(", StringComparison.Ordinal);
-        mod.IsTrivialPhase = trivial;
-        if (!trivial)
-            mod.ModuleCustomReasons.Add($"{mod.ClassName}: non-trivial state machine '{statesCls.Identifier.ValueText}'");
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        ClassDeclarationSyntax? cur = statesCls;
+        var allTrivial = true;
+        var hasCustomUpdate = false;
 
-        if (text.Contains("Raw.Update", StringComparison.Ordinal) && !text.Contains("AllDeadOrDestroyed", StringComparison.Ordinal))
+        while (cur is not null && visited.Add(cur.Identifier.ValueText))
+        {
+            var text = cur.ToString();
+            var trivial = text.Contains("TrivialPhase(", StringComparison.Ordinal)
+                          && !text.Contains("Timeout(", StringComparison.Ordinal)
+                          && !text.Contains("ComponentCondition(", StringComparison.Ordinal)
+                          && !text.Contains("Cast(", StringComparison.Ordinal)
+                          && !text.Contains("CastStart(", StringComparison.Ordinal)
+                          && !text.Contains("CastEnd(", StringComparison.Ordinal)
+                          && !text.Contains("Targetable(", StringComparison.Ordinal)
+                          && !text.Contains("MultiPhase(", StringComparison.Ordinal)
+                          && !text.Contains("DeathPhase(", StringComparison.Ordinal);
+            if (!trivial)
+                allTrivial = false;
+
+            if (text.Contains("Raw.Update", StringComparison.Ordinal) && !text.Contains("AllDeadOrDestroyed", StringComparison.Ordinal))
+                hasCustomUpdate = true;
+
+            foreach (var inv in cur.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (inv.Expression is MemberAccessExpressionSyntax ma
+                    && ma.Name is GenericNameSyntax gn
+                    && gn.Identifier.ValueText is "ActivateOnEnter" or "ActivateOnEnterOr" or "ActivateOnEnterIf")
+                {
+                    if (gn.TypeArgumentList.Arguments.Count > 0)
+                    {
+                        var name = LastSegment(gn.TypeArgumentList.Arguments[0].ToString());
+                        activeComponentNames.Add(name);
+                    }
+                }
+            }
+
+            // Walk up base class if it is another StateMachineBuilder subclass in scope.
+            var baseType = cur.BaseList?.Types.FirstOrDefault();
+            var baseName = baseType is null ? string.Empty : StripGenericArgs(LastSegment(baseType.Type.ToString()));
+            if (string.IsNullOrEmpty(baseName) || baseName == "StateMachineBuilder")
+                break;
+            cur = index.Classes.GetValueOrDefault(baseName);
+        }
+
+        mod.IsTrivialPhase = allTrivial;
+        if (!allTrivial)
+            mod.ModuleCustomReasons.Add($"{mod.ClassName}: non-trivial state machine '{statesCls.Identifier.ValueText}'");
+        if (hasCustomUpdate)
         {
             mod.HasModuleCustomUpdate = true;
             mod.ModuleCustomReasons.Add($"{mod.ClassName}: custom Raw.Update in '{statesCls.Identifier.ValueText}'");
-        }
-
-        foreach (var inv in statesCls.DescendantNodes().OfType<InvocationExpressionSyntax>())
-        {
-            if (inv.Expression is MemberAccessExpressionSyntax ma
-                && ma.Name is GenericNameSyntax gn
-                && gn.Identifier.ValueText is "ActivateOnEnter" or "ActivateOnEnterOr" or "ActivateOnEnterIf")
-            {
-                if (gn.TypeArgumentList.Arguments.Count > 0)
-                {
-                    var name = LastSegment(gn.TypeArgumentList.Arguments[0].ToString());
-                    activeComponentNames.Add(name);
-                }
-            }
         }
     }
 
     internal static BmrArenaSpec ParseModuleArena(ClassDeclarationSyntax cls, NamespaceIndex index)
     {
         var spec = new BmrArenaSpec();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        ClassDeclarationSyntax? cur = cls;
 
-        // Check primary constructor base initializer or explicit constructor base initializer.
-        BaseTypeSyntax? baseType = cls.BaseList?.Types.FirstOrDefault();
-        var baseName = baseType is null ? string.Empty : StripGenericArgs(LastSegment(baseType.Type.ToString()));
-        if (IsUnboundedBaseClass(baseName))
+        while (cur is not null && visited.Add(cur.Identifier.ValueText))
         {
-            spec.Kind = BmrArenaKind.Unbounded;
-            spec.IsSimpleBossModule = true;
-            spec.ArenaResolved = true;
-            spec.CenterResolved = true;
-            spec.CenterXZ = Vector2.Zero;
-            spec.HalfWidthOrRadius = 0f;
-            spec.HalfLength = 0f;
-            return spec;
-        }
-
-        ArgumentListSyntax? args = null;
-        if (baseType is PrimaryConstructorBaseTypeSyntax pbt)
-        {
-            args = pbt.ArgumentList;
-        }
-        else
-        {
-            var ctor = cls.Members.OfType<ConstructorDeclarationSyntax>()
-                .FirstOrDefault(c => c.Initializer?.IsKind(SyntaxKind.BaseConstructorInitializer) == true);
-            args = ctor?.Initializer?.ArgumentList;
-        }
-
-        var owner = cls.Identifier.ValueText;
-
-        // If ctor delegates to BuildArena() / this(...), inspect BuildArena method body or static arena field/property.
-        if (args is not null && args.Arguments.Count >= 4)
-        {
-            if (TryEvalVector2(args.Arguments[2].Expression, index, owner, out var center))
+            BaseTypeSyntax? baseType = cur.BaseList?.Types.FirstOrDefault();
+            var baseName = baseType is null ? string.Empty : StripGenericArgs(LastSegment(baseType.Type.ToString()));
+            if (IsUnboundedBaseClass(baseName))
             {
-                spec.CenterXZ = center;
+                spec.Kind = BmrArenaKind.Unbounded;
+                spec.IsSimpleBossModule = true;
+                spec.ArenaResolved = true;
                 spec.CenterResolved = true;
+                spec.CenterXZ = Vector2.Zero;
+                spec.HalfWidthOrRadius = 0f;
+                spec.HalfLength = 0f;
+                return spec;
             }
-            TryParseArenaBoundsExpr(args.Arguments[3].Expression, index, owner, spec, 0);
-        }
-        else
-        {
-            if (index.TryGetStaticMember(owner, owner, "ArenaCenter", out var centerExpr)
-                || index.TryGetStaticMember(owner, owner, "DefaultCenter", out centerExpr))
+
+            ArgumentListSyntax? args = null;
+            if (baseType is PrimaryConstructorBaseTypeSyntax pbt)
             {
-                if (TryEvalVector2(centerExpr, index, owner, out var center))
+                args = pbt.ArgumentList;
+            }
+            else
+            {
+                var ctor = cur.Members.OfType<ConstructorDeclarationSyntax>()
+                    .FirstOrDefault(c => c.Initializer?.IsKind(SyntaxKind.BaseConstructorInitializer) == true);
+                args = ctor?.Initializer?.ArgumentList;
+            }
+
+            var owner = cur.Identifier.ValueText;
+
+            if (args is not null && args.Arguments.Count >= 4 && !spec.ArenaResolved)
+            {
+                if (!spec.CenterResolved && TryEvalVector2(args.Arguments[2].Expression, index, owner, out var center))
                 {
                     spec.CenterXZ = center;
                     spec.CenterResolved = true;
                 }
+                TryParseArenaBoundsExpr(args.Arguments[3].Expression, index, owner, spec, 0);
             }
-
-            if (index.TryGetStaticMemberWithType(owner, owner, "arena", out var arenaExpr, out var arenaType)
-                || index.TryGetStaticMemberWithType(owner, owner, "ArenaBounds", out arenaExpr, out arenaType)
-                || index.TryGetStaticMemberWithType(owner, owner, "DefaultBounds", out arenaExpr, out arenaType)
-                || index.TryGetStaticMemberWithType(owner, owner, "defaultBounds", out arenaExpr, out arenaType))
+            else if (!spec.ArenaResolved)
             {
-                TryParseArenaBoundsExpr(arenaExpr, index, owner, spec, 0, arenaType);
-            }
-        }
-
-        // Inspect BuildArena() / MakeArena() if present.
-        var buildArena = cls.Members.OfType<MethodDeclarationSyntax>()
-            .FirstOrDefault(m => m.Identifier.ValueText is "BuildArena" or "MakeArena");
-        if (buildArena is not null)
-        {
-            foreach (var obj in buildArena.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
-            {
-                var typeName = LastSegment(GetCreatedTypeName(obj, "ArenaBounds"));
-                if (typeName.StartsWith("ArenaBounds", StringComparison.Ordinal))
+                if (!spec.CenterResolved
+                    && (index.TryGetStaticMember(owner, owner, "ArenaCenter", out var centerExpr)
+                        || index.TryGetStaticMember(owner, owner, "DefaultCenter", out centerExpr))
+                    && TryEvalVector2(centerExpr, index, owner, out var center))
                 {
-                    TryParseArenaBoundsExpr(obj, index, owner, spec, 0);
-                    break;
+                    spec.CenterXZ = center;
+                    spec.CenterResolved = true;
+                }
+
+                if (index.TryGetStaticMemberWithType(owner, owner, "arena", out var arenaExpr, out var arenaType)
+                    || index.TryGetStaticMemberWithType(owner, owner, "ArenaBounds", out arenaExpr, out arenaType)
+                    || index.TryGetStaticMemberWithType(owner, owner, "DefaultBounds", out arenaExpr, out arenaType)
+                    || index.TryGetStaticMemberWithType(owner, owner, "defaultBounds", out arenaExpr, out arenaType))
+                {
+                    TryParseArenaBoundsExpr(arenaExpr, index, owner, spec, 0, arenaType);
                 }
             }
+
+            if (!spec.ArenaResolved)
+            {
+                var buildArena = cur.Members.OfType<MethodDeclarationSyntax>()
+                    .FirstOrDefault(m => m.Identifier.ValueText is "BuildArena" or "MakeArena");
+                if (buildArena is not null)
+                {
+                    foreach (var obj in buildArena.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+                    {
+                        var typeName = LastSegment(GetCreatedTypeName(obj, "ArenaBounds"));
+                        if (typeName.StartsWith("ArenaBounds", StringComparison.Ordinal))
+                        {
+                            TryParseArenaBoundsExpr(obj, index, owner, spec, 0);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (spec.ArenaResolved && spec.CenterResolved)
+                break;
+
+            if (string.IsNullOrEmpty(baseName) || baseName == "BossModule")
+                break;
+            cur = index.Classes.GetValueOrDefault(baseName);
         }
 
         return spec;
@@ -715,6 +884,21 @@ internal sealed partial class BmrAstParser
                     spec.HalfLength = MathF.Max(1f, hw);
                     spec.ArenaResolved = true;
                 }
+                if (a.Count >= 2 && TryEvalAngleRad(a[1].Expression, index, ownerClass, out var sqRot))
+                    spec.RotationRad = sqRot;
+                else
+                {
+                    foreach (var arg in a)
+                    {
+                        if (arg.NameColon is not null
+                            && string.Equals(arg.NameColon.Name.Identifier.ValueText, "rotation", StringComparison.OrdinalIgnoreCase)
+                            && TryEvalAngleRad(arg.Expression, index, ownerClass, out var sqNamedRot))
+                        {
+                            spec.RotationRad = sqNamedRot;
+                            break;
+                        }
+                    }
+                }
                 break;
             case "ArenaBoundsRect":
                 spec.Kind = BmrArenaKind.Rect;
@@ -746,6 +930,45 @@ internal sealed partial class BmrAstParser
                             TryApplyVertexBoundingBox(unionExpr, index, unionOwner, spec, depth + 1);
                         else if (unionItems.Count == 1)
                             TryParseFirstCustomOuterShape(first.Expr, first.DeclaredType, index, first.OwnerClass, spec, depth + 1);
+                        else
+                        {
+                            // Multiple union shapes: collect outer vertices for bounding box and ComplexPolygonArena.
+                            var allVerts = new List<Vector2>();
+                            foreach (var uItem in unionItems)
+                            {
+                                var uRes = ResolveStaticExprWithType(uItem, index, unionOwner, depth + 1, elemType);
+                                TryAppendShapePart(uRes.Expr, uRes.DeclaredType, index, uRes.OwnerClass, spec, allVerts, depth + 1);
+                            }
+                            if (allVerts.Count >= 3)
+                                ApplyVertexBoundingBox(allVerts, spec);
+                        }
+                    }
+                }
+                // Parse DifferenceShapes (arg 1 or named DifferenceShapes:).
+                ExpressionSyntax? diffArg = null;
+                foreach (var arg in a)
+                {
+                    if (arg.NameColon is not null
+                        && string.Equals(arg.NameColon.Name.Identifier.ValueText, "DifferenceShapes", StringComparison.OrdinalIgnoreCase))
+                    {
+                        diffArg = arg.Expression;
+                        break;
+                    }
+                }
+                if (diffArg is null && a.Count >= 2 && a[1].NameColon is null)
+                    diffArg = a[1].Expression;
+
+                if (diffArg is not null)
+                {
+                    var (diffExpr, diffType, diffOwner) = ResolveStaticExprWithType(diffArg, index, ownerClass, depth + 1);
+                    if (TryGetCollectionElements(diffExpr, out var diffItems) && diffItems.Count > 0)
+                    {
+                        var diffElemType = TryGetCollectionElementType(diffType);
+                        foreach (var dItem in diffItems)
+                        {
+                            var dRes = ResolveStaticExprWithType(dItem, index, diffOwner, depth + 1, diffElemType);
+                            TryParseDifferenceShape(dRes.Expr, dRes.DeclaredType, index, dRes.OwnerClass, spec, depth + 1);
+                        }
                     }
                 }
                 break;
@@ -809,7 +1032,15 @@ internal sealed partial class BmrAstParser
             {
                 return;
             }
-            TryCollectVertexList(al.Arguments[0].Expression, index, resolved.OwnerClass, depth + 1, vertices);
+            var partVerts = new List<Vector2>();
+            TryCollectVertexList(al.Arguments[0].Expression, index, resolved.OwnerClass, depth + 1, partVerts);
+            if (partVerts.Count >= 3)
+            {
+                spec.OuterParts.Add(partVerts);
+                if (spec.OuterVertices.Count == 0 && unionItems.Count == 1)
+                    spec.OuterVertices.AddRange(partVerts);
+            }
+            vertices.AddRange(partVerts);
         }
 
         ApplyVertexBoundingBox(vertices, spec);
@@ -973,8 +1204,364 @@ internal sealed partial class BmrAstParser
                 break;
             case "PolygonCustom":
                 if (a.Count >= 1)
-                    TryApplyVertexBoundingBox(a[0].Expression, index, ownerClass, spec, depth + 1);
+                {
+                    var verts = new List<Vector2>();
+                    TryCollectVertexList(a[0].Expression, index, ownerClass, depth + 1, verts);
+                    if (verts.Count >= 3)
+                    {
+                        spec.OuterParts.Add(verts);
+                        if (spec.OuterVertices.Count == 0)
+                            spec.OuterVertices.AddRange(verts);
+                    }
+                    ApplyVertexBoundingBox(verts, spec);
+                }
                 break;
+            case "Donut":
+            case "DonutV":
+            {
+                // Donut(center, innerRadius, outerRadius) / DonutV(center, innerRadius, outerRadius, edges)
+                var center = spec.CenterXZ;
+                if (a.Count >= 1 && TryEvalVector2(a[0].Expression, index, ownerClass, out var dc, depth + 1))
+                {
+                    center = dc;
+                    spec.CenterXZ = dc;
+                    spec.CenterResolved = true;
+                }
+                if (a.Count >= 3
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var dInner, depth + 1)
+                    && TryEvalFloat(a[2].Expression, index, ownerClass, out var dOuter, depth + 1))
+                {
+                    var outerR = MathF.Max(1f, dOuter);
+                    var innerR = MathF.Max(0.25f, MathF.Min(dInner, outerR - 0.1f));
+                    spec.Kind = BmrArenaKind.Custom;
+                    spec.HalfWidthOrRadius = outerR;
+                    spec.HalfLength = 0f;
+                    spec.ArenaResolved = true;
+                    spec.Cutouts.Add(new BmrCutoutSpec(false, center, innerR, 0f, 0f));
+                }
+                break;
+            }
         }
+    }
+
+    private static void TryAppendShapePart(
+        ExpressionSyntax expr,
+        string? expectedType,
+        NamespaceIndex index,
+        string ownerClass,
+        BmrArenaSpec spec,
+        List<Vector2> allVerts,
+        int depth)
+    {
+        if (expr is not BaseObjectCreationExpressionSyntax obj || obj.ArgumentList is null)
+            return;
+        var typeName = NormalizeTypeName(GetCreatedTypeName(obj, expectedType ?? string.Empty));
+        var a = obj.ArgumentList.Arguments;
+        switch (typeName)
+        {
+            case "PolygonCustom" when a.Count >= 1:
+            {
+                var verts = new List<Vector2>();
+                TryCollectVertexList(a[0].Expression, index, ownerClass, depth + 1, verts);
+                if (verts.Count >= 3)
+                {
+                    spec.OuterParts.Add(verts);
+                    allVerts.AddRange(verts);
+                }
+                break;
+            }
+            case "Square" when a.Count >= 2:
+            {
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var sc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var shw, depth + 1))
+                {
+                    var rot = a.Count >= 3 && TryEvalAngleRad(a[2].Expression, index, ownerClass, out var sr, depth + 1) ? sr : 0f;
+                    var corners = BuildRectCorners(sc, shw, shw, rot);
+                    spec.OuterParts.Add(corners);
+                    allVerts.AddRange(corners);
+                }
+                break;
+            }
+            case "Rectangle" when a.Count >= 3:
+            {
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var rc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var rhw, depth + 1)
+                    && TryEvalFloat(a[2].Expression, index, ownerClass, out var rhl, depth + 1))
+                {
+                    var rot = a.Count >= 4 && TryEvalAngleRad(a[3].Expression, index, ownerClass, out var rr, depth + 1) ? rr : 0f;
+                    var corners = BuildRectCorners(rc, rhw, rhl, rot);
+                    spec.OuterParts.Add(corners);
+                    allVerts.AddRange(corners);
+                }
+                break;
+            }
+            case "Circle" or "Polygon" when a.Count >= 2:
+            {
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var cc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var cr, depth + 1))
+                {
+                    var ring = BuildCirclePolygon(cc, cr, 16);
+                    spec.OuterParts.Add(ring);
+                    allVerts.AddRange(ring);
+                }
+                break;
+            }
+        }
+    }
+
+    private static void TryParseDifferenceShape(
+        ExpressionSyntax expr,
+        string? expectedType,
+        NamespaceIndex index,
+        string ownerClass,
+        BmrArenaSpec spec,
+        int depth)
+    {
+        if (expr is not BaseObjectCreationExpressionSyntax obj || obj.ArgumentList is null)
+            return;
+        var typeName = NormalizeTypeName(GetCreatedTypeName(obj, expectedType ?? string.Empty));
+        var a = obj.ArgumentList.Arguments;
+        switch (typeName)
+        {
+            case "Circle" or "Polygon" when a.Count >= 2:
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var cc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var cr, depth + 1))
+                {
+                    spec.Cutouts.Add(new BmrCutoutSpec(false, cc, MathF.Max(0.25f, cr), 0f, 0f));
+                }
+                break;
+            case "Square" when a.Count >= 2:
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var sc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var shw, depth + 1))
+                {
+                    var rot = a.Count >= 3 && TryEvalAngleRad(a[2].Expression, index, ownerClass, out var sr, depth + 1) ? sr : 0f;
+                    spec.Cutouts.Add(new BmrCutoutSpec(true, sc, MathF.Max(0.25f, shw), MathF.Max(0.25f, shw), rot));
+                }
+                break;
+            case "Rectangle" when a.Count >= 3:
+                if (TryEvalVector2(a[0].Expression, index, ownerClass, out var rc, depth + 1)
+                    && TryEvalFloat(a[1].Expression, index, ownerClass, out var rhw, depth + 1)
+                    && TryEvalFloat(a[2].Expression, index, ownerClass, out var rhl, depth + 1))
+                {
+                    var rot = a.Count >= 4 && TryEvalAngleRad(a[3].Expression, index, ownerClass, out var rr, depth + 1) ? rr : 0f;
+                    spec.Cutouts.Add(new BmrCutoutSpec(true, rc, MathF.Max(0.25f, rhw), MathF.Max(0.25f, rhl), rot));
+                }
+                break;
+            case "PolygonCustom" when a.Count >= 1:
+            {
+                var verts = new List<Vector2>();
+                TryCollectVertexList(a[0].Expression, index, ownerClass, depth + 1, verts);
+                if (verts.Count >= 3)
+                    spec.HolePolygons.Add(verts);
+                break;
+            }
+        }
+    }
+
+    private static List<Vector2> BuildRectCorners(Vector2 center, float hw, float hl, float rotRad)
+    {
+        var sin = MathF.Sin(rotRad);
+        var cos = MathF.Cos(rotRad);
+        var fwd = new Vector2(sin, cos) * hl;
+        var right = new Vector2(cos, -sin) * hw;
+        return [center - fwd - right, center + fwd - right, center + fwd + right, center - fwd + right];
+    }
+
+    private static List<Vector2> BuildCirclePolygon(Vector2 center, float r, int segments)
+    {
+        var list = new List<Vector2>(segments);
+        for (var i = 0; i < segments; i++)
+        {
+            var angle = i * (MathF.Tau / segments);
+            list.Add(center + new Vector2(MathF.Cos(angle) * r, MathF.Sin(angle) * r));
+        }
+        return list;
+    }
+
+    internal static bool IsConvexPolygon(IReadOnlyList<Vector2> verts)
+    {
+        if (verts.Count < 3)
+            return false;
+        var sign = 0;
+        for (var i = 0; i < verts.Count; i++)
+        {
+            var a = verts[i];
+            var b = verts[(i + 1) % verts.Count];
+            var c = verts[(i + 2) % verts.Count];
+            var cross = ((b.X - a.X) * (c.Y - b.Y)) - ((b.Y - a.Y) * (c.X - b.X));
+            if (MathF.Abs(cross) < 1e-4f)
+                continue;
+            var cur = cross > 0f ? 1 : -1;
+            if (sign == 0)
+                sign = cur;
+            else if (sign != cur)
+                return false;
+        }
+        return sign != 0;
+    }
+
+    internal static void ParseOnMapEffectArenaRules(
+        ClassDeclarationSyntax cls,
+        NamespaceIndex index,
+        string ownerClass,
+        string sourceComp,
+        List<BmrMapEffectArenaRule> output)
+    {
+        var method = cls.Members.OfType<MethodDeclarationSyntax>()
+            .FirstOrDefault(m => m.Identifier.ValueText == "OnMapEffect");
+        if (method?.Body is null || method.ParameterList.Parameters.Count < 2)
+            return;
+
+        var idxParam = method.ParameterList.Parameters[0].Identifier.ValueText;
+        var stateParam = method.ParameterList.Parameters[1].Identifier.ValueText;
+
+        foreach (var sw in method.Body.DescendantNodes().OfType<SwitchStatementSyntax>())
+        {
+            if (sw.Expression.ToString() != idxParam)
+                continue;
+            foreach (var section in sw.Sections)
+            {
+                var indices = new List<byte>();
+                foreach (var label in section.Labels.OfType<CaseSwitchLabelSyntax>())
+                {
+                    if (TryEvalUInt(label.Value, index, ownerClass, out var idxVal) && idxVal <= 255u)
+                        indices.Add((byte)idxVal);
+                }
+                if (indices.Count == 0)
+                    continue;
+
+                ExtractArenaAssignments(section.Statements, stateParam, indices, index, ownerClass, sourceComp, output);
+            }
+        }
+    }
+
+    private static void ExtractArenaAssignments(
+        SyntaxList<StatementSyntax> statements,
+        string stateParam,
+        List<byte> indices,
+        NamespaceIndex index,
+        string ownerClass,
+        string sourceComp,
+        List<BmrMapEffectArenaRule> output)
+    {
+        foreach (var stmt in statements)
+        {
+            if (stmt is IfStatementSyntax ifs)
+            {
+                var condStates = ExtractStateValuesFromCondition(ifs.Condition, stateParam, index, ownerClass);
+                if (condStates.Count > 0)
+                {
+                    var (hasB, bSpec, hasC, cVec) = ParseDirectArenaAssignments(ifs.Statement, index, ownerClass);
+                    if (hasB || hasC)
+                    {
+                        foreach (var idx in indices)
+                        {
+                            foreach (var st in condStates)
+                                output.Add(new BmrMapEffectArenaRule(idx, st, bSpec, hasB, cVec, hasC, sourceComp));
+                        }
+                    }
+                }
+                if (ifs.Else?.Statement is IfStatementSyntax elseIf)
+                    ExtractArenaAssignments([elseIf], stateParam, indices, index, ownerClass, sourceComp, output);
+            }
+            else if (stmt is SwitchStatementSyntax innerSw && innerSw.Expression.ToString() == stateParam)
+            {
+                foreach (var innerSec in innerSw.Sections)
+                {
+                    var states = new List<uint>();
+                    foreach (var lbl in innerSec.Labels.OfType<CaseSwitchLabelSyntax>())
+                    {
+                        if (TryEvalUInt(lbl.Value, index, ownerClass, out var sv))
+                            states.Add(sv);
+                    }
+                    if (states.Count == 0)
+                        continue;
+                    var (hasB, bSpec, hasC, cVec) = ParseDirectArenaAssignments(innerSec.Statements, index, ownerClass);
+                    if (hasB || hasC)
+                    {
+                        foreach (var idx in indices)
+                        {
+                            foreach (var st in states)
+                                output.Add(new BmrMapEffectArenaRule(idx, st, bSpec, hasB, cVec, hasC, sourceComp));
+                        }
+                    }
+                }
+            }
+            else if (stmt is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax })
+            {
+                var (hasB, bSpec, hasC, cVec) = ParseDirectArenaAssignments(stmt, index, ownerClass);
+                if (hasB || hasC)
+                {
+                    foreach (var idx in indices)
+                        output.Add(new BmrMapEffectArenaRule(idx, 0u, bSpec, hasB, cVec, hasC, sourceComp));
+                }
+            }
+        }
+    }
+
+    private static List<uint> ExtractStateValuesFromCondition(ExpressionSyntax cond, string stateParam, NamespaceIndex index, string ownerClass)
+    {
+        var values = new List<uint>();
+        foreach (var bin in cond.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+        {
+            if (!bin.IsKind(SyntaxKind.EqualsExpression))
+                continue;
+            if (bin.Left.ToString() == stateParam && TryEvalUInt(bin.Right, index, ownerClass, out var rv))
+                values.Add(rv);
+            else if (bin.Right.ToString() == stateParam && TryEvalUInt(bin.Left, index, ownerClass, out var lv))
+                values.Add(lv);
+        }
+        return values.Distinct().ToList();
+    }
+
+    private static (bool HasBounds, BmrArenaSpec Bounds, bool HasCenter, Vector2 Center) ParseDirectArenaAssignments(
+        SyntaxNode node,
+        NamespaceIndex index,
+        string ownerClass)
+    {
+        var hasBounds = false;
+        var bounds = new BmrArenaSpec();
+        var hasCenter = false;
+        var center = Vector2.Zero;
+
+        foreach (var assign in node.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>())
+        {
+            var lhs = assign.Left.ToString();
+            if (lhs.EndsWith("Arena.Bounds", StringComparison.Ordinal))
+            {
+                TryParseArenaBoundsExpr(assign.Right, index, ownerClass, bounds, 0);
+                if (bounds.ArenaResolved)
+                    hasBounds = true;
+            }
+            else if (lhs.EndsWith("Arena.Center", StringComparison.Ordinal))
+            {
+                if (TryEvalVector2(assign.Right, index, ownerClass, out var cv))
+                {
+                    center = cv;
+                    hasCenter = true;
+                }
+            }
+        }
+
+        return (hasBounds, bounds, hasCenter, center);
+    }
+
+    private static (bool HasBounds, BmrArenaSpec Bounds, bool HasCenter, Vector2 Center) ParseDirectArenaAssignments(
+        SyntaxList<StatementSyntax> statements,
+        NamespaceIndex index,
+        string ownerClass)
+    {
+        var hasBounds = false;
+        var bounds = new BmrArenaSpec();
+        var hasCenter = false;
+        var center = Vector2.Zero;
+
+        foreach (var s in statements)
+        {
+            var r = ParseDirectArenaAssignments(s, index, ownerClass);
+            if (r.HasBounds) { hasBounds = true; bounds = r.Bounds; }
+            if (r.HasCenter) { hasCenter = true; center = r.Center; }
+        }
+        return (hasBounds, bounds, hasCenter, center);
     }
 }

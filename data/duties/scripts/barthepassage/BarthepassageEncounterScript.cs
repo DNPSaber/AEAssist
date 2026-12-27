@@ -38,10 +38,10 @@ public sealed class BarthepassageEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Quest/Role/BarThePassage/P3Apyaahi.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 379.27f), 24.5f));
             b.Oid(0x466Au, 10, isBoss: true);
-            b.Oid(0x4670u, 10, isBoss: true);
             b.SimpleAoe(40914u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(40920u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(40912u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 40927u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 40922u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 40916u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }

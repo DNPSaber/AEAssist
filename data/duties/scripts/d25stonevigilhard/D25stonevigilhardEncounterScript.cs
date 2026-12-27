@@ -28,21 +28,32 @@ public sealed class D25stonevigilhardEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D253GiruveganausModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-128f, -55.75f), 23f))
+            : base(ArenaBoundsSpec.ConvexPolygon([new Vector2(-144f, -79f), new Vector2(-112f, -79f), new Vector2(-105f, -72f), new Vector2(-105f, -39.5f), new Vector2(-112f, -32.5f), new Vector2(-144f, -32.5f), new Vector2(-151f, -40f), new Vector2(-151f, -72f)]))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D25StoneVigilHard/D253Giruveganaus.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-128f, -55.75f), 23f));
+            b.BaseArena(ArenaBoundsSpec.ConvexPolygon([new Vector2(-144f, -79f), new Vector2(-112f, -79f), new Vector2(-105f, -72f), new Vector2(-105f, -39.5f), new Vector2(-112f, -32.5f), new Vector2(-144f, -32.5f), new Vector2(-151f, -40f), new Vector2(-151f, -72f)]));
             b.Oid(0xBBFu, 10, isBoss: true);
-            b.Oid(0xBC0u, 10, isBoss: true);
             b.SimpleAoe(2314u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.SimpleAoe(2313u, HazardShape.Cone, 15.4f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(2312u, HazardShape.Cone, 11.4f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(2311u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2310u, HazardShape.Cone, 8.4f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 2315u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 2312u, HazardShape.Cone, 11.4f, 0.785f, enemyOids: [0xBBFu, 0xBC0u], originAtTarget: false));
         }
     }
 
@@ -64,6 +75,7 @@ public sealed class D25stonevigilhardEncounterScript : MultiBossEncounterScript
             b.Oid(0xBB8u, 10, isBoss: true);
             b.SimpleAoe(2306u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2305u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 2300u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 2299u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 
@@ -85,7 +97,7 @@ public sealed class D25stonevigilhardEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D251GorynichModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-62f, 11.5f), 24.5f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-86.5f, -11.5f), new Vector2(-44.5f, -11.5f), new Vector2(-44.5f, 14.5f), new Vector2(-37.5f, 16.5f), new Vector2(-37.5f, 29f), new Vector2(-41.5f, 34f), new Vector2(-80f, 34.5f), new Vector2(-83f, 33.5f), new Vector2(-86.5f, 28.5f) }])))
         {
             RegisterComponents();
         }
@@ -93,7 +105,7 @@ public sealed class D25stonevigilhardEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D25StoneVigilHard/D251Gorynich.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-62f, 11.5f), 24.5f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(-86.5f, -11.5f), new Vector2(-44.5f, -11.5f), new Vector2(-44.5f, 14.5f), new Vector2(-37.5f, 16.5f), new Vector2(-37.5f, 29f), new Vector2(-41.5f, 34f), new Vector2(-80f, 34.5f), new Vector2(-83f, 33.5f), new Vector2(-86.5f, 28.5f) }])));
             b.Oid(0xBB6u, 10, isBoss: true);
             b.SimpleAoe(2297u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2295u, HazardShape.Cone, 45.3f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);

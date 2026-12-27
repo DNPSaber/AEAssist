@@ -63,4 +63,10 @@ public static class InterruptQuery
         var intent = IntentBuild.Ogcd(interruptAction.Key, target: ActionTarget.ForObjectId(bestId)).Intent;
         return ResolverResult.Execute(intent with { AllowInvincibleTarget = true });
     }
+
+    /// <summary>查询小队内是否存在任意一名打断技能已就绪的存活成员。</summary>
+    public static bool AnyPartyInterruptReady(ICombatFrame frame) => frame.AnyPartyInterruptReady;
+
+    /// <summary>读取遭遇战下一次打断窗口剩余毫秒；无提示时返回 null。</summary>
+    public static long? NextInterruptInMs(ICombatFrame frame) => EncounterCombatHints.From(frame).NextInterruptInMs;
 }

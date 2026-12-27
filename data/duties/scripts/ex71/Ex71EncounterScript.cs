@@ -531,6 +531,47 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            if (_inIceArena)
+            {
+                var elevY = world.Player.PositionYalms.Y;
+                sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = ArenaBoundsSpec.Rect(new Vector2(88f, 95f), 4f, 15f), ElevationY = elevY, IsWalkableNow = true });
+                sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 2f, 10f), ElevationY = elevY, IsWalkableNow = true });
+                sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 2, Bounds = ArenaBoundsSpec.Rect(new Vector2(112f, 95f), 4f, 15f), ElevationY = elevY, IsWalkableNow = true });
+
+                for (var i = 0; i < 4; i++)
+                {
+                    if ((_destroyedBridgeMask & (1 << i)) != 0)
+                        continue;
+                    var isEast = i >= 2;
+                    var outerIsland = (byte)(isEast ? 2 : 0);
+                    var bc = BridgeCenters[i];
+                    var outerX = isEast ? bc.X + 3f : bc.X - 3f;
+                    var centerX = isEast ? bc.X - 3f : bc.X + 3f;
+                    sink.SubmitAffordance(new AffordanceSpec
+                    {
+                        Id = 71050u + (uint)(i * 2),
+                        TriggerKind = AffordanceTriggerKind.WalkInZone,
+                        LaunchMode = AffordanceLaunchMode.FixedLanding,
+                        FromIslandId = outerIsland,
+                        ToIslandId = 1,
+                        TriggerXZ = new Vector2(outerX, bc.Y),
+                        TriggerRadiusYalms = 2f,
+                        LandingXZ = new Vector2(centerX, bc.Y)
+                    });
+                    sink.SubmitAffordance(new AffordanceSpec
+                    {
+                        Id = 71051u + (uint)(i * 2),
+                        TriggerKind = AffordanceTriggerKind.WalkInZone,
+                        LaunchMode = AffordanceLaunchMode.FixedLanding,
+                        FromIslandId = 1,
+                        ToIslandId = outerIsland,
+                        TriggerXZ = new Vector2(centerX, bc.Y),
+                        TriggerRadiusYalms = 2f,
+                        LandingXZ = new Vector2(outerX, bc.Y)
+                    });
+                }
+            }
+
             if (_unsafeBridgeMask != 0)
             {
                 for (var i = 0; i < 4; i++)

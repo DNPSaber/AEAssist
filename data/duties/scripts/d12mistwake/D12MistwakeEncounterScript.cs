@@ -487,7 +487,8 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 sink.SubmitHazard(HazardSpec.Rect(
-                    _posXZ, _facingRad, 50f, 5f, 0f, _startSec, _endSec,
+                    _posXZ, _facingRad, 50f, 5f,
+                    startSec: _startSec, endSec: _endSec, backLengthYalms: 0f,
                     HazardCertainty.DeterministicStatic, _actorId, 0x123100u, dangerWeight: 2f, actionId: AidStormSurge));
             }
         }

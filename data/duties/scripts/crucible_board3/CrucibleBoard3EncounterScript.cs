@@ -43,6 +43,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(120f, 0f), 20f, 20f));
             b.Oid(0x4C8Eu, 10, isBoss: true);
             b.SimpleAoe(48473u, HazardShape.Cone, 60f, 1.134f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 50693u, statusId: 0u, severity: 3, hintCode: "mitigation");
         }
     }
 
@@ -111,8 +112,8 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 19613u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 19612u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 19613u, dropActionId: 0u, moveHintLength: 2f));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 19612u, dropActionId: 0u, moveHintLength: 2f));
         }
     }
 
@@ -147,8 +148,9 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new TetherComponent(this, 16u, TetherMechanicKind.StretchTether, distanceYalms: 5f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 197u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 48490u, iconId: 465u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cross, 50f, 4f, actionId: 48491u, iconId: 686u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new ChasingAoeComponent(this, 48501u, 48502u, 6f, intervalSec: 1f, numHits: 6, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 3.5f, shape: HazardShape.Circle, param2: 0f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 48490u, iconId: 465u, tetherId: 0u, isTankBuster: true));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cross, 50f, 4f, actionId: 48491u, iconId: 686u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         }
     }
 
@@ -216,7 +218,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new ForcedMarchComponent(this, 2161u, backwardStatusId: 2162u, leftStatusId: 2163u, rightStatusId: 2164u, marchDistanceYalms: 4f));
+            ActivatePersistentComponent(new ForcedMarchComponent(this, 2161u, backwardStatusId: 2162u, leftStatusId: 2163u, rightStatusId: 2164u, marchDistanceYalms: 18f));
         }
     }
 
@@ -239,7 +241,6 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
             b.SimpleAoe(48588u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48584u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48586u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(48581u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48589u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 
@@ -251,6 +252,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48581u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 3));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4CA7u], priority: 10));
         }
     }
@@ -261,7 +263,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public GuttlerTheGutterModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(510f, -440f), new Vector2(510f, -400f), new Vector2(530f, -400f), new Vector2(530f, -440f) }, new Vector2[] { new Vector2(517.5f, -400f), new Vector2(517.5f, -395f), new Vector2(522.5f, -395f), new Vector2(522.5f, -400f) }, new Vector2[] { new Vector2(517.5f, -445f), new Vector2(517.5f, -440f), new Vector2(522.5f, -440f), new Vector2(522.5f, -445f) }, new Vector2[] { new Vector2(505.5f, -415f), new Vector2(505.5f, -410f), new Vector2(510.5f, -410f), new Vector2(510.5f, -415f) }, new Vector2[] { new Vector2(505.5f, -425f), new Vector2(505.5f, -420f), new Vector2(510.5f, -420f), new Vector2(510.5f, -425f) }, new Vector2[] { new Vector2(529.5f, -420f), new Vector2(529.5f, -415f), new Vector2(534.5f, -415f), new Vector2(534.5f, -420f) }, new Vector2[] { new Vector2(529.5f, -430f), new Vector2(529.5f, -425f), new Vector2(534.5f, -425f), new Vector2(534.5f, -430f) }])))
         {
             RegisterComponents();
         }
@@ -269,9 +271,8 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Global/CrucibleOfTheUnbroken/03ThirdBoard/GuttlerTheGutter.cs
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(510f, -440f), new Vector2(510f, -400f), new Vector2(530f, -400f), new Vector2(530f, -440f) }, new Vector2[] { new Vector2(517.5f, -400f), new Vector2(517.5f, -395f), new Vector2(522.5f, -395f), new Vector2(522.5f, -400f) }, new Vector2[] { new Vector2(517.5f, -445f), new Vector2(517.5f, -440f), new Vector2(522.5f, -440f), new Vector2(522.5f, -445f) }, new Vector2[] { new Vector2(505.5f, -415f), new Vector2(505.5f, -410f), new Vector2(510.5f, -410f), new Vector2(510.5f, -415f) }, new Vector2[] { new Vector2(505.5f, -425f), new Vector2(505.5f, -420f), new Vector2(510.5f, -420f), new Vector2(510.5f, -425f) }, new Vector2[] { new Vector2(529.5f, -420f), new Vector2(529.5f, -415f), new Vector2(534.5f, -415f), new Vector2(534.5f, -420f) }, new Vector2[] { new Vector2(529.5f, -430f), new Vector2(529.5f, -425f), new Vector2(534.5f, -425f), new Vector2(534.5f, -430f) }])));
             b.Oid(0x4CAAu, 10, isBoss: true);
-            b.SimpleAoe(49714u, HazardShape.Cone, 9f, 0.96f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(48600u, HazardShape.Rect, 50f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48619u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(48618u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -288,8 +289,9 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 669u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 3f, actionId: 48620u, iconId: 471u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 49714u, HazardShape.Cone, 9f, 0.96f, originAtTarget: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 669u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 3f, actionId: 48620u, iconId: 471u, tetherId: 0u, isTankBuster: true));
         }
     }
 }

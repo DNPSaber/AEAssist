@@ -130,7 +130,8 @@ public sealed partial class HybridAvoidanceSolver
     private static bool IsCombatValueSatisfiedAtSelf(
         in CombatValueField combatValue,
         Vector2 selfPos,
-        bool includeSoftDrift = true)
+        bool includeSoftDrift = true,
+        bool allowPositionalBreak = true)
     {
         if (!combatValue.IsActive)
             return true;
@@ -143,10 +144,13 @@ public sealed partial class HybridAvoidanceSolver
             : combatValue.ValueZones.ComputeAnchorPenalty(selfPos, 0f);
         if (zonePenalty > 0.01f)
             return false;
-        if (combatValue.ComputeEffectivePositionalWeight() > 0.5f && !combatValue.IsWithinPositionalSector(selfPos))
-            return false;
-        if (combatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f && !combatValue.IsWithinSecondaryPositionalSector(selfPos))
-            return false;
+        if (allowPositionalBreak)
+        {
+            if (combatValue.ComputeEffectivePositionalWeight() > 0.5f && !combatValue.IsWithinSatisfiedPositionalSector(selfPos))
+                return false;
+            if (combatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f && !combatValue.IsWithinLegalSecondaryPositionalSector(selfPos))
+                return false;
+        }
         return true;
     }
 
@@ -213,12 +217,14 @@ public sealed partial class HybridAvoidanceSolver
         var hardOk = useLayeredObjective
             ? hardConstraints.IsAllSatisfiedAt(player.Position, player.HasActiveStationAnchor, nowSec)
             : goal.IsSatisfiedAt(player.Position, player.HasActiveStationAnchor);
-        if (!hardOk || !IsCombatValueSatisfiedAtSelf(in combatValue, player.Position, includeSoftDrift: false))
+        if (!hardOk)
             return false;
 
         workspace.BeginFrame();
         var traversalState = player.TraversalState;
-        LoadActiveHazards(workspace, hazards, nowSec, in traversalState);
+        var activeCount = LoadActiveHazards(workspace, hazards, nowSec, in traversalState);
+        if (!IsCombatValueSatisfiedAtSelf(in combatValue, player.Position, includeSoftDrift: false, allowPositionalBreak: activeCount == 0))
+            return false;
         var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, hardCfg.L0HorizonSafeSec, in hardCfg, out _);
         return stayMinSdf >= 0f;
     }
@@ -267,17 +273,18 @@ public sealed partial class HybridAvoidanceSolver
         heldCtg = 0f;
         heldCvCost = 0f;
 
-        if (!_hasLastSafeTarget || candHasWait)
+        if (!_hasLastSafeTarget || (candHasWait && _lastSafeHadWait))
             return false;
 
         var jumpDist = Vector2.Distance(candTarget, _lastSafeTarget);
-        var isCrossTier = _lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
-            && candTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
-            && _lastSafeTier != candTier;
+        var isCrossTier = (candHasWait && !_lastSafeHadWait)
+            || (_lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+                && candTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+                && _lastSafeTier != candTier);
         var isLargeJump = jumpDist > SafeTargetLargeJumpDistanceYalms;
 
-        // 仅在跨层切换或大跳时介入；同层小幅收敛（<= 1.0y 或 <= 3.5y）保持自由平滑。
-        if (!isLargeJump && (!isCrossTier || jumpDist <= SafeTargetSwitchResetRadiusYalms))
+        // 仅在跨层切换、等待方案抢占非等待承诺或大跳时介入；同层小幅收敛（<= 1.0y 或 <= 3.5y）保持自由平滑。
+        if (!isLargeJump && !candHasWait && (!isCrossTier || jumpDist <= SafeTargetSwitchResetRadiusYalms))
             return false;
 
         var prevClamped = domain.ClampWalkable(_lastSafeTarget, nowSec);
@@ -318,8 +325,12 @@ public sealed partial class HybridAvoidanceSolver
         if (prevSlack < 0f)
             return false;
 
-        // 绝不因稳定门控阻断对攻击距离或主锚点（如黑魔纹）的恢复。
-        if (combatValue.IsActive)
+        var inMinCommitWindow = (nowSec - _lastSafeSwitchSec) >= 0f
+            && (nowSec - _lastSafeSwitchSec) < SafeTargetMinCommitSec;
+
+        // 绝不因稳定门控阻断对攻击距离或主锚点（如黑魔纹）的即时恢复；
+        // 带等待（Aftermath/SIPP wait）候选仅在最小承诺窗外才允许借攻击距离恢复破锁，防止跨过 2.2s 边界引发 28 帧 L0↔L2 乒乓。
+        if (!(candHasWait && inMinCommitWindow) && combatValue.IsActive)
         {
             if (combatValue.HasCombatTarget
                 && !combatValue.IsWithinAttackRange(prevClamped)
@@ -349,8 +360,6 @@ public sealed partial class HybridAvoidanceSolver
         var improvesFutureWave = workspace.ActiveFutureHazardCount > 0
             && heldCtg > 0f
             && candCtg + SafeTargetFutureCostImproveYalms < heldCtg;
-        var inMinCommitWindow = (nowSec - _lastSafeSwitchSec) >= 0f
-            && (nowSec - _lastSafeSwitchSec) < SafeTargetMinCommitSec;
         var requiredMargin = improvesFutureWave
             ? SafeTargetFutureOverrideMarginYalms
             : (inMinCommitWindow

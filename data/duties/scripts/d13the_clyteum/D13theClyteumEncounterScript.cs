@@ -54,14 +54,17 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new MotionTrackerComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 6f, suppressHeadmarkerId: 139u));
             ActivatePersistentComponent(new StackWithCastComponent(this, 48901u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }
 
         private sealed class MotionTrackerComponent : EncounterComponent
         {
             private const uint OidMotionScanner = 0x4C2Du;
+            private const uint SidMotionSensor = 5191u;
+            private const uint HeadmarkerCleared = 136u;
             private ulong _beamEntityId;
+            private ulong _clearedBeamEntityId;
             private Vector2 _beamPosXZ;
             private bool _playerInBeam;
 
@@ -70,7 +73,13 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _beamEntityId = 0UL;
+                _clearedBeamEntityId = 0UL;
                 _playerInBeam = false;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedHeadmarkerId(HeadmarkerCleared);
             }
 
             public override void OnActorRenderFlagsChanged(in EncounterActor actor, uint oldFlags, uint newFlags, float nowSec)
@@ -81,10 +90,27 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
                 if (newFlags == 0u)
                 {
                     _beamEntityId = actor.EntityId;
+                    _clearedBeamEntityId = 0UL;
                 }
                 else if (newFlags == 16384u && _beamEntityId == actor.EntityId)
                 {
                     _beamEntityId = 0UL;
+                    _clearedBeamEntityId = 0UL;
+                    _playerInBeam = false;
+                }
+            }
+
+            public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+            {
+                if (actor.IsPlayer && status.StatusId == SidMotionSensor)
+                    _clearedBeamEntityId = 0UL;
+            }
+
+            public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+            {
+                if (actor.IsPlayer && status.StatusId == SidMotionSensor)
+                {
+                    _clearedBeamEntityId = _beamEntityId;
                     _playerInBeam = false;
                 }
             }
@@ -94,6 +120,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
                 if (actor.EntityId == _beamEntityId)
                 {
                     _beamEntityId = 0UL;
+                    _clearedBeamEntityId = 0UL;
                     _playerInBeam = false;
                 }
             }
@@ -103,6 +130,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
                 if (actor.EntityId == _beamEntityId)
                 {
                     _beamEntityId = 0UL;
+                    _clearedBeamEntityId = 0UL;
                     _playerInBeam = false;
                 }
             }
@@ -110,7 +138,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             public override void Update(in EncounterWorldView world)
             {
                 _playerInBeam = false;
-                if (_beamEntityId == 0UL || !world.TryFindActor(_beamEntityId, out var beam))
+                if (_beamEntityId == 0UL || _beamEntityId == _clearedBeamEntityId || !world.TryFindActor(_beamEntityId, out var beam))
                     return;
 
                 _beamPosXZ = beam.PosXZ;
@@ -393,7 +421,7 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new StringUpComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 48928u, 5f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 48930u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 50314u, 6f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 50314u, 6f, suppressHeadmarkerId: 344u));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48935u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48940u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48937u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
@@ -419,6 +447,8 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidStringUp);
+                sink.RegisterOwnedHeadmarkerId(706u);
+                sink.RegisterOwnedHeadmarkerId(136u);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

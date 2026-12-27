@@ -171,13 +171,28 @@ internal readonly ref struct SamuraiContext
             // 4 人本残血波次保留长冷却爆发时，厚血小怪也跳过残血 DoT。
             if (SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f))
                 return true;
+            var targetHpPercent = HasTarget ? FrameQuery.HpPercent(_target) : null;
+            // 无时间轴时：厚血小怪（如 24 人团本精英）血量 <= 35% 跳过 60 秒彼岸花；
+            // 非高难常规首领残血 <= 8% 同样不再续低收益 DoT。
+            if (FightRemainingMs == long.MaxValue && !TimelineConfirmsLongLivedTrash && targetHpPercent is { } hp)
+            {
+                if (IsThickTrash && (!TrashPack.IsDungeonTrash || SaveBurst) && hp <= 35)
+                    return true;
+                if (Frame.Encounter.IsHighEndDuty != true
+                    && _target.IsDummy != true
+                    && _target.IsPlayerCharacter != true
+                    && hp <= 8)
+                {
+                    return true;
+                }
+            }
             // 高难非 Boss 目标残血时不再续低收益 DoT。
             return HasTarget
                 && Frame.Encounter.IsHighEndDuty == true
                 && _target.IsBoss != true
                 && _target.IsDummy != true
                 && _target.IsPlayerCharacter != true
-                && FrameQuery.HpPercent(_target) is <= 35;
+                && targetHpPercent is <= 35;
         }
     }
 

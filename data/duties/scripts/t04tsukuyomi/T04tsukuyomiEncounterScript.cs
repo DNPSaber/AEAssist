@@ -32,8 +32,8 @@ public sealed class T04tsukuyomiEncounterScript : EcsEncounterModule
         b.SimpleAoe(11437u, HazardShape.Cone, 39f, 0.654f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11436u, HazardShape.Cone, 39f, 0.654f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11239u, HazardShape.Cone, 70f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(11245u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11243u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 11897u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11256u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11440u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11246u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -53,5 +53,6 @@ public sealed class T04tsukuyomiEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2242u], priority: 10));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 15f, 0.654f, actionId: 11955u, iconId: 0u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 15f, 0.654f, actionId: 11235u, iconId: 0u, tetherId: 0u, isTankBuster: true));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 11245u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 7));
     }
 }

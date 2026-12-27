@@ -11,10 +11,12 @@ public enum TetherMechanicKind : byte
     /// <summary>坦克接线拦截（InterceptTether）。</summary>
     InterceptTether = 1,
     /// <summary>队友锁链拉断（Chains）。</summary>
-    Chains = 2
+    Chains = 2,
+    /// <summary>死刑连线（InterceptTetherAOE / TankbusterTether）。</summary>
+    TankbusterTether = 3
 }
 
-/// <summary>通用连线（TetherComponent）组件（零堆分配，支持 StretchTether / InterceptTether / Chains）。</summary>
+/// <summary>通用连线（TetherComponent）组件（零堆分配，支持 Stretch/Intercept/Chains/TankbusterTether、好坏双线切换及靠近/拉远模式）。</summary>
 public sealed class TetherComponent : EncounterComponent
 {
     /// <summary>最大追踪连线数。</summary>
@@ -24,9 +26,11 @@ public sealed class TetherComponent : EncounterComponent
     {
         public ulong SourceId;
         public ulong TargetId;
+        public uint ActiveTetherId;
         public float StartSec;
         public float InitialDistanceYalms;
         public bool HasInitialDistance;
+        public bool IsGoodState;
     }
 
     private readonly TetherEntry[] _tethers = new TetherEntry[MaxTethers];
@@ -42,10 +46,17 @@ public sealed class TetherComponent : EncounterComponent
         bool tanksOnlyIntercept = true,
         uint actionId = 0u,
         float relativeBreakDeltaYalms = 0f,
-        bool useRelativeBreakDistance = false)
+        bool useRelativeBreakDistance = false,
+        bool spreadChains = true,
+        uint badTetherId = 0u,
+        bool knockbackImmunity = false,
+        HazardShape? aoeShape = null,
+        float aoeParam1 = 0f,
+        float aoeParam2 = 0f)
         : base(module)
     {
         TetherId = tetherId;
+        BadTetherId = badTetherId;
         Kind = kind;
         DistanceYalms = MathF.Max(2f, distanceYalms);
         DurationSec = MathF.Max(1f, durationSec);
@@ -53,10 +64,17 @@ public sealed class TetherComponent : EncounterComponent
         ActionId = actionId;
         RelativeBreakDeltaYalms = MathF.Max(0f, relativeBreakDeltaYalms);
         UseRelativeBreakDistance = useRelativeBreakDistance;
+        SpreadChains = spreadChains;
+        KnockbackImmunity = knockbackImmunity;
+        AoeShape = aoeShape;
+        AoeParam1 = MathF.Max(0f, aoeParam1);
+        AoeParam2 = MathF.Max(0f, aoeParam2);
     }
 
-    /// <summary>连线 ID。</summary>
+    /// <summary>主连线/安全状态连线 ID。</summary>
     public uint TetherId { get; }
+    /// <summary>危险状态连线 ID（0 表示不启用好坏双线切换）。</summary>
+    public uint BadTetherId { get; }
     /// <summary>连线机制类别。</summary>
     public TetherMechanicKind Kind { get; }
     /// <summary>拉断/安全距离。</summary>
@@ -71,8 +89,22 @@ public sealed class TetherComponent : EncounterComponent
     public float RelativeBreakDeltaYalms { get; }
     /// <summary>锁链模式下是否始终按初始间距 + <see cref="RelativeBreakDeltaYalms"/> 计算拉断距离。</summary>
     public bool UseRelativeBreakDistance { get; }
+    /// <summary>true = 需拉远超出距离；false = 需保持在距离内（靠近）。</summary>
+    public bool SpreadChains { get; }
+    /// <summary>防击退免疫是否可豁免本连线伤害/危险。</summary>
+    public bool KnockbackImmunity { get; }
+    /// <summary>可选拦截/死刑连线附带的 AoE 形状。</summary>
+    public HazardShape? AoeShape { get; }
+    /// <summary>可选 AoE 主尺寸。</summary>
+    public float AoeParam1 { get; }
+    /// <summary>可选 AoE 次尺寸。</summary>
+    public float AoeParam2 { get; }
     /// <summary>当前活跃连线数。</summary>
     public int TetherCount => _count;
+
+    private bool MatchesTetherId(uint tetherId) =>
+        (TetherId != 0u && tetherId == TetherId)
+        || (BadTetherId != 0u && tetherId == BadTetherId);
 
     /// <inheritdoc />
     public override void Reset()
@@ -86,6 +118,8 @@ public sealed class TetherComponent : EncounterComponent
     {
         if (TetherId != 0u)
             sink.RegisterOwnedTetherId(TetherId);
+        if (BadTetherId != 0u)
+            sink.RegisterOwnedTetherId(BadTetherId);
         if (ActionId != 0u)
             sink.RegisterOwnedActionId(ActionId);
     }
@@ -93,26 +127,38 @@ public sealed class TetherComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
-        if (tether.TetherId != TetherId)
+        if (!MatchesTetherId(tether.TetherId))
             return;
+        var isGood = BadTetherId != 0u && tether.TetherId == TetherId;
         for (var i = 0; i < _count; i++)
         {
             if (_tethers[i].SourceId == source.EntityId && _tethers[i].TargetId == tether.TargetEntityId)
             {
+                _tethers[i].ActiveTetherId = tether.TetherId;
                 _tethers[i].StartSec = nowSec;
                 _tethers[i].InitialDistanceYalms = 0f;
                 _tethers[i].HasInitialDistance = false;
+                _tethers[i].IsGoodState = isGood;
                 return;
             }
         }
         if (_count < MaxTethers)
-            _tethers[_count++] = new TetherEntry { SourceId = source.EntityId, TargetId = tether.TargetEntityId, StartSec = nowSec };
+        {
+            _tethers[_count++] = new TetherEntry
+            {
+                SourceId = source.EntityId,
+                TargetId = tether.TargetEntityId,
+                ActiveTetherId = tether.TetherId,
+                StartSec = nowSec,
+                IsGoodState = isGood
+            };
+        }
     }
 
     /// <inheritdoc />
     public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
-        if (tether.TetherId != 0u && tether.TetherId != TetherId)
+        if (tether.TetherId != 0u && !MatchesTetherId(tether.TetherId))
             return;
         for (var i = _count - 1; i >= 0; i--)
         {
@@ -151,6 +197,8 @@ public sealed class TetherComponent : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         var selfId = world.Player.EntityId;
+        var hasKbImmunity = KnockbackImmunity && world.HasKnockbackImmunity(selfId);
+
         for (var i = 0; i < _count; i++)
         {
             ref var t = ref _tethers[i];
@@ -169,10 +217,41 @@ public sealed class TetherComponent : EncounterComponent
                 Kind = RadarMarkerKind.LineLink,
                 PosXZ = src.PosXZ,
                 SecondaryXZ = dst.PosXZ,
-                Label = Kind == TetherMechanicKind.InterceptTether ? "TANK" : "TETHER"
+                Label = Kind is TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether ? "TANK" : "TETHER"
             });
 
-            if (Kind == TetherMechanicKind.InterceptTether)
+            if (Kind == TetherMechanicKind.TankbusterTether)
+            {
+                var tbMask = world.TryFindPartySlot(t.TargetId, out var tbSlot) ? PartyBitMask.FromSlot(tbSlot) : PartyBitMask.Empty;
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.TankBuster,
+                    SourceEntityId = t.SourceId,
+                    TargetEntityId = t.TargetId,
+                    TargetPartyMask = tbMask,
+                    ActionOrStatusId = ActionId != 0u ? ActionId : t.ActiveTetherId,
+                    TriggerAtSec = t.StartSec + DurationSec,
+                    Severity = 4,
+                    HintCode = "tether_tankbuster"
+                });
+            }
+
+            if (AoeShape is { } aoeShape && AoeParam1 > 0f && t.TargetId != selfId && !hasKbImmunity)
+            {
+                var facing = MechanicsMath.FacingBetween(src.PosXZ, dst.PosXZ);
+                var hzId = (ActionId != 0u ? ActionId : t.ActiveTetherId) ^ unchecked((uint)t.TargetId);
+                var hzStart = MathF.Max(world.NowSec, (t.StartSec + DurationSec) - 0.35f);
+                var hzEnd = t.StartSec + DurationSec;
+                var spec = aoeShape switch
+                {
+                    HazardShape.Rect => HazardSpec.Rect(src.PosXZ, facing, AoeParam1, AoeParam2, hzStart, hzEnd, ownerEntityId: t.TargetId, id: hzId, dangerWeight: 2f, actionId: ActionId),
+                    HazardShape.Cone => HazardSpec.Cone(src.PosXZ, facing, AoeParam1, AoeParam2, hzStart, hzEnd, ownerEntityId: t.TargetId, id: hzId, dangerWeight: 2f, actionId: ActionId),
+                    _ => HazardSpec.Circle(dst.PosXZ, AoeParam1, hzStart, hzEnd, ownerEntityId: t.TargetId, id: hzId, dangerWeight: 2f, actionId: ActionId)
+                };
+                sink.SubmitHazard(in spec);
+            }
+
+            if (Kind is TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether)
             {
                 if (TanksOnlyIntercept && world.Player.Role != JobRole.Tank)
                     continue;
@@ -196,32 +275,70 @@ public sealed class TetherComponent : EncounterComponent
             if (selfId != t.SourceId && selfId != t.TargetId)
                 continue;
 
+            // 双线好坏切换模式下，已达标（good tether）或防击退豁免时不再发出强制拉线/靠近指令。
+            if (BadTetherId != 0u && t.IsGoodState)
+                continue;
+            if (hasKbImmunity)
+                continue;
+
             var partner = selfId == t.SourceId ? dst : src;
             var arenaSpec = world.Arena;
             var requiredDist = ClampDistanceToArenaExtent(ResolveDistance(in t), partner.PosXZ, in arenaSpec);
-            sink.SubmitCoupledBand(new CoupledBandSpec
+            var selfMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
+
+            if (!SpreadChains)
             {
-                RuleId = 8600u ^ TetherId,
-                Kind = CoupledBandKind.PairDistanceBand,
-                PartnerEntityId = partner.EntityId,
-                AnchorXZ = partner.PosXZ,
-                MinDistanceYalms = requiredDist,
-                StartSec = t.StartSec,
-                EndSec = t.StartSec + DurationSec,
-                Weight = 8f
-            });
-            sink.SubmitGoal(new GoalHintSpec
+                sink.SubmitCoupledBand(new CoupledBandSpec
+                {
+                    RuleId = 8600u ^ t.ActiveTetherId,
+                    Kind = CoupledBandKind.PairDistanceBand,
+                    PartnerEntityId = partner.EntityId,
+                    AnchorXZ = partner.PosXZ,
+                    MinDistanceYalms = 0f,
+                    MaxDistanceYalms = requiredDist,
+                    StartSec = t.StartSec,
+                    EndSec = t.StartSec + DurationSec,
+                    Weight = 8f
+                });
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = partner.PosXZ,
+                    RadiusYalms = MathF.Max(1f, requiredDist * 0.8f),
+                    TargetEntityId = partner.EntityId,
+                    TargetPartyMask = selfMask,
+                    Weight = 8f,
+                    StartSec = t.StartSec,
+                    EndSec = t.StartSec + DurationSec,
+                    IsMandatory = true
+                });
+            }
+            else
             {
-                Kind = GoalHintKind.StayOutside,
-                TargetXZ = partner.PosXZ,
-                RadiusYalms = requiredDist,
-                TargetEntityId = partner.EntityId,
-                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                Weight = 8f,
-                StartSec = t.StartSec,
-                EndSec = t.StartSec + DurationSec,
-                IsMandatory = true
-            });
+                sink.SubmitCoupledBand(new CoupledBandSpec
+                {
+                    RuleId = 8600u ^ t.ActiveTetherId,
+                    Kind = CoupledBandKind.PairDistanceBand,
+                    PartnerEntityId = partner.EntityId,
+                    AnchorXZ = partner.PosXZ,
+                    MinDistanceYalms = requiredDist,
+                    StartSec = t.StartSec,
+                    EndSec = t.StartSec + DurationSec,
+                    Weight = 8f
+                });
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StayOutside,
+                    TargetXZ = partner.PosXZ,
+                    RadiusYalms = requiredDist,
+                    TargetEntityId = partner.EntityId,
+                    TargetPartyMask = selfMask,
+                    Weight = 8f,
+                    StartSec = t.StartSec,
+                    EndSec = t.StartSec + DurationSec,
+                    IsMandatory = true
+                });
+            }
         }
     }
 
@@ -231,7 +348,6 @@ public sealed class TetherComponent : EncounterComponent
             return DistanceYalms;
         if (UseRelativeBreakDistance)
             return MathF.Max(2f, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
-        // 默认关闭相对增量；显式启用时取连续最大值，消除在 Initial == DistanceYalms 处的阶跃跳变。
         if (RelativeBreakDeltaYalms > 0f)
             return MathF.Max(DistanceYalms, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
         return DistanceYalms;

@@ -41,7 +41,6 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080ClockworkDreadnaught.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1020u, 10, isBoss: true);
             b.SimpleAoe(4556u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -61,7 +60,6 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080ManikinConjurer.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x101Du, 10, isBoss: true);
             b.SimpleAoe(1135u, HazardShape.Rect, 30.5f, 1f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -98,18 +96,32 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         public D080FlawlessNagaModule()
             : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080FlawlessNaga.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1023u, 10, isBoss: true);
-            b.SimpleAoe(2143u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(3027u, HazardShape.Cone, 7.35f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2144u, HazardShape.Circle, 9.7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2145u, HazardShape.Donut, 30f, 7.7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 3028u, statusId: 0u, severity: 4, hintCode: "interrupt");
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 4555u, statusId: 0u, severity: 4, hintCode: "interrupt");
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 2145u, statusId: 0u, severity: 4, hintCode: "interrupt");
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 2144u, statusId: 0u, severity: 4, hintCode: "interrupt");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 2143u, HazardShape.Cone, 9.7f, 1.047f, enemyOids: [0x1024u], originAtTarget: false));
         }
     }
 
@@ -142,7 +154,7 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KnockbackComponent(this, 3972u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 3972u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -159,7 +171,6 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080VioletControlUnit.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1E990Fu, 10, isBoss: true);
         }
@@ -179,7 +190,6 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080EmeraldControlUnit.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1E990Eu, 10, isBoss: true);
             b.SimpleAoe(3987u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -207,19 +217,29 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         public D080CrimsonControlUnitModule()
             : base(ArenaBoundsSpec.Unbounded())
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D08FractalContinuum/D080CrimsonControlUnit.cs
-            // Unbounded reason: Irregular winding custom polygon trash corridor
             b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1E9910u, 10, isBoss: true);
-            b.SimpleAoe(4549u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(3987u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(3988u, HazardShape.Rect, 42f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2705u, HazardShape.Rect, 5.5f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(2706u, HazardShape.Cone, 7.5f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 4549u, HazardShape.Circle, 6f, 0f, enemyOids: [0x1029u], originAtTarget: true));
         }
     }
 
@@ -231,6 +251,7 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
         public D083TheCuratorModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(0f, -350f), 19.5f, 19.5f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -238,9 +259,19 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
             // Source: Heavensward/Dungeon/D08FractalContinuum/D083TheCurator.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, -350f), 19.5f, 19.5f));
             b.Oid(0x1018u, 10, isBoss: true);
-            b.SimpleAoe(3977u, HazardShape.Cone, 16.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(3985u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Cleanse, actionId: 0u, statusId: 723u, severity: 4, hintCode: "cleanse");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 3977u, HazardShape.Cone, 16.5f, 1.047f, originAtTarget: false));
         }
     }
 }

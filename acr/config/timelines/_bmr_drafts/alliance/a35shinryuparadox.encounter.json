@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a35shinryuparadox",
+  "title": "A35ShinryuParadox",
+  "contentId": 1117,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 154100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A35ShinryuParadox (Draft)",
+          "expectedDurationMs": 154100,
+          "windows": [
+            {
+              "offsetMs": 6500,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 6500,
+              "actionId": 49128,
+              "name": "Action 49128",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 13500,
+              "actionId": 49111,
+              "name": "Action 49111",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 16500,
+              "actionId": 49124,
+              "name": "Action 49124",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 19500,
+              "actionId": 49121,
+              "name": "Action 49121",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 19500,
+              "actionId": 49111,
+              "name": "Action 49111",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 22500,
+              "actionId": 49124,
+              "name": "Action 49124",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 29100,
+              "actionId": 49121,
+              "name": "Action 49121",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 29100,
+              "actionId": 49134,
+              "name": "Action 49134",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

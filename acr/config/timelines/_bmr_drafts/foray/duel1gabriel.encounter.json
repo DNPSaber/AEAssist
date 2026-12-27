@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "duel1gabriel",
+  "title": "Duel1Gabriel",
+  "contentId": 735,
+  "patch": "Shadowbringers",
+  "schedule": {
+    "lengthMs": 19000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Duel1Gabriel (Draft)",
+          "expectedDurationMs": 19000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 20113,
+              "name": "Apply weakspot",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 4000,
+              "actionId": 20113,
+              "name": "Apply weakspot",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 8000,
+              "actionId": 20113,
+              "name": "Apply impossible weakspot",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 12000,
+              "actionId": 20108,
+              "name": "Baited voidzones",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

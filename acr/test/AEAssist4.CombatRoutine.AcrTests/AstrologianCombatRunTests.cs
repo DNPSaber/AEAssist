@@ -44,6 +44,7 @@ public sealed class AstrologianCombatRunTests
     private const uint NeutralSectId = 16559;
     private const uint SunSignId = 37031;
     private const uint MacrocosmosId = 25874;
+    private const uint MicrocosmosId = 25875;
     private const uint BeneficIIId = 3610;
     private const uint HeliosConjunctionId = 37030;
     private const uint EsunaId = 7568;
@@ -56,6 +57,7 @@ public sealed class AstrologianCombatRunTests
     private const uint EarthlyDominanceStatus = 1224;
     private const uint GiantDominanceStatus = 1248;
     private const uint SuntouchedStatus = 3895;
+    private const uint MacrocosmosStatus = 2718;
 
     [Fact]
     public void JobDefinitionExposesMatchingFactsHashGaugeClientTimelineFieldsAndProbe()
@@ -780,6 +782,134 @@ public sealed class AstrologianCombatRunTests
             var upgradedDecision = rotation.Resolve(upgradedFrame, ogcdKey, 1);
             Assert.Equal(ResolverOutcome.Execute, upgradedDecision.Outcome);
             Assert.Equal("horoscope", upgradedDecision.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void MacrocosmosIsNotUsedAsPlainGroupHealWithoutIncomingRaidwide()
+    {
+        var first = Ally(FirstAlly, 2, 45, 4, JobId.Paladin, JobRole.Tank);
+        var second = Ally(FirstAlly + 1, 3, 50, 5, JobId.Dragoon, JobRole.MeleeDps);
+        var third = Ally(FirstAlly + 2, 4, 55, 6, JobId.Bard, JobRole.RangedDps);
+        var world = World(100, first, second, third);
+        world.SetStatuses([new StatusSnapshot(Enemy, CombustIIIStatus, world.Player.ObjectId, 25_000, 1)]);
+
+        var run = Run(world, 4_000, mitigate: false, heal: true);
+
+        Assert.DoesNotContain(run, a => a.ActualId == MacrocosmosId);
+        Assert.Contains(run, a => a.ActualId == HeliosConjunctionId);
+    }
+
+    [Theory]
+    [InlineData(TimelineEncounterEventKind.Raidwide, TimelineEventSeverity.High, 3_000, null, true)]
+    [InlineData(TimelineEncounterEventKind.MultiHit, TimelineEventSeverity.Medium, 3_000, null, true)]
+    [InlineData(TimelineEncounterEventKind.Bleed, TimelineEventSeverity.Medium, 3_000, null, true)]
+    [InlineData(TimelineEncounterEventKind.Raidwide, TimelineEventSeverity.Medium, 3_000, null, false)]
+    [InlineData(TimelineEncounterEventKind.Raidwide, TimelineEventSeverity.High, 500, null, false)]
+    [InlineData(TimelineEncounterEventKind.Raidwide, TimelineEventSeverity.High, 8_000, null, false)]
+    [InlineData(null, null, 0, 3_000L, true)]
+    [InlineData(null, null, 0, 500L, false)]
+    [InlineData(null, null, 0, 8_000L, false)]
+    public void MacrocosmosOnlyPreplacesWithinIncomingRaidwideWindow(
+        TimelineEncounterEventKind? kind,
+        TimelineEventSeverity? severity,
+        long impactInMs,
+        long? worldHintRaidwideMs,
+        bool expected)
+    {
+        const long nowMs = 1_000;
+        var impactAtMs = nowMs + impactInMs;
+        var offsetMs = Math.Max(0, impactAtMs - 1_000);
+        var impactOffsetMs = impactAtMs - offsetMs;
+        var timeline = kind is { } eventKind && severity is { } eventSeverity
+            ? new TimelineSchedule(
+                60_000,
+                [],
+                [],
+                [],
+                [],
+                [
+                    new TimelineEncounterEvent("rw-1", offsetMs, 9003, "Raidwide", 1_000, impactOffsetMs,
+                        eventKind, TimelineDamageType.Magical, eventSeverity)
+                ])
+            : null;
+
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var states = rotation.ActionCatalog.Entries.Select(e => default(ActionStateSnapshot) with
+            {
+                ActionKey = e.Key,
+                Availability = Availability.Available,
+                CanonicalId = e.CanonicalId,
+                ResolvedId = e.CanonicalId,
+                IsUnlocked = true,
+                IsUsable = e.CanonicalId is MacrocosmosId,
+                IsOffCooldown = e.CanonicalId is MacrocosmosId
+            }).ToArray();
+
+            var frame = default(CombatFrame) with
+            {
+                Header = new(nowMs, 1, 1),
+                Player = new PlayerSnapshot(1, JobId.Astrologian, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000, false, false, null, null, false, true, Enemy) { HitboxRadiusYalms = 0.5f },
+                Encounter = new EncounterSnapshot(true, nowMs, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 8).Snapshot },
+                ActionStates = states,
+                ExecutionWindow = new ExecutionWindow(1, 2500, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, false, false, false),
+                WorldHints = worldHintRaidwideMs is { } hintMs
+                    ? new WorldHints { IsAvailable = true, NextRaidwideInMs = hintMs }
+                    : default
+            };
+
+            var decision = rotation.Resolve(frame, gcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(expected, decision.Outcome == ResolverOutcome.Execute && decision.Intent.ActionKey.Value == "macrocosmos");
+            return true;
+        }, timeline: timeline is null ? null : new StaticCombatTimeline(timeline));
+    }
+
+    [Fact]
+    public void MicrocosmosHoldsForWorldHintRaidwideAndDetonatesOnceSafe()
+    {
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var allies = new[]
+            {
+                Ally(FirstAlly, 2, 60, 4, JobId.Paladin, JobRole.Tank),
+                Ally(FirstAlly + 1, 3, 60, 5, JobId.Dragoon, JobRole.MeleeDps),
+                Ally(FirstAlly + 2, 4, 60, 6, JobId.Bard, JobRole.RangedDps)
+            };
+            var states = rotation.ActionCatalog.Entries.Select(e => default(ActionStateSnapshot) with
+            {
+                ActionKey = e.Key,
+                Availability = Availability.Available,
+                CanonicalId = e.CanonicalId,
+                ResolvedId = e.CanonicalId,
+                IsUnlocked = true,
+                IsUsable = e.CanonicalId is MicrocosmosId,
+                IsOffCooldown = e.CanonicalId is MicrocosmosId
+            }).ToArray();
+
+            var holdingFrame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Player = new PlayerSnapshot(1, JobId.Astrologian, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000, false, false, null, null, false, true, Enemy) { HitboxRadiusYalms = 0.5f },
+                Encounter = new EncounterSnapshot(true, 1_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Party = allies,
+                Entities = new[] { Self().Snapshot, PartyEntity(allies[0]).Snapshot, PartyEntity(allies[1]).Snapshot, PartyEntity(allies[2]).Snapshot },
+                Statuses = new[] { new StatusSnapshot(1, MacrocosmosStatus, 1, 12_000, 1) },
+                ActionStates = states,
+                ExecutionWindow = new ExecutionWindow(1, 2500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false),
+                WorldHints = new WorldHints { IsAvailable = true, NextRaidwideInMs = 2_000 }
+            };
+
+            Assert.NotEqual("microcosmos", rotation.Resolve(holdingFrame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
+
+            var safeFrame = holdingFrame with { WorldHints = default };
+            var decision = rotation.Resolve(safeFrame, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+            Assert.Equal("microcosmos", decision.Intent.ActionKey.Value);
             return true;
         });
     }

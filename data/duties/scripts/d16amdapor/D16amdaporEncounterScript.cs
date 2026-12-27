@@ -30,6 +30,7 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
         public D161PsycheflayerModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(-29f, 0f), 40f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -40,10 +41,21 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(1087u, HazardShape.Circle, 30.5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1086u, HazardShape.Rect, 12.76f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1084u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1083u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1088u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 1079u, statusId: 0u, severity: 4, hintCode: "interrupt");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1078u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 1085u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 1083u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
         }
     }
 
@@ -98,7 +110,6 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(1077u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1073u, HazardShape.Cone, 35.5f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(584u, HazardShape.Cone, 11.5f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1072u, HazardShape.Cone, 11.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         }
 
         protected override void OnInitializeComponents()
@@ -111,6 +122,7 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 11.5f, entityDataId: 1486u, dropActionId: 0u));
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1074u, 100f, [], mode: LineOfSightMode.Radial));
+            ActivatePersistentComponent(new CleaveComponent(this, 1072u, HazardShape.Cone, 11.5f, 0.785f, originAtTarget: false));
         }
     }
 }

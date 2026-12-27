@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex3shinryu",
+  "title": "Ex3Shinryu",
+  "contentId": 278,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 10000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex3Shinryu (Draft)",
+          "expectedDurationMs": 10000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

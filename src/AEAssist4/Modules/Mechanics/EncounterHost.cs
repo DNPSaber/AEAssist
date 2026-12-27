@@ -1,8 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
 
 namespace AEAssist4.Mechanics;
 
@@ -61,6 +63,7 @@ public sealed class EncounterHost : IDisposable
     private readonly EncounterRunState _runState = new();
     private readonly EncounterWorldTracker _worldTracker;
     private readonly DutyDataCatalog _catalog = new();
+    private readonly DeepDungeonFloorMechanicProvider _deepDungeonMechanics = new();
     private readonly string? _scriptCacheDirectoryOverride;
     private readonly object _scriptSwapLock = new();
     private readonly object _compileLock = new();
@@ -107,7 +110,24 @@ public sealed class EncounterHost : IDisposable
             : scriptCacheDirectoryOverride.Trim();
         _worldTracker = new EncounterWorldTracker(partyPositionResolver);
         _scriptCompiler = new EncounterScriptCompiler(pathLayout?.CoreDirectory, computeClock);
+        LookupByCfcId = cfcId => _catalog.TryGetByCfcId(cfcId, out var byCfc) ? byCfc : null;
+        LookupOverworldByActorDataIds = dataIds =>
+        {
+            for (var i = 0; i < dataIds.Length; i++)
+            {
+                if (_catalog.TryGetOverworldByDataId(dataIds[i], out var entry)
+                    && !string.IsNullOrWhiteSpace(entry.EntryKey)
+                    && _catalog.TryGetByDutyKey(entry.EntryKey, out var byKey))
+                {
+                    return byKey;
+                }
+            }
+            return null;
+        };
     }
+
+    /// <summary>深层迷宫非首领楼层轻量机制提供器（按需自 <c>Duties/deepdungeon/</c> 懒加载）。</summary>
+    public DeepDungeonFloorMechanicProvider DeepDungeonMechanics => _deepDungeonMechanics;
 
     /// <summary>Whether the JSON duty catalog has been lazily loaded.</summary>
     public bool IsCatalogLoaded => _catalogInitialized;
@@ -203,6 +223,7 @@ public sealed class EncounterHost : IDisposable
             CoreLogger.Info($"Duties catalog loaded: count={report.LoadedDutyCount}, dir='{_dutiesDirectory ?? _bundledDutiesDirectory}', bundled='{_bundledDutiesDirectory ?? "-"}'.");
         else
             CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) (count={report.LoadedDutyCount}) from {_dutiesDirectory ?? _bundledDutiesDirectory}.");
+        LoadDeepDungeonRulesIfPresent();
     }
 
     /// <summary>Reloads the duty catalog explicitly (e.g. from UI button).</summary>
@@ -238,6 +259,7 @@ public sealed class EncounterHost : IDisposable
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _activeDefaultArenaSpec = null;
         _lastEncounterTimeOffsetSec = 0f;
+        LoadDeepDungeonRulesIfPresent();
         return report;
     }
 
@@ -256,6 +278,7 @@ public sealed class EncounterHost : IDisposable
 
         EnsureCatalogLoaded();
         FlushPendingCompileLog();
+        PushLiveFrameMarkersToWorld(in frame);
 
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
         if (_prewarmedSessionUnbound)
@@ -275,6 +298,8 @@ public sealed class EncounterHost : IDisposable
         {
             if (_activeDefaultArenaSpec is { } defaultArena && defaultArena.Shape != ArenaShape.Unbounded)
                 sink.SetArenaBounds(in defaultArena);
+            if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.MobRuleCount > 0)
+                return _deepDungeonMechanics.Emit(in frame, nowSec, sink) > 0;
             return false;
         }
 
@@ -399,6 +424,7 @@ public sealed class EncounterHost : IDisposable
         _lastEncounterTimeOffsetSec = 0f;
         prev?.Dispose();
         _worldTracker.Reset();
+        _deepDungeonMechanics.ClearTraps();
         _runState.ResetRun();
         _catalogInitialized = false;
     }
@@ -437,6 +463,7 @@ public sealed class EncounterHost : IDisposable
         _lastEncounterTimeOffsetSec = 0f;
         DisposeActiveScript();
         _worldTracker.Reset();
+        _deepDungeonMechanics.ClearTraps();
         _runState.ResetRun();
 
         if (territoryId == 0u || !_catalog.TryGetByTerritoryId(territoryId, out var bundle))
@@ -798,6 +825,182 @@ public sealed class EncounterHost : IDisposable
         }
 
         return (bundledDir, userDir);
+    }
+
+    /// <summary>
+    /// Optional fallback callback for ContentFinderCondition lookup (step 2 after TerritoryId).
+    /// Ready for 1-line hookup to <c>DutyDataCatalog.TryGetByCfcId</c> post-merge.
+    /// </summary>
+    public Func<uint, DutyDataBundle?>? LookupByCfcId { get; set; }
+
+    /// <summary>
+    /// Optional fallback callback for overworld boss/fate activation by live hostile DataIds (step 3).
+    /// Ready for 1-line hookup to <c>DutyDataCatalog.TryGetOverworldByDataId</c> post-merge.
+    /// </summary>
+    public Func<ReadOnlySpan<uint>, DutyDataBundle?>? LookupOverworldByActorDataIds { get; set; }
+
+    /// <summary>
+    /// 3-step duty bundle lookup: (1) TerritoryId, (2) optional CFC lookup, (3) optional overworld hostile DataId scan.
+    /// </summary>
+    internal bool TryResolveDutyBundle(
+        uint territoryId,
+        uint cfcId,
+        ReadOnlySpan<uint> liveHostileDataIds,
+        out DutyDataBundle? bundle)
+    {
+        if (territoryId != 0u && _catalog.TryGetByTerritoryId(territoryId, out var byTerritory))
+        {
+            bundle = byTerritory;
+            return true;
+        }
+
+        if (cfcId != 0u && LookupByCfcId?.Invoke(cfcId) is { } byCfc)
+        {
+            bundle = byCfc;
+            return true;
+        }
+
+        if (!liveHostileDataIds.IsEmpty && LookupOverworldByActorDataIds?.Invoke(liveHostileDataIds) is { } byOverworld)
+        {
+            bundle = byOverworld;
+            return true;
+        }
+
+        bundle = null;
+        return false;
+    }
+
+    /// <summary>将当帧实时场地标点与目标头顶标记同步写入 <see cref="EncounterWorldTracker"/>（零堆分配）。</summary>
+    internal void PushLiveFrameMarkersToWorld(in CombatFrame frame)
+    {
+        var waymarks = frame.FieldWaymarks;
+        for (var slot = 0; slot < FieldWaymarkSnapshot.MaxSlots; slot++)
+        {
+            if (waymarks.TryGet(slot, out var pos))
+                _worldTracker.SetWaymark(slot, pos, isActive: true);
+            else
+                _worldTracker.ClearWaymark(slot);
+        }
+
+        var signs = frame.TargetSigns;
+        for (var slot = 0; slot < TargetSignSnapshot.MaxSlots; slot++)
+        {
+            if (signs.TryGetTarget(slot, out var targetId))
+                _worldTracker.SetTargetSign(slot, targetId);
+            else
+                _worldTracker.ClearTargetSign(slot);
+        }
+    }
+
+    /// <summary>将底层采集到的扩展原生事件转发至活跃副本模块与感知辅助（零堆分配）。</summary>
+    internal bool DispatchExtendedNativeEvent(in ExtendedCombatEvent ev, float nowSec, out bool signalsWipe)
+    {
+        signalsWipe = false;
+        var mappedKind = ev.Kind switch
+        {
+            ExtendedCombatEventKind.SystemLogMessage => EncounterPerceptionPipeline.ExtendedNativeEventKind.SystemLogMessage,
+            ExtendedCombatEventKind.TargetVfx => EncounterPerceptionPipeline.ExtendedNativeEventKind.TargetVfx,
+            ExtendedCombatEventKind.ActionRejected => EncounterPerceptionPipeline.ExtendedNativeEventKind.ActionRejected,
+            ExtendedCombatEventKind.EffectResult => EncounterPerceptionPipeline.ExtendedNativeEventKind.EffectResult,
+            ExtendedCombatEventKind.DirectorUpdate => EncounterPerceptionPipeline.ExtendedNativeEventKind.DirectorUpdate,
+            _ => (EncounterPerceptionPipeline.ExtendedNativeEventKind?)null
+        };
+        if (mappedKind is { } kind)
+        {
+            EncounterPerceptionPipeline.ForwardExtendedNativeEvent(
+                kind, ev.Param1, ev.Param2, ev.Param3, ev.Param4, out signalsWipe);
+        }
+
+        if (_lastActiveModule is not { } module)
+            return signalsWipe;
+
+        switch (ev.Kind)
+        {
+            case ExtendedCombatEventKind.SystemLogMessage:
+                module.DispatchSystemLogMessage(ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.Param1, ev.Param2, ev.Param3, nowSec);
+                return true;
+            case ExtendedCombatEventKind.TargetVfx:
+                module.DispatchEventVfx(new EncounterActor { EntityId = ev.ActorObjectId }, ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.TargetObjectId, nowSec);
+                return true;
+            case ExtendedCombatEventKind.DirectorUpdate:
+                module.DispatchDirectorUpdate(new DirectorUpdateEvent
+                {
+                    DirectorId = (uint)ev.ActorObjectId,
+                    UpdateId = ev.ActionId != 0u ? ev.ActionId : ev.Param1,
+                    Param1 = ev.Param1,
+                    Param2 = ev.Param2,
+                    Param3 = ev.Param3,
+                    Param4 = ev.Param4,
+                    ObservedAtSec = nowSec
+                });
+                return true;
+            default:
+                return signalsWipe;
+        }
+    }
+
+    /// <summary>直接派发同步动作时间轴事件至活跃副本模块。</summary>
+    internal void DispatchActorPlayActionTimelineSync(ulong actorObjectId, ushort timelineId, float nowSec)
+    {
+        EncounterPerceptionPipeline.ForwardExtendedNativeEvent(
+            EncounterPerceptionPipeline.ExtendedNativeEventKind.PlayActionTimelineSync,
+            timelineId,
+            0u,
+            0u,
+            0u,
+            out _);
+        _lastActiveModule?.DispatchActorPlayActionTimelineSync(new EncounterActor { EntityId = actorObjectId }, timelineId, nowSec);
+    }
+
+    private void LoadDeepDungeonRulesIfPresent()
+    {
+        string? trashPath = null;
+        if (!string.IsNullOrWhiteSpace(_dutiesDirectory))
+        {
+            var candidate = Path.Combine(_dutiesDirectory, "deepdungeon", "trash-casts.json");
+            if (File.Exists(candidate))
+                trashPath = candidate;
+        }
+        if (trashPath is null && !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
+        {
+            var candidate = Path.Combine(_bundledDutiesDirectory, "deepdungeon", "trash-casts.json");
+            if (File.Exists(candidate))
+                trashPath = candidate;
+        }
+        if (trashPath is null)
+        {
+            _deepDungeonMechanics.Reset();
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(trashPath));
+            if (!doc.RootElement.TryGetProperty("casts", out var castsElem) || castsElem.ValueKind != JsonValueKind.Array)
+                return;
+
+            var rules = new List<DeepDungeonMobRule>(castsElem.GetArrayLength());
+            foreach (var item in castsElem.EnumerateArray())
+            {
+                if (!item.TryGetProperty("actionId", out var idElem) || !idElem.TryGetUInt32(out var actionId) || actionId == 0u)
+                    continue;
+                var isGaze = item.TryGetProperty("isGaze", out var g) && g.ValueKind == JsonValueKind.True;
+                var reqInt = item.TryGetProperty("requiresInterrupt", out var ri) && ri.ValueKind == JsonValueKind.True;
+                var reqStun = item.TryGetProperty("requiresStun", out var rs) && rs.ValueKind == JsonValueKind.True;
+                var isDonut = item.TryGetProperty("isDonut", out var d) && d.ValueKind == JsonValueKind.True;
+                var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.TryGetSingle(out var irv) ? irv : 0f;
+                var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.TryGetSingle(out var orv) ? orv : 0f;
+                var reqLos = item.TryGetProperty("requiresLineOfSight", out var rl) && rl.ValueKind == JsonValueKind.True;
+                var isKb = item.TryGetProperty("isKnockback", out var kb) && kb.ValueKind == JsonValueKind.True;
+                var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.TryGetSingle(out var kdv) ? kdv : 0f;
+                rules.Add(new DeepDungeonMobRule(actionId, isGaze, reqInt, reqStun, isDonut, innerR, outerR, reqLos, isKb, kbDist));
+            }
+            _deepDungeonMechanics.LoadMobRules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rules));
+        }
+        catch (Exception ex)
+        {
+            CoreLogger.Warning($"Failed to load deep dungeon trash casts '{trashPath}': {ex.Message}");
+        }
     }
 
     /// <summary>

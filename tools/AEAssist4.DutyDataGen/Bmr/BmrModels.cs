@@ -25,13 +25,35 @@ internal sealed class BmrArenaSpec
     public bool CenterResolved { get; set; }
     public bool IsSimpleBossModule { get; set; }
     public List<BmrCutoutSpec> Cutouts { get; } = [];
+    public List<Vector2> OuterVertices { get; } = [];
+    public List<List<Vector2>> OuterParts { get; } = [];
+    public List<List<Vector2>> HolePolygons { get; } = [];
+    public List<BmrMapEffectArenaRule> MapEffectArenaRules { get; } = [];
 }
 
 /// <summary>Static cutout extracted from BMR ArenaBoundsCustom.</summary>
 internal readonly record struct BmrCutoutSpec(bool IsRect, Vector2 CenterXZ, float Param1, float Param2, float RotationRad);
 
+/// <summary>Dynamic arena change extracted from BMR OnMapEffect switch cases.</summary>
+internal sealed record BmrMapEffectArenaRule(
+    byte Index,
+    uint State,
+    BmrArenaSpec Bounds,
+    bool HasBounds,
+    Vector2 CenterXZ,
+    bool HasCenter,
+    string SourceComponent);
+
 /// <summary>Parsed shape extracted from BMR AOEShape* expressions or float radius arguments.</summary>
-internal readonly record struct BmrAoeShape(string Kind, float Param1, float Param2, float Param3, bool IsCharge = false, bool IsFallback = false);
+internal readonly record struct BmrAoeShape(
+    string Kind,
+    float Param1,
+    float Param2,
+    float Param3,
+    bool IsCharge = false,
+    bool IsFallback = false,
+    float DirectionOffsetRad = 0f,
+    bool InvertForbiddenZone = false);
 
 /// <summary>Single combat hint entry extracted from BMR hint/raidwide/tankbuster/cleanse/interrupt components.</summary>
 internal readonly record struct BmrHintEntry(string Kind, uint ActionId, uint StatusId, byte Severity, string HintCode);
@@ -69,8 +91,30 @@ internal sealed class BmrEmission
     public bool Flag1 { get; init; }
     public bool Flag2 { get; init; }
     public bool Flag3 { get; init; }
+    public bool Flag4 { get; init; }
     public string StringParam { get; init; } = string.Empty;
     public List<BmrHintEntry> Hints { get; init; } = [];
+    public uint[] SecondaryDataIds { get; init; } = [];
+    public int MaxCasts { get; init; }
+    public float RiskyWithSecondsLeft { get; init; }
+    public bool StopAtWall { get; init; }
+    public bool StopAfterWall { get; init; }
+    public float MinDistance { get; init; }
+    public float MoveHintLength { get; init; }
+    public bool Inverted { get; init; }
+    public bool SpreadChains { get; init; } = true;
+    public bool OriginAtTarget { get; init; }
+    public float ForwardOffsetRad { get; init; }
+    public float DirectionOffsetRad { get; init; }
+    public float IntervalSec { get; init; }
+    public int NumHits { get; init; }
+    public string Shape2 { get; init; } = string.Empty;
+    public float Param1B { get; init; }
+    public float Param2B { get; init; }
+    public bool HasSafeWall { get; init; }
+    public float SafeWallDirRad { get; init; }
+    public (uint StatusId, StayMoveRole Role)[] StayMovePairs { get; init; } = [];
+    public (int Slot, string Role)[] WildChargeRoles { get; init; } = [];
 }
 
 /// <summary>Parsed BossModReborn [ModuleInfo] boss module.</summary>
@@ -82,8 +126,10 @@ internal sealed class BmrParsedModule
     public string RelativePath { get; init; } = string.Empty;
     public string GroupType { get; set; } = string.Empty;
     public uint GroupId { get; set; }
+    public string HuntRankName { get; set; } = string.Empty;
     public uint NameId { get; set; }
     public int SortOrder { get; set; }
+    public int? PlanLevel { get; set; }
     public string Maturity { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public string Expansion { get; set; } = string.Empty;

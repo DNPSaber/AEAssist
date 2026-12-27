@@ -1,13 +1,21 @@
 namespace AEAssist4.Mechanics;
 
-/// <summary>头顶标点分摊（StackWithIcon）组件（零堆分配，支持多段连击与月环分摊）。</summary>
+/// <summary>头顶标点分摊（StackWithIcon）组件（零堆分配，支持最多 4 组并发分摊、多段连击、人数范围、禁止成员掩码与月环分摊）。</summary>
 public sealed class StackWithIconComponent : EncounterComponent
 {
-    private bool _active;
-    private ulong _targetId;
-    private float _startSec;
-    private float _endSec;
-    private int _remainingRepeats;
+    /// <summary>最大并发活跃分摊数量。</summary>
+    public const int MaxStacks = 4;
+
+    private struct StackEntry
+    {
+        public ulong TargetId;
+        public float StartSec;
+        public float EndSec;
+        public int RemainingRepeats;
+    }
+
+    private readonly StackEntry[] _stacks = new StackEntry[MaxStacks];
+    private int _count;
 
     /// <summary>构造头顶标点分摊组件。</summary>
     public StackWithIconComponent(
@@ -18,7 +26,10 @@ public sealed class StackWithIconComponent : EncounterComponent
         float durationSec = 5f,
         int repeatCount = 1,
         bool isDonutStack = false,
-        float donutInnerRadiusYalms = 0f)
+        float donutInnerRadiusYalms = 0f,
+        int minSize = 0,
+        int maxSize = int.MaxValue,
+        PartyBitMask forbiddenPlayers = default)
         : base(module)
     {
         IconId = iconId;
@@ -28,6 +39,9 @@ public sealed class StackWithIconComponent : EncounterComponent
         RepeatCount = Math.Max(1, repeatCount);
         IsDonutStack = isDonutStack;
         DonutInnerRadiusYalms = MathF.Max(0f, donutInnerRadiusYalms);
+        MinSize = Math.Max(0, minSize);
+        MaxSize = maxSize > 0 ? maxSize : int.MaxValue;
+        ForbiddenPlayers = forbiddenPlayers;
     }
 
     /// <summary>头顶标点 ID。</summary>
@@ -44,13 +58,20 @@ public sealed class StackWithIconComponent : EncounterComponent
     public bool IsDonutStack { get; }
     /// <summary>月环分摊内半径。</summary>
     public float DonutInnerRadiusYalms { get; }
+    /// <summary>最小分摊人数。</summary>
+    public int MinSize { get; }
+    /// <summary>最大分摊人数。</summary>
+    public int MaxSize { get; }
+    /// <summary>禁止参与分摊的队员位掩码。</summary>
+    public PartyBitMask ForbiddenPlayers { get; }
+    /// <summary>当前活跃分摊数量。</summary>
+    public int ActiveCount => _count;
 
     /// <inheritdoc />
     public override void Reset()
     {
-        _active = false;
-        _targetId = 0UL;
-        _remainingRepeats = 0;
+        Array.Clear(_stacks, 0, _count);
+        _count = 0;
     }
 
     /// <inheritdoc />
@@ -67,84 +88,138 @@ public sealed class StackWithIconComponent : EncounterComponent
     {
         if (iconId != IconId || targetEntityId == 0UL)
             return;
-        _active = true;
-        _targetId = targetEntityId;
-        _startSec = nowSec;
-        _endSec = nowSec + DurationSec;
-        _remainingRepeats = RepeatCount;
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (_stacks[i].TargetId == targetEntityId)
+            {
+                _stacks[i].StartSec = nowSec;
+                _stacks[i].EndSec = nowSec + DurationSec;
+                _stacks[i].RemainingRepeats = RepeatCount;
+                return;
+            }
+        }
+        if (_count >= MaxStacks)
+            return;
+        _stacks[_count++] = new StackEntry
+        {
+            TargetId = targetEntityId,
+            StartSec = nowSec,
+            EndSec = nowSec + DurationSec,
+            RemainingRepeats = RepeatCount
+        };
     }
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (!_active || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
+        if (_count == 0 || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
             return;
-        _remainingRepeats--;
-        if (_remainingRepeats <= 0)
-            _active = false;
-        else
-            _endSec = nowSec + 2.3f;
+
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (cast.TargetEntityId != 0UL && _stacks[i].TargetId != cast.TargetEntityId && _count > 1)
+                continue;
+            _stacks[i].RemainingRepeats--;
+            if (_stacks[i].RemainingRepeats <= 0)
+                RemoveAt(i);
+            else
+                _stacks[i].EndSec = nowSec + 2.3f;
+            return;
+        }
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_active && world.NowSec > _endSec + 1.0f)
-            _active = false;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _stacks[i].EndSec + 1.0f)
+                RemoveAt(i);
+        }
     }
 
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (!_active || _targetId == 0UL)
-            return;
-        var isSelfTarget = _targetId == world.Player.EntityId;
-        EncounterActor target = default;
-        if (isSelfTarget)
-        {
-            if (world.Player.IsDead)
-                return;
-        }
-        else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
-        {
-            return;
-        }
-
-        sink.SubmitCombatHint(new CombatHintSpec
-        {
-            Kind = CombatHintKind.PersonalDamage,
-            TargetEntityId = _targetId,
-            TargetPartyMask = PartyBitMask.All8,
-            ActionOrStatusId = ResolveActionId != 0u ? ResolveActionId : IconId,
-            TriggerAtSec = MathF.Max(world.NowSec, _endSec),
-            Severity = 3,
-            HintCode = "stack_soak"
-        });
-
-        if (isSelfTarget)
+        if (_count == 0)
             return;
 
-        var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);
-        if (IsDonutStack && DonutInnerRadiusYalms > 0.5f)
-        {
-            var donutStartSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-            sink.SubmitHazard(HazardSpec.Donut(
-                target.PosXZ, DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
-                donutStartSec, _endSec, HazardCertainty.DeterministicStatic, _targetId, IconId, dangerWeight: 2f, actionId: ResolveActionId));
-            goalRadius = MathF.Max(1f, DonutInnerRadiusYalms - 0.5f);
-        }
+        var selfSlot = world.PlayerSlot;
+        var selfForbidden = selfSlot >= 0 && ForbiddenPlayers.Has(selfSlot);
+        var allowedMask = PartyBitMask.All8 & ~ForbiddenPlayers;
+        var hintId = ResolveActionId != 0u ? ResolveActionId : IconId;
 
-        sink.SubmitGoal(new GoalHintSpec
+        for (var i = 0; i < _count; i++)
         {
-            Kind = GoalHintKind.StackOnAlly,
-            TargetXZ = target.PosXZ,
-            RadiusYalms = goalRadius,
-            TargetEntityId = _targetId,
-            TargetPartyMask = PartyBitMask.All8,
-            Weight = 5f,
-            StartSec = _startSec,
-            EndSec = _endSec,
-            IsMandatory = true
-        });
+            ref readonly var s = ref _stacks[i];
+            if (s.TargetId == 0UL)
+                continue;
+
+            var isSelfTarget = s.TargetId == world.Player.EntityId;
+            EncounterActor target = default;
+            if (isSelfTarget)
+            {
+                if (world.Player.IsDead)
+                    continue;
+            }
+            else if (!world.TryFindActor(s.TargetId, out target) || target.IsDead)
+            {
+                continue;
+            }
+
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = s.TargetId,
+                TargetPartyMask = allowedMask,
+                ActionOrStatusId = hintId,
+                TriggerAtSec = MathF.Max(world.NowSec, s.EndSec),
+                Severity = 3,
+                HintCode = "stack_soak"
+            });
+
+            if (isSelfTarget)
+                continue;
+
+            if (selfForbidden)
+            {
+                var hazStart = MathF.Max(world.NowSec, s.EndSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    target.PosXZ, RadiusYalms, hazStart, s.EndSec,
+                    HazardCertainty.DeterministicStatic, s.TargetId, hintId ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: ResolveActionId));
+                continue;
+            }
+
+            var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);
+            if (IsDonutStack && DonutInnerRadiusYalms > 0.5f)
+            {
+                var donutStartSec = MathF.Max(world.NowSec, s.EndSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Donut(
+                    target.PosXZ, DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
+                    donutStartSec, s.EndSec, HazardCertainty.DeterministicStatic, s.TargetId, hintId ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: ResolveActionId));
+                goalRadius = MathF.Max(1f, DonutInnerRadiusYalms - 0.5f);
+            }
+
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.StackOnAlly,
+                TargetXZ = target.PosXZ,
+                RadiusYalms = goalRadius,
+                TargetEntityId = s.TargetId,
+                TargetPartyMask = allowedMask,
+                Weight = 5f,
+                StartSec = s.StartSec,
+                EndSec = s.EndSec,
+                IsMandatory = true
+            });
+        }
+    }
+
+    private void RemoveAt(int index)
+    {
+        var remaining = _count - index - 1;
+        if (remaining > 0) Array.Copy(_stacks, index + 1, _stacks, index, remaining);
+        _stacks[--_count] = default;
     }
 }

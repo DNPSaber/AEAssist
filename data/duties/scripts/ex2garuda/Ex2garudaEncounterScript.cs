@@ -18,6 +18,7 @@ public sealed class Ex2garudaEncounterScript : EcsEncounterModule
     public Ex2garudaEncounterScript()
         : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 22f))
     {
+        RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -28,10 +29,22 @@ public sealed class Ex2garudaEncounterScript : EcsEncounterModule
         b.SimpleAoe(1550u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1555u, HazardShape.Circle, 6.5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1382u, HazardShape.Cone, 11.7f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(1380u, HazardShape.Cone, 11.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(1549u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1777u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 1384u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 1554u, statusId: 0u, severity: 3, hintCode: "raidwide");
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.7f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1553u, HazardShape.Cone, 11.36f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.36f, 1.047f, originAtTarget: false));
     }
 }

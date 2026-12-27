@@ -79,7 +79,6 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
             b.SimpleAoe(46886u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(46884u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(46882u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(46879u, HazardShape.Rect, 35f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(46876u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }
 
@@ -91,7 +90,8 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4B89u], priority: -1));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 46879u, HazardShape.Rect, 35f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 4));
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4B89u], priority: -1, kind: PriorityTargetKind.Forbidden, reasonCode: "pointless_add"));
         }
     }
 
@@ -103,6 +103,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         public PiscodemonPieceModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(120f, 0f), 20f, 20f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -116,6 +117,17 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
             b.SimpleAoe(49886u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 46899u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Dispel, actionId: 0u, statusId: 1225u, severity: 3, hintCode: "dispel");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new ExaflareComponent(this, 46889u, 46890u, 5f, 6f, 1.1f, totalExplosions: 6, advanceOnCastFinished: true, shape: HazardShape.Circle, param2: 0f, param3: 0f));
         }
     }
 
@@ -136,7 +148,6 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(120f, -420f), 20f));
             b.Oid(0x4B8Bu, 10, isBoss: true);
             b.SimpleAoe(46909u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(46908u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 46906u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
 
@@ -149,6 +160,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4B8Cu], priority: 10));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 46908u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
         }
     }
 
@@ -198,7 +210,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public PasDeSeulModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 19.70f, 23.50f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -206,7 +218,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Global/CrucibleOfTheUnbroken/01FirstBoard/PasDeSeul.cs
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 19.70f, 23.50f));
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x4B90u, 10, isBoss: true);
             b.SimpleAoe(46930u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(46929u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

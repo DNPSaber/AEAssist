@@ -863,7 +863,7 @@ public sealed unsafe class CombatEventCaptureTests
         Assert.True(source.TryCopyEntities(entitiesBuffer, out count));
         Assert.Equal(1, count);
         Assert.Equal(newTargetLoc, entitiesBuffer[0].CastLocation);
-        Assert.Equal(0f, entitiesBuffer[0].CastRotation);
+        Assert.Null(entitiesBuffer[0].CastRotation);
         Assert.False(capture.TryGetLastCastLocation(20UL, 45304u, out _));
         Assert.False(capture.TryGetLastCastRotation(20UL, 45304u, out _));
     }

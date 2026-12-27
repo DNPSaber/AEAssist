@@ -36,7 +36,6 @@ public sealed class T04barbaricciaEncounterScript : EcsEncounterModule
         b.SimpleAoe(29831u, HazardShape.DonutSector, 11f, 9f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(30153u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(30152u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(30149u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(30176u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(30147u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(30138u, HazardShape.Donut, 20f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -58,6 +57,7 @@ public sealed class T04barbaricciaEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new KnockbackComponent(this, 30169u, 6f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 29805u, 7f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 29647u, iconId: 0u, tetherId: 0u, isTankBuster: true));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 30149u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 8));
         ActivatePersistentComponent(new StackWithCastComponent(this, 30172u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 30171u, 4f));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 30135u, iconId: 0u));

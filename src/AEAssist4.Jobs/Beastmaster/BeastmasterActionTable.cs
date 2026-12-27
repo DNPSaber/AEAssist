@@ -59,6 +59,7 @@ public static class BeastmasterActionTable
             },
             Ogcd(ShieldBash, ShieldBashLevel, ShieldBashRecastMs, ShieldBashRange, ShieldBashPotency) with
             {
+                AnimationLockMs = 1100f,
                 AoeRadiusYalms = ShieldBashRadius
             },
             Ogcd(Encouragement, EncouragementLevel, EncouragementRecastMs, 0f) with
@@ -101,7 +102,8 @@ public static class BeastmasterActionTable
         {
             ActionId = action.AoeReplacementId,
             CanonicalId = action.CanonicalId,
-            ReplacementMinLevel = MaxLevel
+            ReplacementMinLevel = MaxLevel,
+            AnimationLockMs = 900f
         };
 
     private static SimulatedActionSpec Battlehorn(ActionCatalogEntry action, byte unlockLevel) =>

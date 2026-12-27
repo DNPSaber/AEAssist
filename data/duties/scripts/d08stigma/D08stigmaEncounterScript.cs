@@ -54,7 +54,7 @@ public sealed class D08stigmaEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 25387u, iconId: 0u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 25385u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 13336u, dropActionId: 0u));
-            ActivatePersistentComponent(new KnockbackComponent(this, 25386u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 25386u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new StackWithCastComponent(this, 25386u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }
     }
@@ -119,7 +119,7 @@ public sealed class D08stigmaEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new ForcedMarchComponent(this, 1958u, backwardStatusId: 1959u, leftStatusId: 1960u, rightStatusId: 1961u, marchDistanceYalms: 4f));
+            ActivatePersistentComponent(new ForcedMarchComponent(this, 1958u, backwardStatusId: 1959u, leftStatusId: 1960u, rightStatusId: 1961u, marchDistanceYalms: 12f));
         }
     }
 }

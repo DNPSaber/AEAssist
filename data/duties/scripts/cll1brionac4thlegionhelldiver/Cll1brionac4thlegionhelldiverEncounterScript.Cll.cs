@@ -158,6 +158,13 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             base.ResetRun();
         }
 
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = BottomBounds, ElevationY = 230f, IsWalkableNow = true });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = TopBounds, ElevationY = 249.5f, IsWalkableNow = true });
+            base.Emit(in world, sink);
+        }
+
         public override void Update(in EncounterWorldView world)
         {
             SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, IsTopLayer(world.Player.PositionYalms.Y) ? TopBounds : BottomBounds);

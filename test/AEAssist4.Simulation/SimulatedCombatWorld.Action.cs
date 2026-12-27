@@ -101,12 +101,17 @@ public sealed partial class SimulatedCombatWorld
     /// <summary>累计经 <see cref="TryCancelCast"/> 主动打断的玩家读条次数。</summary>
     public int CancelledCastCount { get; private set; }
 
-    public void SuppressCombatActions(ulong expectedPlayerId)
+    public void SuppressCombatActions(ulong expectedPlayerId) => SuppressCombatActions(expectedPlayerId, cancelCast: true);
+
+    public void SuppressPendingCombatActions(ulong expectedPlayerId) => SuppressCombatActions(expectedPlayerId, cancelCast: false);
+
+    private void SuppressCombatActions(ulong expectedPlayerId, bool cancelCast)
     {
         if (_sourceLost || _player.ObjectId != expectedPlayerId)
             return;
         CancelQueuedAction();
-        CancelActiveCast(refundRecast: true);
+        if (cancelCast)
+            CancelActiveCast(refundRecast: true);
     }
 
     public bool TryCancelCast(ulong expectedPlayerId)

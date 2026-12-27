@@ -437,6 +437,20 @@ public sealed partial class EncounterMechanicSink
                     ImminentSpecialMode = WorldSpecialMode.NoMovement;
                 UpdateStillnessWindow(WorldSpecialMode.NoMovement, shifted.StartSec, shifted.EndSec, shifted.TargetPartyMask);
                 break;
+            case KinematicsKind.ThinIce:
+                if (_thinIceCount < _thinIces.Length)
+                    _thinIces[_thinIceCount++] = shifted;
+                if (float.IsFinite(shifted.DirectionRad) && IsWithinFacingPreLock(shifted.EndSec, isReturnStun: false))
+                {
+                    LockedFacingRad = shifted.DirectionRad;
+                    SuppressTargetFacingActions = true;
+                    ForbiddenDirectionsActive = true;
+                }
+                break;
+            case KinematicsKind.Misdirection:
+                if (_misdirectionCount < _misdirections.Length)
+                    _misdirections[_misdirectionCount++] = shifted;
+                break;
         }
     }
 
@@ -646,6 +660,46 @@ public sealed partial class EncounterMechanicSink
                     var soakExpiry = MathF.Max(triggerAtSec, _nowSec) + 1.0f;
                     if (soakExpiry > _expectedSoakExpirySec)
                         _expectedSoakExpirySec = soakExpiry;
+                }
+                break;
+            case CombatHintKind.EnemySpikes:
+                if (hint.TargetEntityId != 0UL && _enemySpikesTargetCount < _enemySpikesTargetIds.Length)
+                {
+                    var dup = false;
+                    for (var i = 0; i < _enemySpikesTargetCount; i++)
+                    {
+                        if (_enemySpikesTargetIds[i] == hint.TargetEntityId) { dup = true; break; }
+                    }
+                    if (!dup)
+                        _enemySpikesTargetIds[_enemySpikesTargetCount++] = hint.TargetEntityId;
+                }
+                break;
+            case CombatHintKind.CancelOwnStatus:
+                if (hint.StatusesToCancelCount > 0)
+                {
+                    var cancelCount = Math.Min((int)hint.StatusesToCancelCount, 4);
+                    for (var i = 0; i < cancelCount && _statusesToCancelCount < _statusesToCancel.Length; i++)
+                    {
+                        var stId = hint.StatusesToCancel[i];
+                        if (stId == 0u) continue;
+                        var dup = false;
+                        for (var j = 0; j < _statusesToCancelCount; j++)
+                        {
+                            if (_statusesToCancel[j] == stId) { dup = true; break; }
+                        }
+                        if (!dup)
+                            _statusesToCancel[_statusesToCancelCount++] = stId;
+                    }
+                }
+                else if (hint.ActionOrStatusId != 0u && _statusesToCancelCount < _statusesToCancel.Length)
+                {
+                    var dup = false;
+                    for (var j = 0; j < _statusesToCancelCount; j++)
+                    {
+                        if (_statusesToCancel[j] == hint.ActionOrStatusId) { dup = true; break; }
+                    }
+                    if (!dup)
+                        _statusesToCancel[_statusesToCancelCount++] = hint.ActionOrStatusId;
                 }
                 break;
         }

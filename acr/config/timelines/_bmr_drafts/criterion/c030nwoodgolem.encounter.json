@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "c030nwoodgolem",
+  "title": "C030NWoodGolem",
+  "contentId": 979,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 14000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "C030NWoodGolem (Draft)",
+          "expectedDurationMs": 14000,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Cast",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 0,
+              "actionId": 0,
+              "name": "Spread",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 5000,
+              "actionId": 0,
+              "name": "Line",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

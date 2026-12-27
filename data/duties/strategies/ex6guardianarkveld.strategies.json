@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex6guardianarkveld",
+  "source": "Ex6GuardianArkveldConfig.cs",
+  "options": [
+    {
+      "key": "LimitCutStrategy",
+      "choices": [
+        "Circle",
+        "EvenNorth"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex1valigarmanda",
+  "title": "Ex1Valigarmanda",
+  "contentId": 833,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 141700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex1Valigarmanda (Draft)",
+          "expectedDurationMs": 141700,
+          "windows": [
+            {
+              "offsetMs": 67800,
+              "durationMs": 1000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 38340,
+              "name": "Action 38340",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 6000,
+              "actionId": 36817,
+              "name": "Action 36817",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 12000,
+              "actionId": 38339,
+              "name": "Action 38339",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 18000,
+              "actionId": 36850,
+              "name": "Action 36850",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 18000,
+              "actionId": 36839,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 21000,
+              "actionId": 36876,
+              "name": "Action 36876",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 25000,
+              "actionId": 36825,
+              "name": "Action 36825",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 28000,
+              "actionId": 36821,
+              "name": "Action 36821",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 31000,
+              "actionId": 36823,
+              "name": "Action 36823",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 34000,
+              "actionId": 36850,
+              "name": "Action 36850",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 37800,
+              "actionId": 36848,
+              "name": "Action 36848",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 37800,
+              "actionId": 36858,
+              "name": "Action 36858",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 37800,
+              "actionId": 36829,
+              "name": "Action 36829",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 46100,
+              "actionId": 36831,
+              "name": "Action 36831",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 51800,
+              "actionId": 36834,
+              "name": "Action 36834",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 58800,
+              "actionId": 36860,
+              "name": "Action 36860",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 62800,
+              "actionId": 38546,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 118700,
+              "actionId": 36872,
+              "name": "Action 36872",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 125700,
+              "actionId": 36871,
+              "name": "Action 36871",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 129700,
+              "actionId": 37452,
+              "name": "Action 37452",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

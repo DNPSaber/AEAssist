@@ -46,6 +46,7 @@ public sealed class P2nhippokamposEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new KnockbackComponent(this, 26631u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new StackTogetherComponent(this, 55u, statusId: 0u, radiusYalms: 3f, durationSec: 4.9f, resolveActionId: 0u));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 26626u, lengthYalms: 60f, halfWidthYalms: 3f, durationSec: 8.3f, castActionId: 27924u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 15f, durationSec: 5.8f, clearActionId: 26624u));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 6f, actionId: 26638u, iconId: 0u));

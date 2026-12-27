@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.Deepdungeon;
 
 /// <summary>
-/// Generated from BossModReborn CFC 174 for duty 'deepdungeon' (Territory 561).
+/// Generated ECS encounter script from BossModReborn CFC 174 for duty 'deepdungeon' (Territory 561).
 /// </summary>
 public sealed class DeepdungeonEncounterScript : EcsEncounterModule
 {
@@ -15,36 +15,19 @@ public sealed class DeepdungeonEncounterScript : EcsEncounterModule
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
-    private static readonly ArenaCutout[] DoorCutouts =
-    [
-        ArenaCutout.Rect(new Vector2(-300f, -245f), 20f, 1.25f),
-    ];
-
     public DeepdungeonEncounterScript()
-        : base(ArenaBoundsSpec.CustomMultiDiff(new Vector2(-300f, -220f), 24.65f, 0f, DoorCutouts))
+        : base(ArenaBoundsSpec.Circle(new Vector2(-300f, -220f), 24.65f))
     {
-        RegisterComponents();
     }
-
-    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        b.BaseArena(ArenaBoundsSpec.CustomMultiDiff(new Vector2(-300f, -220f), 24.65f, 0f, DoorCutouts));
+        // Source: Heavensward/DeepDungeon/DD10PalaceDeathgaze.cs
+        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-300f, -220f), 24.65f));
+        b.Oid(0x1692u, 10, isBoss: true);
         b.SimpleAoe(6417u, HazardShape.Cone, 18f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(6419u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(6418u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 6420u, severity: 3, hintCode: "raidwide");
-    }
-
-    protected override void OnInitializeComponents()
-    {
-        base.OnInitializeComponents();
-        RegisterComponents();
-    }
-
-    private void RegisterComponents()
-    {
-        // Source: Heavensward/DeepDungeon/DD10PalaceDeathgaze.cs
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 6420u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 }

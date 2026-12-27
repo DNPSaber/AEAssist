@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "q1finalverse",
+  "title": "Q1FinalVerse",
+  "contentId": 1063,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 31300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Q1FinalVerse (Draft)",
+          "expectedDurationMs": 31300,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 15300,
+              "actionId": 44170,
+              "name": "Action 44170",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 19300,
+              "actionId": 44125,
+              "name": "Action 44125",
+              "castMs": 2000,
+              "impactOffsetMs": 2000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 21300,
+              "actionId": 44151,
+              "name": "Action 44151",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -157,6 +157,12 @@ public readonly record struct WorldHints
     /// <summary>需要重点抬血/满血解死宣的小队成员槽位位掩码（bit i 对应槽位 i，0 表示无特定点名）。</summary>
     public ulong HealCheckPlayersMask { get; init; }
 
+    /// <summary>需要驱散负面状态的小队成员槽位位掩码（bit i 对应槽位 i，0 表示无特定点名）。</summary>
+    public ulong CleansePartyMask { get; init; }
+
+    /// <summary>即将承受死刑/坦克死刑的小队成员槽位位掩码（bit i 对应槽位 i，0 表示无特定点名）。</summary>
+    public ulong TankBusterPlayersMask { get; init; }
+
     /// <summary>即将到来或当前生效的特殊机制模式。</summary>
     public WorldSpecialMode ImminentSpecialMode { get; init; }
 

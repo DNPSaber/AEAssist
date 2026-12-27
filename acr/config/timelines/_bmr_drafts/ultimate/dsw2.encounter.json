@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "dsw2",
+  "title": "DSW2",
+  "contentId": 788,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 56000,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "DSW2 (Draft)",
+          "expectedDurationMs": 56000,
+          "windows": [
+            {
+              "offsetMs": 15400,
+              "durationMs": 3100,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 37800,
+              "durationMs": 3100,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 2400,
+              "actionId": 25539,
+              "name": "Enrage",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 8400,
+              "actionId": 25544,
+              "name": "Action 25544",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 11400,
+              "actionId": 25555,
+              "name": "Action 25555",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 22100,
+              "actionId": 25548,
+              "name": "Action 25548",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 23800,
+              "actionId": 25542,
+              "name": "Raidwide",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 29800,
+              "actionId": 25543,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 33800,
+              "actionId": 25569,
+              "name": "Action 25569",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 46500,
+              "actionId": 25552,
+              "name": "Action 25552",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

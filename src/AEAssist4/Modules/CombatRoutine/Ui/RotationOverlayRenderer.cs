@@ -45,6 +45,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly IMemApiAction _action;
     private readonly IMemApiData? _data;
     private readonly IMemApiAura? _aura;
+    private readonly IMemApiDuty? _duty;
     private readonly IMemApiTargetOutline? _targetOutline;
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
@@ -95,7 +96,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         IMemApiData? data = null,
         ILocalization? localization = null,
         HudEditModeService? hudEditMode = null,
-        IMemApiAura? aura = null)
+        IMemApiAura? aura = null,
+        IMemApiDuty? duty = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
@@ -105,6 +107,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _action = action;
         _data = data;
         _aura = aura;
+        _duty = duty;
         _targetOutline = targetOutline;
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
@@ -178,10 +181,13 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             return;
 
         SyncGateFeedback();
-        var suppressOverlays = ShouldSuppressOverlays(layout);
-        var hasVisibleHotkeysPane = !suppressOverlays && HasVisibleHotkeysPane();
         if (hideInPvp)
             return;
+
+        var inCombat = _aura?.IsInCombat() == true;
+        var visibility = ResolveVisibility(layout, _configuration?.OverlayVisibility,
+            inCombat, _duty?.IsInDutyCondition() == true, _hudEditMode?.IsActive == true);
+        var hasVisibleHotkeysPane = visibility.Hotkeys && HasVisibleHotkeysPane();
         // 全局强调色跟着当前 ACR 布局里选的主色走：主窗口、设置窗口等其余界面读的是同一个。
         UiColors.SetAccent(OverlayItemHelper.ToVector4(layout.AccentColor));
 
@@ -191,17 +197,16 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             var pane = _panes[index];
             if (pane.Layout is not { } windowLayout)
                 continue;
-            var paneVisible = windowLayout.Visible && !suppressOverlays;
+            var paneVisible = windowLayout.Visible && (pane.Kind == OverlayPaneKind.Hotkeys ? visibility.Hotkeys : visibility.Controls);
             var shown = UiAnim.Towards(pane.FadeId, paneVisible ? 1f : 0f, UiAnim.StateSeconds, 0f);
             if (shown <= 0f)
                 continue;
-            DrawPane(session, layout, pane, windowLayout, hasVisibleHotkeysPane, shown, paneVisible);
+            DrawPane(session, layout, pane, windowLayout, hasVisibleHotkeysPane, visibility.Capsule, shown, paneVisible);
         }
 
-        // 状态胶囊：常驻的状态与暂停/停止入口
         var currentRotation = ResolveLoadedRotation(session);
-        _capsule.Draw(session, layout, currentRotation?.DisplayName ?? App.Loc("combat.none")); // 无
-        _drawer.Draw(session, layout, currentRotation);
+        _capsule.Draw(session, layout, visibility.Capsule, currentRotation?.DisplayName ?? App.Loc("combat.none")); // 无
+        _drawer.Draw(session, layout, visibility.Capsule, currentRotation);
 
         // Popup 3（ACR 总览）
         _hubWindow.Draw(session, currentRotation, mutated =>
@@ -209,10 +214,11 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
                 ? ApplyThrottledLayout(session, mutated)
                 : ApplyImmediateLayout(session, mutated));
 
-        DrawControlsOnboardingIfNeeded(session, currentRotation, layout, hideInPvp);
+        if (visibility.Controls)
+            DrawControlsOnboardingIfNeeded(session, currentRotation, layout, inCombat);
 
         // 已弹出的 ACR 独立工具面板
-        if (currentRotation is not null && !suppressOverlays)
+        if (currentRotation is not null && visibility.Standalone)
             DrawPoppedOutStandalonePanels(session, currentRotation, session.OverlayLayout);
     }
 
@@ -434,7 +440,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
 
     private const uint PaneFadeIdBase = 0xAE550000u;
 
-    private void DrawPane(IRotationUiSession session, OverlayLayout layout, PaneState pane, OverlayPaneLayout windowLayout, bool hasVisibleHotkeysPane, float shown, bool effectiveVisible)
+    private void DrawPane(IRotationUiSession session, OverlayLayout layout, PaneState pane, OverlayPaneLayout windowLayout,
+        bool hasVisibleHotkeysPane, bool capsuleVisible, float shown, bool effectiveVisible)
     {
         // 浮岛面板：窗口本身不画标题、背景和描边，内容后面的半透明垫底由 IslandPanel 画。
         // 浮层出现时不抢焦点：它只是屏幕上的一块显示，不该打断正在操作的窗口。
@@ -498,11 +505,11 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             }
 
             if (pane.Kind == OverlayPaneKind.Controls)
-                DrawControlsAlerts(layout.CapsuleVisible);
+                DrawControlsAlerts(capsuleVisible);
 
             DrawItems(session, pane, layout, currentLayout);
 
-            if ((pane.Kind == OverlayPaneKind.Hotkeys || (pane.Kind == OverlayPaneKind.Controls && !hasVisibleHotkeysPane))
+            if (effectiveVisible && (isHotkeys || !hasVisibleHotkeysPane)
                 && TryGetActiveGateFeedback(out var gateText))
             {
                 StatusBadge.Warning(gateText);
@@ -520,6 +527,18 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     // 不改写各窗格自身的 Visible 存档，展开后精确还原原有偏好。
     internal static bool ShouldSuppressOverlays(OverlayLayout layout)
         => layout.CapsuleVisible && layout.CapsuleCompact && layout.CapsuleCompactHidesOverlays;
+
+    internal static (bool Controls, bool Hotkeys, bool Capsule, bool Standalone) ResolveVisibility(
+        OverlayLayout layout, OverlayVisibilitySettings? settings, bool inCombat, bool inDuty, bool hudEditing)
+    {
+        // Compact mode applies independently of temporary capsule visibility.
+        var expanded = !ShouldSuppressOverlays(layout);
+        return (
+            expanded && settings?.Controls.Allows(inCombat, inDuty, hudEditing) != false,
+            expanded && settings?.Hotkeys.Allows(inCombat, inDuty, hudEditing) != false,
+            layout.CapsuleVisible && settings?.Capsule.Allows(inCombat, inDuty, hudEditing) != false,
+            expanded);
+    }
 
     private bool HasVisibleHotkeysPane()
     {
@@ -668,7 +687,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         IRotationUiSession session,
         LoadedRotation? currentRotation,
         OverlayLayout layout,
-        bool hideInPvp)
+        bool inCombat)
     {
         if (!_ui.IsOverlayControlsOnboardingPending)
             return;
@@ -676,7 +695,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         OverlayPaneLayout? controlsLayout = null;
         for (var i = 0; i < _panes.Count; i++)
         {
-            if (_panes[i].Kind == OverlayPaneKind.Controls && _panes[i].Layout is { } candidate)
+            if (_panes[i].Kind == OverlayPaneKind.Controls && _panes[i].Layout is { Visible: true } candidate)
             {
                 controlsLayout = candidate;
                 break;
@@ -685,8 +704,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
 
         if (!OverlayControlsOnboardingPopup.ShouldShow(
                 _ui.IsOverlayControlsOnboardingPending,
-                _aura?.IsInCombat() == true,
-                hideInPvp,
+                inCombat,
+                hideInPvp: false,
                 _hudEditMode?.IsActive == true,
                 controlsLayout))
         {

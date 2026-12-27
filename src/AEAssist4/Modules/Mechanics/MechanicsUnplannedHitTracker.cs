@@ -92,9 +92,22 @@ public sealed partial class MechanicsUnplannedHitTracker
     private const long SpreadOverlapWindowMs = 300L;
     private const int RecentParentHitCapacity = 16;
     private const long DelayedDebuffWindowMs = 1_500L;
+    private const int RecentKnockbackCapacity = 4;
+    private const float RecentKnockbackGraceSec = 1.0f;
+    private const float KnockbackHitLeadWindowSec = 1.25f;
     private const uint StatusCutsceneDownForTheCount = 2408u;
     private const int MaxLoggedHazards = 8;
     private const int MaxLoggedPlayerStatuses = 8;
+
+    private struct RecentKnockbackPreImage
+    {
+        public uint HazardId;
+        public uint ActionId;
+        public float EndSec;
+        public float LastSeenSec;
+        public float LastPlayerSdf;
+        public bool Used;
+    }
 
     private struct RecentSpreadHit
     {
@@ -150,6 +163,7 @@ public sealed partial class MechanicsUnplannedHitTracker
     private readonly RecentCastEntry[] _recentCasts = new RecentCastEntry[RecentCastCapacity];
     private readonly RecentSpreadHit[] _recentSpreadHits = new RecentSpreadHit[RecentSpreadHitCapacity];
     private readonly RecentParentHit[] _recentParentHits = new RecentParentHit[RecentParentHitCapacity];
+    private readonly RecentKnockbackPreImage[] _recentKnockbacks = new RecentKnockbackPreImage[RecentKnockbackCapacity];
     private int _recentSpreadHitWriteIndex;
     private int _recentParentHitWriteIndex;
     private int _recentParentHitCount;
@@ -178,6 +192,7 @@ public sealed partial class MechanicsUnplannedHitTracker
         Array.Clear(_recentCasts);
         Array.Clear(_recentSpreadHits);
         Array.Clear(_recentParentHits);
+        Array.Clear(_recentKnockbacks);
         _recentSpreadHitWriteIndex = 0;
         _recentParentHitWriteIndex = 0;
         _recentParentHitCount = 0;
@@ -262,6 +277,8 @@ public sealed partial class MechanicsUnplannedHitTracker
             }
         }
 
+        ObserveActiveKnockbackPreImages(in frame, in context);
+
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length; i++)
         {
@@ -301,7 +318,7 @@ public sealed partial class MechanicsUnplannedHitTracker
                         || IsAvoidedGaze(in frame, in ev, in cast, context.NowSec))
                         continue;
                 }
-                else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
+                else if (!hasCastTelegraph && IsBasicAutoAttack(in frame, in context, in ev))
                 {
                     continue;
                 }
@@ -537,6 +554,16 @@ public sealed partial class MechanicsUnplannedHitTracker
             && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId))
         {
             // 活跃或刚结算的脚本分摊/直线分摊/必踩塔承伤窗口内，脚本认领且未作为可躲避伤害危险提交的承伤属预期分摊。
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
+            return;
+        }
+        else if (!isStatusApplied
+            && !hitInsideHazard
+            && ContainsActionId(context.EngineOwnedActionIds, actionId)
+            && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId)
+            && IsSafeTrackedKnockbackHit(in context, actionId, playerXZ))
+        {
+            // 击退预像已追踪且玩家位于安全落点预像内（未触发即死/出界），击退附带的固定伤害属预期承伤。
             RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
             return;
         }

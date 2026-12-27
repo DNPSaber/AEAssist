@@ -53,7 +53,7 @@ public sealed class D11fractalcontinuumhardEncounterScript : MultiBossEncounterS
         {
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 70u, 5f, durationSec: 5.1f, clearActionId: 10135u));
             ActivatePersistentComponent(new StackWithCastComponent(this, 10133u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 10132u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new KnockbackComponent(this, 10132u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -110,6 +110,7 @@ public sealed class D11fractalcontinuumhardEncounterScript : MultiBossEncounterS
             b.SimpleAoe(10160u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(10157u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(10158u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Mitigation, actionId: 10163u, statusId: 0u, severity: 3, hintCode: "mitigation");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 10162u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
 

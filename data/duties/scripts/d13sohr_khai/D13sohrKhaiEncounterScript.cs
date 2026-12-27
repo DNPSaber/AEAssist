@@ -545,6 +545,18 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
 
+                var intactCount = _walls.IntactCount;
+                var safeWalls = default(SafeWallSegmentBuffer8);
+                byte safeWallCount = 0;
+                for (var i = 0; i < 8; i++)
+                {
+                    if (!_walls.IsIntact(i))
+                        continue;
+                    var wx = i < 4 ? WestSafeWallX : EastSafeWallX;
+                    var wz = ArenaChangesComponent.GetWallCenterZ(i);
+                    safeWalls[safeWallCount++] = new SafeWallSegment(new Vector2(wx, wz - 4.5f), new Vector2(wx, wz + 4.5f));
+                }
+
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Knockback,
@@ -555,10 +567,11 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     EndSec = _endSec,
                     IsRadial = false,
                     ImmuneCanNegate = true,
-                    TargetPartyMask = PartyBitMask.All8
+                    TargetPartyMask = PartyBitMask.All8,
+                    SafeWalls = safeWalls,
+                    SafeWallCount = safeWallCount
                 });
 
-                var intactCount = _walls.IntactCount;
                 if (intactCount is 0 or 8)
                     return;
 
@@ -1103,7 +1116,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D13SohrKhai/D133Hraesvelgr.cs
-            ActivatePersistentComponent(new ThinIceComponent(this, statusId: 911u, slideDistanceYalms: 11f));
+            ActivatePersistentComponent(new ThinIceComponent(this, statusId: 911u, slideDistanceYalms: 11f, stopAtWall: true));
             ActivatePersistentComponent(new ExaflareComponent(this, firstActionId: 32129u, restActionId: 32130u, radiusYalms: 6f, stepDistanceYalms: 6.8f, intervalSec: 1.0f, totalExplosions: 5));
             ActivatePersistentComponent(new AkhMornComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 32136u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));

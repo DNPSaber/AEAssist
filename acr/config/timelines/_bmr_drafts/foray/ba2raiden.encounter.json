@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ba2raiden",
+  "title": "BA2Raiden",
+  "contentId": 639,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 78100,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "BA2Raiden (Draft)",
+          "expectedDurationMs": 78100,
+          "windows": [
+            {
+              "offsetMs": 20800,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 25800,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 37600,
+              "durationMs": 2000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4300,
+              "actionId": 14459,
+              "name": "Tankbuster",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 8300,
+              "actionId": 14458,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 12300,
+              "actionId": 14463,
+              "name": "Arena wall",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 15300,
+              "actionId": 14442,
+              "name": "Donut AOE",
+              "castMs": 5500,
+              "impactOffsetMs": 5500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 37600,
+              "actionId": 14456,
+              "name": "Action 14456",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 45200,
+              "actionId": 14456,
+              "name": "Action 14456",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 45200,
+              "actionId": 14461,
+              "name": "Circle AOE",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 55500,
+              "actionId": 14446,
+              "name": "Raidwide",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 63500,
+              "actionId": 14460,
+              "name": "Circle AOE",
+              "castMs": 4500,
+              "impactOffsetMs": 4500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 68000,
+              "actionId": 14442,
+              "name": "Action 14442",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 69100,
+              "actionId": 14461,
+              "name": "Circle AOE",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

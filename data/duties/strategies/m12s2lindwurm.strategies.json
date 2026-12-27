@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m12s2lindwurm",
+  "source": "M12S2LindwurmConfig.cs",
+  "options": [
+    {
+      "key": "Replication1Strategy",
+      "choices": [
+        "CloneRelative",
+        "DN",
+        "Static"
+      ]
+    }
+  ]
+}

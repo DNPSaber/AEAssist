@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m08showlingblade",
+  "title": "M08SHowlingBlade",
+  "contentId": 1026,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 27600,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M08SHowlingBlade (Draft)",
+          "expectedDurationMs": 27600,
+          "windows": [
+            {
+              "offsetMs": 14600,
+              "durationMs": 2000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 41946,
+              "name": "Action 41946",
+              "castMs": 1600,
+              "impactOffsetMs": 1600,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 1600,
+              "actionId": 41944,
+              "name": "Shared tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 6600,
+              "actionId": 41906,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 11600,
+              "actionId": 41928,
+              "name": "Tactical Pack",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 16600,
+              "actionId": 41918,
+              "name": "Terrestial Rage",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 19600,
+              "actionId": 41921,
+              "name": "Beckon Moonlight",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

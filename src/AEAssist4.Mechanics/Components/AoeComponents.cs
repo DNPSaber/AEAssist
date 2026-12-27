@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>持久地面毒池/火圈（Voidzone）组件（支持真实 (0, 0) 坐标、可配置消失状态与稳定实体 ID）。</summary>
+/// <summary>持久地面毒池/火圈（Voidzone）组件（支持真实 (0, 0) 坐标、移动胶囊投影、反转安全区与多 OID/多 ActionId）。</summary>
 public sealed class Voidzone : EncounterComponent
 {
     /// <summary>最大追踪地面危险区数量。</summary>
@@ -14,8 +14,11 @@ public sealed class Voidzone : EncounterComponent
     private struct ZoneEntry
     {
         public ulong EntityId;
+        public uint DataId;
+        public uint ActionId;
         public uint HazardId;
         public Vector2 OriginXZ;
+        public float FacingRad;
         public float StartSec;
         public float EndSec;
         public uint LastSeenGen;
@@ -23,22 +26,39 @@ public sealed class Voidzone : EncounterComponent
     }
 
     private readonly ZoneEntry[] _zones = new ZoneEntry[MaxZones];
+    private readonly uint[] _entityDataIds;
+    private readonly uint[] _dropActionIds;
     private uint _nextDropSeq = 1u;
     private uint _sentinelGen;
     private int _count;
 
     /// <summary>构造持久地面危险区组件。</summary>
-    public Voidzone(EncounterModule module, float radiusYalms, uint entityDataId = 0u,
-        uint dropActionId = 0u, float dropDurationSec = 30f, float dangerWeight = 1.5f,
-        ushort despawnEventState = 0x0004)
+    public Voidzone(
+        EncounterModule module,
+        float radiusYalms,
+        uint entityDataId = 0u,
+        uint dropActionId = 0u,
+        float dropDurationSec = 30f,
+        float dangerWeight = 1.5f,
+        ushort despawnEventState = 0x0004,
+        bool requireZeroRenderFlags = false,
+        float moveHintLength = 0f,
+        bool inverted = false,
+        uint[]? entityDataIds = null,
+        uint[]? dropActionIds = null)
         : base(module)
     {
         RadiusYalms = MathF.Max(0.1f, radiusYalms);
         EntityDataId = entityDataId;
         DropActionId = dropActionId;
+        _entityDataIds = entityDataIds ?? [];
+        _dropActionIds = dropActionIds ?? [];
         DropDurationSec = MathF.Max(0.5f, dropDurationSec);
         DangerWeight = dangerWeight > 0f ? dangerWeight : 1.5f;
         DespawnEventState = despawnEventState;
+        RequireZeroRenderFlags = requireZeroRenderFlags;
+        MoveHintLength = MathF.Max(0f, moveHintLength);
+        Inverted = inverted;
     }
 
     /// <summary>毒池半径。</summary>
@@ -53,58 +73,119 @@ public sealed class Voidzone : EncounterComponent
     public float DangerWeight { get; }
     /// <summary>实体消失判定的 EventState 状态字。</summary>
     public ushort DespawnEventState { get; }
+    /// <summary>是否要求实体 RenderFlags == 0 才视为有效地面危险区。</summary>
+    public bool RequireZeroRenderFlags { get; }
+    /// <summary>移动毒池前瞻胶囊延伸长度（&gt; 0 时提交 Capsule 投影）。</summary>
+    public float MoveHintLength { get; }
+    /// <summary>是否为反转安全区模式（true = 圈内安全、圈外危险）。</summary>
+    public bool Inverted { get; }
     /// <summary>当前活跃毒池数。</summary>
     public int ZoneCount => _count;
 
+    private bool HasAnyEntityFilter => EntityDataId != 0u || _entityDataIds.Length > 0;
+
+    private bool MatchesEntityDataId(uint dataId)
+    {
+        if (dataId == 0u)
+            return false;
+        if (EntityDataId != 0u && EntityDataId == dataId)
+            return true;
+        for (var i = 0; i < _entityDataIds.Length; i++)
+        {
+            if (_entityDataIds[i] == dataId)
+                return true;
+        }
+        return false;
+    }
+
+    private bool MatchesDropActionId(uint actionId)
+    {
+        if (actionId == 0u)
+            return false;
+        if (DropActionId != 0u && DropActionId == actionId)
+            return true;
+        for (var i = 0; i < _dropActionIds.Length; i++)
+        {
+            if (_dropActionIds[i] == actionId)
+                return true;
+        }
+        return false;
+    }
+
     /// <inheritdoc />
-    public override void Reset() { Array.Clear(_zones, 0, _count); _count = 0; _nextDropSeq = 1u; _sentinelGen = 0u; }
+    public override void Reset()
+    {
+        Array.Clear(_zones, 0, _count);
+        _count = 0;
+        _nextDropSeq = 1u;
+        _sentinelGen = 0u;
+    }
 
     /// <inheritdoc />
     public override void OnActorCreated(in EncounterActor actor, float nowSec)
     {
-        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
-        if (DespawnEventState != 0 && actor.EventState == DespawnEventState) RemoveByEntity(actor.EntityId);
-        else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
+        if (!MatchesEntityDataId(actor.DataId) || IsSentinelEntity(actor.EntityId)) return;
+        if (IsActorDespawned(in actor, actor.EventState)) RemoveByEntity(actor.EntityId);
+        else UpsertEntityZone(actor.EntityId, actor.DataId, actor.PosXZ, actor.FacingRad, nowSec, nowSec + 3600f);
     }
 
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
     {
-        if (EntityDataId != 0u && actor.DataId == EntityDataId && !IsSentinelEntity(actor.EntityId))
+        if (MatchesEntityDataId(actor.DataId) && !IsSentinelEntity(actor.EntityId))
             RemoveByEntity(actor.EntityId);
     }
 
     /// <inheritdoc />
     public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec)
     {
-        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
-        if (DespawnEventState != 0 && state == DespawnEventState) RemoveByEntity(actor.EntityId);
-        else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
+        if (!MatchesEntityDataId(actor.DataId) || IsSentinelEntity(actor.EntityId)) return;
+        if (IsActorDespawned(in actor, state)) RemoveByEntity(actor.EntityId);
+        else UpsertEntityZone(actor.EntityId, actor.DataId, actor.PosXZ, actor.FacingRad, nowSec, nowSec + 3600f);
     }
 
     /// <inheritdoc />
     public override void OnActorEventStateChanged(in EncounterActor actor, byte oldState, byte newState, float nowSec)
     {
-        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
-        if (DespawnEventState != 0 && newState == DespawnEventState) RemoveByEntity(actor.EntityId);
-        else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
+        if (!MatchesEntityDataId(actor.DataId) || IsSentinelEntity(actor.EntityId)) return;
+        if (IsActorDespawned(in actor, newState)) RemoveByEntity(actor.EntityId);
+        else UpsertEntityZone(actor.EntityId, actor.DataId, actor.PosXZ, actor.FacingRad, nowSec, nowSec + 3600f);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorRenderFlagsChanged(in EncounterActor actor, uint oldFlags, uint newFlags, float nowSec)
+    {
+        if (!RequireZeroRenderFlags || !MatchesEntityDataId(actor.DataId) || IsSentinelEntity(actor.EntityId))
+            return;
+        if (newFlags != 0u || (DespawnEventState != 0 && actor.EventState == DespawnEventState))
+            RemoveByEntity(actor.EntityId);
+        else
+            UpsertEntityZone(actor.EntityId, actor.DataId, actor.PosXZ, actor.FacingRad, nowSec, nowSec + 3600f);
     }
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (DropActionId == 0u || cast.ActionId != DropActionId || _count >= MaxZones) return;
-        // MECH-009：使用显式 HasLocation 标志，确保真实场地中心 (0, 0) 不被误回退至施法者坐标。
+        if (!MatchesDropActionId(cast.ActionId) || _count >= MaxZones) return;
         var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-        var stableId = DropActionId ^ (_nextDropSeq++ * 2654435761u);
-        _zones[_count++] = new ZoneEntry { EntityId = 0UL, HazardId = stableId, OriginXZ = origin, StartSec = nowSec, EndSec = nowSec + DropDurationSec };
+        var stableId = cast.ActionId ^ (_nextDropSeq++ * 2654435761u);
+        _zones[_count++] = new ZoneEntry
+        {
+            EntityId = 0UL,
+            ActionId = cast.ActionId,
+            HazardId = stableId,
+            OriginXZ = origin,
+            FacingRad = cast.RotationRad,
+            StartSec = nowSec,
+            EndSec = nowSec + DropDurationSec
+        };
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
         var gen = 0u;
-        if (EntityDataId != 0u)
+        if (HasAnyEntityFilter)
         {
             gen = ++_sentinelGen;
             if (gen == 0u)
@@ -118,29 +199,46 @@ public sealed class Voidzone : EncounterComponent
             for (var i = 0; i < actors.Length; i++)
             {
                 ref readonly var actor = ref actors[i];
-                if (actor.DataId != EntityDataId || !IsSentinelEntity(actor.EntityId))
+                if (!MatchesEntityDataId(actor.DataId) || !IsSentinelEntity(actor.EntityId))
                     continue;
-                if (DespawnEventState != 0 && actor.EventState == DespawnEventState)
+                if (IsActorDespawned(in actor, actor.EventState))
                     continue;
-                UpsertSentinelZone(actor.EntityId, actor.PosXZ, world.NowSec, gen);
+                UpsertSentinelZone(actor.EntityId, actor.DataId, actor.PosXZ, actor.FacingRad, world.NowSec, gen);
             }
         }
 
         for (var i = _count - 1; i >= 0; i--)
         {
             ref var z = ref _zones[i];
-            if (world.NowSec >= z.EndSec || (EntityDataId != 0u && z.IsSentinelEventObj && z.LastSeenGen != gen))
+            if (world.NowSec >= z.EndSec || (HasAnyEntityFilter && z.IsSentinelEventObj && z.LastSeenGen != gen))
                 RemoveAt(i);
             else if (!z.IsSentinelEventObj && z.EntityId != 0UL && world.TryFindActor(z.EntityId, out var actor))
-                z.OriginXZ = actor.PosXZ;
+            {
+                if (RequireZeroRenderFlags && actor.RenderFlags != 0u)
+                    RemoveAt(i);
+                else
+                {
+                    z.OriginXZ = actor.PosXZ;
+                    z.FacingRad = actor.FacingRad;
+                }
+            }
         }
     }
+
+    private bool IsActorDespawned(in EncounterActor actor, ushort eventState) =>
+        (DespawnEventState != 0 && eventState == DespawnEventState)
+        || (RequireZeroRenderFlags && actor.RenderFlags != 0u);
 
     /// <inheritdoc />
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
         if (DropActionId != 0u)
             sink.RegisterOwnedActionId(DropActionId);
+        for (var i = 0; i < _dropActionIds.Length; i++)
+        {
+            if (_dropActionIds[i] != 0u)
+                sink.RegisterOwnedActionId(_dropActionIds[i]);
+        }
     }
 
     /// <inheritdoc />
@@ -149,8 +247,36 @@ public sealed class Voidzone : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref readonly var z = ref _zones[i];
-            sink.SubmitHazard(HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
-                HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: DropActionId));
+            var actionId = z.ActionId != 0u ? z.ActionId : DropActionId;
+            HazardSpec spec;
+            if (MoveHintLength > 0.05f)
+            {
+                var endPos = z.OriginXZ + (MechanicsMath.DirectionFromFacing(z.FacingRad) * MoveHintLength);
+                spec = new HazardSpec
+                {
+                    Id = z.HazardId,
+                    ActionId = actionId,
+                    Shape = HazardShape.Capsule,
+                    Certainty = HazardCertainty.DeterministicStatic,
+                    OriginXZ = z.OriginXZ,
+                    SecondaryXZ = endPos,
+                    Param1 = RadiusYalms,
+                    OwnerEntityId = z.EntityId,
+                    TargetPartyMask = PartyBitMask.All8,
+                    StartSec = z.StartSec,
+                    EndSec = z.EndSec,
+                    DangerWeight = DangerWeight,
+                    IsInvertedSafeZone = Inverted
+                };
+            }
+            else
+            {
+                spec = HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
+                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: actionId);
+                if (Inverted)
+                    spec = spec with { IsInvertedSafeZone = true };
+            }
+            sink.SubmitHazard(in spec);
         }
     }
 
@@ -164,7 +290,7 @@ public sealed class Voidzone : EncounterComponent
         return h != 0u ? h : 1u;
     }
 
-    private void UpsertSentinelZone(ulong entityId, Vector2 posXZ, float nowSec, uint gen)
+    private void UpsertSentinelZone(ulong entityId, uint dataId, Vector2 posXZ, float facingRad, float nowSec, uint gen)
     {
         for (var i = 0; i < _count; i++)
         {
@@ -174,12 +300,13 @@ public sealed class Voidzone : EncounterComponent
             if (Vector2.DistanceSquared(z.OriginXZ, posXZ) <= SentinelMatchDistSq)
             {
                 z.OriginXZ = posXZ;
+                z.FacingRad = facingRad;
                 z.LastSeenGen = gen;
                 return;
             }
         }
         if (_count >= MaxZones) return;
-        var hazardId = ComputeSentinelHazardId(EntityDataId, posXZ);
+        var hazardId = ComputeSentinelHazardId(dataId, posXZ);
         for (var i = 0; i < _count; i++)
         {
             if (_zones[i].HazardId == hazardId)
@@ -191,8 +318,10 @@ public sealed class Voidzone : EncounterComponent
         _zones[_count++] = new ZoneEntry
         {
             EntityId = entityId,
+            DataId = dataId,
             HazardId = hazardId,
             OriginXZ = posXZ,
+            FacingRad = facingRad,
             StartSec = nowSec,
             EndSec = nowSec + 3600f,
             LastSeenGen = gen,
@@ -200,20 +329,30 @@ public sealed class Voidzone : EncounterComponent
         };
     }
 
-    private void UpsertEntityZone(ulong entityId, Vector2 posXZ, float startSec, float endSec)
+    private void UpsertEntityZone(ulong entityId, uint dataId, Vector2 posXZ, float facingRad, float startSec, float endSec)
     {
         for (var i = 0; i < _count; i++)
         {
             if (_zones[i].EntityId == entityId)
             {
                 _zones[i].OriginXZ = posXZ;
+                _zones[i].FacingRad = facingRad;
                 return;
             }
         }
         if (_count < MaxZones)
         {
-            var stableId = EntityDataId ^ unchecked((uint)entityId) ^ unchecked((uint)(entityId >> 32));
-            _zones[_count++] = new ZoneEntry { EntityId = entityId, HazardId = stableId, OriginXZ = posXZ, StartSec = startSec, EndSec = endSec };
+            var stableId = dataId ^ unchecked((uint)entityId) ^ unchecked((uint)(entityId >> 32));
+            _zones[_count++] = new ZoneEntry
+            {
+                EntityId = entityId,
+                DataId = dataId,
+                HazardId = stableId,
+                OriginXZ = posXZ,
+                FacingRad = facingRad,
+                StartSec = startSec,
+                EndSec = endSec
+            };
         }
     }
 

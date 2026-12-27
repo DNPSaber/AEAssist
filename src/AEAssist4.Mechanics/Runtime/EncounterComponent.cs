@@ -87,6 +87,8 @@ public abstract class EncounterComponent
     public virtual void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec) { }
     /// <summary>18. 动作时间轴事件。</summary>
     public virtual void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec) { }
+    /// <summary>18b. 同步动作时间轴事件。</summary>
+    public virtual void OnActorPlayActionTimelineSync(in EncounterActor actor, ushort timelineId, float nowSec) { }
     /// <summary>19. NPC 喊话事件。</summary>
     public virtual void OnActorNpcYell(in EncounterActor actor, ushort yellId, float nowSec) { }
     /// <summary>20. 模型状态变化。</summary>
@@ -99,6 +101,8 @@ public abstract class EncounterComponent
     public virtual void OnLegacyMapEffect(byte sequence, byte param, ReadOnlySpan<byte> data, float nowSec) { }
     /// <summary>24. 副本导演状态更新。</summary>
     public virtual void OnDirectorUpdate(in DirectorUpdateEvent directorUpdate) { }
+    /// <summary>25. 系统日志消息事件。</summary>
+    public virtual void OnSystemLogMessage(uint messageId, uint param1, uint param2, uint param3, float nowSec) { }
 
     /// <summary>每帧更新内部状态（零堆分配）。</summary>
     public virtual void Update(in EncounterWorldView world) { }

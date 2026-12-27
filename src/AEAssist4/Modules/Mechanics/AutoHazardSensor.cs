@@ -22,6 +22,7 @@ public sealed partial class AutoHazardSensor
     private const float DefaultDonutInnerRadiusYalms = 5.0f;
     private const float UnmarkedRaidwideMinRadiusYalms = 35f;
     private const float CastSettlementWindowSec = 0.35f;
+    private const float AutoGazeForbiddenHalfAngleRad = MathF.PI * 0.25f;
     private const float DefaultConeHalfAngleRad = MathF.PI / 2f;
     private const float DefaultTriangleHalfAngleRad = MathF.PI / 4f;
     private const float DefaultHeadmarkerRadiusYalms = 5.0f;
@@ -35,6 +36,7 @@ public sealed partial class AutoHazardSensor
     private const int MaxTrackedLiveCasts = 32;
     private const int MaxTrailingCasts = 32;
     private const int MaxTrackedStackCarriers = 8;
+    private const int MaxAutoGazeHazards = 8;
     private const float CastRemainingZeroFallbackSec = 0.25f;
     private const float TrailingArmMaxRemainingSec = 0.65f;
     private const int MaxSourceTracks = 8;
@@ -77,10 +79,13 @@ public sealed partial class AutoHazardSensor
     private readonly LiveCastTrack[] _liveCasts = new LiveCastTrack[MaxTrackedLiveCasts];
     private readonly TrailingCastHazard[] _trailingCasts = new TrailingCastHazard[MaxTrailingCasts];
     private readonly UniversalStackCarrier[] _stackCarriers = new UniversalStackCarrier[MaxTrackedStackCarriers];
+    private readonly ForbiddenFacingArc[] _autoGazeArcs = new ForbiddenFacingArc[MaxAutoGazeHazards];
+    private readonly KinematicsSpec[] _autoGazeSpecs = new KinematicsSpec[MaxAutoGazeHazards];
     private int _activeEventHazardCount;
     private int _liveCastCount;
     private int _trailingCastCount;
     private int _stackCarrierCount;
+    private int _autoGazeCount;
 
     /// <summary>Constructs the automatic hazard sensor.</summary>
     public AutoHazardSensor(IMemApiData data, IMemApiCombatEventCapture? eventCapture = null)
@@ -91,6 +96,12 @@ public sealed partial class AutoHazardSensor
 
     /// <summary>Current count of tracked transient event hazards.</summary>
     public int TrackedEventHazardCount => _activeEventHazardCount;
+
+    /// <summary>本帧由自动凝视读条检测生成的禁止朝向弧段切片（零堆分配）。</summary>
+    public ReadOnlySpan<ForbiddenFacingArc> AutoGazeArcs => _autoGazeArcs.AsSpan(0, _autoGazeCount);
+
+    /// <summary>本帧由自动凝视读条检测生成的运动学凝视规约切片（零堆分配）。</summary>
+    public ReadOnlySpan<KinematicsSpec> AutoGazeSpecs => _autoGazeSpecs.AsSpan(0, _autoGazeCount);
 
     /// <summary>Clears transient event hazards and per-source sequence cursors on zone change or wipe.</summary>
     public void ResetTransientEvents() => ResetTransientEvents(preserveSequenceCursors: false);
@@ -111,6 +122,7 @@ public sealed partial class AutoHazardSensor
         _liveCastCount = 0;
         _trailingCastCount = 0;
         _stackCarrierCount = 0;
+        _autoGazeCount = 0;
     }
 
     /// <summary>
@@ -188,6 +200,10 @@ public sealed partial class AutoHazardSensor
         for (var i = 0; i < _liveCastCount; i++)
             _liveCasts[i].SeenThisFrame = false;
 
+        _autoGazeCount = 0;
+        var playerXZ = playerSnapshot.PositionYalms is { } playerPos3D
+            ? new Vector2(playerPos3D.X, playerPos3D.Z)
+            : Vector2.Zero;
         var written = 0;
 
         // 1. Scan hostile entities AND untargetable non-party BattleNpc casters.
@@ -209,15 +225,25 @@ public sealed partial class AutoHazardSensor
             if (!_data.TryGetActionGeometry(actionId, out var geom))
                 continue;
 
-            var isOnlineAoe = onlineAoeActions is not null && onlineAoeActions.Contains(actionId);
-            var hitboxRadius = entity.HitboxRadiusYalms is { } hr && float.IsFinite(hr) && hr > 0f ? hr : 0f;
-            if (!ShouldEmitAutoGeometry(in geom, isOnlineAoe, hitboxRadius))
-                continue;
-
             // CastRemainingMs == 0 表示读条已走到服务端延迟末帧，按 0.25s 临近结算保活而非跳回 3.0s 误判宽裕。
             var castRemainingSec = entity.CastRemainingMs is { } remMs
                 ? (remMs > 0 ? remMs / 1000f : CastRemainingZeroFallbackSec)
                 : 3.0f;
+
+            // 未被脚本认领的自动凝视读条（如 Action.VFX == 25u）独立输出禁止朝向弧段与凝视规约，不依赖几何圆/扇过滤。
+            if (geom.IsAutoGaze
+                && _autoGazeCount < _autoGazeArcs.Length
+                && TryEmitAutoGazeHazard(in entity, actionId, geom.IsAutoGaze, castRemainingSec, nowSec, playerXZ, out var gazeArc, out var gazeSpec))
+            {
+                _autoGazeArcs[_autoGazeCount] = gazeArc;
+                _autoGazeSpecs[_autoGazeCount] = gazeSpec;
+                _autoGazeCount++;
+            }
+
+            var isOnlineAoe = onlineAoeActions is not null && onlineAoeActions.Contains(actionId);
+            var hitboxRadius = entity.HitboxRadiusYalms is { } hr && float.IsFinite(hr) && hr > 0f ? hr : 0f;
+            if (!ShouldEmitAutoGeometry(in geom, isOnlineAoe, hitboxRadius))
+                continue;
 
             if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
             {
@@ -263,7 +289,8 @@ public sealed partial class AutoHazardSensor
                 if (ev.EventKind == CombatEventKind.Headmarker)
                 {
                     if (ev.ActionId != 0u
-                        && (IsKnownPartyStackHeadmarker(ev.ActionId)
+                        && (IsKnownNonHazardHeadmarker(ev.ActionId)
+                            || IsKnownPartyStackHeadmarker(ev.ActionId)
                             || IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds)))
                     {
                         continue;
@@ -367,9 +394,12 @@ public sealed partial class AutoHazardSensor
 
             if (ev.Kind == CombatEventKind.Headmarker)
             {
+                if (ev.ActionId != 0u && IsKnownNonHazardHeadmarker(ev.ActionId))
+                    continue;
+
                 if (ev.ActionId != 0u && IsKnownPartyStackHeadmarker(ev.ActionId))
                 {
-                    // 仅圆形分摊头标（62/161/305/318）登记为分摊宿主；直线分摊（527/719）不抑制同目标分散圈。
+                    // 仅圆形分摊头标（62/93/161/305/318）登记为分摊宿主；直线分摊（527/719）不抑制同目标分散圈。
                     if (IsCirclePartyStackHeadmarker(ev.ActionId))
                     {
                         var stackTargetId = ev.TargetObjectId ?? ev.ActorObjectId;
@@ -577,16 +607,24 @@ public sealed partial class AutoHazardSensor
     }
 
     /// <summary>
+    /// 识别 FFXIV 通用非危险视觉反馈头顶标点（绝不可被通用传感转换为 5y 避让禁区）：
+    /// 136 = 通用机制判定通过/解除特效头标（如运动检测通过、束缚解除）。
+    /// </summary>
+    private static bool IsKnownNonHazardHeadmarker(uint headmarkerId) =>
+        headmarkerId is 136u;
+
+    /// <summary>
     /// 识别 FFXIV 通用全员分摊头顶标点（绝不可被通用传感转换为避让禁区）：
-    /// 62 = 经典四向分摊（com_share0c）、161 = 标准单段分摊、305 = 多段连击分摊（com_share4a1）、
-    /// 318 = 7.x 陨石/六秒分摊（com_share3_6s0p）、527 = 7.x 直线分摊（share_laser）、719 = 7.x 多段直线分摊。
+    /// 62 = 经典四向分摊（com_share0c）、93 = 7.x 常规圆形分摊（0x005D）、161 = 标准单段分摊、
+    /// 305 = 多段连击分摊（com_share4a1）、318 = 7.x 陨石/六秒分摊（com_share3_6s0p）、
+    /// 527 = 7.x 直线分摊（share_laser）、719 = 7.x 多段直线分摊。
     /// </summary>
     private static bool IsKnownPartyStackHeadmarker(uint headmarkerId) =>
-        headmarkerId is 62u or 161u or 305u or 318u or 527u or 719u;
+        headmarkerId is 62u or 93u or 161u or 305u or 318u or 527u or 719u;
 
     /// <summary>识别圆形分摊头顶标点（排除 527/719 直线分摊，避免误吞同队友携带 Omen 的圆形分散）。</summary>
     private static bool IsCirclePartyStackHeadmarker(uint headmarkerId) =>
-        headmarkerId is 62u or 161u or 305u or 318u;
+        headmarkerId is 62u or 93u or 161u or 305u or 318u;
 
     /// <summary>
     /// 识别 FFXIV 通用非规避型圆形 Omen（绝不可作为硬不可穿行圆发射以免在无界场地驱使玩家掉崖或拒踩塔）：
@@ -804,6 +842,69 @@ public sealed partial class AutoHazardSensor
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Emits a <see cref="ForbiddenFacingArc"/> (±45° toward the caster) and corresponding <see cref="KinematicsSpec"/>
+    /// for an unscripted hostile auto-gaze cast (e.g. <c>Action.VFX == 25u</c>).
+    /// Ready for 1-line hookup to <c>ActionGeometryInfo.IsAutoGaze</c> post-merge.
+    /// </summary>
+    public static bool TryEmitAutoGazeHazard(
+        in EntitySnapshot caster,
+        uint actionId,
+        bool isAutoGaze,
+        float castRemainingSec,
+        float nowSec,
+        Vector2 playerXZ,
+        out ForbiddenFacingArc arc,
+        out KinematicsSpec gazeSpec)
+    {
+        arc = default;
+        gazeSpec = default;
+        if (!isAutoGaze
+            || actionId == 0u
+            || caster.ObjectId == 0UL
+            || caster.IsDead == true
+            || caster.IsCasting != true
+            || caster.PositionYalms is not { } casterPos3D)
+        {
+            return false;
+        }
+
+        var originXZ = new Vector2(casterPos3D.X, casterPos3D.Z);
+        var toOrigin = originXZ - playerXZ;
+        var angleToOrigin = toOrigin.LengthSquared() > 1e-6f
+            ? MathF.Atan2(toOrigin.X, toOrigin.Y)
+            : (caster.CastRotation ?? caster.FacingRadians ?? 0f);
+
+        var clampedRemaining = float.IsFinite(castRemainingSec)
+            ? MathF.Max(CastRemainingZeroFallbackSec, castRemainingSec)
+            : 3.0f;
+        var activateAtSec = nowSec + MathF.Max(0f, clampedRemaining - CastSettlementWindowSec);
+        var endSec = nowSec + clampedRemaining;
+
+        arc = new ForbiddenFacingArc
+        {
+            CenterAngleRad = MechanicsMath.WrapAngleRad(angleToOrigin),
+            HalfAngleRad = AutoGazeForbiddenHalfAngleRad,
+            ActivateAtSec = activateAtSec,
+            ExpireAtSec = endSec + 0.25f,
+            IsReturnStun = false
+        };
+
+        gazeSpec = new KinematicsSpec
+        {
+            Kind = KinematicsKind.Gaze,
+            ActionId = actionId,
+            SourceEntityId = caster.ObjectId,
+            OriginXZ = originXZ,
+            DirectionRad = arc.CenterAngleRad,
+            StartSec = activateAtSec,
+            EndSec = endSec,
+            IsRadial = true,
+            ImmuneCanNegate = false
+        };
+        return true;
     }
 
     private static bool IsEntityDead(

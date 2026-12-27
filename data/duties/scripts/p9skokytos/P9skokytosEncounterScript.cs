@@ -95,12 +95,123 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3EDAu], priority: 10));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 468u, 6f, durationSec: 5f, clearActionId: 33106u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 330u, 20f, durationSec: 6f, clearActionId: 33152u));
-        ActivatePersistentComponent(new KnockbackComponent(this, 33120u, 21f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new ArchaicRockbreakerShockwaveComponent(this));
         ActivatePersistentComponent(new StackWithCastComponent(this, 33122u, 6f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 33134u, 6f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 33144u, 6f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 34707u, 6f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 34708u, 6f));
         ActivatePersistentComponent(new TowerComponent(this, 33153u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
+    }
+
+    private sealed class ArchaicRockbreakerShockwaveComponent : EncounterComponent
+    {
+        private const uint AidShockwave = 33120u;
+        private static readonly Vector2 ArenaCenter = new(100f, 100f);
+        private static readonly SafeWallSegment[] WallsCard =
+        [
+            new SafeWallSegment(new Vector2(93f, 117.5f), new Vector2(108f, 117.5f)),
+            new SafeWallSegment(new Vector2(82.5f, 93f), new Vector2(82.5f, 108f)),
+            new SafeWallSegment(new Vector2(117.5f, 93f), new Vector2(117.5f, 108f)),
+            new SafeWallSegment(new Vector2(93f, 82.5f), new Vector2(108f, 82.5f))
+        ];
+        private static readonly SafeWallSegment[] WallsIntercard = BuildRotatedWalls();
+
+        private bool? _cardinal;
+        private bool _active;
+        private float _startSec;
+        private float _endSec;
+
+        public ArchaicRockbreakerShockwaveComponent(EncounterModule module) : base(module) { }
+
+        private static SafeWallSegment[] BuildRotatedWalls()
+        {
+            var (sin, cos) = MathF.SinCos(45f * (MathF.PI / 180f));
+            var walls = new SafeWallSegment[4];
+            for (var i = 0; i < 4; i++)
+                walls[i] = new SafeWallSegment(Rotate(WallsCard[i].A, sin, cos), Rotate(WallsCard[i].B, sin, cos));
+            return walls;
+        }
+
+        private static Vector2 Rotate(Vector2 p, float sin, float cos)
+        {
+            var d = p - ArenaCenter;
+            return new Vector2(ArenaCenter.X + (d.X * cos) + (d.Y * sin), ArenaCenter.Y - (d.X * sin) + (d.Y * cos));
+        }
+
+        public override void Reset()
+        {
+            _cardinal = null;
+            _active = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidShockwave);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.State == 0x00020001u)
+            {
+                if (mapEffect.Index == 2) _cardinal = true;
+                else if (mapEffect.Index == 3) _cardinal = false;
+            }
+            else if (mapEffect.State == 0x00080004u && mapEffect.Index is 2 or 3)
+            {
+                _cardinal = null;
+            }
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidShockwave)
+                return;
+            _active = true;
+            _startSec = nowSec;
+            _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6.5f;
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidShockwave)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_active && world.NowSec > _endSec + 0.5f)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active)
+                return;
+
+            var buf = default(SafeWallSegmentBuffer8);
+            byte count = 0;
+            if (_cardinal.HasValue)
+            {
+                var src = _cardinal.Value ? WallsCard : WallsIntercard;
+                for (var i = 0; i < 4; i++)
+                    buf[i] = src[i];
+                count = 4;
+            }
+
+            sink.SubmitKinematicsOverride(new KinematicsSpec
+            {
+                Kind = KinematicsKind.Knockback,
+                OriginXZ = ArenaCenter,
+                DistanceYalms = 21f,
+                StartSec = _startSec,
+                EndSec = _endSec,
+                IsRadial = true,
+                ImmuneCanNegate = false,
+                TargetPartyMask = PartyBitMask.All8,
+                SafeWalls = buf,
+                SafeWallCount = count
+            });
+        }
     }
 }

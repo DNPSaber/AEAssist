@@ -44,7 +44,8 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
     IMemApiData data,
     Configuration? configuration = null,
     IMemApiCombatEventCapture? eventCapture = null,
-    NativeDutyHelpers.EntityIdReader? dutyHelperIdReader = null) : ICombatFrameSnapshotSource, IDisposable
+    NativeDutyHelpers.EntityIdReader? dutyHelperIdReader = null,
+    IMemApiFieldMarkers? fieldMarkers = null) : ICombatFrameSnapshotSource, IDisposable
 {
     private const ushort DiffEventOrdinal = 3;
     private const long CastFinishRemainingThresholdMs = 500;
@@ -52,6 +53,8 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
     private const int MaxPendingDiffEvents = 512;
 
     private readonly IMemApiCombatEventCapture? _eventCapture = eventCapture;
+    private readonly IMemApiFieldMarkers? _fieldMarkers = fieldMarkers;
+    private TargetSignSnapshot _lastTargetSigns;
     private bool _eventCaptureStarted;
     private bool _wasLoggedIn;
     private bool _engagedBossThisFrame;
@@ -106,6 +109,40 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         cmp = left.SourceOrdinal.CompareTo(right.SourceOrdinal);
         return cmp != 0 ? cmp : left.SourceSequence.CompareTo(right.SourceSequence);
     }
+
+    /// <summary>同步读取全部 8 槽实时场地标点快照（零堆分配，依赖 <see cref="IMemApiFieldMarkers"/>）。</summary>
+    internal FieldWaymarkSnapshot ReadLiveFieldWaymarks()
+    {
+        if (_fieldMarkers is null)
+            return default;
+
+        Span<FieldMarkerState> states = stackalloc FieldMarkerState[IMemApiFieldMarkers.SlotCount];
+        if (!_fieldMarkers.TryReadAll(states))
+            return default;
+
+        FieldWaymarkBuffer positions = default;
+        byte activeMask = 0;
+        var limit = Math.Min(states.Length, FieldWaymarkSnapshot.MaxSlots);
+        for (var i = 0; i < limit; i++)
+        {
+            if (!states[i].Active)
+                continue;
+            var p = new Vector3(states[i].XMm * 0.001f, states[i].YMm * 0.001f, states[i].ZMm * 0.001f);
+            if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(p.Z))
+                continue;
+            positions[i] = p;
+            activeMask |= (byte)(1 << i);
+        }
+
+        return new FieldWaymarkSnapshot(positions, activeMask);
+    }
+
+    /// <summary>读取最近一帧采样的 17 槽目标头顶标记快照（零堆分配值类型）。</summary>
+    internal TargetSignSnapshot ReadLiveTargetSigns() => _lastTargetSigns;
+
+    /// <summary>排空底层捕获器中的扩展原生事件到 <paramref name="destination"/>（零堆分配）。</summary>
+    internal int DrainExtendedEvents(Span<ExtendedCombatEvent> destination) =>
+        _eventCapture?.DrainExtendedEvents(destination) ?? 0;
 
     internal void SetIdleSampling(bool skipHeavy) => _skipHeavyWhenIdle = skipHeavy;
 
@@ -564,6 +601,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         _lastPlayerVelocityId = 0;
         _lastPlayerVelocity = null;
         _combatStartedAtMs = null;
+        _lastTargetSigns = default;
         if (_eventCapture is MemApiCombatEventCapture capture)
             capture.ClearLastCasts();
     }

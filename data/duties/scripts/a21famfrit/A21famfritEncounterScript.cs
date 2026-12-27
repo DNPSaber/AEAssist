@@ -56,9 +56,10 @@ public sealed class A21famfritEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x225Cu], priority: 10));
+            ActivatePersistentComponent(new StackTogetherComponent(this, 55u, statusId: 0u, radiusYalms: 3f, durationSec: 5.1f, resolveActionId: 0u));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.2f, clearActionId: 11333u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 8795u, dropActionId: 0u));
-            ActivatePersistentComponent(new KnockbackComponent(this, 11344u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 8795u, dropActionId: 0u, moveHintLength: 4f));
+            ActivatePersistentComponent(new KnockbackComponent(this, 11344u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
 
@@ -83,6 +84,7 @@ public sealed class A21famfritEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(11488u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(11490u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 11484u, statusId: 0u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 11496u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 11483u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         }
 
@@ -140,7 +142,7 @@ public sealed class A21famfritEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new VoidzoneComponent(this, 4.3f, entityDataId: 8799u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 4.3f, entityDataId: 8799u, dropActionId: 0u, moveHintLength: 6f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 8798u, dropActionId: 0u));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 138u, 10f, durationSec: 5f, clearActionId: 11367u));
             ActivatePersistentComponent(new StackWithCastComponent(this, 11365u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
@@ -186,7 +188,7 @@ public sealed class A21famfritEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2254u, 0x2257u, 0x2255u], priority: 10));
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 11315u, 5f, durationSec: 5.4f));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 8793u, dropActionId: 0u));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 8793u, dropActionId: 0u, moveHintLength: 5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 11598u, 5f));
         }
     }

@@ -27,16 +27,14 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
         b.Oid(0x1996u, 10, isBoss: true);
         b.SimpleAoe(7741u, HazardShape.Rect, 55.3f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(7737u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(7732u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(7725u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(7723u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(7714u, HazardShape.Rect, 20f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: true);
         b.SimpleAoe(7715u, HazardShape.Rect, 20f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: true);
         b.SimpleAoe(7711u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(7738u, HazardShape.Cone, 35.3f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(7744u, HazardShape.Cone, 37.4f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.CombatHint(CombatHintKind.TankBuster, actionId: 7735u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 7731u, statusId: 0u, severity: 3, hintCode: "mitigation");
     }
 
     protected override void OnInitializeComponents()
@@ -47,7 +45,13 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2007718u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2007717u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2007716u, dropActionId: 0u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 44u, 12f, durationSec: 5.1f, clearActionId: 7716u));
+        ActivatePersistentComponent(new CleaveComponent(this, 7737u, HazardShape.Circle, 5f, 0f, enemyOids: [0x1997u], originAtTarget: true));
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 7717u, 7f, durationSec: 5.2f));
+        ActivatePersistentComponent(new CleaveComponent(this, 7738u, HazardShape.Cone, 35.3f, 0.785f, enemyOids: [0x1997u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7744u, HazardShape.Cone, 37.4f, 0.785f, originAtTarget: false));
     }
 }

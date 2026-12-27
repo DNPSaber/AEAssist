@@ -132,11 +132,11 @@ public sealed class MeleePositionalHostCoDesignTests
             actions: actions,
             positionalPlanChannel: planChannel);
 
-        // 武士持有满 2 层真北，站在 Boss 左翼 (+X, -Z 交界侧 120°)，下一发月光（背面）距落点 1800ms。
+        // 武士持有满 2 层真北，站在 Boss 左翼 (+X, -Z 交界侧 120°)，下一发月光（背面）距落点 1300ms（<=1.4s 触发窗）。
         planChannel.Publish(MeleePositionalPlan.FromSingleSide(
             BossId,
             JobActionPositional.Rear,
-            etaMs: 1_800,
+            etaMs: 1_300,
             missedPotency: 50,
             publishedAtMs: 10_000));
 
@@ -146,16 +146,16 @@ public sealed class MeleePositionalHostCoDesignTests
             atMs: 10_000L,
             playerPos: startPos,
             bossFacingRad: 0f,
-            gcdRemainingMs: 1_800L,
+            gcdRemainingMs: 1_300L,
             remainingWeaveCapacity: 1,
             trueNorthCharges: 2);
         coord.OnCombatFrame(in frame1, isCombatPaused: false, isCombatStopped: false);
 
-        // 1. 平静帧身位解锁：必须主动接管微步移动、收紧到达死区至 0.08y、不触发生存避险/停手、不消耗疾跑、暂缓真北！
+        // 1. 平静帧身位解锁：主动接管微步移动、改用角度扇区停步（不再强迫 0.08y 追单点）、不触发生存避险/停手、不消耗疾跑、暂缓真北！
         Assert.True(coord.LastTakeoverActive);
         Assert.True(coord.LatestMicroRequest.IsActive);
         Assert.False(coord.LatestMicroRequest.HasActiveHazard);
-        Assert.Equal(0.08f, coord.LatestMicroRequest.ArrivalToleranceYalms);
+        Assert.Null(coord.LatestMicroRequest.ArrivalToleranceYalms);
         Assert.Null(coord.LastSprintRequest);
 
         var targetXZ = new Vector2(coord.LatestMicroRequest.TargetPoint3D.X, coord.LatestMicroRequest.TargetPoint3D.Z);
@@ -189,18 +189,18 @@ public sealed class MeleePositionalHostCoDesignTests
         Assert.Equal(TrueNorthDirectiveMode.None, fb2.TrueNorthDirective);
         Assert.False(fb2.TrueNorthActiveOrCommitted);
 
-        // 3. Slot[0] 为无身位填充 GCD（如阵风），但 Slot[1] 在 1.6×GCD 内需背面月光 -> 平静帧提前向背面预站位！
+        // 3. Slot[0] 为瞬发无身位填充 GCD（剩余 <=500ms），紧邻 Slot[1] 需背面月光且短距 <=2.2y -> 平静帧提前向背面预站位！
         ReadOnlySpan<MeleePositionalStep> prePosSteps =
         [
-            new MeleePositionalStep(800, JobActionPositional.None, 0),
-            new MeleePositionalStep(2_950, JobActionPositional.Rear, 50)
+            new MeleePositionalStep(450, JobActionPositional.None, 0),
+            new MeleePositionalStep(2_600, JobActionPositional.Rear, 50)
         ];
         planChannel.Publish(MeleePositionalPlan.Create(BossId, 11_000, MeleePositionalPlanFlags.None, prePosSteps));
         var fillerFrame = MakeSamFrame(
             atMs: 11_000L,
-            playerPos: new Vector3(4.0f, 0f, 0f), // 侧面
+            playerPos: new Vector3(3.5f, 0f, -2.0f), // 侧面交界附近（距背面 ~1.6y <= 2.2y）
             bossFacingRad: 0f,
-            gcdRemainingMs: 800L,
+            gcdRemainingMs: 450L,
             remainingWeaveCapacity: 1,
             trueNorthCharges: 2);
         coord.OnCombatFrame(in fillerFrame, isCombatPaused: false, isCombatStopped: false);
@@ -429,11 +429,11 @@ public sealed class MeleePositionalHostCoDesignTests
         var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
         var position = new Vector3(3.5f, 0f, -2f);
         plans.Publish(MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear,
-            etaMs: 1_800, missedPotency: 50, publishedAtMs: 10_000));
+            etaMs: 1_300, missedPotency: 50, publishedAtMs: 10_000));
         var snapshot = new MeleePositionalSnapshot(MeleePositionalAdvisor.Rear, BossId, 0u, false, true, 10_016);
         snapshots.Publish(in snapshot);
 
-        var frame = MakeSamFrame(10_016, position, 0f, gcdRemainingMs: 1_784, remainingWeaveCapacity: 1);
+        var frame = MakeSamFrame(10_016, position, 0f, gcdRemainingMs: 1_284, remainingWeaveCapacity: 1);
         var immune = frame with { Entities = new[] { frame.Entities.Span[0] with { IsInvincible = true } } };
         var scene = MakePerception(in immune, in arena);
         perception.Sink.BeginFrame(scene.NowSec);
@@ -443,7 +443,7 @@ public sealed class MeleePositionalHostCoDesignTests
         Assert.False(held.IsCalmPositionalSteer);
         Assert.False(held.MeleePositionalFeedback.IsAvailable);
 
-        var resumed = MakeSamFrame(10_032, position, 0f, gcdRemainingMs: 1_768, remainingWeaveCapacity: 1);
+        var resumed = MakeSamFrame(10_032, position, 0f, gcdRemainingMs: 1_268, remainingWeaveCapacity: 1);
         scene = MakePerception(in resumed, in arena);
         perception.Sink.BeginFrame(scene.NowSec);
         var active = builder.Build(in resumed, perception, in scene, false, false, true, default);
@@ -577,14 +577,14 @@ public sealed class MeleePositionalHostCoDesignTests
         planChannel.Publish(MeleePositionalPlan.FromSingleSide(
             BossId,
             JobActionPositional.Rear,
-            etaMs: 1_800,
+            etaMs: 1_300,
             missedPotency: 50,
             publishedAtMs: 10_000));
         var corridorFrame = MakeSamFrame(
             atMs: 10_000L,
             playerPos: new Vector3(3.5f, 0f, -2.0f),
             bossFacingRad: 0f,
-            gcdRemainingMs: 1_800L,
+            gcdRemainingMs: 1_300L,
             remainingWeaveCapacity: 1,
             trueNorthCharges: 2,
             isBoss: false);
@@ -608,7 +608,7 @@ public sealed class MeleePositionalHostCoDesignTests
             atMs: 10_200L,
             playerPos: new Vector3(3.5f, 0f, -2.0f),
             bossFacingRad: 0f,
-            gcdRemainingMs: 1_800L,
+            gcdRemainingMs: 1_100L,
             remainingWeaveCapacity: 1,
             trueNorthCharges: 2,
             isBoss: true);
@@ -644,12 +644,12 @@ public sealed class MeleePositionalHostCoDesignTests
         planChannel.Publish(MeleePositionalPlan.FromSingleSide(
             BossId,
             JobActionPositional.Rear,
-            etaMs: 1_800,
+            etaMs: 1_300,
             missedPotency: 50,
             publishedAtMs: 10_000));
 
         var startPos = new Vector3(3.5f, 0f, -2.0f);
-        var f0 = MakeSamFrame(10_000L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_800L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
+        var f0 = MakeSamFrame(10_000L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_300L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
         coord.OnCombatFrame(in f0, false, false);
 
         Assert.True(coord.LastTakeoverActive);
@@ -657,14 +657,14 @@ public sealed class MeleePositionalHostCoDesignTests
         var firstTarget = coord.LatestMicroRequest.TargetPoint3D;
 
         // 后续 20ms/40ms 帧在异步模式下不得因 CompletedSafe 提前停步或同步/异步目标往返跳变。
-        var f1 = MakeSamFrame(10_020L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_780L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
+        var f1 = MakeSamFrame(10_020L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_280L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
         coord.OnCombatFrame(in f1, false, false);
         Assert.True(coord.LastTakeoverActive);
         Assert.Equal(MechanicsTakeoverReason.PositionalSteer, coord.LastTakeoverReason);
         Assert.True(Vector3.Distance(firstTarget, coord.LatestMicroRequest.TargetPoint3D) < 0.25f,
             $"Expected stable async calm positional target, got {firstTarget} -> {coord.LatestMicroRequest.TargetPoint3D}");
 
-        var f2 = MakeSamFrame(10_040L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_760L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
+        var f2 = MakeSamFrame(10_040L, startPos, bossFacingRad: 0f, gcdRemainingMs: 1_260L, remainingWeaveCapacity: 1, trueNorthCharges: 2);
         coord.OnCombatFrame(in f2, false, false);
         Assert.True(coord.LastTakeoverActive);
         Assert.Equal(MechanicsTakeoverReason.PositionalSteer, coord.LastTakeoverReason);
@@ -692,27 +692,27 @@ public sealed class MeleePositionalHostCoDesignTests
         planChannel.Publish(MeleePositionalPlan.FromSingleSide(
             BossId,
             JobActionPositional.Rear,
-            etaMs: 1_800,
+            etaMs: 1_300,
             missedPotency: 50,
             publishedAtMs: 10_000));
 
         // Frame 0：Boss 静止在原点，正常触发平静帧身位微调。
-        var f0 = MakeSamFrame(10_000L, new Vector3(3.5f, 0f, -2.0f), bossFacingRad: 0f, bossPos: Vector3.Zero, gcdRemainingMs: 1_800L, remainingWeaveCapacity: 1);
+        var f0 = MakeSamFrame(10_000L, new Vector3(3.5f, 0f, -2.0f), bossFacingRad: 0f, bossPos: Vector3.Zero, gcdRemainingMs: 1_300L, remainingWeaveCapacity: 1);
         coord.OnCombatFrame(in f0, false, false);
         Assert.True(coord.LastTakeoverActive);
         Assert.Equal(MechanicsTakeoverReason.PositionalSteer, coord.LastTakeoverReason);
 
-        // Frame 1（100ms 后 Boss 位移 0.8y -> 8 y/s > 2.5 y/s）：处于拉怪移动瞬态，必须暂停远期平静追身位。
-        var f1 = MakeSamFrame(10_100L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 0f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 1_700L, remainingWeaveCapacity: 1);
+        // Frame 1（100ms 后 Boss 位移 0.8y -> 8 y/s > 2.0 y/s）：处于拉怪移动瞬态，必须暂停平静追身位。
+        var f1 = MakeSamFrame(10_100L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 0f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 1_200L, remainingWeaveCapacity: 1);
         coord.OnCombatFrame(in f1, false, false);
         Assert.False(coord.LastTakeoverActive);
 
         // 等待瞬态窗口结束（+350ms）后，连续两次 >= 15° 快速旋转（300ms 内）同样暂停平静追身位。
-        var f2 = MakeSamFrame(10_450L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 0.5f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 1_500L, remainingWeaveCapacity: 1);
+        var f2 = MakeSamFrame(10_450L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 0.5f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 1_000L, remainingWeaveCapacity: 1);
         coord.OnCombatFrame(in f2, false, false);
         Assert.Equal(0.5f, coord.LastCombatValueField.TargetFacingRad, precision: 4);
 
-        var f3 = MakeSamFrame(10_550L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 1.0f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 1_400L, remainingWeaveCapacity: 1);
+        var f3 = MakeSamFrame(10_550L, new Vector3(3.5f, 0f, -1.2f), bossFacingRad: 1.0f, bossPos: new Vector3(0f, 0f, 0.8f), gcdRemainingMs: 900L, remainingWeaveCapacity: 1);
         coord.OnCombatFrame(in f3, false, false);
         Assert.False(coord.LastTakeoverActive);
     }
@@ -752,7 +752,7 @@ public sealed class MeleePositionalHostCoDesignTests
         var frame = MakeSamFrame(10_000L, Vector3.Zero, bossFacingRad: 0f, gcdRemainingMs: 1_500L, remainingWeaveCapacity: 1);
         var meleeGoal = GoalSpec.CreateMeleeTargetRing(Vector2.Zero, 1.0f, 5.85f);
 
-        // 1. 有限 TTI 的 UptimeOptimization 同样需要 100ms 持续确认，激活后在 [4.5y, 6.0y] 区间滞回保持，低于 4.5y 清除。
+        // 1. 有限 TTI 的 UptimeOptimization 需要 250ms 稳定确认，激活后在 [4.5y, 6.0y] 区间滞回保持，低于 4.5y 清除。
         var dist7 = new SolverResult
         {
             NeedsMove = true,
@@ -774,20 +774,26 @@ public sealed class MeleePositionalHostCoDesignTests
             ref state, in frame, in dist7, in meleeGoal, false, false, false,
             ReadOnlySpan<TrajectorySegment>.Empty, 10.12f, 10_120L, true, false, false, true, true, true,
             false, false, false, false, false, Vector2.Zero, combatRoutine: null);
+        Assert.False(state.HasActiveSchedule);
+
+        SprintReservationSystem.Update(
+            ref state, in frame, in dist7, in meleeGoal, false, false, false,
+            ReadOnlySpan<TrajectorySegment>.Empty, 10.26f, 10_260L, true, false, false, true, true, true,
+            false, false, false, false, false, Vector2.Zero, combatRoutine: null);
         Assert.True(state.HasActiveSchedule);
         Assert.Equal(SprintSchedulePriority.UptimeOptimization, state.LastRequest!.Value.Priority);
 
         var dist5 = dist7 with { RequiredMoveDistanceYalms = 5.0f, TargetPoint = new Vector2(5.0f, 0f) };
         SprintReservationSystem.Update(
             ref state, in frame, in dist5, in meleeGoal, false, false, false,
-            ReadOnlySpan<TrajectorySegment>.Empty, 10.15f, 10_150L, true, false, false, true, true, true,
+            ReadOnlySpan<TrajectorySegment>.Empty, 10.29f, 10_290L, true, false, false, true, true, true,
             false, false, false, false, false, Vector2.Zero, combatRoutine: null);
         Assert.True(state.HasActiveSchedule);
 
         var dist4 = dist7 with { RequiredMoveDistanceYalms = 4.0f, TargetPoint = new Vector2(4.0f, 0f) };
         SprintReservationSystem.Update(
             ref state, in frame, in dist4, in meleeGoal, false, false, false,
-            ReadOnlySpan<TrajectorySegment>.Empty, 10.18f, 10_180L, true, false, false, true, true, true,
+            ReadOnlySpan<TrajectorySegment>.Empty, 10.32f, 10_320L, true, false, false, true, true, true,
             false, false, false, false, false, Vector2.Zero, combatRoutine: null);
         Assert.False(state.HasActiveSchedule);
 

@@ -117,6 +117,7 @@ public sealed partial class HybridAvoidanceSolver
         float maxRatchetCap,
         bool useSafeHysteresis,
         Vector2 lastSafeTarget,
+        bool lastSafeHadWait,
         bool enforceJointHorizon,
         ref int evaluated,
         ref bool bestValid,
@@ -216,13 +217,20 @@ public sealed partial class HybridAvoidanceSolver
                     ? MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, c, arriveSec, stage0RefEndSec, in combatValue, in cfg)
                     : 0f;
                 var hystBonus = ComputeSafeTargetHysteresisBonus(c, waitPt, lastSafeTarget, useSafeHysteresis);
+                if (useSafeHysteresis && lastSafeHadWait && Vector2.Distance(c, lastSafeTarget) <= SafeTargetHysteresisFadeRadiusYalms)
+                    hystBonus += SafeTargetHysteresisBonusYalms;
                 var cost = MultiWaveLookahead.EvaluateUnifiedCost(
                     c, waitPt, moveDist, waitDur, minSdf, ctg,
                     in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective,
                     in domain, in player, in cfg, departSec, anyInStationAnchor, anyWithinSlidecast, singleStepCap, maxRatchetCap,
                     hysteresisBonus: hystBonus, out var cvCost);
 
-                if (cost < bestCost)
+                // 当已存在即时可行的非等待安全解时，要求余波等待方案带来实质代价优势，
+                // 防止余波剩余时间跨过 2.2s 门限时与 L0Analytic 发生高频跨层乒乓（同时保留钢铁→月环等大收益余波步入）。
+                var overrideMargin = bestValid && !bestFromAftermath
+                    ? (useSafeHysteresis && !lastSafeHadWait ? AftermathOverrideL0MarginYalms : 0.35f)
+                    : 0f;
+                if (cost < bestCost - overrideMargin)
                 {
                     bestValid = true;
                     bestCost = cost;

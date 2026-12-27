@@ -36,8 +36,15 @@ public sealed class Ex3hadesEncounterScript : EcsEncounterModule
         b.SimpleAoe(18350u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(18351u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(18352u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 18420u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18381u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 18370u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 18371u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18360u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18359u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18388u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18429u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 18425u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 18367u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 18365u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 18366u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -61,7 +68,7 @@ public sealed class Ex3hadesEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new TowerComponent(this, 18422u, defaultRadiusYalms: 5f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
         ActivatePersistentComponent(new KnockbackComponent(this, 18401u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 18391u, iconId: 120u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 18391u, iconId: 120u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 18373u, iconId: 0u, tetherId: 97u, isTankBuster: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 18375u, iconId: 0u, tetherId: 96u, isTankBuster: false));
         ActivatePersistentComponent(new StackWithCastComponent(this, 18364u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));

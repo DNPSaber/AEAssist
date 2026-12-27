@@ -16,7 +16,7 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public P10npandaemoniumEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(100f, 92.5f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,9 +24,8 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Raid/P10NPandaemonium/P10NPandaemonium.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 92.5f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x3F19u, 10, isBoss: true);
-        b.SimpleAoe(33393u, HazardShape.Cone, 50f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33385u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33382u, HazardShape.Rect, 30f, 25f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33380u, HazardShape.Donut, 7f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -44,6 +43,7 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 33393u, HazardShape.Cone, 50f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 4f, actionId: 33401u, iconId: 467u));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 33399u, lengthYalms: 50f, halfWidthYalms: 3f, durationSec: 6.2f, castActionId: 34722u));
         ActivatePersistentComponent(new KnockbackComponent(this, 33391u, 25f, isRadial: false, ignoreImmunity: true, isDrawIn: false));

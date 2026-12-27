@@ -8,6 +8,9 @@ public sealed class ChasingAoeComponent : EncounterComponent
     /// <summary>最大并发追踪目标数。</summary>
     public const int MaxChasers = 8;
 
+    /// <summary>最大并发序列数（与 <see cref="MaxChasers"/> 对齐）。</summary>
+    public const int MaxSequences = MaxChasers;
+
     private const int MaxFutureSteps = 2;
     private const float PreSnapshotSec = 0.35f;
     private const float MaxTrackedSpeedYalmsPerSec = 8.0f;
@@ -38,7 +41,10 @@ public sealed class ChasingAoeComponent : EncounterComponent
         int numHits = 4,
         uint iconId = 0u,
         uint tetherId = 0u,
-        float initialDelaySec = 0f)
+        float initialDelaySec = 0f,
+        float moveDistanceYalms = 0f,
+        HazardShape shape = HazardShape.Circle,
+        float param2 = 0f)
         : base(module)
     {
         FirstActionId = firstActionId;
@@ -46,6 +52,9 @@ public sealed class ChasingAoeComponent : EncounterComponent
         IconId = iconId;
         TetherId = tetherId;
         RadiusYalms = MathF.Max(0.5f, radiusYalms);
+        Param2 = MathF.Max(0f, param2);
+        Shape = shape;
+        MoveDistanceYalms = MathF.Max(0f, moveDistanceYalms);
         IntervalSec = MathF.Max(0.2f, intervalSec);
         InitialDelaySec = initialDelaySec > 0f ? initialDelaySec : 0f;
         NumHits = Math.Clamp(numHits, 1, 16);
@@ -61,8 +70,14 @@ public sealed class ChasingAoeComponent : EncounterComponent
     public uint TetherId { get; }
     /// <summary>连线首次激活延迟（秒，0 表示复用 <see cref="IntervalSec"/>）。</summary>
     public float InitialDelaySec { get; }
-    /// <summary>单跳半径。</summary>
+    /// <summary>单跳半径或主尺寸。</summary>
     public float RadiusYalms { get; }
+    /// <summary>次尺寸（月环内径/半宽/半角）。</summary>
+    public float Param2 { get; }
+    /// <summary>追踪 AoE 形状（默认圆形）。</summary>
+    public HazardShape Shape { get; }
+    /// <summary>单步最大移动距离钳制（0 表示不钳制）。</summary>
+    public float MoveDistanceYalms { get; }
     /// <summary>追踪间隔秒数。</summary>
     public float IntervalSec { get; }
     /// <summary>总追踪次数。</summary>
@@ -228,9 +243,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
             if (c.NextHitSec > world.NowSec)
             {
                 var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);
-                var currentSpec = HazardSpec.Circle(
-                    c.LastPosXZ, RadiusYalms, currentStartSec, c.NextHitSec,
-                    certainty, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: FirstActionId);
+                var currentSpec = BuildChaserSpec(c.LastPosXZ, currentStartSec, c.NextHitSec, certainty, c.TargetId, id, FirstActionId);
                 sink.SubmitHazard(in currentSpec);
             }
 
@@ -247,17 +260,31 @@ public sealed class ChasingAoeComponent : EncounterComponent
                     continue;
 
                 var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
-                var predictedPos = useVelocityLead
-                    ? c.LastPosXZ + (c.VelocityXZ * MathF.Min(IntervalSec * step, MaxLeadSec))
-                    : c.LastPosXZ;
+                var deltaMove = useVelocityLead
+                    ? c.VelocityXZ * MathF.Min(IntervalSec * step, MaxLeadSec)
+                    : Vector2.Zero;
+                if (MoveDistanceYalms > 0f && deltaMove.LengthSquared() > 1e-6f)
+                {
+                    var maxStepMove = MoveDistanceYalms * step;
+                    if (deltaMove.LengthSquared() > maxStepMove * maxStepMove)
+                        deltaMove = Vector2.Normalize(deltaMove) * maxStepMove;
+                }
+                var predictedPos = c.LastPosXZ + deltaMove;
                 var futureId = unchecked(id ^ ((uint)step * 2654435761u));
-                var futureSpec = HazardSpec.Circle(
-                    predictedPos, RadiusYalms, startSec, hitSec,
-                    certainty, c.TargetId, futureId, dangerWeight: 2f, isTrailingWave: true, actionId: futureActionId);
+                var futureSpec = BuildChaserSpec(predictedPos, startSec, hitSec, certainty, c.TargetId, futureId, futureActionId);
                 sink.SubmitFutureHazard(in futureSpec);
             }
         }
     }
+
+    private HazardSpec BuildChaserSpec(Vector2 center, float startSec, float endSec, HazardCertainty certainty, ulong ownerId, uint id, uint actionId) =>
+        Shape switch
+        {
+            HazardShape.Donut => HazardSpec.Donut(center, Param2, RadiusYalms, startSec, endSec, certainty, ownerId, id, dangerWeight: 2f, actionId: actionId),
+            HazardShape.Rect => HazardSpec.Rect(center, 0f, RadiusYalms, Param2, startSec, endSec, certainty: certainty, ownerEntityId: ownerId, id: id, dangerWeight: 2f, actionId: actionId),
+            HazardShape.Cross => HazardSpec.Cross(center, 0f, RadiusYalms, Param2, startSec, endSec, certainty, ownerId, id, dangerWeight: 2f, actionId: actionId),
+            _ => HazardSpec.Circle(center, RadiusYalms, startSec, endSec, certainty, ownerId, id, dangerWeight: 2f, isTrailingWave: true, actionId: actionId)
+        };
 
     private void RemoveAt(int index)
     {

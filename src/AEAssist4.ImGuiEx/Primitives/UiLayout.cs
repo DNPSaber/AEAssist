@@ -88,6 +88,13 @@ public static class UiLayout
         return new StyleVarScope(active: true);
     }
 
+    /// <summary>Sets the padding in screen pixels for windows opened in this scope.</summary>
+    public static StyleVarScope WithWindowPadding(Vector2 padding)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding);
+        return new StyleVarScope(active: true);
+    }
+
     /// <summary>
     /// 换页过渡：同一个 <paramref name="id"/> 下 <paramref name="key"/> 变了（切了导航项或页签），
     /// 之后画的内容就淡入并从下方 12 像素滑到位。在页面内容开始之前调用，作用域结束时恢复不透明度。

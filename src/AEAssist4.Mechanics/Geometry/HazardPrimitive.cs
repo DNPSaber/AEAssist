@@ -25,7 +25,9 @@ public enum HazardKind : byte
     /// <summary>真实多边形危险区（最多 8 顶点，精确射线/距离 SDF，不降级为外接圆）。</summary>
     Polygon = 8,
     /// <summary>视线遮挡（LoS）掩体危险区（全范围危险减去存活遮挡体后方安全阴影，仅占 1 个原语槽位）。</summary>
-    LineOfSight = 9
+    LineOfSight = 9,
+    /// <summary>弧形胶囊危险区（圆心 + 半径 Param1 + 半角 Param2 + 管道半宽 Param3）。</summary>
+    ArcCapsule = 10
 }
 
 /// <summary>击退解析逆像子模式编码。</summary>
@@ -133,6 +135,15 @@ public readonly struct HazardPrimitive
 
     /// <summary>视线遮挡体内部是否不可穿越。</summary>
     public bool LoSBlockersImpassable { get; init; }
+
+    /// <summary>视线遮挡线段墙缓冲（仅 <see cref="HazardKind.LineOfSight"/> 有效，最多 8 条）。</summary>
+    public LineOfSightSegmentBlockerBuffer8 LoSSegmentBlockers { get; init; }
+
+    /// <summary>有效视线遮挡线段墙数量（0..8）。</summary>
+    public byte LoSSegmentBlockerCount { get; init; }
+
+    /// <summary>是否反转安全区语义（true = 形状内部安全，形状外部危险）。</summary>
+    public bool IsInvertedSafeZone { get; init; }
 
     /// <summary>创建圆形危险原语。</summary>
     public static HazardPrimitive CreateCircle(
@@ -300,6 +311,25 @@ public readonly struct HazardPrimitive
             StartSec = startSec, EndSec = endSec, DangerWeight = dangerWeight
         };
 
+    /// <summary>创建弧形胶囊危险原语（Param1=弧心距中心半径，Param2=半角弧度，Param3=管道半宽）。</summary>
+    public static HazardPrimitive CreateArcCapsule(
+        Vector2 origin, float facingRadians, float arcRadiusYalms, float halfAngleRad, float halfWidthYalms,
+        float startSec, float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f,
+        bool isMovingOrRotating = false, float angularVelocityRadPerSec = 0f, float motionRefSec = 0f) =>
+        new()
+        {
+            Id = id, Kind = HazardKind.ArcCapsule, Certainty = certainty, Origin = origin, FacingRadians = facingRadians,
+            Param1 = MathF.Max(0f, arcRadiusYalms),
+            Param2 = Math.Clamp(halfAngleRad, 0f, MathF.PI),
+            Param3 = MathF.Max(0f, halfWidthYalms),
+            StartSec = startSec, EndSec = endSec,
+            IsMovingOrRotating = isMovingOrRotating || MathF.Abs(angularVelocityRadPerSec) > 1e-6f,
+            MotionRefSec = motionRefSec, AngularVelocityRadPerSec = angularVelocityRadPerSec,
+            OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
+        };
+
     /// <summary>创建视线遮挡（LoS）掩体危险原语（单原语表达全范围危险与多遮挡体阴影安全区）。</summary>
     public static HazardPrimitive CreateLineOfSight(in LineOfSightShelterSpec spec) =>
         new()
@@ -319,7 +349,9 @@ public readonly struct HazardPrimitive
             LoSBlockers = spec.Blockers,
             LoSBlockerCount = Math.Min(spec.BlockerCount, (byte)LineOfSightShelterSpec.MaxBlockers),
             LoSSafeInsideHitbox = spec.SafeInsideHitbox,
-            LoSBlockersImpassable = spec.BlockersImpassable
+            LoSBlockersImpassable = spec.BlockersImpassable,
+            LoSSegmentBlockers = spec.SegmentBlockers,
+            LoSSegmentBlockerCount = Math.Min(spec.SegmentBlockerCount, (byte)LineOfSightShelterSpec.MaxSegmentBlockers)
         };
 
     /// <summary>返回升级为指定确定性层级后的副本。</summary>
@@ -375,7 +407,7 @@ public readonly struct HazardPrimitive
     {
         var p3 = new Vector3(p.X, 0f, p.Y);
         var o3 = new Vector3(Origin.X, 0f, Origin.Y);
-        return Kind switch
+        var raw = Kind switch
         {
             HazardKind.Circle => new AoeCircle(o3, Param1).Distance(p3),
             HazardKind.Donut => new AoeDonut(o3, Param2, Param1).Distance(p3),
@@ -387,8 +419,30 @@ public readonly struct HazardPrimitive
             HazardKind.KnockbackPreImage => SignedDistanceKnockbackPreImage(p),
             HazardKind.Polygon => SignedDistancePolygon(p),
             HazardKind.LineOfSight => SignedDistanceLineOfSight(p),
+            HazardKind.ArcCapsule => SignedDistanceArcCapsule(p),
             _ => float.PositiveInfinity
         };
+        return IsInvertedSafeZone ? -raw : raw;
+    }
+
+    private float SignedDistanceArcCapsule(Vector2 p)
+    {
+        var rel = p - Origin;
+        var dist = rel.Length();
+        var arcRadius = Param1;
+        var halfAngle = Param2;
+        var halfWidth = Param3;
+        if (dist < 1e-5f)
+            return arcRadius - halfWidth;
+
+        var angDiff = MathF.Abs(MechanicsMath.AngleDelta(FacingRadians, MechanicsMath.FacingFromDirection(rel)));
+        if (angDiff <= halfAngle)
+            return MathF.Abs(dist - arcRadius) - halfWidth;
+
+        var capA = Origin + (DirectionFromFacing(FacingRadians + halfAngle) * arcRadius);
+        var capB = Origin + (DirectionFromFacing(FacingRadians - halfAngle) * arcRadius);
+        var capDist = MathF.Min(Vector2.Distance(p, capA), Vector2.Distance(p, capB));
+        return capDist - halfWidth;
     }
 
     private float SignedDistancePolygon(Vector2 p)
@@ -574,6 +628,18 @@ public readonly struct HazardPrimitive
             case HazardKind.LineOfSight:
                 count += EmitLineOfSightEscapeCandidates(p, m, dest[count..]);
                 break;
+            case HazardKind.ArcCapsule:
+            {
+                var rel = p - Origin;
+                var len = rel.Length();
+                var dir = len > 1e-5f ? rel / len : DirectionFromFacing(FacingRadians);
+                if (Param1 - Param3 > m)
+                    AddIfRoom(dest, ref count, Origin + (dir * MathF.Max(0f, Param1 - Param3 - m)));
+                AddIfRoom(dest, ref count, Origin + (dir * (Param1 + Param3 + m)));
+                AddIfRoom(dest, ref count, Origin + (DirectionFromFacing(FacingRadians + Param2 + 0.1f) * Param1));
+                AddIfRoom(dest, ref count, Origin + (DirectionFromFacing(FacingRadians - Param2 - 0.1f) * Param1));
+                break;
+            }
         }
         return count;
     }
@@ -675,6 +741,7 @@ public readonly struct HazardPrimitive
             HazardKind.Capsule => (Vector2.Distance(Origin, SecondaryPoint) * 0.5f) + Param1,
             HazardKind.KnockbackPreImage => Param2 + MathF.Abs(Param1),
             HazardKind.LineOfSight => Param1,
+            HazardKind.ArcCapsule => Param1 + Param3,
             _ => 0f
         };
 
@@ -748,6 +815,13 @@ public readonly struct HazardPrimitive
             case HazardKind.LineOfSight:
             {
                 var r = Param1 + expandMargin;
+                min = Origin - new Vector2(r, r);
+                max = Origin + new Vector2(r, r);
+                break;
+            }
+            case HazardKind.ArcCapsule:
+            {
+                var r = Param1 + Param3 + expandMargin;
                 min = Origin - new Vector2(r, r);
                 max = Origin + new Vector2(r, r);
                 break;
@@ -846,7 +920,94 @@ public readonly struct HazardPrimitive
                 bestShadowSdf = shadowSdf;
         }
 
+        // 线段遮挡墙阴影评估（支持 CastLineOfSightAOEComplex 复杂墙体掩体）。
+        var segCount = Math.Min(LoSSegmentBlockerCount, (byte)LineOfSightShelterSpec.MaxSegmentBlockers);
+        var segs = LoSSegmentBlockers;
+        for (var i = 0; i < segCount; i++)
+        {
+            var seg = segs[i];
+            var ab = seg.B - seg.A;
+            if (ab.LengthSquared() < 1e-6f)
+                continue;
+
+            var shadowSdf = EvaluateSegmentBlockerShadowSdf(p, seg.A, seg.B, seg.HalfThicknessYalms, maxRange, rectDir);
+            if (shadowSdf > bestShadowSdf)
+                bestShadowSdf = shadowSdf;
+        }
+
         return MathF.Max(outsideSdf, bestShadowSdf);
+    }
+
+    private float EvaluateSegmentBlockerShadowSdf(
+        Vector2 p,
+        Vector2 segA,
+        Vector2 segB,
+        float halfThickness,
+        float maxRange,
+        Vector2 rectDir)
+    {
+        var ab = segB - segA;
+        var abLenSq = ab.LengthSquared();
+        var tSeg = Math.Clamp(Vector2.Dot(p - segA, ab) / abLenSq, 0f, 1f);
+        var closest = segA + (ab * tSeg);
+        var distToSeg = Vector2.Distance(p, closest);
+        if (LoSBlockersImpassable && distToSeg < halfThickness)
+            return distToSeg - halfThickness;
+
+        if (LoSMode == LineOfSightMode.Rect)
+        {
+            var sideAxis = new Vector2(rectDir.Y, -rectDir.X);
+            var aFwd = Vector2.Dot(segA - Origin, rectDir);
+            var bFwd = Vector2.Dot(segB - Origin, rectDir);
+            var aSide = Vector2.Dot(segA - Origin, sideAxis);
+            var bSide = Vector2.Dot(segB - Origin, sideAxis);
+            var pFwd = Vector2.Dot(p - Origin, rectDir);
+            var pSide = Vector2.Dot(p - Origin, sideAxis);
+            var minSide = MathF.Min(aSide, bSide);
+            var maxSide = MathF.Max(aSide, bSide);
+            var segSpan = maxSide - minSide;
+            if (segSpan <= 1e-4f)
+                return float.NegativeInfinity;
+            var u = Math.Clamp((pSide - minSide) / segSpan, 0f, 1f);
+            var wallFwd = aSide <= bSide
+                ? aFwd + ((bFwd - aFwd) * u)
+                : bFwd + ((aFwd - bFwd) * u);
+            var sideMargin = MathF.Min(pSide - minSide, maxSide - pSide);
+            var fwdMargin = pFwd - (wallFwd + halfThickness);
+            var backMargin = (maxRange + 0.1f) - pFwd;
+            return MathF.Min(sideMargin, MathF.Min(fwdMargin, backMargin));
+        }
+
+        // 径向模式：判定点是否位于 Origin->segA 与 Origin->segB 张成的扇区内，且位于线段外侧。
+        var toA = segA - Origin;
+        var toB = segB - Origin;
+        var toP = p - Origin;
+        var distP = toP.Length();
+        if (toA.LengthSquared() < 1e-4f || toB.LengthSquared() < 1e-4f || distP < 1e-4f)
+            return float.NegativeInfinity;
+
+        var cAB = (toA.X * toB.Y) - (toA.Y * toB.X);
+        var sign = cAB >= 0f ? 1f : -1f;
+        var cAP = ((toA.X * toP.Y) - (toA.Y * toP.X)) * sign;
+        var cPB = ((toP.X * toB.Y) - (toP.Y * toB.X)) * sign;
+        if (cAP < 0f || cPB < 0f)
+            return float.NegativeInfinity;
+
+        // 判定点是否在线段的背向侧（相对于 Origin）。
+        var mid = (segA + segB) * 0.5f;
+        var n = new Vector2(-ab.Y, ab.X);
+        if (Vector2.Dot(n, mid - Origin) < 0f)
+            n = -n;
+        var nLen = n.Length();
+        if (nLen < 1e-6f)
+            return float.NegativeInfinity;
+        n /= nLen;
+
+        var behindDist = Vector2.Dot(p - segA, n) - halfThickness;
+        var sideDistA = cAP / toA.Length();
+        var sideDistB = cPB / toB.Length();
+        var rangeDist = (maxRange + 0.1f) - distP;
+        return MathF.Min(MathF.Min(sideDistA, sideDistB), MathF.Min(behindDist, rangeDist));
     }
 
     private int EmitLineOfSightEscapeCandidates(Vector2 referencePos, float margin, Span<Vector2> dest)

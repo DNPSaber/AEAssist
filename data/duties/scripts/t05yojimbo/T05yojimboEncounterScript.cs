@@ -28,7 +28,6 @@ public sealed class T05yojimboEncounterScript : EcsEncounterModule
         b.Oid(0x25FDu, 10, isBoss: true);
         b.SimpleAoe(14403u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: true);
         b.SimpleAoe(14400u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(14382u, HazardShape.Cone, 10f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(14386u, HazardShape.Rect, 44.5f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 14404u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 14397u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -44,5 +43,7 @@ public sealed class T05yojimboEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 25f, durationSec: 6f, clearActionId: 0u));
+        ActivatePersistentComponent(new CleaveComponent(this, 14382u, HazardShape.Cone, 10f, 0.785f, enemyOids: [0x25FDu, 0x25FFu], originAtTarget: false));
+        ActivatePersistentComponent(new StackTogetherComponent(this, 55u, statusId: 0u, radiusYalms: 1f, durationSec: 5f, resolveActionId: 0u));
     }
 }

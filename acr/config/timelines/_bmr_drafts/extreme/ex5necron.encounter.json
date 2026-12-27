@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex5necron",
+  "title": "Ex5Necron",
+  "contentId": 1062,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 31800,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex5Necron (Draft)",
+          "expectedDurationMs": 31800,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 19700,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 19700,
+              "actionId": 44550,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 24700,
+              "actionId": 44580,
+              "name": "Action 44580",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

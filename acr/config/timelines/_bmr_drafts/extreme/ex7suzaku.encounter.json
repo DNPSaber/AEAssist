@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex7suzaku",
+  "title": "Ex7Suzaku",
+  "contentId": 597,
+  "patch": "Stormblood",
+  "schedule": {
+    "lengthMs": 85500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex7Suzaku (Draft)",
+          "expectedDurationMs": 85500,
+          "windows": [
+            {
+              "offsetMs": 44800,
+              "durationMs": 1400,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 46900,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 13010,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 7600,
+              "actionId": 13009,
+              "name": "Tankbuster",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 10600,
+              "actionId": 12836,
+              "name": "Feathers spawn",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 21500,
+              "actionId": 13009,
+              "name": "Tankbuster",
+              "castMs": 10900,
+              "impactOffsetMs": 10900,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 41800,
+              "actionId": 13010,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 57300,
+              "actionId": 13023,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 68500,
+              "actionId": 13028,
+              "name": "Action 13028",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 72500,
+              "actionId": 13020,
+              "name": "Action 13020",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 76500,
+              "actionId": 13023,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -48,7 +48,10 @@ public sealed class T06golbezEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 33967u, iconId: 344u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new TowerComponent(this, 33947u, defaultRadiusYalms: 4f, defaultMinSoakers: 3, defaultMaxSoakers: 1));
+        ActivatePersistentComponent(new TowerComponent(this, 33946u, defaultRadiusYalms: 4f, defaultMinSoakers: 2, defaultMaxSoakers: 1));
+        ActivatePersistentComponent(new TowerComponent(this, 33945u, defaultRadiusYalms: 4f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 33967u, iconId: 344u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new StackWithCastComponent(this, 33941u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 33939u, 5f));
     }

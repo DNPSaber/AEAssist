@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "ex2garuda",
+  "title": "Ex2Garuda",
+  "contentId": 65,
+  "patch": "RealmReborn",
+  "schedule": {
+    "lengthMs": 76400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "Ex2Garuda (Draft)",
+          "expectedDurationMs": 76400,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 13400,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 29800,
+              "durationMs": 5000,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 45900,
+              "durationMs": 2300,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 55000,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 12400,
+              "actionId": 1761,
+              "name": "Hide behind pillars",
+              "castMs": 1000,
+              "impactOffsetMs": 1000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 25800,
+              "actionId": 1554,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 42900,
+              "actionId": 1384,
+              "name": "Raidwide",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 67400,
+              "actionId": 1554,
+              "name": "Raidwide",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Raidwide",
+              "severity": "High"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

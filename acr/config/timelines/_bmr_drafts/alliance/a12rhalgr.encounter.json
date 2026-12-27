@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "a12rhalgr",
+  "title": "A12Rhalgr",
+  "contentId": 866,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 71400,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "A12Rhalgr (Draft)",
+          "expectedDurationMs": 71400,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 28837,
+              "name": "Mechanic",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 28836,
+              "name": "Action 28836",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 9000,
+              "actionId": 28839,
+              "name": "Action 28839",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 13000,
+              "actionId": 28838,
+              "name": "Action 28838",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 16000,
+              "actionId": 28839,
+              "name": "Action 28839",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 20000,
+              "actionId": 28838,
+              "name": "Action 28838",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 23000,
+              "actionId": 28839,
+              "name": "Action 28839",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 33200,
+              "actionId": 28838,
+              "name": "Action 28838",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 36200,
+              "actionId": 28842,
+              "name": "Action 28842",
+              "castMs": 9300,
+              "impactOffsetMs": 9300,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 45500,
+              "actionId": 28845,
+              "name": "Action 28845",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 50600,
+              "actionId": 28842,
+              "name": "Action 28842",
+              "castMs": 9300,
+              "impactOffsetMs": 9300,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 59900,
+              "actionId": 28843,
+              "name": "Action 28843",
+              "castMs": 6500,
+              "impactOffsetMs": 6500,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m06ssugarriot",
+  "title": "M06SSugarRiot",
+  "contentId": 1022,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 134500,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M06SSugarRiot (Draft)",
+          "expectedDurationMs": 134500,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 42684,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 5000,
+              "actionId": 42614,
+              "name": "Apply wingmarks",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 9000,
+              "actionId": 42600,
+              "name": "Desert painting",
+              "castMs": 1000,
+              "impactOffsetMs": 1000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 14100,
+              "actionId": 42684,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 19100,
+              "actionId": 42661,
+              "name": "Add Phase",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 44100,
+              "actionId": 42666,
+              "name": "Raidwide",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 117200,
+              "actionId": 42666,
+              "name": "Raidwide",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 124200,
+              "actionId": 42595,
+              "name": "River painting",
+              "castMs": 1000,
+              "impactOffsetMs": 1000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 125500,
+              "actionId": 42614,
+              "name": "Apply wingmarks",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

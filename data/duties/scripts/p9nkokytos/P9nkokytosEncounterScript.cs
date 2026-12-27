@@ -38,6 +38,7 @@ public sealed class P9nkokytosEncounterScript : EcsEncounterModule
         b.SimpleAoe(33055u, HazardShape.Donut, 30f, 14f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33057u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.TankBuster, actionId: 33073u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.TankBuster, actionId: 33081u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33080u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33089u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33046u, statusId: 0u, severity: 3, hintCode: "raidwide");

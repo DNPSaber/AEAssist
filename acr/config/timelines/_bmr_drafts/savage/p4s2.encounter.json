@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "p4s2",
+  "title": "P4S2",
+  "contentId": 801,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 173200,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "P4S2 (Draft)",
+          "expectedDurationMs": 173200,
+          "windows": [],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 4800,
+              "actionId": 27191,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 14800,
+              "actionId": 27181,
+              "name": "AOE",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 19800,
+              "actionId": 27180,
+              "name": "AOE",
+              "castMs": 7000,
+              "impactOffsetMs": 7000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 26800,
+              "actionId": 28280,
+              "name": "Shared Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 31800,
+              "actionId": 27179,
+              "name": "Tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 36800,
+              "actionId": 27166,
+              "name": "Action 27166",
+              "castMs": 2400,
+              "impactOffsetMs": 2400,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 39200,
+              "actionId": 27148,
+              "name": "Act1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 50400,
+              "actionId": 27183,
+              "name": "Wreath1",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 58400,
+              "actionId": 28340,
+              "name": "Act2",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 67600,
+              "actionId": 27184,
+              "name": "Wreath2",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 76800,
+              "actionId": 27177,
+              "name": "DarkDesign",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 81800,
+              "actionId": 28341,
+              "name": "Act3",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 91000,
+              "actionId": 27185,
+              "name": "Wreath3",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 102200,
+              "actionId": 27170,
+              "name": "Jump1",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Knockback",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 107100,
+              "actionId": 28342,
+              "name": "Act4",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 116300,
+              "actionId": 27186,
+              "name": "Wreath4",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 121300,
+              "actionId": 28343,
+              "name": "Act5",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 130500,
+              "actionId": 27188,
+              "name": "Wreath5",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 138700,
+              "actionId": 28344,
+              "name": "Impulse",
+              "castMs": 4900,
+              "impactOffsetMs": 4900,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 157200,
+              "actionId": 27189,
+              "name": "Wreath6",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 163200,
+              "actionId": 27190,
+              "name": "Act6",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

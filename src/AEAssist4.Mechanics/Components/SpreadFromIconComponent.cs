@@ -5,8 +5,8 @@ namespace AEAssist4.Mechanics;
 /// <summary>头顶标点分散（SpreadFromIcon）组件（零堆分配，支持障碍物保护禁区与移动队友速度前瞻）。</summary>
 public sealed class SpreadFromIconComponent : EncounterComponent
 {
-    /// <summary>最大并发分散人数。</summary>
-    public const int MaxSpreads = 8;
+    /// <summary>最大并发分散人数（支持 24 人大型团队任务全员同时点名）。</summary>
+    public const int MaxSpreads = 24;
 
     private const float SnapshotWindowSec = 0.35f;
     private const float EnterLeadSpeedYalmsPerSec = 0.90f;
@@ -63,6 +63,8 @@ public sealed class SpreadFromIconComponent : EncounterComponent
     public float DurationSec { get; }
     /// <summary>结算清除动作 ID（可选）。</summary>
     public uint ClearActionId { get; }
+    /// <summary>当前活跃分散数。</summary>
+    public int SpreadCount => _count;
 
     /// <inheritdoc />
     public override void Reset()

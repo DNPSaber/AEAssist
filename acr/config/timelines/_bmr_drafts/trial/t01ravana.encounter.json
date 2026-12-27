@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "t01ravana",
+  "title": "T01Ravana",
+  "contentId": 86,
+  "patch": "Heavensward",
+  "schedule": {
+    "lengthMs": 92300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "T01Ravana (Draft)",
+          "expectedDurationMs": 92300,
+          "windows": [
+            {
+              "offsetMs": 0,
+              "durationMs": 14900,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 31400,
+              "durationMs": 20400,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 67300,
+              "durationMs": 6700,
+              "window": "untargetable"
+            }
+          ],
+          "events": []
+        }
+      ]
+    }
+  }
+}

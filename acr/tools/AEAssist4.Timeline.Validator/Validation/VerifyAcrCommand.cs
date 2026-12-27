@@ -712,6 +712,7 @@ public static class VerifyAcrCommand
         public IGameInteropProvider GameInteropProvider => inner.GameInteropProvider;
         public IDutyState DutyState => inner.DutyState;
         public IDtrBar DtrBar => inner.DtrBar;
+        public IGameConfig GameConfig => inner.GameConfig;
         public MockFramework MockFramework => inner.MockFramework;
     }
 

@@ -20,6 +20,7 @@ public sealed class LineStackComponent : EncounterComponent
     private readonly uint[] _protectObstacleDataIds;
     private readonly uint[] _skipCoveredByActionIds;
     private readonly float _skipCoveringRadiusYalms;
+    private int _castsRemaining;
 
     /// <summary>构造直线分摊组件。</summary>
     public LineStackComponent(
@@ -32,7 +33,10 @@ public sealed class LineStackComponent : EncounterComponent
         uint[]? protectObstacleDataIds = null,
         uint[]? skipCoveredByActionIds = null,
         float skipCoveringRadiusYalms = 5f,
-        uint castActionId = 0u)
+        uint castActionId = 0u,
+        int maxCasts = 1,
+        int minStackSize = 0,
+        bool markerIsFinalTarget = true)
         : base(module)
     {
         IconId = iconId;
@@ -44,6 +48,9 @@ public sealed class LineStackComponent : EncounterComponent
         _protectObstacleDataIds = protectObstacleDataIds ?? [];
         _skipCoveredByActionIds = skipCoveredByActionIds ?? [];
         _skipCoveringRadiusYalms = skipCoveringRadiusYalms;
+        MaxCasts = Math.Max(1, maxCasts);
+        MinStackSize = Math.Max(0, minStackSize);
+        MarkerIsFinalTarget = markerIsFinalTarget;
     }
 
     /// <summary>头顶标点 ID。</summary>
@@ -58,6 +65,14 @@ public sealed class LineStackComponent : EncounterComponent
     public float HalfWidthYalms { get; }
     /// <summary>持续秒数。</summary>
     public float DurationSec { get; }
+    /// <summary>最大连续结算次数。</summary>
+    public int MaxCasts { get; }
+    /// <summary>最小分摊人数。</summary>
+    public int MinStackSize { get; }
+    /// <summary>头顶标点目标是否为最终目标（false 时表示头标在施法起点或需按施法方向修正）。</summary>
+    public bool MarkerIsFinalTarget { get; }
+    /// <summary>剩余结算次数。</summary>
+    public int CastsRemaining => _castsRemaining;
     /// <summary>当前是否活跃。</summary>
     public bool IsStackActive => _active;
 
@@ -67,6 +82,7 @@ public sealed class LineStackComponent : EncounterComponent
         _active = false;
         _sourceId = 0UL;
         _targetId = 0UL;
+        _castsRemaining = 0;
     }
 
     /// <inheritdoc />
@@ -93,6 +109,7 @@ public sealed class LineStackComponent : EncounterComponent
         _targetId = targetEntityId;
         _startSec = nowSec;
         _endSec = nowSec + DurationSec;
+        _castsRemaining = MaxCasts;
     }
 
     private static bool IsPartyLikeActor(in EncounterActor actor) =>
@@ -112,13 +129,19 @@ public sealed class LineStackComponent : EncounterComponent
         _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DurationSec;
+        _castsRemaining = MaxCasts;
     }
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (_active && ResolveActionId != 0u && cast.ActionId == ResolveActionId)
+        if (!_active || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
+            return;
+        _castsRemaining--;
+        if (_castsRemaining <= 0)
             _active = false;
+        else
+            _endSec = nowSec + DurationSec;
     }
 
     /// <inheritdoc />

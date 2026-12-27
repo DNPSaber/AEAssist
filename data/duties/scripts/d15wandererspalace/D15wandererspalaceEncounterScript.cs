@@ -48,6 +48,7 @@ public sealed class D15wandererspalaceEncounterScript : MultiBossEncounterScript
         public D151KeeperOfHalidomModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(125f, 108f), 20f, 20f))
         {
+            RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -56,7 +57,17 @@ public sealed class D15wandererspalaceEncounterScript : MultiBossEncounterScript
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(125f, 108f), 20f, 20f));
             b.Oid(0x41Cu, 10, isBoss: true);
             b.SimpleAoe(941u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1090u, HazardShape.Cone, 8.85f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
+
+        private void RegisterComponents()
+        {
+            ActivatePersistentComponent(new CleaveComponent(this, 1090u, HazardShape.Cone, 8.85f, 0.785f, originAtTarget: false));
         }
     }
 

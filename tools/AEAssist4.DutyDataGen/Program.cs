@@ -28,6 +28,12 @@ public static class Program
             return RecordingCommand.Run(args);
         if (command == "import-bmr")
             return BmrTranspilerCommand.Run(args);
+        if (command == "import-bmr-overworld")
+            return BmrOverworldImporter.Run(args);
+        if (command == "export-bmr-timelines")
+            return BmrTimelineExporter.Run(args);
+        if (command == "export-bmr-extras")
+            return BmrExtrasExporter.Run(args);
         if (command == "audit-bmr")
             return BmrAuditCommand.Run(args);
         if (command == "diff-facts")
@@ -322,6 +328,9 @@ public static class Program
         Console.WriteLine("  validate --data <dir> [--duty <key[,key...]> ...] [--cache-dir <dir>] [--no-script-cache] [--max-errors <n>] [--all] [--strict-warnings]");
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json> (legacy bootstrapper; superseded by DutyDataGen.Lumina sync-metadata)");
         BmrTranspilerCommand.PrintUsage();
+        BmrOverworldImporter.PrintUsage();
+        BmrTimelineExporter.PrintUsage();
+        BmrExtrasExporter.PrintUsage();
         BmrAuditCommand.PrintUsage();
         Ae4FactDiffCommand.PrintUsage();
         RecordingCommand.PrintUsage();

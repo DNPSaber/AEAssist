@@ -39,8 +39,6 @@ public sealed class A11mateusEncounterScript : MultiBossEncounterScript
             // Source: Stormblood/Alliance/A11Mateus/A11Mateus.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-320f, 240f), 29.5f, 29.5f));
             b.Oid(0x1F9Bu, 10, isBoss: true);
-            b.SimpleAoe(9799u, HazardShape.Cone, 16.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(9794u, HazardShape.Cone, 11.8f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(9796u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(9786u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(9790u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -59,6 +57,8 @@ public sealed class A11mateusEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new TetherComponent(this, 8u, TetherMechanicKind.StretchTether, distanceYalms: 10f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 1.5f, actionId: 9792u, iconId: 0u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 9799u, HazardShape.Cone, 16.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 9794u, HazardShape.Cone, 11.8f, 1.047f, enemyOids: [0x1FA5u], originAtTarget: false));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 10045u, 5f));
         }
     }
@@ -86,6 +86,7 @@ public sealed class A11mateusEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(9666u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(9677u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(9674u, HazardShape.Rect, 40.5f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 9667u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 9673u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 9837u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 9660u, statusId: 0u, severity: 3, hintCode: "raidwide");

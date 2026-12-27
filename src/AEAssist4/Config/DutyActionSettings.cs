@@ -6,6 +6,7 @@ public sealed class DutyActionSettings
     public bool AutoUseOccultCrescentActions { get; set; } = true;
     public bool AutoUseVariantActions { get; set; }
     public HashSet<uint> DisabledOccultCrescentActions { get; set; } = [];
+    public HashSet<uint> EnabledOptInOccultCrescentActions { get; set; } = [];
     public HashSet<uint> DisabledVariantActions { get; set; } = [];
     public Dictionary<uint, Dictionary<PhantomActionOption, int>> OccultCrescentConditions { get; set; } = [];
     public int VariantCureHpPercent { get; set; } = 50;
@@ -17,7 +18,10 @@ public sealed class DutyActionSettings
     public bool VariantRampartUseOnAoe { get; set; } = true;
     public int VariantSpiritDartRemainingMs { get; set; } = 2000;
 
-    internal bool IsActionEnabled(uint id) => !DisabledOccultCrescentActions.Contains(id);
+    internal bool IsActionEnabled(uint id, bool optInOnly = false) =>
+        optInOnly
+            ? EnabledOptInOccultCrescentActions.Contains(id) && !DisabledOccultCrescentActions.Contains(id)
+            : !DisabledOccultCrescentActions.Contains(id);
     internal bool IsVariantActionEnabled(uint settingsId) => !DisabledVariantActions.Contains(settingsId);
     internal int EffectiveVariantCureHpPercent => Math.Clamp(VariantCureHpPercent, 1, 100);
     internal int EffectiveVariantRampartHpPercent => Math.Clamp(VariantRampartHpPercent, 0, 100);

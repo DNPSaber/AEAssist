@@ -17,8 +17,16 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
+    private static readonly ArenaBoundsSpec LeftDeck = ArenaBoundsSpec.Rect(new Vector2(80f, 100f), 10f, 20f);
+    private static readonly ArenaBoundsSpec RightDeck = ArenaBoundsSpec.Rect(new Vector2(120f, 100f), 10f, 20f);
+    private static readonly ArenaBoundsSpec BothShips = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create(
+    [
+        [new Vector2(70f, 80f), new Vector2(90f, 80f), new Vector2(90f, 120f), new Vector2(70f, 120f)],
+        [new Vector2(110f, 80f), new Vector2(130f, 80f), new Vector2(130f, 120f), new Vector2(110f, 120f)]
+    ]));
+
     public Ex8diamondweaponEncounterScript()
-        : base(ArenaBoundsSpec.Unbounded())
+        : base(BothShips)
     {
         RegisterComponents();
     }
@@ -26,8 +34,8 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Shadowbringers/Extreme/Ex8DiamondWeapon/Ex8DiamondWeapon.cs
-        // Unbounded reason: Disconnected 2-deck arena (BothShips): LeftDeck (80,100) 10x20, RightDeck (120,100) 10x20 with 20y void gap; single static ArenaBoundsSpec cannot exclude void gap
-        b.BaseArena(ArenaBoundsSpec.Unbounded());
+        // 2-deck arena (BothShips): LeftDeck (80,100) 10x20, RightDeck (120,100) 10x20
+        b.BaseArena(BothShips);
         b.Oid(0x32DFu, 10, isBoss: true);
 
         // Existing verified SimpleAOEs and hints
@@ -84,6 +92,7 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         // Existing verified components
+        ActivatePersistentComponent(new TeleportersComponent(this));
         ActivatePersistentComponent(new KnockbackComponent(this, 24528u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 20f, 0f, actionId: 24522u, iconId: 0u, tetherId: 0u, isTankBuster: true));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 24509u, iconId: 0u, tetherId: 0u, isTankBuster: true));
@@ -167,6 +176,70 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
             var facing = _rightSide ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
             var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Rect(origin, facing, 22f, 21f, startSec, _endSec, id: _rightSide ? 24474u : 24475u, actionId: _rightSide ? 24474u : 24475u));
+        }
+    }
+
+    private sealed class TeleportersComponent : EncounterComponent
+    {
+        private static readonly Vector2[] PadPositions =
+        [
+            new Vector2(111.5f, 110f),
+            new Vector2(111.5f, 90f),
+            new Vector2(88.5f, 110f),
+            new Vector2(88.5f, 90f)
+        ];
+
+        private static readonly Vector2[] PadLandings =
+        [
+            new Vector2(88.5f, 110f),
+            new Vector2(88.5f, 90f),
+            new Vector2(111.5f, 110f),
+            new Vector2(111.5f, 90f)
+        ];
+
+        private readonly bool[] _enabled = new bool[4];
+
+        public TeleportersComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_enabled, 0, _enabled.Length);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index is < 0x03 or > 0x06)
+                return;
+            if (mapEffect.State == 0x00020001u)
+                _enabled[mapEffect.Index - 3] = true;
+            else if (mapEffect.State == 0x00080004u)
+                _enabled[mapEffect.Index - 3] = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var elevY = world.Player.PositionYalms.Y;
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = LeftDeck, ElevationY = elevY, IsWalkableNow = true });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = RightDeck, ElevationY = elevY, IsWalkableNow = true });
+
+            for (var i = 0; i < 4; i++)
+            {
+                if (!_enabled[i])
+                    continue;
+                var fromRight = i < 2;
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 2400u + (uint)i,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = (byte)(fromRight ? 1 : 0),
+                    ToIslandId = (byte)(fromRight ? 0 : 1),
+                    TriggerXZ = PadPositions[i],
+                    TriggerRadiusYalms = 1f,
+                    LandingXZ = PadLandings[i],
+                    IsPortal = true
+                });
+            }
         }
     }
 }

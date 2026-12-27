@@ -409,7 +409,8 @@ public sealed partial class HybridAvoidanceSolver
     }
 
     private Vector2 ComputeEmergencyEscapePoint(
-        SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float earliestThreatSec, in SolverConfig cfg)
+        SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float earliestThreatSec,
+        float speed, ulong occupiedCircles, in SolverConfig cfg)
     {
         var evalSec = float.IsFinite(earliestThreatSec) ? MathF.Max(nowSec, earliestThreatSec) : nowSec;
         var best = selfPos;
@@ -453,6 +454,7 @@ public sealed partial class HybridAvoidanceSolver
 
         var escapeMargin = ComputeEscapeMargin(in cfg) + 0.05f;
         var bestDistSq = Vector2.DistanceSquared(selfPos, best);
+        var blockedCircles = 0UL;
         Span<Vector2> proj = stackalloc Vector2[8];
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
@@ -460,7 +462,13 @@ public sealed partial class HybridAvoidanceSolver
             // 严格按 evalSec 过滤活跃波次：禁止远期 Wave +1 危险将玩家投影进当前正在判定的 Wave 0 危险（如双分散致命叠伤）。
             if (h.EndSec <= evalSec || h.StartSec - cfg.SnapshotCushionSec > evalSec)
                 continue;
-            var count = h.AtTime(evalSec).EmitEscapeProjections(selfPos, escapeMargin, proj);
+            var hazard = h.AtTime(evalSec);
+            var count = hazard.EmitEscapeProjections(selfPos, escapeMargin, proj);
+            if (bestSdf < 0f && count > 0 && (occupiedCircles & (1UL << i)) != 0
+                && hazard.SignedDistance(domain.ClampWalkable(proj[0], evalSec)) < cfg.SafetyMarginYalms)
+            {
+                blockedCircles |= 1UL << i;
+            }
             for (var k = 0; k < count; k++)
             {
                 if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, proj[k], nowSec, evalSec, out var c))
@@ -532,6 +540,9 @@ public sealed partial class HybridAvoidanceSolver
                 }
             }
         }
+        // 保留已有安全投影和交点。全场都在圈内时，沿用原来的脱困方向与迟滞。
+        if (bestSdf < 0f && blockedCircles != 0)
+            best = FindBlockedCircleExit(ws, in domain, selfPos, nowSec, evalSec, speed, blockedCircles, escapeMargin, in cfg, best);
         _ = minMoveDist;
         if (!domain.ContainsWalkable(best, evalSec)
             || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, best, nowSec, evalSec))
@@ -560,6 +571,112 @@ public sealed partial class HybridAvoidanceSolver
             }
         }
         return best;
+    }
+
+    // SolverWorkspace.MaxHazards 为 64。每次求解扫描一次，逐候选只遍历实际踩中的圆。
+    private static ulong FindOccupiedSnapshotCircles(SolverWorkspace ws, Vector2 player, float nowSec, in SolverConfig cfg)
+    {
+        var mask = 0UL;
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            if (h.Kind == HazardKind.Circle && !h.IsMovingOrRotating
+                && h.StartSec - cfg.SnapshotCushionSec <= nowSec && nowSec < h.EndSec
+                && h.SignedDistance(player) < 0f)
+                mask |= 1UL << i;
+        }
+        return mask;
+    }
+
+    private static bool IsInsideExpiredSnapshotCircle(SolverWorkspace ws, ulong mask, Vector2 point, float arriveSec)
+    {
+        while (mask != 0)
+        {
+            var i = BitOperations.TrailingZeroCount(mask);
+            mask &= mask - 1;
+            ref readonly var h = ref ws.Hazards[i];
+            if (h.EndSec <= arriveSec && h.SignedDistance(point) < 0f)
+                return true;
+        }
+        return false;
+    }
+
+    private const int CircleExitRayCount = 4;
+
+    private static Vector2 FindBlockedCircleExit(
+        SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float evalSec,
+        float speed, ulong blockedCircles, float escapeMargin, in SolverConfig cfg, Vector2 fallback)
+    {
+        Span<Vector2> exits = stackalloc Vector2[CircleExitRayCount + 2];
+        var remainingCandidates = 32;
+        var best = fallback;
+        var bestDistSq = float.PositiveInfinity;
+        var bestAvoidsFuture = false;
+        while (blockedCircles != 0 && remainingCandidates > 0)
+        {
+            var i = BitOperations.TrailingZeroCount(blockedCircles);
+            blockedCircles &= blockedCircles - 1;
+            var count = EmitAlternateCircleExits(in ws.Hazards[i], domain.Arena, selfPos, escapeMargin,
+                exits[..Math.Min(remainingCandidates, exits.Length)]);
+            remainingCandidates -= count;
+            for (var k = 0; k < count; k++)
+            {
+                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, exits[k], nowSec, evalSec, out var c))
+                    continue;
+                var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
+                if (float.IsNaN(sdf) || sdf < 0f)
+                    continue;
+
+                // 当前波的净空只能证明终点在圈外，途中仍须按跑速检查其他危险。
+                var distSq = Vector2.DistanceSquared(selfPos, c);
+                if (bestAvoidsFuture && distSq >= bestDistSq)
+                    continue;
+                var arriveSec = nowSec + MathF.Sqrt(distSq) / speed;
+                if (!AnalyticRefiner.IsSegmentClear(ws, in domain, selfPos, c, nowSec, arriveSec, cfg,
+                        boundaryExitCircle: k >= CircleExitRayCount ? i : -1))
+                    continue;
+
+                // 预告波只影响出口优先级。两侧都受威胁时，仍优先退出当前危险。
+                var avoidsFuture = MobilityEdgePlanner.IsSegmentClearOfFutureHazards(ws, selfPos, c, nowSec, arriveSec, in cfg);
+                if ((bestAvoidsFuture && !avoidsFuture) || (bestAvoidsFuture == avoidsFuture && distSq >= bestDistSq))
+                    continue;
+                best = c;
+                bestDistSq = distSq;
+                bestAvoidsFuture = avoidsFuture;
+            }
+        }
+        return best;
+    }
+
+    // 径向出口被场地边界挡住时，求左右切向和向外 45° 射线与安全圆的交点。
+    private static int EmitAlternateCircleExits(
+        in HazardPrimitive circle, in ArenaBounds arena, Vector2 player, float margin, Span<Vector2> dest)
+    {
+        var offset = player - circle.Origin;
+        var length = offset.Length();
+        var radial = length > 1e-6f ? offset / length : Vector2.UnitX;
+        var tangent = new Vector2(-radial.Y, radial.X);
+        var radius = circle.Param1 + margin;
+        var remaining = MathF.Max(0f, radius * radius - offset.LengthSquared());
+        var count = Math.Min(CircleExitRayCount, dest.Length);
+        for (var i = 0; i < count; i++)
+        {
+            var side = (i & 1) == 0 ? tangent : -tangent;
+            var direction = i < 2 ? side : (radial + side) * 0.70710678f;
+            var dot = Vector2.Dot(offset, direction);
+            var distance = MathF.Sqrt(dot * dot + remaining) - dot;
+            dest[i] = player + direction * distance;
+        }
+        // 组合场地只用外轮廓求交，落点和路径仍按完整可走域校验。向内留少量余量，
+        // 避免交点换回世界坐标时因浮点舍入越界，限位后仍停在同一个不可走点。
+        const float boundarySlackYalms = 0.02f;
+        var outer = arena.Kind == ArenaBoundsKind.Composite && !arena.Holes.IsDefaultOrEmpty
+            ? arena.Holes[0]
+            : arena;
+        if (outer.Kind == ArenaBoundsKind.Circle && count < dest.Length)
+            count += EmitCircleCircleIntersections(outer.Center, outer.Param1 - outer.PlayerEdgeInsetYalms - boundarySlackYalms,
+                circle.Origin, radius, dest[count..]);
+        return count;
     }
 
     private static bool TryResolveEmergencyWalkableCandidate(

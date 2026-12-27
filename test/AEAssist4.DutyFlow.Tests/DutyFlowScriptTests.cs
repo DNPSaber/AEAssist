@@ -253,6 +253,32 @@ public sealed class DutyFlowScriptTests
     }
 
     [Fact]
+    public void InterruptedScriptInteractionsTimeOutBeforeTheScriptDoes()
+    {
+        var doc = CreateSingleScriptDocument();
+        doc.Nodes[0].InteractTimeoutSec = 8f;
+        var position = doc.Nodes[0].Position.ToVector3();
+        var actor = new DutyFlowActor
+        {
+            GameObjectId = 50UL, DataId = 5u, Kind = DutyFlowActorKind.Interactable,
+            Position = position, IsInteractable = true
+        };
+        var resolver = new StubScriptResolver();
+        resolver.Register(new StubScript("test_script", _ => DutyFlowScriptResult.Interact(actor.DataId)));
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port, scriptResolver: resolver);
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, position, 0f).IsValid);
+
+        engine.Tick(MakeContext(0f, position, [actor]));
+        engine.Tick(MakeContext(1f, position, [actor]) with { IsPlayerBusy = true });
+        engine.Tick(MakeContext(4f, position, [actor]));
+        engine.Tick(MakeContext(5f, position, [actor]) with { IsPlayerBusy = true });
+        var last = engine.Tick(MakeContext(8f, position, [actor]));
+        Assert.Equal(DutyFlowFailureReason.InteractTimeout, last.FailureReason);
+        Assert.Equal(2, port.InteractCalls.Count);
+    }
+
+    [Fact]
     public void FullScriptExecutionCycleApproachesMovesInteractsWithYesNoAndCompletes()
     {
         const uint coralDataId = 2000214u;

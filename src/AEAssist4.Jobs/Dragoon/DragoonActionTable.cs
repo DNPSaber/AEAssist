@@ -205,7 +205,7 @@ public static class DragoonActionTable
             Splash(Ability(Stardiver, StardiverLevel, StardiverRecastMs, DiveRange,
                 potency: stardiverPotency, group: 7), DiveSplashRadius, StardiverFalloffMultiplier) with
             {
-                AnimationLockMs = 800f,
+                AnimationLockMs = 1500f,
                 AppliedStatuses = level >= StarcrossLevel
                     ? [SelfStatus(StarcrossReadyStatus, StarcrossReadyDurationMs)]
                     : null

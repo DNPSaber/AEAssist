@@ -99,6 +99,11 @@ public sealed class CombatScheduler
     private bool _stopFlushNeedStopBeforeNextCast;
     private int _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
     private int _stopFlushPlannedNextCastMs;
+    private const long UnpredictedBossSpinWindowMs = 400L;
+    private const float UnpredictedBossSpinThresholdRad = 0.5235988f; // 30°
+    private ulong _lastTnTargetId;
+    private float _lastTnTargetFacingRad;
+    private long _lastTnTargetSpinMs = long.MinValue;
     private bool _stopFlushAwaitingArbiterStop;
 
 
@@ -855,6 +860,7 @@ public sealed class CombatScheduler
         _submittedThisFrame = false;
         _diagnostics.NoteFrameStart();
         ObserveScope(in frame);
+        ObservePositionalTargetSpin(in frame);
         if (_mobilitySource is not null)
         {
             if (_mobilitySource.PendingMobilityRequest is { } bridgedMobility)
@@ -904,7 +910,8 @@ public sealed class CombatScheduler
             return LastResult;
 
         var stopFlushHoldCasts = IsStopFlushDeferringCast(in frame, in effectiveHostState);
-        var castGate = new CastSubmissionGate(hostState.HoldCasts || stopFlushHoldCasts, hostState.MaxCastTimeMs, _diagnostics, hostState.NowMs, hostState.ForceCancelCast);
+        float? slackToDeadlineSec = hostState.MaxCastTimeMs is { } maxMs && maxMs >= 0L ? maxMs / 1000f : null;
+        var castGate = new CastSubmissionGate(hostState.HoldCasts || stopFlushHoldCasts, hostState.MaxCastTimeMs, _diagnostics, hostState.NowMs, hostState.ForceCancelCast, slackToDeadlineSec);
         var decision = SelectIntent(in frame, in packageFrame, effectiveHostState, host, rotation, castGate);
         if (decision.StopFrame || decision.Intent is not { } intent)
         {
@@ -1211,6 +1218,11 @@ public sealed class CombatScheduler
 
         var posFeedback = packageFrame.WorldHints.MeleePositional;
         var gcdRemMs = Math.Max(0L, packageFrame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        var hadRecentUnpredictedBossSpin = _lastTnTargetId != 0UL
+            && packageFrame.CurrentTarget.ObjectId == _lastTnTargetId
+            && _lastTnTargetSpinMs != long.MinValue
+            && hostState.NowMs >= _lastTnTargetSpinMs
+            && (hostState.NowMs - _lastTnTargetSpinMs) <= UnpredictedBossSpinWindowMs;
         if (!ShouldAllowAfterRotationTrueNorth(
                 in posFeedback,
                 normalAllowed,
@@ -1218,7 +1230,9 @@ public sealed class CombatScheduler
                 gcdRemMs,
                 out var allowEarlyWeave,
                 out var trustPlannerDirective,
-                out var feedbackSideOverride))
+                out var feedbackSideOverride,
+                rotationManagesAutoTrueNorth: rotation.ManagesAutoTrueNorth,
+                hadRecentUnpredictedBossSpin: hadRecentUnpredictedBossSpin))
         {
             return false;
         }
@@ -1257,7 +1271,9 @@ public sealed class CombatScheduler
         long gcdRemainingMs,
         out bool allowEarlyWeave,
         out bool trustPlannerDirective,
-        out byte? feedbackSideOverride)
+        out byte? feedbackSideOverride,
+        bool rotationManagesAutoTrueNorth = false,
+        bool hadRecentUnpredictedBossSpin = false)
     {
         allowEarlyWeave = false;
         trustPlannerDirective = false;
@@ -1270,13 +1286,35 @@ public sealed class CombatScheduler
             return false;
         if (posFeedback.CanReorderSafely)
             return false;
+
+        var walkWillClearlyArrive = posFeedback.TimeToReachRequiredMs >= 0
+            && posFeedback.TimeToReachRequiredMs + 150L < gcdRemainingMs;
         if (directive == TrueNorthDirectiveMode.HoldMechanicsWillArrive)
         {
-            var walkTrulyFailed = emergencyAllowed
-                && (posFeedback.TimeToReachRequiredMs < 0
-                    || posFeedback.TimeToReachRequiredMs + 150L >= gcdRemainingMs);
+            var walkTrulyFailed = emergencyAllowed && !walkWillClearlyArrive;
             if (!walkTrulyFailed)
                 return false;
+        }
+
+        // 托管自动真北的 ACR（如武士）在机制身位反馈可用时，禁止宿主紧急卡 GCD 劫持规划器决策（例如步行 18ms 即到位却被提前卡 GCD 抢交真北）；
+        // 仅允许在未预见的 Boss 突然甩头（>=30°, 400ms 内）或规划器已明确判定无法步行到位（WeaveNow / 步行失败）时兜底抢救。
+        if (emergencyAllowed)
+        {
+            if (rotationManagesAutoTrueNorth)
+            {
+                var allowManagedEmergency = directive switch
+                {
+                    TrueNorthDirectiveMode.WeaveNow => !walkWillClearlyArrive || hadRecentUnpredictedBossSpin,
+                    TrueNorthDirectiveMode.HoldMechanicsWillArrive => !walkWillClearlyArrive,
+                    _ => hadRecentUnpredictedBossSpin && !walkWillClearlyArrive
+                };
+                if (!allowManagedEmergency)
+                    return false;
+            }
+            else if (walkWillClearlyArrive && !hadRecentUnpredictedBossSpin && directive != TrueNorthDirectiveMode.WeaveNow)
+            {
+                return false;
+            }
         }
 
         var hasPrimarySide = JobActionPositional.IsPositionalSide(posFeedback.EffectiveDesiredSide);
@@ -1299,6 +1337,34 @@ public sealed class CombatScheduler
             feedbackSideOverride = posFeedback.HorizonRecommendedSide;
 
         return true;
+    }
+
+    private void ObservePositionalTargetSpin(in CombatFrame frame)
+    {
+        if (frame.CurrentTarget.ObjectId is not (> 0UL and var targetId)
+            || !FrameQuery.TryFindEntity(in frame, targetId, out var target)
+            || target.FacingRadians is not { } facing
+            || !float.IsFinite(facing))
+        {
+            _lastTnTargetId = 0UL;
+            _lastTnTargetSpinMs = long.MinValue;
+            return;
+        }
+
+        if (_lastTnTargetId != targetId)
+        {
+            _lastTnTargetId = targetId;
+            _lastTnTargetFacingRad = facing;
+            _lastTnTargetSpinMs = long.MinValue;
+            return;
+        }
+
+        var delta = facing - _lastTnTargetFacingRad;
+        while (delta > MathF.PI) delta -= 2f * MathF.PI;
+        while (delta < -MathF.PI) delta += 2f * MathF.PI;
+        if (MathF.Abs(delta) >= UnpredictedBossSpinThresholdRad)
+            _lastTnTargetSpinMs = frame.Header.SampledAtMs;
+        _lastTnTargetFacingRad = facing;
     }
 
     private bool TryAfterRotationDuty(in CombatFrame packageFrame, in ExecutionHostState hostState,

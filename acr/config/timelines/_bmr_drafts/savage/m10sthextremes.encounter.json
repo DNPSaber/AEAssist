@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "m10sthextremes",
+  "title": "M10STheXtremes",
+  "contentId": 1071,
+  "patch": "Dawntrail",
+  "schedule": {
+    "lengthMs": 165300,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "M10STheXtremes (Draft)",
+          "expectedDurationMs": 165300,
+          "windows": [
+            {
+              "offsetMs": 18800,
+              "durationMs": 6400,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 30200,
+              "durationMs": 10100,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 0,
+              "actionId": 46518,
+              "name": "Shared tankbuster AOE",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 9500,
+              "actionId": 46537,
+              "name": "Action 46537",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 13800,
+              "actionId": 46520,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 56600,
+              "actionId": 47255,
+              "name": "Action 47255",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 61300,
+              "actionId": 46520,
+              "name": "Raidwide",
+              "castMs": 5100,
+              "impactOffsetMs": 5100,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 66400,
+              "actionId": 45953,
+              "name": "Raidwide (snaking)",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 74700,
+              "actionId": 46464,
+              "name": "Shared tankbuster",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "TankBuster",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 83500,
+              "actionId": 46532,
+              "name": "Action 46532",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 85600,
+              "actionId": 46520,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 93600,
+              "actionId": 46533,
+              "name": "Action 46533",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 98900,
+              "actionId": 46520,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 103900,
+              "actionId": 46548,
+              "name": "Arena split",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 112900,
+              "actionId": 46528,
+              "name": "Flame puddles",
+              "castMs": 5100,
+              "impactOffsetMs": 5100,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 118000,
+              "actionId": 46510,
+              "name": "Raidwide (snaking)",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 127700,
+              "actionId": 46520,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 137100,
+              "actionId": 46520,
+              "name": "Raidwide 1",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 146300,
+              "actionId": 46520,
+              "name": "Raidwide 2",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 151300,
+              "actionId": 46588,
+              "name": "Enrage",
+              "castMs": 9000,
+              "impactOffsetMs": 9000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

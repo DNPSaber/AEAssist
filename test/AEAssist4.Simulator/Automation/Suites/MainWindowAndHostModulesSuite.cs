@@ -733,6 +733,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 tab.Click();
                 session.StepFrame(16);
                 tab.ExpectChecked(true);
+                if (i == 1)
+                {
+                    foreach (var id in new[] { "controls", "hotkeys", "capsule", "tank", "radar" })
+                        ExpectFullyVisible(VisibilityCombo(session, id));
+                    session.CaptureWindow(MainWin, "06a_overlay_visibility_narrow.png");
+                }
             }
             session.CaptureWindow(MainWin, "06a_interface_narrow.png");
             session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
@@ -741,6 +747,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             // Tab 1：浮层与胶囊
             session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-1").Click();
             session.StepFrame(20);
+            CheckOverlayVisibility(session);
 
             var initialCapsule = session.Configuration.StatusCapsule ?? new StatusCapsuleSettings();
             var capsuleVisible = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("interface.capsule_visible"));
@@ -1209,7 +1216,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialOrientation = mechanics.Radar.Orientation;
             var initialRangeRings = mechanics.Radar.ShowRangeRings;
             var initialClickThrough = mechanics.Radar.ClickThrough;
-            var initialAutoHide = mechanics.Radar.AutoHideOutOfCombat;
+            var initialVisibility = mechanics.Radar.Visibility;
             var initialTransparentBg = mechanics.Radar.TransparentBackground;
 
             var enabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled"));
@@ -1413,10 +1420,10 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 clickThroughBox.Click();
                 Require(!mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn off");
 
-                var autoHideBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_auto_hide_out_of_combat"));
-                autoHideBox.ExpectChecked(false);
-                autoHideBox.Click();
-                Require(mechanics.Radar.AutoHideOutOfCombat, "Mechanics.Radar.AutoHideOutOfCombat did not turn on");
+                var radarVisibility = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-mechanics.radar_visibility");
+                Require(mechanics.Radar.Visibility == OverlayVisibilityMode.Always, "Radar should default to always visible");
+                radarVisibility.SelectCombo(App.Loc("interface.visibility_combat"));
+                Require(mechanics.Radar.Visibility == OverlayVisibilityMode.CombatOnly, "Radar did not switch to combat only");
                 session.World.SetEncounter(session.World.Encounter with { InCombat = false });
                 session.AdvanceWorld(ticks: 2, stepMs: 50);
                 session.StepFrame(4);
@@ -1425,8 +1432,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.AdvanceWorld(ticks: 2, stepMs: 50);
                 session.StepFrame(4);
                 Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should reappear upon entering combat");
-                autoHideBox.Click();
-                Require(!mechanics.Radar.AutoHideOutOfCombat, "Mechanics.Radar.AutoHideOutOfCombat did not turn off");
+                radarVisibility.SelectCombo(App.Loc("interface.visibility_always"));
+                Require(mechanics.Radar.Visibility == OverlayVisibilityMode.Always, "Radar visibility was not restored");
 
                 // 空态渲染验证：清空敌方与小队，确认零异常渲染。
                 session.World.SetEntities([]);
@@ -1452,7 +1459,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 mechanics.Radar.Orientation = initialOrientation;
                 mechanics.Radar.ShowRangeRings = initialRangeRings;
                 mechanics.Radar.ClickThrough = initialClickThrough;
-                mechanics.Radar.AutoHideOutOfCombat = initialAutoHide;
+                mechanics.Radar.Visibility = initialVisibility;
                 mechanics.Radar.TransparentBackground = initialTransparentBg;
                 coordinator.InvalidateEpoch();
                 session.World.SetEncounter(savedEncounter);
@@ -1549,12 +1556,76 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         GlobalSearchSuite.Run(session);
     }
 
+    private static UiLocator VisibilityCombo(UiTestSession session, string id)
+        => session.Locate(MainWin, UiWidgetRole.Combo, idContains: $"##sr-cb-interface.visibility_{id}");
+
+    private static void CheckOverlayVisibility(UiTestSession session)
+    {
+        VisibilityCombo(session, "controls").SelectCombo(App.Loc("interface.visibility_combat"));
+        VisibilityCombo(session, "hotkeys").SelectCombo(App.Loc("interface.visibility_combat_or_duty"));
+        VisibilityCombo(session, "capsule").SelectCombo(App.Loc("interface.visibility_duty"));
+        VisibilityCombo(session, "tank").SelectCombo(App.Loc("interface.visibility_combat"));
+        VisibilityCombo(session, "radar").SelectCombo(App.Loc("interface.visibility_duty"));
+        var saved = SavedConfiguration();
+        Require(saved.OverlayVisibility is
+            {
+                Controls: OverlayVisibilityMode.CombatOnly, Hotkeys: OverlayVisibilityMode.CombatOrDuty,
+                Capsule: OverlayVisibilityMode.DutyOnly, TankSupportBar: OverlayVisibilityMode.CombatOnly
+            } && saved.Mechanics.Radar.Visibility == OverlayVisibilityMode.DutyOnly,
+            "Overlay conditions must persist independently");
+        session.Input.MoveMouse(new Vector2(1400f, 880f));
+        session.StepFrame(12);
+        session.CaptureWindow(MainWin, "06b_overlay_visibility.png");
+
+        CheckScaledVisibilityPopup(session);
+        foreach (var id in new[] { "controls", "capsule", "tank", "radar" })
+            VisibilityCombo(session, id).SelectCombo(App.Loc("interface.visibility_always"));
+        saved = SavedConfiguration();
+        Require(saved.OverlayVisibility is
+            {
+                Controls: OverlayVisibilityMode.Always, Hotkeys: OverlayVisibilityMode.Always,
+                Capsule: OverlayVisibilityMode.Always, TankSupportBar: OverlayVisibilityMode.Always
+            } && saved.Mechanics.Radar.Visibility == OverlayVisibilityMode.Always,
+            "Restoring always visible must persist for each overlay");
+    }
+
+    private static void CheckScaledVisibilityPopup(UiTestSession session)
+    {
+        var io = ImGui.GetIO();
+        var scale = io.FontGlobalScale;
+        var window = session.RequireWindow(MainWin);
+        try
+        {
+            io.FontGlobalScale = 1.5f;
+            session.ArrangeWindow(MainWin, window.Pos.X, window.Pos.Y, window.Size.X * 1.5f, window.Size.Y);
+            session.StepFrame(20);
+            VisibilityCombo(session, "hotkeys").Click();
+            var popup = session.CurrentWindows.Single(w => w.Visible && w.IsPopup);
+            var options = session.Locate(popup.Name, UiWidgetRole.Selectable).InPopup();
+            options.ExpectCount(4);
+            options.At(0).Hover();
+            session.StepFrame(12);
+            session.CaptureWindow(popup.Name, "06b_overlay_visibility_options.png");
+            options.At(0).ExpectChecked(false);
+            options.At(3).ExpectChecked(true);
+            ExpectFullyVisible(options.At(0));
+            ExpectFullyVisible(options.At(3));
+            options.At(0).Click();
+        }
+        finally
+        {
+            io.FontGlobalScale = scale;
+            session.ArrangeWindow(MainWin, window.Pos.X, window.Pos.Y, window.Size.X, window.Size.Y);
+            session.StepFrame(20);
+        }
+    }
+
     private static void ExpectFullyVisible(UiLocator locator)
     {
         var node = locator.ExpectVisible();
         Require(node.Min.X >= node.ClipMin.X && node.Max.X <= node.ClipMax.X
             && node.Min.Y >= node.ClipMin.Y && node.Max.Y <= node.ClipMax.Y,
-            $"{node.RawId} clipped at minimum width: {node.Min}..{node.Max}, clip {node.ClipMin}..{node.ClipMax}");
+            $"{node.RawId} clipped: {node.Min}..{node.Max}, clip {node.ClipMin}..{node.ClipMax}");
     }
 
     // 模拟插件接口会缓存原对象，从隔离的配置文件重新读取才能验证交互是否真正落盘。

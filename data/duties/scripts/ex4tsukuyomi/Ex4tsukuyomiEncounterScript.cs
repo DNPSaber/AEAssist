@@ -28,10 +28,13 @@ public sealed class Ex4tsukuyomiEncounterScript : EcsEncounterModule
         b.Oid(0x2211u, 10, isBoss: true);
         b.SimpleAoe(11227u, HazardShape.Cone, 43.25f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11226u, HazardShape.Cone, 43.25f, 1.833f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(11206u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11217u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11220u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11222u, HazardShape.Donut, 15f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 11196u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 11197u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 11472u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 11214u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11224u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11439u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 11207u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -46,6 +49,7 @@ public sealed class Ex4tsukuyomiEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 11206u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x223Du, 0x223Eu, 0x223Fu, 0x2240u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2237u, 0x2238u, 0x2239u, 0x223Au], priority: 10));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 18.25f, 0.524f, actionId: 11195u, iconId: 0u, tetherId: 0u, isTankBuster: true));

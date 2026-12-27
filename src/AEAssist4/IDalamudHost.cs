@@ -33,4 +33,5 @@ public interface IDalamudHost
     IGameInteropProvider GameInteropProvider { get; }
     IDutyState DutyState { get; }
     IDtrBar DtrBar { get; }
+    IGameConfig GameConfig { get; }
 }

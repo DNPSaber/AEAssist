@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 4,
+  "kind": "encounter",
+  "id": "p3s",
+  "title": "P3S",
+  "contentId": 807,
+  "patch": "Endwalker",
+  "schedule": {
+    "lengthMs": 183700,
+    "segments": [],
+    "dotBlacklist": [],
+    "targets": [],
+    "phaseGraph": {
+      "initialPhaseId": "p1",
+      "phases": [
+        {
+          "id": "p1",
+          "name": "P3S (Draft)",
+          "expectedDurationMs": 183700,
+          "windows": [
+            {
+              "offsetMs": 70100,
+              "durationMs": 4600,
+              "window": "untargetable"
+            },
+            {
+              "offsetMs": 79900,
+              "durationMs": 5000,
+              "window": "untargetable"
+            }
+          ],
+          "events": [
+            {
+              "id": "p1_ev_1",
+              "offsetMs": 2100,
+              "actionId": 27691,
+              "name": "Enrage",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_2",
+              "offsetMs": 12100,
+              "actionId": 26374,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_3",
+              "offsetMs": 17100,
+              "actionId": 26340,
+              "name": "Raidwide",
+              "castMs": 10000,
+              "impactOffsetMs": 10000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_4",
+              "offsetMs": 27100,
+              "actionId": 26352,
+              "name": "Raidwide",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Raidwide",
+              "severity": "High"
+            },
+            {
+              "id": "p1_ev_5",
+              "offsetMs": 32100,
+              "actionId": 26368,
+              "name": "Action 26368",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_6",
+              "offsetMs": 38100,
+              "actionId": 26314,
+              "name": "Circles",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_7",
+              "offsetMs": 43100,
+              "actionId": 26310,
+              "name": "Circle",
+              "castMs": 5000,
+              "impactOffsetMs": 5000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_8",
+              "offsetMs": 48100,
+              "actionId": 26318,
+              "name": "Devouring Brand",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-end"
+              ]
+            },
+            {
+              "id": "p1_ev_9",
+              "offsetMs": 58300,
+              "actionId": 26372,
+              "name": "Action 26372",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_10",
+              "offsetMs": 58300,
+              "actionId": 26297,
+              "name": "Action 26297",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_11",
+              "offsetMs": 63500,
+              "actionId": 26300,
+              "name": "Action 26300",
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_12",
+              "offsetMs": 88000,
+              "actionId": 26282,
+              "name": "Action 26282",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_13",
+              "offsetMs": 91000,
+              "actionId": 26349,
+              "name": "Death Toll",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_14",
+              "offsetMs": 100200,
+              "actionId": 26282,
+              "name": "Eyes",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_15",
+              "offsetMs": 105300,
+              "actionId": 26350,
+              "name": "Life Agonies",
+              "castMs": 24000,
+              "impactOffsetMs": 24000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_16",
+              "offsetMs": 129300,
+              "actionId": 26343,
+              "name": "Fountain of Fire",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_17",
+              "offsetMs": 137400,
+              "actionId": 26346,
+              "name": "First birds",
+              "castMs": 6000,
+              "impactOffsetMs": 6000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_18",
+              "offsetMs": 143400,
+              "actionId": 26353,
+              "name": "Cones",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_19",
+              "offsetMs": 146400,
+              "actionId": 26353,
+              "name": "Cones",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low",
+              "tags": [
+                "positioning-start"
+              ]
+            },
+            {
+              "id": "p1_ev_20",
+              "offsetMs": 159600,
+              "actionId": 26357,
+              "name": "Storms",
+              "castMs": 8000,
+              "impactOffsetMs": 8000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_21",
+              "offsetMs": 167600,
+              "actionId": 26360,
+              "name": "Twister",
+              "castMs": 4000,
+              "impactOffsetMs": 4000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            },
+            {
+              "id": "p1_ev_22",
+              "offsetMs": 175700,
+              "actionId": 26372,
+              "name": "Searing Breeze",
+              "castMs": 3000,
+              "impactOffsetMs": 3000,
+              "kind": "Mechanic",
+              "severity": "Low"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

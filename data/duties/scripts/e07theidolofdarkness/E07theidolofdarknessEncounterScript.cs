@@ -29,6 +29,7 @@ public sealed class E07theidolofdarknessEncounterScript : EcsEncounterModule
         b.SimpleAoe(19533u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19532u, HazardShape.Donut, 20f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(19541u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 19531u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 20052u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 19538u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }

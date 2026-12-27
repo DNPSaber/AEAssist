@@ -38,6 +38,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>Maximum gaze specs retained per frame.</summary>
     public const int MaxGazes = 8;
     private const int MaxForcedMarches = 4;
+    private const int MaxThinIces = 4;
+    private const int MaxMisdirections = 4;
     private const int MaxTemporalAnchors = 4;
     /// <summary>Maximum engine-owned action IDs tracked for per-ID Layer A suppression.</summary>
     public const int MaxEngineOwnedActionIds = 256;
@@ -45,6 +47,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private const float KnownRaidwideGraceSec = 4.0f;
     private const int MaxActiveTankBusterTargets = 8;
     private const float TankBusterTargetGraceSec = 1.5f;
+    private const int MaxEnemySpikesTargets = 8;
+    private const int MaxStatusesToCancel = 8;
     private const int MaxCoupledBands = 8;
     private const int MaxCloneProjections = 8;
     private const int MaxDebuffWaves = 8;
@@ -72,6 +76,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private readonly KinematicsSpec[] _knockbacks = new KinematicsSpec[MaxKnockbacks];
     private readonly KinematicsSpec[] _gazes = new KinematicsSpec[MaxGazes];
     private readonly KinematicsSpec[] _forcedMarches = new KinematicsSpec[MaxForcedMarches];
+    private readonly KinematicsSpec[] _thinIces = new KinematicsSpec[MaxThinIces];
+    private readonly KinematicsSpec[] _misdirections = new KinematicsSpec[MaxMisdirections];
     private readonly TemporalAnchorSpec[] _temporalAnchors = new TemporalAnchorSpec[MaxTemporalAnchors];
     private readonly CoupledBandSpec[] _coupledBands = new CoupledBandSpec[MaxCoupledBands];
     private readonly CloneProjectionSpec[] _cloneProjections = new CloneProjectionSpec[MaxCloneProjections];
@@ -93,6 +99,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private readonly ulong[] _activeScriptHazardOwnerIds = new ulong[MaxActiveScriptHazardOwners];
     private readonly ulong[] _activeTankBusterTargetIds = new ulong[MaxActiveTankBusterTargets];
     private readonly float[] _activeTankBusterExpirySec = new float[MaxActiveTankBusterTargets];
+    private readonly ulong[] _enemySpikesTargetIds = new ulong[MaxEnemySpikesTargets];
+    private readonly uint[] _statusesToCancel = new uint[MaxStatusesToCancel];
     private float _expectedSoakExpirySec = float.NegativeInfinity;
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
@@ -109,6 +117,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private int _knockbackCount;
     private int _gazeCount;
     private int _forcedMarchCount;
+    private int _thinIceCount;
+    private int _misdirectionCount;
     private int _temporalAnchorCount;
     private int _coupledBandCount;
     private int _cloneProjectionCount;
@@ -122,6 +132,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private int _recentAvoidableHazardCount;
     private int _activeScriptHazardOwnerCount;
     private int _activeTankBusterTargetCount;
+    private int _enemySpikesTargetCount;
+    private int _statusesToCancelCount;
     private int _platformIslandCount;
     private int _affordanceCount;
     private int _stateBindingCount;
@@ -160,6 +172,12 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
 
     /// <summary>本帧发射的强制移动锁向规约集合。</summary>
     public ReadOnlySpan<KinematicsSpec> ForcedMarches => _forcedMarches.AsSpan(0, _forcedMarchCount);
+
+    /// <summary>本帧发射的冰面滑行（ThinIce）规约集合。</summary>
+    public ReadOnlySpan<KinematicsSpec> ThinIces => _thinIces.AsSpan(0, _thinIceCount);
+
+    /// <summary>本帧发射的错乱指路/旋转指针（Misdirection/Spinning）规约集合。</summary>
+    public ReadOnlySpan<KinematicsSpec> Misdirections => _misdirections.AsSpan(0, _misdirectionCount);
 
     /// <summary>本帧发射的时间回返锚点规约集合。</summary>
     public ReadOnlySpan<TemporalAnchorSpec> TemporalAnchors => _temporalAnchors.AsSpan(0, _temporalAnchorCount);
@@ -211,6 +229,12 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
 
     /// <summary>当前活跃或刚结算的脚本 TankBuster 目标实体 ID 切片（零堆分配，供自动传感抑制未注册的死刑头标假 5y 圆）。</summary>
     public ReadOnlySpan<ulong> ActiveTankBusterTargetIds => _activeTankBusterTargetIds.AsSpan(0, _activeTankBusterTargetCount);
+
+    /// <summary>当前帧上报存在反伤刺（EnemySpikes）状态的目标实体 ID 切片（仅抑制自动攻击）。</summary>
+    public ReadOnlySpan<ulong> EnemySpikesTargetIds => _enemySpikesTargetIds.AsSpan(0, _enemySpikesTargetCount);
+
+    /// <summary>当前帧请求主动取消的自身状态 ID 切片（零堆分配）。</summary>
+    public ReadOnlySpan<uint> StatusesToCancel => _statusesToCancel.AsSpan(0, _statusesToCancelCount);
 
     /// <summary>当前帧脚本已声明的分摊/直线分摊目标实体 ID（0 表示无活跃分摊目标，供自动传感抑制冲突头标避让圈）。</summary>
     public ulong ActiveStackGoalTargetId { get; private set; }
@@ -637,6 +661,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         _knockbackCount = 0;
         _gazeCount = 0;
         _forcedMarchCount = 0;
+        _thinIceCount = 0;
+        _misdirectionCount = 0;
         _temporalAnchorCount = 0;
         StillnessWindow = default;
         StillnessTargetPartyMask = default;
@@ -648,6 +674,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         _engineOwnedHeadmarkerIdCount = 0;
         _engineOwnedTetherIdCount = 0;
         _activeScriptHazardOwnerCount = 0;
+        _enemySpikesTargetCount = 0;
+        _statusesToCancelCount = 0;
         ActiveStackGoalTargetId = 0UL;
         _platformIslandCount = 0;
         _affordanceCount = 0;

@@ -40,6 +40,7 @@ internal static class MovementActionCatalog
     private static readonly MovementActionSpec[] WarriorSpecs =
     [
         new(7386, JobId.Warrior, MovementActionKind.TargetDash, DealsDamage: true),
+        new(25753, JobId.Warrior, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
     ];
 
     private static readonly MovementActionSpec[] DarkKnightSpecs =
@@ -135,6 +136,25 @@ internal static class MovementActionCatalog
     [
         new(18325, JobId.BlueMage, MovementActionKind.TargetDash, DealsDamage: true),
         new(11401, JobId.BlueMage, MovementActionKind.GroundTeleport),
+        new(11389, JobId.BlueMage, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
+    ];
+
+    private static readonly MovementActionSpec[] BeastmasterSpecs =
+    [
+        new(44893, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
+        new(44930, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
+        new(44931, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
+        new(44932, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
+    ];
+
+    // 新月岛幻影职业与博兹雅特殊技能位移元数据（ActionId 已核对自 BMR PhantomID.cs / FFXIV 数据）。
+    private static readonly MovementActionSpec[] SpecialContentSpecs =
+    [
+        new(41595, default, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, DealsDamage: true),
+        new(41600, default, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, AllowManualClipGcd: true),
+        new(49078, default, MovementActionKind.GroundTeleport),
+        new(49077, default, MovementActionKind.TargetDash, DealsDamage: true),
+        new(22354, default, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
     ];
 
     public static bool TryGet(uint actionId, out MovementActionSpec spec)
@@ -146,6 +166,9 @@ internal static class MovementActionCatalog
                 return true;
             case 7386:
                 spec = WarriorSpecs[0];
+                return true;
+            case 25753:
+                spec = WarriorSpecs[1];
                 return true;
             case 36926:
                 spec = DarkKnightSpecs[0];
@@ -228,6 +251,36 @@ internal static class MovementActionCatalog
             case 11401:
                 spec = BlueMageSpecs[1];
                 return true;
+            case 11389:
+                spec = BlueMageSpecs[2];
+                return true;
+            case 44893:
+                spec = BeastmasterSpecs[0];
+                return true;
+            case 44930:
+                spec = BeastmasterSpecs[1];
+                return true;
+            case 44931:
+                spec = BeastmasterSpecs[2];
+                return true;
+            case 44932:
+                spec = BeastmasterSpecs[3];
+                return true;
+            case 41595:
+                spec = SpecialContentSpecs[0];
+                return true;
+            case 41600:
+                spec = SpecialContentSpecs[1];
+                return true;
+            case 49078:
+                spec = SpecialContentSpecs[2];
+                return true;
+            case 49077:
+                spec = SpecialContentSpecs[3];
+                return true;
+            case 22354:
+                spec = SpecialContentSpecs[4];
+                return true;
             default:
                 spec = default;
                 return false;
@@ -255,6 +308,7 @@ internal static class MovementActionCatalog
         JobId.WhiteMage => WhiteMageSpecs,
         JobId.Sage => SageSpecs,
         JobId.BlueMage => BlueMageSpecs,
+        JobId.Beastmaster => BeastmasterSpecs,
         _ => ReadOnlySpan<MovementActionSpec>.Empty
     };
 

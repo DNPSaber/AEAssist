@@ -28,7 +28,6 @@ public sealed class Ex6byakkoEncounterScript : EcsEncounterModule
         b.Oid(0x20F3u, 10, isBoss: true);
         b.SimpleAoe(10205u, HazardShape.Donut, 25f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10201u, HazardShape.Rect, 54.3f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(10207u, HazardShape.Cone, 17.75f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
         b.SimpleAoe(10206u, HazardShape.Rect, 54.75f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10228u, HazardShape.Donut, 25f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(10225u, HazardShape.Rect, 44.75f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -43,10 +42,11 @@ public sealed class Ex6byakkoEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 8437u, dropActionId: 0u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 8437u, dropActionId: 0u, moveHintLength: 2f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 3f, 0f, actionId: 10202u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 4u, 4f, durationSec: 5.1f, clearActionId: 9821u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 0u));
+        ActivatePersistentComponent(new CleaveComponent(this, 10207u, HazardShape.Cone, 17.75f, 1.047f, enemyOids: [0x20F4u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 15f, durationSec: 5.1f, clearActionId: 10234u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 10216u, iconId: 101u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new VoidzoneComponent(this, 12f, entityDataId: 2009431u, dropActionId: 0u));

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m08showlingblade",
+  "source": "M08SHowlingBladeConfig.cs",
+  "options": [
+    {
+      "key": "ReignStrategy",
+      "choices": [
+        "Any",
+        "Standard",
+        "Inverse",
+        "Disabled"
+      ]
+    }
+  ]
+}

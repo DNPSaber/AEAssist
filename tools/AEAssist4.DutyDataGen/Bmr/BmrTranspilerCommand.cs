@@ -14,22 +14,45 @@ internal static class BmrTranspilerCommand
 {
     private static readonly HashSet<string> DefaultPreservedKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ucob", "uwu", "tea", "dsw2", "top", "fru"
+        "ucob", "uwu", "tea", "dsw2", "top", "fru", "dmad"
     };
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--update-manifest]");
+        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--preserve-hand-authored[=true|false]] [--force-overwrite] [--update-manifest]");
+    }
+
+    internal static bool IsHandAuthoredScriptFile(string filePath)
+    {
+        if (!File.Exists(filePath))
+            return false;
+        var text = File.ReadAllText(filePath);
+        return IsHandAuthoredScriptContent(text);
+    }
+
+    internal static bool IsHandAuthoredScriptContent(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return false;
+        return text.Contains(": EncounterComponent", StringComparison.Ordinal)
+               || text.Contains("PlatformIslandSpec", StringComparison.Ordinal)
+               || text.Contains("AffordanceSpec", StringComparison.Ordinal)
+               || text.Contains("SetArenaModifier", StringComparison.Ordinal);
     }
 
     internal static int Run(string[] args)
     {
-        var opts = Program.ParseStrictOptions(args, ["bmr-dir", "data", "format", "report", "preserve", "only"], ["update-manifest"]);
+        var opts = Program.ParseStrictOptions(
+            args,
+            ["bmr-dir", "data", "format", "report", "preserve", "only"],
+            ["update-manifest", "preserve-hand-authored", "no-preserve-hand-authored", "force-overwrite"]);
         var bmrDir = opts.GetValueOrDefault("bmr-dir");
         var dataDir = opts.GetValueOrDefault("data");
         var format = (opts.GetValueOrDefault("format") ?? "ecs-cs").ToLowerInvariant();
         var reportPath = opts.GetValueOrDefault("report");
         var updateManifest = opts.ContainsKey("update-manifest");
+        var forceOverwrite = opts.ContainsKey("force-overwrite");
+        var preserveHandAuthored = !opts.ContainsKey("no-preserve-hand-authored");
 
         if (format is not ("ecs-cs" or "legacy"))
             throw new ArgumentException($"--format expects 'ecs-cs' or 'legacy', got '{format}'.");
@@ -114,7 +137,9 @@ internal static class BmrTranspilerCommand
             var hasFlow = flowTerrIds.Contains(duty.TerritoryId);
             var isDawn = !duty.IsHighEnd && duty.ContentType is DutyContentType.Dungeon or DutyContentType.Trial && duty.PartySize is 4 or 8
                          && (hasFlow || !IsLegacyNonDawn(duty.DutyKey));
-            var lookup = duty.ContentType == DutyContentType.Special ? byForay : byCfc;
+            var lookup = duty.ContentType == DutyContentType.Special && byForay.ContainsKey(duty.ContentFinderConditionId)
+                ? byForay
+                : byCfc;
 
             if (preserved.Contains(duty.DutyKey))
             {
@@ -144,6 +169,32 @@ internal static class BmrTranspilerCommand
             {
                 unmatchedCount++;
                 continue;
+            }
+
+            // Skip overwriting hand-authored scripts unless --force-overwrite is explicitly passed.
+            if (preserveHandAuthored && !forceOverwrite)
+            {
+                var existingDir = Path.Combine(scriptsRoot, duty.DutyKey);
+                var existingCs = Directory.Exists(existingDir) ? Directory.GetFiles(existingDir, "*.cs", SearchOption.AllDirectories) : [];
+                if (existingCs.Any(IsHandAuthoredScriptFile))
+                {
+                    generatedKeys.Add(duty.DutyKey);
+                    preservedCount++;
+                    outcomes.Add(new BmrDutyOutcome
+                    {
+                        DutyKey = duty.DutyKey,
+                        TerritoryId = duty.TerritoryId,
+                        ContentFinderConditionId = duty.ContentFinderConditionId,
+                        ContentType = duty.ContentType.ToString(),
+                        IsHighEnd = duty.IsHighEnd,
+                        HasFlow = hasFlow,
+                        IsDawnContent = isDawn,
+                        Preserved = true,
+                        BossCount = bosses.Count,
+                        ScriptPath = $"scripts/{duty.DutyKey}/"
+                    });
+                    continue;
+                }
             }
 
             var (fileName, code, emCount, todos) = format == "legacy"

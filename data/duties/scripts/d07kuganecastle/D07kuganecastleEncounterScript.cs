@@ -97,19 +97,20 @@ public sealed class D07kuganecastleEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D073YojimboModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(280f, 359.3f), 19.5f))
+            : base(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(299.5f, 359.3f), new Vector2(298.016f, 366.762f), new Vector2(293.789f, 373.089f), new Vector2(287.462f, 377.316f), new Vector2(280f, 378.8f), new Vector2(272.538f, 377.316f), new Vector2(266.211f, 373.089f), new Vector2(261.984f, 366.762f), new Vector2(260.5f, 359.3f), new Vector2(261.984f, 351.838f), new Vector2(266.211f, 345.511f), new Vector2(272.538f, 341.284f), new Vector2(280f, 339.8f), new Vector2(287.462f, 341.284f), new Vector2(293.789f, 345.511f), new Vector2(298.016f, 351.838f) }, new Vector2[] { new Vector2(274.8f, 340.15f), new Vector2(274.8f, 344.15f), new Vector2(285.2f, 344.15f), new Vector2(285.2f, 340.15f) }])))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Stormblood/Dungeon/D07KuganeCastle/D073Yojimbo.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(280f, 359.3f), 19.5f));
+            b.BaseArena(ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([new Vector2[] { new Vector2(299.5f, 359.3f), new Vector2(298.016f, 366.762f), new Vector2(293.789f, 373.089f), new Vector2(287.462f, 377.316f), new Vector2(280f, 378.8f), new Vector2(272.538f, 377.316f), new Vector2(266.211f, 373.089f), new Vector2(261.984f, 366.762f), new Vector2(260.5f, 359.3f), new Vector2(261.984f, 351.838f), new Vector2(266.211f, 345.511f), new Vector2(272.538f, 341.284f), new Vector2(280f, 339.8f), new Vector2(287.462f, 341.284f), new Vector2(293.789f, 345.511f), new Vector2(298.016f, 351.838f) }, new Vector2[] { new Vector2(274.8f, 340.15f), new Vector2(274.8f, 344.15f), new Vector2(285.2f, 344.15f), new Vector2(285.2f, 340.15f) }])));
             b.Oid(0x1A78u, 10, isBoss: true);
             b.SimpleAoe(7851u, HazardShape.Rect, 41.5f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(7849u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.SimpleAoe(7847u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.SimpleAoe(7842u, HazardShape.Circle, 7.8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 7844u, statusId: 0u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 7843u, statusId: 0u, severity: 3, hintCode: "raidwide");
         }
     }

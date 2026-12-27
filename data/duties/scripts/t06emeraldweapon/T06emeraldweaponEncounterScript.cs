@@ -46,6 +46,8 @@ public sealed class T06emeraldweaponEncounterScript : EcsEncounterModule
         b.SimpleAoe(21816u, HazardShape.Donut, 23f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21814u, HazardShape.Donut, 17f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(21812u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 23301u, statusId: 0u, severity: 3, hintCode: "mitigation");
+        b.CombatHint(CombatHintKind.Mitigation, actionId: 23302u, statusId: 0u, severity: 3, hintCode: "mitigation");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 21844u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 21845u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 23311u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -60,7 +62,7 @@ public sealed class T06emeraldweaponEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new KnockbackComponent(this, 21820u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new KnockbackComponent(this, 21821u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        ActivatePersistentComponent(new KnockbackComponent(this, 21820u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
+        ActivatePersistentComponent(new KnockbackComponent(this, 21821u, 18f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
     }
 }

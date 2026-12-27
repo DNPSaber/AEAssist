@@ -128,6 +128,25 @@ public static class JobMobilityProfile
             Usage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade,
             EnhancedChargesLevel: 88,
             EnhancedMaxCharges: 3),
+        new(
+            ActionId: 25753u,
+            Job: JobId.Warrior,
+            AsciiName: "Primal Rend",
+            UnlockLevel: 90,
+            RecastMs: 2_500,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 20f,
+            TravelDistanceYalms: 20f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 1_150,
+            DealsDamage: true,
+            BasePotency: 700,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage,
+            IsGcd: true,
+            RequiredStatusId: 2624u),
     ];
 
     // 7.x 暗影步为零威力高仇恨目标突进；归入 Tier 1（常规保留 1 层充能防抽干返场/乱仇恨）。
@@ -721,6 +740,97 @@ public static class JobMobilityProfile
             Tier: MobilityTier.Tier2Damaging,
             Usage: MobilityUsageFlags.ReEngage,
             SharedRecastGroup: 7),
+        new(
+            ActionId: 11389u,
+            Job: JobId.BlueMage,
+            AsciiName: "Flying Frenzy",
+            UnlockLevel: 1,
+            RecastMs: 2_500,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 20f,
+            TravelDistanceYalms: 20f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 800,
+            DealsDamage: true,
+            BasePotency: 150,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage,
+            CastTimeMs: 1_000,
+            IsGcd: true),
+    ];
+
+    private static readonly JobMobilityAbilitySpec[] BeastmasterAbilities =
+    [
+        new(
+            ActionId: 44893u,
+            Job: JobId.Beastmaster,
+            AsciiName: "Shield Charge",
+            UnlockLevel: 24,
+            RecastMs: 60_000,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 20f,
+            TravelDistanceYalms: 20f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 800,
+            DealsDamage: true,
+            BasePotency: 150,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade),
+        new(
+            ActionId: 44930u,
+            Job: JobId.Beastmaster,
+            AsciiName: "Brutal Rage",
+            UnlockLevel: 50,
+            RecastMs: 5_000,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 25f,
+            TravelDistanceYalms: 25f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 800,
+            DealsDamage: true,
+            BasePotency: 200,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage),
+        new(
+            ActionId: 44931u,
+            Job: JobId.Beastmaster,
+            AsciiName: "Hawkish Talons",
+            UnlockLevel: 50,
+            RecastMs: 5_000,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 25f,
+            TravelDistanceYalms: 25f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 800,
+            DealsDamage: true,
+            BasePotency: 200,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage),
+        new(
+            ActionId: 44932u,
+            Job: JobId.Beastmaster,
+            AsciiName: "Risen Fall",
+            UnlockLevel: 50,
+            RecastMs: 5_000,
+            BaseMaxCharges: 1,
+            CastRangeYalms: 25f,
+            TravelDistanceYalms: 25f,
+            IsFixedDistance: false,
+            TargetMode: MobilityTargetMode.TargetEnemy,
+            Kinematics: MobilityKinematicsKind.SlideDash,
+            AnimationLockMs: 800,
+            DealsDamage: true,
+            BasePotency: 200,
+            Tier: MobilityTier.Tier2Damaging,
+            Usage: MobilityUsageFlags.ReEngage),
     ];
 
     /// <summary>全部 21 个标准 PvE 战斗职业列表（零堆分配只读切片）。</summary>
@@ -763,7 +873,8 @@ public static class JobMobilityProfile
         JobId.Pictomancer => PictomancerAbilities,
         JobId.Sage => SageAbilities,
         JobId.BlueMage => BlueMageAbilities,
-        // 机工士、学者、占星术士、驯兽师无原生位移技能（仅使用通用冲刺）。
+        JobId.Beastmaster => BeastmasterAbilities,
+        // 机工士、学者、占星术士无原生位移技能（仅使用通用冲刺）。
         _ => ReadOnlySpan<JobMobilityAbilitySpec>.Empty,
     };
 
@@ -793,6 +904,9 @@ public static class JobMobilityProfile
                 return true;
             case 7386u:
                 spec = WarriorAbilities[0];
+                return true;
+            case 25753u:
+                spec = WarriorAbilities[1];
                 return true;
             case 36926u:
                 spec = DarkKnightAbilities[0];
@@ -874,6 +988,21 @@ public static class JobMobilityProfile
                 return true;
             case 18325u:
                 spec = BlueMageAbilities[1];
+                return true;
+            case 11389u:
+                spec = BlueMageAbilities[2];
+                return true;
+            case 44893u:
+                spec = BeastmasterAbilities[0];
+                return true;
+            case 44930u:
+                spec = BeastmasterAbilities[1];
+                return true;
+            case 44931u:
+                spec = BeastmasterAbilities[2];
+                return true;
+            case 44932u:
+                spec = BeastmasterAbilities[3];
                 return true;
             default:
                 spec = default;
