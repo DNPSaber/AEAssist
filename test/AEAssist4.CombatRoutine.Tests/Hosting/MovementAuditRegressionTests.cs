@@ -1,7 +1,9 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.DutyFlow;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
 using AEAssist4.Mechanics;
 using AEAssist4.Movement;
 using AEAssist4.Simulation;
@@ -658,6 +660,274 @@ public sealed class MovementAuditRegressionTests
         Assert.False(movement.IsOverrideActive);
     }
 
+    [Theory]
+    [InlineData(SolveTier.L0Analytic, "idle", true)]
+    [InlineData(SolveTier.Unavoidable, "idle", true)]
+    [InlineData(SolveTier.L0Analytic, "residual station", true)]
+    [InlineData(SolveTier.L0Analytic, "station with danger", false)]
+    [InlineData(SolveTier.L0Analytic, "bounded arena", false)]
+    [InlineData(SolveTier.L0Analytic, "live combat", false)]
+    [InlineData(SolveTier.L0Analytic, "solver combat", false)]
+    [InlineData(SolveTier.L0Analytic, "future hazard", false)]
+    [InlineData(SolveTier.L0Analytic, "active hazard", false)]
+    [InlineData(SolveTier.L0Analytic, "transition", false)]
+    [InlineData(SolveTier.L0Analytic, "knockback", false)]
+    [InlineData(SolveTier.L0Analytic, "micro moving", false)]
+    [InlineData(SolveTier.L0Analytic, "casting", false)]
+    [InlineData(SolveTier.L0Analytic, "stillness", false)]
+    [InlineData(SolveTier.L0Analytic, "freezing", false)]
+    [InlineData(SolveTier.L0Analytic, "interacting", false)]
+    [InlineData(SolveTier.L0Analytic, "no macro", false)]
+    [InlineData(SolveTier.L0Analytic, "invalid macro", false)]
+    [InlineData(SolveTier.L0Analytic, "blocked corridor", false)]
+    [InlineData(SolveTier.L0Analytic, "no navex", false)]
+    [InlineData(SolveTier.L0Analytic, "navex loading", false)]
+    [InlineData(SolveTier.L0Analytic, "navex recovers", true)]
+    [InlineData(SolveTier.L0Analytic, "planning", false)]
+    [InlineData(SolveTier.L0Analytic, "failed plan", false)]
+    [InlineData(SolveTier.L0Analytic, "empty ready plan", false)]
+    [InlineData(SolveTier.L0Analytic, "partial ready plan", false)]
+    [InlineData(SolveTier.L0Analytic, "invalid ready waypoint", false)]
+    [InlineData(SolveTier.L0Analytic, "invalid ready retries", false)]
+    [InlineData(SolveTier.L0Analytic, "combat edge", true)]
+    [InlineData(SolveTier.L0Analytic, "verified waypoints", true)]
+    [InlineData(SolveTier.L0Analytic, "retarget verified waypoints", true)]
+    public void MovementServiceYieldsOnlyIdleGroundRecoveryHoldToMacro(
+        SolveTier tier, string scenario, bool expectMacro)
+    {
+        var playerPosition = new Vector3(28.28f, 212.20f, 217.51f);
+        var playerXZ = new Vector2(playerPosition.X, playerPosition.Z);
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = playerPosition });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.DutyFlow.Enabled = true;
+
+        var movement = new MockMemApiMovement(world);
+        var asyncNavigation = scenario is "planning" or "failed plan" or "empty ready plan"
+            or "partial ready plan" or "invalid ready waypoint" or "invalid ready retries"
+            or "verified waypoints" or "retarget verified waypoints"
+            ? new TrackingAsyncNavStub { FailNextPlanCreateWithZero = scenario == "failed plan" }
+            : null;
+        IMemApiNavigation navigation = asyncNavigation is not null
+            ? asyncNavigation
+            : new MockMemApiNavigation(world)
+            {
+                IsAvailable = scenario != "no navex",
+                IsGroundReady = scenario is not ("navex loading" or "navex recovers")
+            };
+        var macroController = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, macroController);
+        var condition = new MutableConditionStub();
+        condition.SetFlag(ConditionFlag.InCombat, scenario == "live combat");
+        var patch = new RollingWalkablePatch();
+        var sampler = new RollingPatchSampler(navigation, patch);
+        var floor = new DynamicFloorGrid();
+        floor.SetAnchorCenteredAt(playerXZ, playerPosition.Y);
+        Assert.True(floor.SetCellState(playerXZ, DynamicFloorCellState.Blocked));
+        var corridor = new RollingWalkablePatch();
+        corridor.UpdateAnchor(playerPosition, sessionEpoch: 1);
+        Assert.True(corridor.ApplyProbeResult(playerXZ, isWalkable: scenario != "blocked corridor"));
+        var arena = scenario == "bounded arena" ? ArenaBounds.CreateCircle(playerXZ, 15f) : ArenaBounds.CreateUnbounded();
+        var domain = new WalkableDomain(arena, corridor, floor);
+        Assert.False(domain.ContainsWalkable(playerXZ, 0f));
+
+        var zones = SpatialValueZoneSet.Empty;
+        if (scenario is "residual station" or "station with danger")
+        {
+            var station = SpatialValueZone.CreateCircle(JobZoneTags.SelfCastSpeedAura, playerXZ - new Vector2(12f, 0f),
+                2.85f, 50f, ZonePriorityLayer.SelfAnchor, ZoneFlags.IsPrimarySelfAnchor);
+            Assert.True(zones.TryAdd(in station));
+        }
+
+        var microSource = new StubMicroSource();
+        var macroSource = new StubMacroSource
+        {
+            LatestMacroRequest = new MacroMovementRequest(
+                IsActive: scenario != "no macro",
+                Destination3D: new Vector3(28.12f, 211.64f, scenario == "invalid macro" ? float.NaN : 224.28f),
+                StopDistanceYalms: 0.5f)
+        };
+        if (asyncNavigation is not null || scenario is "no navex" or "navex loading" or "navex recovers")
+        {
+            macroSource.LatestMacroRequest = macroSource.LatestMacroRequest with
+            {
+                DeflectDirection3D = Vector3.UnitX,
+                ShouldJump = true
+            };
+        }
+        using var service = new MovementService(
+            config, arbiter, sampler, microSource, macroSource, new MockMemApiDuty(world),
+            macroController, host.ObjectTable, world.Clock, navigation: navigation, condition: condition);
+
+        // Feed consecutive solver snapshots through the normal consumer while the reported position stays fixed.
+        var retryScenario = scenario == "invalid ready retries";
+        var rejectionTimes = new List<long>();
+        var watchdog = retryScenario ? new StuckWatchdog() : null;
+        var watchdogDecision = default(StuckRecoveryDecision);
+        for (var frame = 0; frame < (retryScenario ? 906 : 5); frame++)
+        {
+            world.Advance(200);
+            var waypoint = playerPosition + new Vector3(2f, 0f, 0f);
+            if (scenario == "navex recovers" && frame == 2 && navigation is MockMemApiNavigation mockNavigation)
+                mockNavigation.IsGroundReady = true;
+
+            if (asyncNavigation is not null && frame == 1)
+            {
+                var planId = macroController.ActivePlanId;
+                if (scenario is "verified waypoints" or "retarget verified waypoints")
+                    asyncNavigation.CompletePlan(planId, [waypoint, macroSource.LatestMacroRequest.Destination3D]);
+                else if (scenario == "empty ready plan")
+                    asyncNavigation.CompletePlan(planId, []);
+                else if (scenario == "partial ready plan")
+                    asyncNavigation.CompletePlan(planId, [waypoint]);
+                else if (scenario == "invalid ready waypoint")
+                    asyncNavigation.CompletePlan(planId, [new Vector3(float.NaN), macroSource.LatestMacroRequest.Destination3D]);
+            }
+            if (scenario == "retarget verified waypoints" && frame == 2)
+            {
+                macroSource.LatestMacroRequest = macroSource.LatestMacroRequest with
+                {
+                    Destination3D = macroSource.LatestMacroRequest.Destination3D + new Vector3(0.2f, 0f, 0f)
+                };
+            }
+            if (scenario == "combat edge" && frame >= 2)
+                condition.SetFlag(ConditionFlag.InCombat, true);
+            if (retryScenario && macroController.ActivePlanId is var rejectedPlanId && rejectedPlanId != 0)
+            {
+                asyncNavigation!.CompletePlan(rejectedPlanId, [playerPosition]);
+                rejectionTimes.Add(world.Clock.ElapsedMs);
+            }
+            if (retryScenario)
+                macroSource.LatestMacroRequest = macroSource.LatestMacroRequest with { ForceReplan = watchdogDecision.ShouldReplan };
+
+            var perception = new PerceptionFrameSnapshot
+            {
+                IsFrameExecutable = true,
+                InCombat = scenario == "solver combat",
+                NowSec = world.Clock.ElapsedMs / 1000f,
+                PlayerPos3D = playerPosition,
+                PlayerXZ = playerXZ
+            };
+            var objective = new CombatObjectiveFrameOutput
+            {
+                IsTurretMode = true,
+                PlayerState = new SolverPlayerState { Position = playerXZ, ValueZones = zones },
+                IsCasting = scenario == "casting",
+                HasActiveUnexemptLocalKnockback = scenario == "knockback"
+            };
+            var solveOut = new TacticalSolveFrameOutput
+            {
+                Domain = domain,
+                FutureHazardCount = scenario == "future hazard" ? 1 : 0,
+                Result = new SolverResult
+                {
+                    PlanNeedsMove = true,
+                    NeedsMove = true,
+                    MovePermittedNow = scenario == "micro moving",
+                    NextWaypoint = playerXZ + new Vector2(0f, scenario == "micro moving" ? -8f : -0.6f),
+                    Tier = tier
+                }
+            };
+            var budget = LatencyBudgetModel.Default;
+            var gate = new GuardGateOutput
+            {
+                StillnessEnforced = scenario == "stillness",
+                EffectiveSpecialMode = scenario == "freezing" ? WorldSpecialMode.Freezing : WorldSpecialMode.None
+            };
+            var actuation = new MechanicsActuationOutput { RequestStopMove = scenario == "interacting" };
+            HazardPrimitive[] hazards = scenario is "active hazard" or "station with danger"
+                ? [HazardPrimitive.CreateCircle(playerXZ, radiusYalms: 4f, startSec: 0f, endSec: 5f)]
+                : [];
+            if (scenario != "combat edge" || frame < 2)
+            {
+                microSource.LatestMicroRequest = WalkAndFacingArbiterSystem.BuildMicroRequest(
+                    in perception, in objective, in solveOut, in domain,
+                    hazards, [], in budget, in gate, in actuation,
+                    controlMove: true, takeoverActive: scenario == "micro moving",
+                    hasActiveHazardOrBranch: hazards.Length > 0 || scenario == "transition",
+                    hasActiveBranchMask: false, mobilityRequestedPreFacing: false,
+                    holdPositionForPreFacing: false, effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
+            }
+
+            service.OnFrameworkUpdate();
+            var useMacro = expectMacro
+                && (scenario != "verified waypoints" || frame > 0)
+                && (scenario != "retarget verified waypoints" || frame == 1)
+                && (scenario != "navex recovers" || frame >= 2)
+                && (scenario != "combat edge" || frame < 2);
+            var macroOwnsPlanning = retryScenario || scenario is "no navex" or "navex loading" or "navex recovers"
+                or "planning" or "failed plan" or "empty ready plan" or "partial ready plan" or "invalid ready waypoint"
+                or "verified waypoints" or "retarget verified waypoints";
+            Assert.Equal(useMacro || macroOwnsPlanning ? MovementOwner.MacroNavex : MovementOwner.MicroSolver, service.CurrentOwner);
+            Assert.Equal(useMacro || scenario == "micro moving", movement.IsOverrideActive);
+            Assert.Equal(0, movement.JumpCount);
+            if (retryScenario || macroOwnsPlanning)
+            {
+                var expectedFeedback = macroController.Status switch
+                {
+                    MacroNavigationStatus.Planning => MovementMacroBlockKind.NavexPlanning,
+                    MacroNavigationStatus.Failed => MovementMacroBlockKind.NavexFailed,
+                    MacroNavigationStatus.PartialArrived => MovementMacroBlockKind.NavexPartialArrived,
+                    _ => MovementMacroBlockKind.None
+                };
+                Assert.Equal(expectedFeedback, service.MacroFeedback.BlockKind);
+                Assert.False(service.IsMacroMovementBlocked);
+                Assert.Equal(useMacro, service.WasMacroDrivingMovement);
+            }
+            if ((scenario is "verified waypoints" or "retarget verified waypoints") && frame == 1)
+                Assert.Equal(waypoint, movement.DesiredDestination);
+            if (watchdog is not null)
+            {
+                var externallyPaused = service.MacroFeedback.BlockKind == MovementMacroBlockKind.ExternalPreemption;
+                watchdogDecision = watchdog.Evaluate(
+                    world.Player.PositionYalms, macroSource.LatestMacroRequest.Destination3D - world.Player.PositionYalms,
+                    isSupposedToMove: !externallyPaused, perception.NowSec, isExternallyPaused: externallyPaused);
+                if (watchdogDecision.ShouldAbortDuty)
+                    break;
+            }
+        }
+
+        if (scenario == "retarget verified waypoints")
+        {
+            Assert.Equal(2, asyncNavigation!.PlanCreateCount);
+            Assert.NotEqual(0UL, macroController.ActivePlanId);
+        }
+        if (retryScenario)
+        {
+            Assert.True(watchdogDecision.ShouldAbortDuty);
+            Assert.InRange(watchdogDecision.StuckDurationSec, 180f, 180.3f);
+            Assert.InRange(asyncNavigation!.PlanCreateCount, 40, 51);
+            Assert.Equal(rejectionTimes.Count, service.MacroFeedback.MacroConsecutiveFailures);
+            Assert.True(rejectionTimes[^1] - rejectionTimes[^2] >= 4000L);
+            Assert.Equal(playerPosition, world.Player.PositionYalms);
+        }
+    }
+
+    [Fact]
+    public void SmallTargetDriftDoesNotBypassVerifiedPathFailureBackoff()
+    {
+        var nav = new TrackingAsyncNavStub { FailNextPlanCreateWithZero = true };
+        var controller = new MacroNavexController(nav);
+        var destination = new Vector3(8f, 0f, 0f);
+        for (var tick = 0; tick < 20; tick++)
+        {
+            var current = destination + new Vector3(0f, 0f, tick * 0.02f);
+            var step = controller.FollowVerifiedWaypoints(Vector3.Zero, current, 0.65f, forceReplan: true, nowSec: tick * 0.05f);
+            Assert.Equal(MacroNavigationStatus.Failed, step.Status);
+            Assert.Null(step.NextWaypoint);
+        }
+        Assert.Equal(1, nav.PlanCreateCount);
+        var newGoal = destination + new Vector3(0f, 0f, 0.4f);
+        nav.FailNextPlanCreateWithZero = false;
+        var retry = controller.FollowVerifiedWaypoints(Vector3.Zero, newGoal, 0.65f, forceReplan: false, nowSec: 1.01f);
+        Assert.Equal(MacroNavigationStatus.Planning, retry.Status);
+        Assert.Equal(2, nav.PlanCreateCount);
+        Assert.Equal(newGoal, controller.CurrentDestination);
+    }
+
     [Fact]
     public void RollingPatchSamplerInvalidatesStaleFloorCellsOnElevationChange()
     {
@@ -787,12 +1057,72 @@ public sealed class MovementAuditRegressionTests
         public MacroMovementRequest LatestMacroRequest { get; set; } = MacroMovementRequest.None;
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void VerifiedNavigationFailureOnlyPlansToARecoveryPointWithinTolerance(bool failAtCreation, bool nearbySnap)
+    {
+        var start = new Vector3(0f, 1f, 0f);
+        var destination = new Vector3(12f, 1f, 0f);
+        var snapped = destination - Vector3.UnitX * (nearbySnap ? 0.3f : 2f);
+        var nav = new TrackingAsyncNavStub
+        {
+            RejectedDestination = failAtCreation ? destination : null,
+            GroundNearestPoint = point => point == destination ? snapped : point,
+            GroundConnected = (_, point) => point != destination
+        };
+        var controller = new MacroNavexController(nav);
+        var step = controller.FollowVerifiedWaypoints(start, destination, 0.5f, forceReplan: false, nowSec: 1f);
+        Assert.Null(step.NextWaypoint);
+        if (!failAtCreation)
+        {
+            Assert.Equal(MacroNavigationStatus.Planning, step.Status);
+            nav.FailPlan(step.ActivePlanId);
+            // 读条期间只推进挂起的算路，仍须保留发出请求时的核验模式。
+            controller.PollPendingPlanOnly(start, 1.1f);
+        }
+
+        if (nearbySnap)
+        {
+            Assert.Equal(2, nav.PlanCreateCount);
+            Assert.True(controller.ActivePlanId != 0);
+            Assert.Equal(snapped, nav.PlanGetInfo(controller.ActivePlanId)?.Destination);
+            nav.CompletePlan(controller.ActivePlanId, [start, snapped]);
+            step = controller.FollowVerifiedWaypoints(start, destination, 0.5f, forceReplan: false, nowSec: 1.2f);
+            Assert.Equal(MacroNavigationStatus.Moving, step.Status);
+            Assert.Equal(snapped, step.NextWaypoint);
+            return;
+        }
+
+        Assert.Equal(MacroNavigationStatus.Failed, controller.Status);
+        Assert.Equal(1, nav.PlanCreateCount);
+        var waiting = controller.FollowVerifiedWaypoints(start, destination, 0.5f, forceReplan: true, nowSec: 1.2f);
+        Assert.Equal(MacroNavigationStatus.Failed, waiting.Status);
+        Assert.Null(waiting.NextWaypoint);
+        Assert.Equal(1, nav.PlanCreateCount);
+
+        // 同一控制器切回普通导航后仍允许原有的短停回拉。
+        nav.RejectedDestination = destination;
+        controller.Follow(start, destination, 0.5f, forceReplan: true, nowSec: 3f);
+        Assert.Equal(3, nav.PlanCreateCount);
+        Assert.Equal(snapped, nav.PlanGetInfo(controller.ActivePlanId)?.Destination);
+        nav.CompletePlan(controller.ActivePlanId, [start, snapped]);
+        var ordinary = controller.Follow(start, destination, 0.5f, forceReplan: false, nowSec: 3.1f);
+        Assert.Equal(MacroNavigationStatus.Moving, ordinary.Status);
+        Assert.Equal(snapped, ordinary.NextWaypoint);
+    }
+
     private sealed class TrackingAsyncNavStub : IMemApiNavigation
     {
         private readonly Dictionary<ulong, NavigationPlanInfo> _plans = [];
         private ulong _nextId = 1UL;
 
         public bool FailNextPlanCreateWithZero { get; set; }
+        public Vector3? RejectedDestination { get; set; }
+        public Func<Vector3, Vector3?>? GroundNearestPoint { get; set; }
+        public Func<Vector3, Vector3, bool>? GroundConnected { get; set; }
         public int PlanCreateCount { get; private set; }
         public int PlanCancelCount { get; private set; }
         public int PlanReleaseCount { get; private set; }
@@ -801,14 +1131,14 @@ public sealed class MovementAuditRegressionTests
         public long SessionEpoch => 1L;
         public bool IsGroundReady => true;
         public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => true;
-        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => null;
-        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => true;
+        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => GroundNearestPoint?.Invoke(point);
+        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => GroundConnected?.Invoke(from, to) ?? true;
         public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to) => true;
 
         public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f)
         {
             PlanCreateCount++;
-            if (FailNextPlanCreateWithZero)
+            if (FailNextPlanCreateWithZero || to == RejectedDestination)
                 return 0UL;
 
             var id = _nextId++;
@@ -828,6 +1158,8 @@ public sealed class MovementAuditRegressionTests
                 };
             }
         }
+
+        public void FailPlan(ulong planId) => _plans[planId] = _plans[planId] with { State = NavigationPlanState.PlanFailed };
 
         public bool PlanCancel(ulong planId)
         {

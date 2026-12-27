@@ -19,6 +19,7 @@
 
 - 值类型不加 `MemApi` 前缀；量谱直接返回契约类型；公开成员 XML 注释写明不可读返回值（null / 默认值 / `Unavailable`），不用乐观值伪装可用。
 - `MemApiTexture.Dispose()` 为空实现（包装共享缓存 wrap）；`FrozenDataId` 用于校验 `ObjectId` 回收后的目标同一性，`ValidateLive` 要求实时 `DataId` 一致，否则报 `TargetUnavailable`。
+- `NativeActionKind.ExactAction` 仅在调整后 ID 与请求 ID 一致时执行。错配返回 `ActionIdChanged`，`ObservedAdjustedActionId` 记录观测值，`NativeSubmittedActionId` 留空。
 - 模拟替身与窄口子分工见 `test/AEAssist4.Simulator.Mocks/AGENTS.md`。
 
 ## 读不到与 `Instance()` 保护

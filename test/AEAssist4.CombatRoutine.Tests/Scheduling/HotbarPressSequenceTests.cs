@@ -1,7 +1,9 @@
 using System.Text.Json;
+using AEAssist4.CombatRoutine.Tests.Framework;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
@@ -12,6 +14,7 @@ using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 用游戏队列替身验证热栏连按的时间窗、归属和停止条件。
+[Collection(CombatLogCollection.Name)]
 public sealed class HotbarPressSequenceTests
 {
     private static readonly ActionQueueRead Empty = new(0, 0, 17);
@@ -165,27 +168,174 @@ public sealed class HotbarPressSequenceTests
     }
 
     [Fact]
-    public void DisablingSimulateHotbarPressMidQueueResetsSequenceAndStopsPulsesWithoutBlockingQueueConfirmation()
+    public void NativeRequestDiagnosticsLogRejectedAndAdjustedActionsWithoutVerboseLogging()
     {
-        const uint gcdId = 100u;
-        const ulong enemyId = 7UL;
-
+        using var directory = new TemporaryDirectory();
         var world = new SimulatedCombatWorld();
         world.SetPlayer(world.Player with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
+        var rejected = new ActionUseResult(false, ActionUseFailureKind.UseActionFailed, "UseAction returned false")
+        {
+            NativeSubmittedActionId = 16507u
+        };
+        var unresolved = ActionUseResult.Fail(ActionUseFailureKind.TargetResolutionFailed, "target disappeared");
+        var replaced = ActionUseResult.Success with { NativeSubmittedActionId = 36987u };
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]! == 7422u ? 36986u : (uint)args[0]!,
+            nameof(IMemApiAction.TryUseAction) => (uint)args![0]! switch
+            {
+                7422u => replaced,
+                16507u => rejected,
+                3577u => unresolved,
+                _ => ActionUseResult.Success
+            },
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { SimulateHotbarPress = false }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), dispatcher, new RecordingInput(), new HotkeyCapture());
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, new TimelineInterpreter(), dispatcher);
+
+        CoreLogger.Initialize(directory.Path);
+        CoreLogger.SetMinimumLevel(LogLevel.Info);
+        try
+        {
+            var target = ResolvedActionTarget.ForObjectId(9);
+            var intent = new ActionIntent(new("foul"), ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget);
+            var catalog = new ActionCatalog([new(intent.ActionKey, ContractActionKind.Gcd, 7422u, ActionTargetCompatibility.Hostile, true)]);
+            using var firstRotation = InstallTestGcdRotation(service, catalog, intent.ActionKey, JobId.Bard, _ => { });
+            using var session = new CombatLogSession(directory.Path, "native-request-test", world.Clock);
+            CombatLog.SetCurrent(session);
+            var start = new CombatLogStartInfo(
+                TerritoryId: 1063, ContentId: null, DutyName: null, JobId: "Bard", JobCode: "BRD",
+                RotationKey: null, RotationName: null, RuntimeSessionId: 1, Trigger: CombatStartTrigger.InCombat,
+                EncounterTimeline: null, JobTimeline: null, VerboseLog: false, CoreVersion: "test",
+                StartedAtMonoMs: world.MonotonicTimeMs);
+            session.BeginFight(start);
+            var path = Assert.IsType<string>(session.ActiveFilePath);
+
+            IActionExecutionHost host = service;
+            for (var frame = 0; frame < 8; frame++)
+            {
+                Assert.True(host.Request(intent, 7422u, target));
+                Assert.False(host.Request(intent with { ActionKey = new("xenoglossy") }, 16507u, target));
+                Assert.True(host.Request(intent with { ActionKey = new("paradox") }, 25797u, target));
+            }
+            Assert.False(host.Request(intent with { ActionKey = new("target-lost") }, 3577u, target));
+            var exactHost = (IExactActionExecutionHost)service;
+            for (var attempt = 0; attempt < 8; attempt++)
+                exactHost.ReportExactActionIdChanged(intent, 7422u, 0, target);
+
+            using var nextRotation = InstallTestGcdRotation(service, catalog, intent.ActionKey, JobId.Bard, _ => { });
+            Assert.False(session.IsFightActive);
+            session.BeginFight(start with { RuntimeSessionId = 2 });
+            var nextPath = Assert.IsType<string>(session.ActiveFilePath);
+            Assert.NotEqual(path, nextPath);
+            exactHost.ReportExactActionIdChanged(intent, 7422u, 0, target);
+            session.EndFight(CombatEndReason.CombatEnded);
+
+            Assert.Collection(ReadDiagnostics(path),
+                row => Check(row, "foul", 7422, 36987, 36986, true, "None"),
+                row => Check(row, "xenoglossy", 16507, 16507, 16507, false, "UseActionFailed"),
+                row => Check(row, "target-lost", 3577, null, 3577, false, "TargetResolutionFailed"),
+                row => Check(row, "foul", 7422, null, null, false, "ActionIdChanged", observedId: 0));
+            Check(Assert.Single(ReadDiagnostics(nextPath)), "foul", 7422, null, null, false, "ActionIdChanged", observedId: 0);
+        }
+        finally
+        {
+            CombatLog.ClearCurrent();
+            CoreLogger.Shutdown();
+        }
+
+        var logs = Directory.GetFiles(directory.Path, "Log-*.log");
+        var lines = File.ReadAllLines(Assert.Single(logs))
+            .Where(line => line.Contains("ACR native action:", StringComparison.Ordinal)).ToArray();
+        Assert.Collection(lines,
+            line => Assert.Contains("key=foul frozenId=7422 nativeId=36987 hotbarId=36986 target=9 accepted=True failure=None", line),
+            line => Assert.Contains("key=xenoglossy frozenId=16507 nativeId=16507 hotbarId=16507 target=9 accepted=False failure=UseActionFailed", line),
+            line => Assert.Contains("key=target-lost frozenId=3577 nativeId=unknown hotbarId=3577 target=9 accepted=False failure=TargetResolutionFailed", line),
+            line => Assert.Contains("key=foul frozenId=7422 nativeId=unknown hotbarId=unknown target=9 accepted=False failure=ActionIdChanged observedId=0", line),
+            line => Assert.Contains("key=foul frozenId=7422 nativeId=unknown hotbarId=unknown target=9 accepted=False failure=ActionIdChanged observedId=0", line));
+        Assert.All(lines, line => Assert.DoesNotContain("polyglot", line));
+
+        static IEnumerable<JsonElement> ReadDiagnostics(string path)
+        {
+            foreach (var line in File.ReadLines(path))
+            {
+                using var record = JsonDocument.Parse(line);
+                if (record.RootElement.GetProperty("ev").GetString() == "sched.exec.native_action")
+                    yield return record.RootElement.GetProperty("d").Clone();
+            }
+        }
+
+        static void Check(JsonElement row, string key, uint frozenId, uint? nativeId, uint? hotbarId, bool accepted,
+            string failure, uint? observedId = null)
+        {
+            Assert.Equal(key, row.GetProperty("action").GetString());
+            Assert.Equal(frozenId, row.GetProperty("frozenId").GetUInt32());
+            var native = row.GetProperty("nativeId");
+            Assert.Equal(nativeId, native.ValueKind == JsonValueKind.Null ? null : native.GetUInt32());
+            var hotbar = row.GetProperty("hotbarId");
+            Assert.Equal(hotbarId, hotbar.ValueKind == JsonValueKind.Null ? null : hotbar.GetUInt32());
+            var observed = row.GetProperty("observedId");
+            Assert.Equal(observedId, observed.ValueKind == JsonValueKind.Null ? null : observed.GetUInt32());
+            Assert.Equal(9UL, row.GetProperty("targetId").GetUInt64());
+            Assert.Equal(accepted, row.GetProperty("accepted").GetBoolean());
+            Assert.Equal(failure, row.GetProperty("failure").GetString());
+            Assert.False(row.TryGetProperty("polyglot", out _));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, null, false, false)]
+    [InlineData(true, 36986u, false, false)]
+    [InlineData(true, 36986u, true, false)]
+    [InlineData(true, 0u, true, false)]
+    [InlineData(true, 36986u, false, true)]
+    public void DisablingSimulateHotbarPressMidQueueResetsSequenceAndStopsPulsesWithoutBlockingQueueConfirmation(
+        bool exact, uint? firstObservedId, bool blockedDuringLiveValidation, bool startsWithSampledReplacement)
+    {
+        const ulong enemyId = 7UL;
+        const JobId job = JobId.Bard;
+        var entry = new ActionCatalogEntry(new("test_gcd"), ContractActionKind.Gcd, 100u, ActionTargetCompatibility.Hostile, !exact)
+        {
+            RequiresExactActionId = exact
+        };
+        var gcdKey = entry.Key;
+        var gcdId = entry.CanonicalId;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = job, Role = JobRole.RangedDps, Level = 100 });
         Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
         var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
         world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
         world.SetCurrentTarget(enemyId);
         world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
-        world.DeclareRange([SimulatedActionSpec.Gcd(gcdId, castMs: 0, recastMs: 2_500, rangeYalms: 25)]);
+        var original = SimulatedActionSpec.Gcd(gcdId, castMs: 0, recastMs: 2_500, rangeYalms: 25);
+        if (startsWithSampledReplacement && firstObservedId is { } replacementId)
+        {
+            original = original with { ReplacementInto = replacementId };
+            world.Declare(SimulatedActionSpec.Gcd(replacementId));
+        }
+        world.Declare(original);
 
-        var gcdKey = new ActionCatalogKey("test_gcd");
-        var catalog = new ActionCatalog([
-            new ActionCatalogEntry(gcdKey, ContractActionKind.Gcd, gcdId, ActionTargetCompatibility.Hostile, true)
-        ]);
+        var catalog = new ActionCatalog([entry]);
 
         var pulses = new List<uint>();
         var usedActions = new List<uint>();
+        var requestKinds = new List<NativeActionKind>();
+        var observedId = blockedDuringLiveValidation ? null : firstObservedId;
+        var liveBlocked = blockedDuringLiveValidation;
+        var hotbarIdReads = 0;
         IMemApiAction api = world;
         var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
         {
@@ -193,18 +343,18 @@ public sealed class HotbarPressSequenceTests
             nameof(IMemApiAction.CurrentCastingActionId) => api.CurrentCastingActionId(),
             nameof(IMemApiAction.IsUnlocked) => api.IsUnlocked((uint)args![0]!),
             nameof(IMemApiAction.IsLevelEnough) => api.IsLevelEnough((uint)args![0]!),
-            nameof(IMemApiAction.IsReady) => api.IsReady((uint)args![0]!),
-            nameof(IMemApiAction.IsReadyOnTarget) => api.IsReadyOnTarget((uint)args![0]!, (ulong)args[1]!),
-            nameof(IMemApiAction.CanQueueGcd) => api.CanQueueGcd((uint)args![0]!, (float)args[1]!, (ulong)args[2]!),
+            nameof(IMemApiAction.IsReady) => !IsLiveBlocked((uint)args![0]!) && api.IsReady((uint)args[0]!),
+            nameof(IMemApiAction.IsReadyOnTarget) => !IsLiveBlocked((uint)args![0]!) && api.IsReadyOnTarget((uint)args[0]!, (ulong)args[1]!),
+            nameof(IMemApiAction.CanQueueGcd) => !IsLiveBlocked((uint)args![0]!) && api.CanQueueGcd((uint)args[0]!, (float)args[1]!, (ulong)args[2]!),
             nameof(IMemApiAction.IsActionOffCooldown) => api.IsActionOffCooldown((uint)args![0]!),
             nameof(IMemApiAction.IsResourceSufficient) => api.IsResourceSufficient((uint)args![0]!),
             nameof(IMemApiAction.GetGCDDurationMs) => api.GetGCDDurationMs(),
             nameof(IMemApiAction.GetRemainingGCDMs) => api.GetRemainingGCDMs(),
             "get_AnimationLock" => api.AnimationLock,
-            nameof(IMemApiAction.GetCooldownMs) => api.GetCooldownMs((uint)args![0]!),
+            nameof(IMemApiAction.GetCooldownMs) => IsLiveBlocked((uint)args![0]!) ? 800f : api.GetCooldownMs((uint)args[0]!),
             nameof(IMemApiAction.GetCastTimeMs) => api.GetCastTimeMs((uint)args![0]!),
             nameof(IMemApiAction.GetActionRange) => api.GetActionRange((uint)args![0]!),
-            nameof(IMemApiAction.CheckActionChange) => api.CheckActionChange((uint)args![0]!),
+            nameof(IMemApiAction.CheckActionChange) => ReadAdjustedId((uint)args![0]!),
             nameof(IMemApiAction.CheckActionRange) => api.CheckActionRange((uint)args![0]!, (ResolvedActionTarget)args[1]!),
             nameof(IMemApiAction.RecastGroup) => api.RecastGroup((uint)args![0]!),
             nameof(IMemApiAction.TryUseAction) => RecordUse((uint)args![0]!, (NativeActionKind)args[1]!, (ResolvedActionTarget)args[2]!),
@@ -227,7 +377,9 @@ public sealed class HotbarPressSequenceTests
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
 
-        using var rotationHandle = InstallTestGcdRotation(service, catalog, gcdKey);
+        var isGcdDeferred = false;
+        using var rotationHandle = InstallTestGcdRotation(service, catalog, gcdKey, job,
+            frame => isGcdDeferred = frame.IsGcdRetryDeferred(gcdKey, enemyId));
         var dispatcher = new RecordingDispatcher();
         var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), dispatcher, new RecordingInput
         {
@@ -235,6 +387,64 @@ public sealed class HotbarPressSequenceTests
                 PressedKeys: new HashSet<int>(), Control: false, Shift: false, Alt: false)
         }, new HotkeyCapture());
         var timeline = new TimelineInterpreter();
+
+        if (startsWithSampledReplacement)
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                world.Advance(20);
+                service.ProcessFrame(hotkeys, timeline, dispatcher);
+                Assert.Equal(firstObservedId, FrameQuery.Action(service.Snapshot.LastFrame, gcdKey)?.ResolvedId);
+                Assert.Equal(Contracts.ErrorCode.RequestNotAccepted, service.Snapshot.LastResult.ErrorCode);
+                Assert.False(isGcdDeferred);
+            }
+
+            world.Advance(16);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.True(isGcdDeferred);
+            Assert.Empty(requestKinds);
+            Assert.Empty(service.Snapshot.Attempts);
+            Assert.Empty(pulses);
+            Assert.Equal(0, world.ActionRequests);
+            world.Declare(original with { ReplacementMinLevel = 101 });
+            observedId = null;
+        }
+        else if (blockedDuringLiveValidation)
+        {
+            world.Advance(50);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Equal(Contracts.ErrorCode.ActionUnavailable, service.Snapshot.LastResult.ErrorCode);
+            Assert.Equal(1, hotbarIdReads);
+            observedId = firstObservedId;
+
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                world.Advance(20);
+                service.ProcessFrame(hotkeys, timeline, dispatcher);
+                Assert.Equal(Contracts.ErrorCode.RequestNotAccepted, service.Snapshot.LastResult.ErrorCode);
+            }
+
+            world.Advance(16);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Empty(requestKinds);
+            Assert.Empty(service.Snapshot.Attempts);
+            Assert.Empty(pulses);
+            Assert.Equal(4, hotbarIdReads);
+            liveBlocked = false;
+            observedId = null;
+            world.Advance(600);
+        }
+        else if (exact)
+        {
+            world.Advance(50);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Equal([NativeActionKind.ExactAction], requestKinds);
+            Assert.Empty(usedActions);
+            Assert.Empty(pulses);
+            Assert.Empty(service.Snapshot.Attempts);
+            Assert.Equal(0, hotbarIdReads);
+            observedId = null;
+        }
 
         // 1. 首次提交 GCD（立刻执行，进入 2500ms 复唱），触发一次热键栏按压动画。
         world.Advance(100);
@@ -268,14 +478,42 @@ public sealed class HotbarPressSequenceTests
         world.Advance(100);
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.Contains(service.Snapshot.Attempts, attempt => attempt.ActionKey == gcdKey && attempt.State == ActionAttemptState.Confirmed);
+        if (exact)
+        {
+            Assert.All(requestKinds, kind => Assert.Equal(NativeActionKind.ExactAction, kind));
+            Assert.Equal(blockedDuringLiveValidation ? 4 : 0, hotbarIdReads);
+        }
 
         ActionUseResult RecordUse(uint actionId, NativeActionKind kind, ResolvedActionTarget target)
         {
+            requestKinds.Add(kind);
+            if (exact)
+                Assert.Equal(usedActions.Count, pulses.Count);
+            if (!startsWithSampledReplacement && !blockedDuringLiveValidation && observedId is { } replacementId)
+            {
+                world.Declare(SimulatedActionSpec.Gcd(replacementId));
+                world.Declare(original with { ReplacementInto = replacementId });
+            }
             var result = api.TryUseAction(actionId, kind, target);
+            if (!startsWithSampledReplacement && !blockedDuringLiveValidation && observedId is { } lateReplacement)
+                world.Declare(original with { ReplacementInto = lateReplacement, ReplacementMinLevel = 101 });
             if (result.Succeeded)
                 usedActions.Add(actionId);
             return result;
         }
+
+        uint ReadAdjustedId(uint actionId)
+        {
+            if (actionId == gcdId)
+            {
+                hotbarIdReads++;
+                if (liveBlocked && observedId.HasValue)
+                    return observedId.Value;
+            }
+            return api.CheckActionChange(actionId);
+        }
+
+        bool IsLiveBlocked(uint actionId) => liveBlocked && actionId == gcdId;
 
         object? RecordPulse(uint actionId)
         {
@@ -382,12 +620,18 @@ public sealed class HotbarPressSequenceTests
     private static IDisposable InstallTestGcdRotation(
         CombatRoutineService service,
         ActionCatalog catalog,
-        ActionCatalogKey gcdKey)
+        ActionCatalogKey gcdKey,
+        JobId job,
+        Action<ICombatFrame> observeFrame)
     {
         var sessionKey = PackageSessionKey.Create("hotbar-test");
         var registry = new PackageInvocationRegistry();
         registry.RegisterSession(sessionKey, () => { });
-        ResolverCallback resolveGcd = (_, _) => ResolverResult.Execute(new ActionIntent(gcdKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test"));
+        ResolverCallback resolveGcd = (frame, _) =>
+        {
+            observeFrame(frame);
+            return ResolverResult.Execute(new ActionIntent(gcdKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test"));
+        };
         ResolverCallback resolveOgcd = (_, _) => ResolverResult.NoDecision;
         var frozen = AEAssist4.CombatRoutine.Contracts.Rotation.Create()
             .ActionCatalog(catalog)
@@ -398,7 +642,7 @@ public sealed class HotbarPressSequenceTests
             new RotationIdentity(new PackageId("hotbar.test.package"), new RotationId("hotbar.test.rotation")),
             "hotbar-test",
             "test",
-            [JobId.Bard],
+            [job],
             1,
             100,
             "Combat",

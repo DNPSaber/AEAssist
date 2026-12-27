@@ -421,9 +421,13 @@ public sealed class MovementArbiter
 
         var wantsFacing = micro.LockedFacingRad is { } faceRad && float.IsFinite(faceRad);
         var wantsHold = micro.HoldPosition || (micro.IsTurretMode && micro.HasActiveHazard && !micro.IsActive);
-        var wantsMicro = micro.IsActive || wantsFacing || wantsHold;
-        var holdAfterClearSec = micro.IsTurretMode ? DefaultTurretMicroHoldAfterClearSec : _microHoldAfterClearSec;
         var hasValidExternalFacing = externalFacing.IsActive && float.IsFinite(externalFacing.FacingRadians);
+        var hasCombatPositioning = combatPositioning.IsActive || combatPositioning.SuppressMacroFallback;
+        // 没有有效目的地时保守停步，不为一条地面约束续期避险锁。
+        var noRoute = micro.RequiresVerifiedPath && !hasCombatPositioning
+            && (!macro.IsActive || !IsFiniteVector3(macro.Destination3D));
+        var wantsMicro = micro.IsActive || wantsFacing || wantsHold || noRoute;
+        var holdAfterClearSec = micro.IsTurretMode ? DefaultTurretMicroHoldAfterClearSec : _microHoldAfterClearSec;
 
         // 2. Micro solver movement, hold-position, or facing lock preempts combat positioning and macro navigation on the same frame
         //    (all movement is executed locally via IMemApiMovement, so no handover wait is needed).
@@ -514,7 +518,7 @@ public sealed class MovementArbiter
         }
 
         // 4. In-combat positioning / engagement (strictly between MicroSolver and MacroNavex; uses isolated Navex controller).
-        if (combatPositioning.IsActive || combatPositioning.SuppressMacroFallback)
+        if (hasCombatPositioning)
         {
             if (_owner == MovementOwner.MacroNavex)
                 _macroController.NotifyArbitrationPreempted();
@@ -543,6 +547,7 @@ public sealed class MovementArbiter
             return DriveCombatPositioning(
                 playerPos3D,
                 in combatPositioning,
+                micro.RequiresVerifiedPath,
                 nowSec,
                 isCastingOutsideSlidecast || isChannelFreezeActive,
                 gcdRemainingMs,
@@ -575,6 +580,13 @@ public sealed class MovementArbiter
             if (macro.BypassNavmesh)
             {
                 ReleaseMacroTarget();
+                if (micro.RequiresVerifiedPath)
+                {
+                    // 不能在存疑地面直走。由流程继续计时，让自动坡道重算回 Navex，显式直走仍可超时退出。
+                    _movement.Stop();
+                    return Record(new MovementArbiterDecision(_owner, false, false, 0f), MovementLockReason.MacroDirect);
+                }
+
                 var withinDeadband = false;
                 var hasDirectDir = IsFiniteVector3(macro.DirectMoveDirection3D)
                     && macro.DirectMoveDirection3D.LengthSquared() > 1e-6f;
@@ -631,7 +643,9 @@ public sealed class MovementArbiter
                     RemainingHysteresisSec: 0f,
                     FacingApplied: directExtFaceApplied), MovementLockReason.MacroDirect);
             }
-            var step = _macroController.Follow(playerPos3D, macro.Destination3D, stopDistance, macro.ForceReplan, nowSec);
+            var step = micro.RequiresVerifiedPath
+                ? _macroController.FollowVerifiedWaypoints(playerPos3D, macro.Destination3D, stopDistance, macro.ForceReplan, nowSec)
+                : _macroController.Follow(playerPos3D, macro.Destination3D, stopDistance, macro.ForceReplan, nowSec);
 
             if (step.Status == MacroNavigationStatus.Arrived)
             {
@@ -644,7 +658,7 @@ public sealed class MovementArbiter
                     RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
             }
 
-            if (macro.DeflectDirection3D.LengthSquared() > 1e-6f
+            if (!micro.RequiresVerifiedPath && macro.DeflectDirection3D.LengthSquared() > 1e-6f
                 && step.Status is MacroNavigationStatus.Moving
                     or MacroNavigationStatus.Planning
                     or MacroNavigationStatus.DegradedStraightLine
@@ -656,19 +670,9 @@ public sealed class MovementArbiter
             }
             else if (step.Status == MacroNavigationStatus.Moving && step.NextWaypoint is { } nextWaypoint)
             {
-                if (!step.IsFinalWaypoint)
-                {
-                    _movement.MoveTowards(nextWaypoint, MacroNavexController.IntermediateWaypointMoveTowardsToleranceYalms);
-                }
-                else
-                {
-                    var finalTol = MacroNavexController.HorizontalDistance(nextWaypoint, macro.Destination3D) > 0.1f
-                        ? MathF.Min(stopDistance, MacroNavexController.FinalWaypointTightToleranceYalms)
-                        : stopDistance;
-                    _movement.MoveTowards(nextWaypoint, finalTol);
-                }
+                DriveWaypoint(nextWaypoint, step.IsFinalWaypoint, macro.Destination3D, stopDistance);
             }
-            else if (step.IsDegraded)
+            else if (step.IsDegraded && !micro.RequiresVerifiedPath)
             {
                 _movement.MoveTowards(macro.Destination3D, stopDistance);
             }
@@ -677,7 +681,7 @@ public sealed class MovementArbiter
                 _movement.Stop();
             }
 
-            if (macro.ShouldJump)
+            if (macro.ShouldJump && !micro.RequiresVerifiedPath)
                 _movement.TryJump();
 
             var localMoving = _movement.IsOverrideActive;
@@ -755,6 +759,7 @@ public sealed class MovementArbiter
     private MovementArbiterDecision DriveCombatPositioning(
         Vector3 playerPos3D,
         in CombatPositioningRequest request,
+        bool requiresVerifiedPath,
         float nowSec,
         bool isCastingOutsideSlidecast,
         float gcdRemainingMs,
@@ -765,7 +770,7 @@ public sealed class MovementArbiter
     {
         var hasValidExternalFacing = externalFacing.IsActive && float.IsFinite(externalFacing.FacingRadians);
 
-        if (request.RequireCastProtection)
+        if (request.RequireCastProtection || requiresVerifiedPath)
         {
             // 超距与视线受阻明确无法施法，豁免 StopFlush；其余场景若 GCD 归零后连续停步超过 150ms 仍未起读，自动破锁放行移动。
             var exemptFromStopFlush = string.Equals(request.Reason, "out_of_range", StringComparison.Ordinal)
@@ -802,9 +807,11 @@ public sealed class MovementArbiter
 
         ClearCastHoldFrame();
         var stopDistance = MacroNavexController.ClampTolerance(MathF.Max(_arrivalDeadbandYalms, request.ArrivalToleranceYalms));
-        if (request.PreferNavex)
+        if (request.PreferNavex || requiresVerifiedPath)
         {
-            var step = _combatNavexController.Follow(playerPos3D, request.Destination3D, stopDistance, forceReplan: false, nowSec);
+            var step = requiresVerifiedPath
+                ? _combatNavexController.FollowVerifiedWaypoints(playerPos3D, request.Destination3D, stopDistance, forceReplan: false, nowSec)
+                : _combatNavexController.Follow(playerPos3D, request.Destination3D, stopDistance, forceReplan: false, nowSec);
             if (step.Status == MacroNavigationStatus.Arrived)
             {
                 _movement.Stop();
@@ -825,19 +832,9 @@ public sealed class MovementArbiter
 
             if (step.Status == MacroNavigationStatus.Moving && step.NextWaypoint is { } nextWaypoint)
             {
-                if (!step.IsFinalWaypoint)
-                {
-                    _movement.MoveTowards(nextWaypoint, MacroNavexController.IntermediateWaypointMoveTowardsToleranceYalms);
-                }
-                else
-                {
-                    var finalTol = MacroNavexController.HorizontalDistance(nextWaypoint, request.Destination3D) > 0.1f
-                        ? MathF.Min(stopDistance, MacroNavexController.FinalWaypointTightToleranceYalms)
-                        : stopDistance;
-                    _movement.MoveTowards(nextWaypoint, finalTol);
-                }
+                DriveWaypoint(nextWaypoint, step.IsFinalWaypoint, request.Destination3D, stopDistance);
             }
-            else if (step.IsDegraded)
+            else if (step.IsDegraded && !requiresVerifiedPath)
             {
                 _movement.MoveTowards(request.Destination3D, stopDistance);
             }
@@ -1062,6 +1059,16 @@ public sealed class MovementArbiter
 
     private static bool IsFiniteVector3(Vector3 v) =>
         float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    private void DriveWaypoint(Vector3 waypoint, bool isFinalWaypoint, Vector3 destination, float stopDistance)
+    {
+        var tolerance = !isFinalWaypoint
+            ? MacroNavexController.IntermediateWaypointMoveTowardsToleranceYalms
+            : MacroNavexController.HorizontalDistance(waypoint, destination) > 0.1f
+                ? MathF.Min(stopDistance, MacroNavexController.FinalWaypointTightToleranceYalms)
+                : stopDistance;
+        _movement.MoveTowards(waypoint, tolerance);
+    }
 
     private float ResolveMicroDeadband(in MicroMovementRequest micro) =>
         micro.ArrivalToleranceYalms is { } customTol && float.IsFinite(customTol)

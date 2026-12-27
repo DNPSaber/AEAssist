@@ -36,7 +36,7 @@ internal static class MeleePositionalAdvisor
 
         if (FrameQuery.TryFindEntity(in frame, targetId, out var targetEntity)
             && (targetEntity.IsHostile == false || targetEntity.IsDead == true
-                || targetEntity.IsInvincible || targetEntity.IsOmnidirectional == true))
+                || targetEntity.IsInvincible || JobActionPositional.IsTargetOmnidirectional(in frame, in targetEntity)))
         {
             return None;
         }

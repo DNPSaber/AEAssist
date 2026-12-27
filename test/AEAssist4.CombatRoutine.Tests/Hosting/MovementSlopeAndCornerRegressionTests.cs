@@ -687,6 +687,121 @@ public sealed class MovementSlopeAndCornerRegressionTests
         Assert.True(expStuck.MoveRequest.BypassNavmesh);
     }
 
+    [Theory]
+    [InlineData(DutyFlowNavigationMode.Auto, true)]
+    [InlineData(DutyFlowNavigationMode.Auto, false)]
+    [InlineData(DutyFlowNavigationMode.DirectWalk, false)]
+    public void SlopeFloorHoldKeepsDutyWatchdogRunningWithoutUnverifiedMovement(
+        DutyFlowNavigationMode mode, bool hasVerifiedRoute)
+    {
+        var start = new Vector3(0f, 48f, 0f);
+        var goal = new Vector3(15f, 42f, 0f);
+        var bend = new Vector3(1f, 48f, 4f);
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 1314u,
+            DutyKey = "held_slope",
+            DisplayName = "Slope with floor hold",
+            MinLevel = 100,
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "slope",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = new DutyFlowVector3(goal.X, goal.Y, goal.Z),
+                    ToleranceYalms = 1.5f,
+                    NavigationMode = mode
+                }
+            ]
+        };
+        var engine = new DutyFlowEngine(new TestDutyFlowPort());
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, start, nowSec: 0f).IsValid);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = start });
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world)
+        {
+            IsAvailable = hasVerifiedRoute,
+            DeferPlanCompletion = true,
+            CustomPathPlanner = (_, destination) => [bend, destination]
+        };
+        var controller = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, controller);
+        var micro = MicroMovementRequest.None with { RequiresVerifiedPath = true };
+        var switchedToNavex = false;
+        var movedAlongRoute = false;
+        var aborted = false;
+        for (var frame = 1; frame <= 725; frame++)
+        {
+            var nowSec = frame * 0.25f;
+            var feedback = arbiter.GetMacroFeedback();
+            var blockKind = feedback.BlockKind switch
+            {
+                MovementMacroBlockKind.ExternalPreemption => MacroNavigationBlockKind.ExternalPreemption,
+                MovementMacroBlockKind.NavexPlanning => MacroNavigationBlockKind.NavexPlanning,
+                MovementMacroBlockKind.NavexFailed => MacroNavigationBlockKind.NavexFailed,
+                MovementMacroBlockKind.NavexPartialArrived => MacroNavigationBlockKind.NavexPartialArrived,
+                _ => MacroNavigationBlockKind.None
+            };
+            var step = engine.Tick(MakeFlowContext(start, nowSec) with
+            {
+                MacroBlockKind = blockKind,
+                IsMovementBlockedExternally = blockKind == MacroNavigationBlockKind.ExternalPreemption,
+                IsMacroNavArrivedShort = feedback.IsMacroArrivedShort,
+                MacroNavConsecutiveFailures = feedback.MacroConsecutiveFailures,
+                WasMacroMovingLastFrame = feedback.WasMacroDrivingMovement
+            });
+
+            if (step.ShouldAbortDuty)
+            {
+                Assert.Equal(DutyFlowFailureReason.StuckAbort, step.FailureReason);
+                Assert.InRange(nowSec, 180f, 180.75f);
+                aborted = true;
+                break;
+            }
+
+            var macro = ToMacroRequest(step.MoveRequest);
+            Assert.True(macro.IsActive);
+            if (frame == 1 || mode == DutyFlowNavigationMode.DirectWalk)
+                Assert.True(macro.BypassNavmesh);
+            if (!macro.BypassNavmesh && !switchedToNavex)
+            {
+                Assert.Equal(DutyFlowNavigationMode.Auto, mode);
+                Assert.InRange(nowSec, 7f, 7.5f);
+                Assert.True(step.StuckDecision.ShouldReplan);
+                switchedToNavex = true;
+            }
+
+            var completedPlan = hasVerifiedRoute && controller.ActivePlanId != 0;
+            if (completedPlan)
+            {
+                Assert.Equal(MovementMacroBlockKind.NavexPlanning, feedback.BlockKind);
+                Assert.True(navigation.CompletePendingPlan(controller.ActivePlanId));
+            }
+
+            var decision = arbiter.Update(start, in micro, in macro, nowSec);
+            Assert.Equal(0, movement.JumpCount);
+            if (completedPlan)
+            {
+                Assert.True(decision.LocalMovementActive);
+                Assert.Equal(bend, movement.DesiredDestination);
+                movedAlongRoute = true;
+                break;
+            }
+
+            Assert.False(decision.LocalMovementActive);
+            Assert.False(movement.IsOverrideActive);
+            if (macro.BypassNavmesh)
+                Assert.Equal(0, navigation.PlanCreateCount);
+        }
+
+        Assert.Equal(mode == DutyFlowNavigationMode.Auto, switchedToNavex);
+        Assert.Equal(hasVerifiedRoute, movedAlongRoute);
+        Assert.Equal(!hasVerifiedRoute, aborted);
+    }
+
     private static DutyFlowContext MakeFlowContext(Vector3 playerPos, float nowSec, bool sawBetweenAreas = false) => new()
     {
         NowSec = nowSec,

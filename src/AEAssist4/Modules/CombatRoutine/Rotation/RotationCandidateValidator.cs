@@ -174,12 +174,15 @@ internal static class RotationCandidateValidator
                 || !Enum.IsDefined(item.TargetCompatibility)
                 || item.Kind is not (ActionKind.Virtual or ActionKind.Potion) && item.CanonicalId == 0
                 || item.Kind == ActionKind.Virtual && item.CanonicalId != 0
-                || item.Kind is ActionKind.Item or ActionKind.Potion && item.RequiresReplacementResolution)
+                || item.Kind is ActionKind.Item or ActionKind.Potion && item.RequiresReplacementResolution
+                || item.RequiresExactActionId && (item.RequiresReplacementResolution
+                    || item.Kind != ActionKind.Gcd
+                    || item.TargetCompatibility != ActionTargetCompatibility.Hostile))
             // 同一个 CanonicalId 必须描述同一个实体。Potion 的 0 不是真实 id，多个待解析条目之间没有
             // "是不是同一个实体"可言，所以整组跳过，不能被并成一组互相牵连。
             || entries.Where(item => item.Kind != ActionKind.Virtual && item.CanonicalId != 0)
                 .GroupBy(item => item.CanonicalId)
-                .Any(group => group.Select(item => (item.Kind, item.TargetCompatibility, item.RequiresReplacementResolution)).Distinct().Count() != 1);
+                .Any(group => group.Select(item => (item.Kind, item.TargetCompatibility, item.RequiresReplacementResolution, item.RequiresExactActionId)).Distinct().Count() != 1);
     }
 
     private static bool HasInvalidOrDuplicate(IEnumerable<string> keys)

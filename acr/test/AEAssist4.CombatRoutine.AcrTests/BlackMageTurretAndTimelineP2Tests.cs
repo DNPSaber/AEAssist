@@ -658,8 +658,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
             false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null));
         harness.Statuses.Clear();
         harness.Statuses.AddRange(statuses);
-        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));

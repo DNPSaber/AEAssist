@@ -186,7 +186,10 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
 
         var inCombat = _aura?.IsInCombat() == true;
         var visibility = ResolveVisibility(layout, _configuration?.OverlayVisibility,
-            inCombat, _duty?.IsInDutyCondition() == true, _hudEditMode?.IsActive == true);
+            inCombat, _duty?.IsInDutyCondition() == true, _hudEditMode?.IsActive == true,
+            _configuration?.OverlayVisibility.HideDuringQuestEvent != false
+            && _hudEditMode?.IsActive != true
+            && _aura?.IsInQuestEventOrCutscene() == true);
         var hasVisibleHotkeysPane = visibility.Hotkeys && HasVisibleHotkeysPane();
         // 全局强调色跟着当前 ACR 布局里选的主色走：主窗口、设置窗口等其余界面读的是同一个。
         UiColors.SetAccent(OverlayItemHelper.ToVector4(layout.AccentColor));
@@ -529,14 +532,16 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         => layout.CapsuleVisible && layout.CapsuleCompact && layout.CapsuleCompactHidesOverlays;
 
     internal static (bool Controls, bool Hotkeys, bool Capsule, bool Standalone) ResolveVisibility(
-        OverlayLayout layout, OverlayVisibilitySettings? settings, bool inCombat, bool inDuty, bool hudEditing)
+        OverlayLayout layout, OverlayVisibilitySettings? settings, bool inCombat, bool inDuty, bool hudEditing,
+        bool inQuestEvent = false)
     {
         // Compact mode applies independently of temporary capsule visibility.
-        var expanded = !ShouldSuppressOverlays(layout);
+        var hide = !hudEditing && inQuestEvent && settings?.HideDuringQuestEvent != false;
+        var expanded = !hide && !ShouldSuppressOverlays(layout);
         return (
-            expanded && settings?.Controls.Allows(inCombat, inDuty, hudEditing) != false,
-            expanded && settings?.Hotkeys.Allows(inCombat, inDuty, hudEditing) != false,
-            layout.CapsuleVisible && settings?.Capsule.Allows(inCombat, inDuty, hudEditing) != false,
+            expanded && settings?.Controls.Allows(inCombat, inDuty, hudEditing, hide) != false,
+            expanded && settings?.Hotkeys.Allows(inCombat, inDuty, hudEditing, hide) != false,
+            !hide && layout.CapsuleVisible && settings?.Capsule.Allows(inCombat, inDuty, hudEditing, hide) != false,
             expanded);
     }
 

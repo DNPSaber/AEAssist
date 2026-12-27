@@ -244,6 +244,206 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         Assert.True(mockMovement.IsOverrideActive);
     }
 
+    [Theory]
+    [InlineData(true, true, 32f, 0f)]
+    [InlineData(true, false, 32f, 0f)]
+    [InlineData(false, false, 32f, 0f)]
+    [InlineData(true, true, 24.5f, 0f)]
+    [InlineData(true, true, 24.5f, 0.02f)]
+    public void NpcPullWithIdleFloorHoldRequiresAVerifiedEngagementPath(
+        bool navexAvailable, bool pathAvailable, float mobDistance, float mobAdvancePerFrame)
+    {
+        WriteFlow("""
+            { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 }, "clearRadiusYalms": 40 }
+            """);
+
+        var start = new Vector3(0f, 1f, 0f);
+        var firstWaypoint = new Vector3(3f, 1f, 2f);
+        var micro = new TestMicroSource
+        {
+            LatestMicroRequest = MicroMovementRequest.None with { RequiresVerifiedPath = true }
+        };
+        var macro = new TestMacroSource();
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config, services =>
+        {
+            services.AddSingleton<IMicroMovementSource>(micro);
+            services.AddSingleton<IMacroMovementSource>(macro);
+        });
+        config.DutyFlow.EnableNonBossCombatMovement = true;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        var positioning = provider.GetRequiredService<CombatPositioningController>();
+        var mechanics = provider.GetRequiredService<MechanicsCoordinator>();
+        var mockMovement = Assert.IsType<MockMemApiMovement>(provider.GetRequiredService<IMemApiMovement>());
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        Assert.NotNull(provider.GetRequiredService<Dalamud.Plugin.Services.ICondition>());
+        mockNav.IsAvailable = navexAvailable;
+        var shortEngagement = mobDistance < 25f;
+        mockNav.DeferPlanCompletion = shortEngagement;
+        mockNav.CustomPathPlanner = (from, to) => pathAvailable ? [from, firstWaypoint, to] : null;
+
+        world.SetHeader(Territory, 1);
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.BlackMage,
+            Role = JobRole.MagicDps,
+            Level = 100,
+            PositionYalms = start
+        });
+        world.SetCurrentTarget(null);
+        SetNpcAndMob(0);
+        world.SetEncounter(default(EncounterSnapshot) with
+        {
+            InCombat = false,
+            IsPvp = false,
+            DutyState = DutyState.InProgress,
+            IsDutyStarted = true
+        });
+
+        duty.StartCycle();
+        if (shortEngagement)
+        {
+            VerifyAsynchronousShortEngagement();
+            return;
+        }
+
+        for (var i = 0; i < 20; i++)
+        {
+            StepAll(provider, world, routine, duty, movement);
+            if (!pathAvailable)
+                Assert.False(mockMovement.IsOverrideActive);
+            else if (mockMovement.IsOverrideActive)
+                break;
+        }
+
+        Assert.False(world.IsInCombat);
+        Assert.True(duty.CurrentDutyContext.IsNonBossCombatHold);
+        Assert.False(duty.LatestMacroRequest.IsActive);
+        Assert.False(macro.LatestMacroRequest.IsActive);
+        Assert.True(positioning.LastPartyOrPlayerInCombat);
+        Assert.Equal(MovementOwner.CombatPositioning, arbiter.Owner);
+        if (!pathAvailable)
+        {
+            Assert.Equal(start, world.Player.PositionYalms);
+            return;
+        }
+
+        Assert.True(mockNav.PlanCreateCount > 0);
+        Assert.True(mockMovement.IsOverrideActive);
+        Assert.Equal(firstWaypoint, mockMovement.DesiredDestination);
+        world.Advance(50);
+        Assert.True(world.Player.PositionYalms.Z > start.Z);
+
+        // 射程内的战斗停步仍压过一条同时到达的旧宏导航意图。
+        // 坦克将敌人带进射程，不瞬移玩家（瞬移会优先触发转场锁）。
+        var nearbyMob = new SimEntity(MakeHostile(MobId, new Vector3(6f, 1f, 0f), inCombat: true, targetId: NpcTankId), "PulledMob");
+        world.SetParty([MakePartyTank(NpcTankId, new Vector3(8f, 1f, 0f), inCombat: true)]);
+        world.SetEntities([nearbyMob]);
+        macro.LatestMacroRequest = new MacroMovementRequest(true, new Vector3(50f, 1f, 0f));
+        StepAll(provider, world, routine, duty, movement);
+        Assert.False(positioning.LatestCombatPositioningRequest.IsActive);
+        Assert.True(positioning.LatestCombatPositioningRequest.SuppressMacroFallback);
+        Assert.Equal(MovementOwner.CombatPositioning, arbiter.Owner);
+        Assert.False(mockMovement.IsOverrideActive);
+
+        // 真实圆形危险由生产求解器输出，替换测试注入的纯地面标记后须立即抢占。
+        world.SetEncounter(world.Encounter with { InCombat = true });
+        var mockData = Assert.IsType<MockMemApiData>(provider.GetRequiredService<IMemApiData>());
+        mockData.SetActionGeometry(EnemyAoeActionId,
+            new ActionGeometryInfo(CastType: 2, EffectRange: 5, XAxisModifier: 0, Range: 40, TargetArea: true, OmenId: 1));
+        world.SetEntities([
+            nearbyMob,
+            new SimEntity(MakeHostile(205UL, world.Player.PositionYalms, inCombat: true) with
+            {
+                IsCasting = true,
+                CastActionId = EnemyAoeActionId,
+                CastRemainingMs = 1800
+            }, "AoeHazardCaster")
+        ]);
+        StepCombatFrame(provider, world, routine);
+        micro.LatestMicroRequest = mechanics.LatestMicroRequest;
+        Assert.True(micro.LatestMicroRequest.IsActive);
+        ((IFrameworkUpdate)duty).OnFrameworkUpdate();
+        ((IFrameworkUpdate)movement).OnFrameworkUpdate();
+        Assert.Equal(MovementOwner.MicroSolver, arbiter.Owner);
+        Assert.True(mockMovement.IsOverrideActive);
+
+        void SetNpcAndMob(int frame)
+        {
+            var z = frame * mobAdvancePerFrame;
+            world.SetParty([MakePartyTank(NpcTankId, new Vector3(mobDistance - 2f, 1f, z), inCombat: true)]);
+            world.SetEntities([
+                new SimEntity(MakeHostile(MobId, new Vector3(mobDistance, 1f, z), inCombat: true, targetId: NpcTankId), "PulledMob")
+            ]);
+        }
+
+        void VerifyAsynchronousShortEngagement()
+        {
+            var frame = 0;
+            var nav = arbiter.CombatNavexController;
+            while (nav.ActivePlanId == 0 && frame < 20)
+                Tick();
+
+            Assert.True(duty.CurrentDutyContext.IsNonBossCombatHold);
+            Assert.False(world.IsInCombat);
+            Assert.True(positioning.LatestCombatPositioningRequest.IsActive);
+            Assert.InRange(Vector3.Distance(start, positioning.LatestCombatPositioningRequest.Destination3D),
+                0.5f, CombatPositioningController.NavexEnterDistanceYalms);
+            Assert.NotEqual(0UL, nav.ActivePlanId);
+            for (var wait = 0; wait < 6; wait++)
+            {
+                Tick();
+                Assert.False(mockMovement.IsOverrideActive);
+                Assert.Equal(start, world.Player.PositionYalms);
+            }
+            Assert.False(mockMovement.IsOverrideActive);
+            Assert.Equal(1, mockNav.PlanCreateCount);
+            Assert.True(mockNav.CompletePendingPlan(nav.ActivePlanId));
+
+            Tick();
+            Assert.True(mockMovement.IsOverrideActive);
+            Assert.Equal(firstWaypoint, mockMovement.DesiredDestination);
+
+            var movingFrames = 0;
+            while (positioning.LatestCombatPositioningRequest.IsActive && movingFrames < 70)
+            {
+                var previous = world.Player.PositionYalms;
+                Tick();
+                Assert.True(Vector3.DistanceSquared(previous, world.Player.PositionYalms) > 0.0001f);
+                if (positioning.LatestCombatPositioningRequest.IsActive)
+                    Assert.True(mockMovement.IsOverrideActive);
+                movingFrames++;
+            }
+            Assert.True(movingFrames >= 5);
+            Assert.True(world.Player.PositionYalms.Z > start.Z);
+            Assert.False(positioning.LatestCombatPositioningRequest.IsActive);
+            Assert.True(positioning.LatestCombatPositioningRequest.SuppressMacroFallback);
+            Assert.False(mockMovement.IsOverrideActive);
+            Assert.Equal(1, mockNav.PlanCreateCount);
+
+            var stopped = world.Player.PositionYalms;
+            var targetAtStop = new Vector3(mobDistance, start.Y, (frame - 1) * mobAdvancePerFrame);
+            Assert.InRange(Vector3.Distance(stopped, targetAtStop), 0f, 18.2f);
+            Tick();
+            Tick();
+            Assert.Equal(stopped, world.Player.PositionYalms);
+
+            void Tick()
+            {
+                SetNpcAndMob(frame++);
+                StepAll(provider, world, routine, duty, movement);
+                Assert.Equal(0, mockMovement.JumpCount);
+            }
+        }
+    }
+
     [Fact]
     public void HostDutyFlowPortSetCombatActiveSuspendsAndRestoresTargetSelector()
     {
@@ -328,7 +528,18 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         _flowsDir.Dispose();
     }
 
-    private ServiceProvider BuildProvider(SimulatedCombatWorld world, out Configuration configuration)
+    private sealed class TestMicroSource : IMicroMovementSource
+    {
+        public MicroMovementRequest LatestMicroRequest { get; set; }
+    }
+
+    private sealed class TestMacroSource : IMacroMovementSource
+    {
+        public MacroMovementRequest LatestMacroRequest { get; set; }
+    }
+
+    private ServiceProvider BuildProvider(
+        SimulatedCombatWorld world, out Configuration configuration, Action<IServiceCollection>? configure = null)
     {
         var host = new MockDalamudHost(world);
         _hosts.Add(host);
@@ -339,6 +550,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         configuration.DutyFlow.CustomFlowsDirectory = _flowsDir.Path;
         services.AddSingleton(configuration);
+        configure?.Invoke(services);
         var provider = services.BuildServiceProvider();
         _providers.Add(provider);
         return provider;

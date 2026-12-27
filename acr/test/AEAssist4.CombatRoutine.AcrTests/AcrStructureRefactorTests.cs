@@ -1046,8 +1046,7 @@ public sealed class AcrStructureRefactorTests
         harness.Party.Clear();
         harness.Party.Add(Ally(PlayerId, job, role, 100_000, 100_000, Vector3.Zero));
         harness.Party.Add(Ally(2, JobId.Warrior, JobRole.Tank, 100_000, 100_000, new(2, 0, 0)));
-        harness.ConfigureActions(catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));

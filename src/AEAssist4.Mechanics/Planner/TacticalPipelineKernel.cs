@@ -229,6 +229,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         output.TimeUntilMandatoryMoveSec = res.TimeUntilMandatoryMoveSec;
         output.SlackToDeadlineSec = res.SlackToDeadlineSec;
         output.EarliestThreatSec = res.EarliestThreatSec;
+        output.ArenaReturnThreatSec = res.ArenaReturnThreatSec;
         output.PathLengthYalms = res.PathLengthYalms;
         output.EstimatedTravelSec = res.EstimatedTravelSec;
         output.UrgencyTier = res.UrgencyTier;
@@ -409,6 +410,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         output.TimeUntilMandatoryMoveSec = float.PositiveInfinity;
         output.SlackToDeadlineSec = float.PositiveInfinity;
         output.EarliestThreatSec = float.PositiveInfinity;
+        output.ArenaReturnThreatSec = null;
         output.UrgencyTier = GuideUrgencyTier.None;
         output.Urgency01 = 0f;
         output.TargetPointXZ = holdPos;

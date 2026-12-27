@@ -100,6 +100,7 @@ public sealed class StatusToDataIdCellRule
     public float ProximityRangeYalms { get; init; } = 12f;
     /// <summary>归属刑具的优先级加成。</summary>
     public int ProximityAddPriority { get; init; } = 1;
+    public bool AllowProximityAddWhileTargetLocked { get; init; }
     /// <summary>是否对配对处刑人/刑具/破狱态逐实体放行通用 StatusDamageGate。</summary>
     public bool BypassStatusDamageGateForMatched { get; init; } = true;
 }

@@ -852,6 +852,7 @@ public sealed class CombatScheduler
         paused |= hostState.ActionsSuppressed;
         if (!enabled || paused || _stopped || hostState.GcdCycle != _lastGcdCycle)
         {
+            _resolvers.GcdRejections.Reset();
             _lastGcdActionId = 0;
             _lastGcdCycle = hostState.GcdCycle;
         }
@@ -860,6 +861,7 @@ public sealed class CombatScheduler
         _submittedThisFrame = false;
         _diagnostics.NoteFrameStart();
         ObserveScope(in frame);
+        _resolvers.GcdRejections.ObserveFrame(in frame, hostState.GcdRemainingMs > 0);
         ObservePositionalTargetSpin(in frame);
         if (_mobilitySource is not null)
         {
@@ -2267,19 +2269,55 @@ public sealed class CombatScheduler
             if (rejection != ContractErrorCode.None)
                 return Fail(rejection, intent);
         }
+        var exactId = 0u;
+        var exactHost = host as IExactActionExecutionHost;
+        if (decision.Source == DecisionSource.Resolver && !intent.PrePull
+            && intent.Lane == ActionLane.Gcd && intent.Kind == ActionKind.Gcd
+            && rotation?.ActionCatalog.TryGetEntry(intent.ActionKey, out var exactEntry) == true
+            && exactEntry.RequiresExactActionId)
+        {
+            if (exactHost is null)
+                return Fail(ContractErrorCode.SourceUnavailable, intent);
+            if (exactEntry.CanonicalId == 0 || FrameQuery.Action(frame, intent.ActionKey)?.CanonicalId != exactEntry.CanonicalId)
+                return Fail(ContractErrorCode.ActionUnavailable, intent);
+            exactId = exactEntry.CanonicalId;
+        }
+        uint? observedId = exactId != 0 && frozen.ActualId != exactId ? frozen.ActualId : null;
         // 手动候选在同一调用栈内已实时验证，暂时不可用时选择器会继续看其他动作；
         // 自定义热键仍在提交阶段经 ValidateLive 复核（正常通过时不产生冗余诊断副作用）。
-        var liveError = decision.Source == DecisionSource.ManualAction
+        var liveError = decision.Source == DecisionSource.ManualAction || observedId.HasValue
             ? ContractErrorCode.None
             : host.ValidateLive(intent, frozen.ActualId, frozen.Target.Value);
-        if (liveError != ContractErrorCode.None)
+        if (liveError == ContractErrorCode.ActionUnavailable && exactId != 0
+            && _actions?.CheckActionChange(exactId) is { } liveId && liveId != exactId)
+            observedId = liveId;
+        if (liveError != ContractErrorCode.None && !observedId.HasValue)
             return Fail(liveError, intent);
         _submittedThisFrame = true;
-        if (!host.Request(intent, frozen.ActualId, frozen.Target.Value))
+        bool accepted;
+        if (observedId is { } changedId)
+        {
+            exactHost!.ReportExactActionIdChanged(intent, exactId, changedId, frozen.Target.Value);
+            accepted = false;
+        }
+        else
+        {
+            accepted = exactId != 0
+                ? exactHost!.RequestExactAction(intent, frozen.ActualId, frozen.Target.Value)
+                : host.Request(intent, frozen.ActualId, frozen.Target.Value);
+        }
+        if (!accepted)
+        {
+            // 记录常规 GCD 在本地提交被拒，或已确认技能 ID 错配。手动、计划和服务器回执均不参与。
+            if (decision.Source == DecisionSource.Resolver && intent.Lane == ActionLane.Gcd && !intent.PrePull
+                && targetObjectId is { } refusedTarget)
+                _resolvers.GcdRejections.Refused(in frame, intent.ActionKey, frozen.ActualId, refusedTarget);
             return Fail(ContractErrorCode.RequestNotAccepted, intent);
+        }
 
         if (intent.Lane == ActionLane.Gcd)
         {
+            _resolvers.GcdRejections.Reset();
             _settleAtMs = frame.Header.SampledAtMs;
             _settleRotation = rotation;
             _settleFrame = frame;
@@ -2571,6 +2609,7 @@ public sealed class CombatScheduler
         var jobChanged = _observedJob is { } job && currentJob is { } nextJob && job != nextJob;
         if (runtimeChanged || territoryChanged || jobChanged)
         {
+            _resolvers.GcdRejections.Reset();
             CancelPlan(runtimeChanged ? PlanCancellationReason.RuntimeSessionChanged : PlanCancellationReason.TerritoryChanged, frame.Header.SampledAtMs);
             BeginDetachedSettlement();
             _attempts.CancelSubmitted(_onAttemptTransition, _settleAtMs);

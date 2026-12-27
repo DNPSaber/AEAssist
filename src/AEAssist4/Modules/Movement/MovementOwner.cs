@@ -43,6 +43,9 @@ public readonly record struct MicroMovementRequest(
     float? ArrivalToleranceYalms = null,
     bool PreferFacingOverMove = false)
 {
+    /// <summary>脱战走廊脚下地面存疑。仅允许跟随已核验的寻路结果，本身不请求避险接管。</summary>
+    internal bool RequiresVerifiedPath { get; init; }
+
     /// <summary>Empty micro movement request.</summary>
     public static MicroMovementRequest None => default;
 

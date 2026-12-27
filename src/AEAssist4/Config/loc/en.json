@@ -275,7 +275,7 @@
   "target_selector.deep_dungeon_unengaged": "Allow unengaged enemies in deep dungeons",
   "target_selector.deep_dungeon_unengaged_hint": "Select the nearest unengaged enemy only when no eligible enemy is in combat. Enabling Proactive Attack as well may start combat automatically.",
   "target_selector.keep_current_target": "Keep current target while selected",
-  "target_selector.keep_current_target_hint": "Does not switch while any target is selected (including auto-selected ones); resumes once target is cleared.",
+  "target_selector.keep_current_target_hint": "Keeps manual and automatic targets until cleared. In the Meso Terminal, auto-targeting can still switch from your assigned headsman to the Hellmaker in your cell.",
   "target_selector.priority": "Fixed target priority",
   "target_selector.priority_hint": "Applies to ordinary duties only; duty-specific rules and attack markers take precedence. Switch via /ae target priority.",
   "target_selector.subtitle": "Automatically manages your hard target using scene strategies and built-in duty rules.",
@@ -931,7 +931,7 @@
   "target_selector.duty_rules.windurst_alexander.desc": "Skips targets with Perfect Defense and prioritizes unprotected Gordius Systems; resumes targeting once defense drops.",
   "target_selector.duty_rules.meso_terminal.name": "The Meso Terminal",
   "target_selector.duty_rules.meso_terminal.scope": "2nd Boss · Headsmen",
-  "target_selector.duty_rules.meso_terminal.desc": "Targets only your assigned headsman and prioritizes the Hellmaker in your cell; unlocks all headsmen after Fugitive from Justice.",
+  "target_selector.duty_rules.meso_terminal.desc": "Targets only your assigned headsman. Even with target lock on, it switches from that headsman to the Hellmaker in your cell. Fugitive from Justice unlocks all headsmen.",
   "target_selector.duty_rules.meso_terminal.detail_desc": "Before prisoner assignments apply, headsmen already marked as captors are skipped temporarily.",
   "target_selector.duty_rules.pilgrims_traverse.name": "Pilgrim's Traverse & Eminent Grief",
   "target_selector.duty_rules.pilgrims_traverse.scope": "Floors 91–100 / Trial / Quantum",
@@ -1819,5 +1819,6 @@
   "global_search.action.49078": "Step Forth",
   "global_search.action.49101": "Doomsday",
   "network_capture.enable": "Enable read-only packet diagnostics",
-  "network_capture.enable_hint": "Records read-only diagnostic info for incoming combat packets only. Contains no send hooks or packet writes. Disabled by default."
+  "network_capture.enable_hint": "Records read-only diagnostic info for incoming combat packets only. Contains no send hooks or packet writes. Disabled by default.",
+  "interface.visibility_hide_quest_event": "Hide overlays during quest dialogue/cutscenes"
 }

@@ -13,6 +13,9 @@ internal interface IDutyTargetRule
     /// <summary>识别允许脱离敌对标志与敌对列表参与筛选的副本机制目标。</summary>
     bool IsMechanicTarget(in CombatFrame frame, in EntitySnapshot candidate) => false;
 
+    /// <summary>Restrict a locked target switch to this mechanic DataId. Zero keeps the lock.</summary>
+    uint GetLockedTargetReplacementDataId(in CombatFrame frame) => 0u;
+
     /// <summary>返回当前机制要求唯一考虑的目标 ID。该目标暂时不可选时继续等待；null 表示常规选敌。</summary>
     ulong? GetExclusiveTarget(in CombatFrame frame) => null;
 

@@ -2851,10 +2851,12 @@ public sealed class DutyFlowEngine
             return false;
         }
 
+        // 宿主可能只在两次流程更新之间观察到切图。只有提交捷径后的切图才属于本次传送。
+        if (_recoveryShortcutSubmitted && (ctx.IsBetweenAreas || ctx.SawBetweenAreas))
+            _recoveryShortcutSawBetweenAreas = true;
+
         if (ctx.IsBetweenAreas || ctx.IsCutscene)
         {
-            if (ctx.IsBetweenAreas)
-                _recoveryShortcutSawBetweenAreas = true;
             if (!float.IsNegativeInfinity(_recoveryShortcutLastTickSec) && float.IsFinite(ctx.NowSec))
                 _recoveryShortcutStartSec += MathF.Max(0f, ctx.NowSec - _recoveryShortcutLastTickSec);
             _recoveryShortcutLastTickSec = ctx.NowSec;
@@ -2888,11 +2890,11 @@ public sealed class DutyFlowEngine
 
         _recoveryShortcutLastTickSec = ctx.NowSec;
 
-        // 水平/高度位移仅在提交实景捷径交互后才视为传送落地，避免走向 12..25y 远的捷径途中被误判为已传送而自我取消。
-        var displaced = _recoveryShortcutSawBetweenAreas
-            || (_recoveryShortcutSubmitted
-                && (Vector3.DistanceSquared(ctx.PlayerPosition, _recoveryShortcutStartPos) >= 12f * 12f
-                    || MathF.Abs(ctx.PlayerPosition.Y - _recoveryShortcutStartPos.Y) > CrossFloorDeltaYalms));
+        // 切图结束时坐标可能仍在入口。只用提交交互后的实际位移确认落地，避免按旧坐标重选入口节点。
+        var displacementSq = Vector3.DistanceSquared(ctx.PlayerPosition, _recoveryShortcutStartPos);
+        var displaced = _recoveryShortcutSubmitted && float.IsFinite(displacementSq)
+            && (displacementSq >= 12f * 12f
+                || MathF.Abs(ctx.PlayerPosition.Y - _recoveryShortcutStartPos.Y) > CrossFloorDeltaYalms);
         if (displaced)
         {
             ResetRecoveryShortcutState();
@@ -2912,6 +2914,15 @@ public sealed class DutyFlowEngine
             ReanchorAfterDeath(ctx.PlayerPosition, ctx.NowSec);
             result = default;
             return false;
+        }
+
+        // 等待落地期间沿用交互超时，不再靠近或重复点击旧场景中的捷径。
+        if (_recoveryShortcutSawBetweenAreas)
+        {
+            _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+            SetState(DutyFlowState.WaitingTransition);
+            result = BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+            return true;
         }
 
         if (ctx.IsYesNoOpen)

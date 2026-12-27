@@ -35,7 +35,7 @@ internal readonly record struct MeleePositionalHint(
             || JobRangeFacts.IsRanged(frame.Player.Role ?? JobRole.None)
             || camera is null
             || !TryTarget(in frame, out var target)
-            || target.IsOmnidirectional == true
+            || JobActionPositional.IsTargetOmnidirectional(in frame, in target)
             || target.PositionYalms is not { } center || target.HitboxRadiusYalms is not { } radius
             || target.FacingRadians is not { } facing || !float.IsFinite(facing)
             || frame.Player.PositionYalms is not { } player || !Geometry.IsFinite(player)

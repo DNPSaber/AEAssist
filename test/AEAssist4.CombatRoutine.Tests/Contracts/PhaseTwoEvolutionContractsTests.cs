@@ -11,6 +11,53 @@ namespace AEAssist4.CombatRoutine.Tests;
 /// </summary>
 public sealed class PhaseTwoEvolutionContractsTests
 {
+    [Theory]
+    [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Hostile, false, true)]
+    [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Hostile, true, false)]
+    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Hostile, false, false)]
+    [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Ground, false, false)]
+    public void ExactActionIdRequiresAHostileGcdWithoutReplacement(
+        ActionKind kind, ActionTargetCompatibility target, bool replacement, bool valid)
+    {
+        var entry = new ActionCatalogEntry(new("exact"), kind, 123, target, replacement);
+        Assert.False(entry.RequiresExactActionId);
+        ValidateCatalog([entry with { RequiresExactActionId = true }], valid);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AliasesOfTheSameActionMustAgreeOnExactId(bool exactAlias)
+    {
+        var entry = new ActionCatalogEntry(new("exact"), ActionKind.Gcd, 123, ActionTargetCompatibility.Hostile, false)
+        {
+            RequiresExactActionId = true,
+        };
+        ValidateCatalog([entry, entry with { Key = new("alias"), RequiresExactActionId = exactAlias }], exactAlias);
+    }
+
+    private static void ValidateCatalog(ActionCatalogEntry[] entries, bool valid)
+    {
+        var identity = new RotationIdentity(new PackageId("pkg"), new RotationId("rot"));
+        var metadata = new RotationMetadata(identity, "Test", "Author", [JobId.BlackMage], 1, 100, "Combat",
+            ActionCatalog: new ActionCatalog(entries));
+        var registry = new PackageInvocationRegistry();
+        var session = PackageSessionKey.Create("test");
+        var callbacks = new PackageCallbackMap { Resolvers = [], Commands = [], Plans = [] };
+        using var proxy = new PackageRotationProxy(registry, session, metadata, callbacks, new RotationFactStore([], new TimelineInterpreter()));
+        var loaded = new LoadedRotation("pkg", "pkg.dll", proxy, null!, identity, session);
+
+        if (valid)
+        {
+            RotationCandidateValidator.ValidateDeclaredActions([loaded]);
+            return;
+        }
+
+        var error = Assert.Throws<RotationCandidateValidator.CandidateException>(
+            () => RotationCandidateValidator.ValidateDeclaredActions([loaded]));
+        Assert.Equal(PackageResultReason.InvalidDefinition, error.Reason);
+    }
+
     [Fact]
     public void ApiDocumentToMarkdownAndToJsonAreDeterministicAcrossDeclarationOrders()
     {

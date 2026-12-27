@@ -209,6 +209,133 @@ public sealed class SprintSchedulingWiringTests
         Assert.Equal(SprintSchedulePriority.UptimeOptimization, casterReq.Priority);
     }
 
+    [Theory]
+    [InlineData(false, 0.759f, -312.5494f, 1.700592f)]
+    [InlineData(true, 62.79630f, -238.56763f, 2.538139f)]
+    public void ArenaReturn_MovesImmediatelyWithoutSpendingSprint(bool circle, float x, float z, float distance)
+    {
+        var arena = circle
+            ? ArenaBounds.CreateCircle(new Vector2(60f, -248f), 7.8f)
+            : ArenaBounds.CreateRect(new Vector2(0f, -331f), 17.5f, 17.5f);
+        var player = SolverPlayerState.Standing(new Vector2(x, z));
+        var goal = GoalSpec.None();
+        var result = new HybridAvoidanceSolver().Solve(new SolverWorkspace(), WalkableDomain.FromArena(arena),
+            ReadOnlySpan<HazardPrimitive>.Empty, goal, player, 10f, SolverConfig.CasterTurret);
+
+        Assert.True(result.NeedsMove);
+        Assert.True(result.MovePermittedNow);
+        Assert.Equal(0f, result.TimeUntilMandatoryMoveSec);
+        Assert.Equal(distance, result.RequiredMoveDistanceYalms, 0.001f);
+
+        var frame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in frame, in result, in goal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+        Assert.True(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in frame, in result, in goal, goalIsMandatory: false, sinkWantSprint: true,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out var scriptRequest));
+        Assert.Equal(SprintSchedulePriority.ContingencySafety, scriptRequest.Priority);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ArenaReturn_DispatchedPlanInterruptsCastingWithoutSprint(bool asyncEnabled)
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.AsyncSolverEnabled = asyncEnabled;
+        using var dispatcher = new MechanicsSolveDispatcher(config, new StopwatchComputeClock());
+        var arena = ArenaBounds.CreateCircle(new Vector2(60f, -248f), 7.8f);
+        var domain = WalkableDomain.FromArena(arena);
+        var player = SolverPlayerState.Standing(new Vector2(62.79630f, -238.56763f)) with
+        {
+            IsCasting = true,
+            RemainingCastSec = 1.8f
+        };
+        var goal = GoalSpec.None();
+        SolverResult Solve(float nowSec) => dispatcher.SolveFrame(
+            domain, arena, [], goal, player, nowSec, (long)(nowSec * 1000), Vector2.Zero, 0f, [],
+            playerInDangerHint: true, turretModeEnabled: true);
+
+        var result = Solve(10f);
+        if (asyncEnabled)
+        {
+            Assert.True(SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > 0, 5000));
+            result = Solve(10.05f);
+            Assert.Equal(MechanicsSolveMode.AsyncCommitted, dispatcher.LastSolveMode);
+        }
+        Assert.True(result.NeedsMove);
+        Assert.True(result.MustInterruptCast);
+        Assert.Equal(0f, result.TimeUntilMandatoryMoveSec);
+        Assert.True(dispatcher.LastSegmentCount > 0);
+        var frame = MakeCombatFrame(10_050L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in frame, in result, in goal, goalIsMandatory: false, sinkWantSprint: false,
+            dispatcher.LastSegments, nowSec: 10.05f, nowMs: 10_050L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+    }
+
+    [Theory]
+    [InlineData(false, 10f, true)]
+    [InlineData(false, 12f, false)]
+    [InlineData(true, 10.8f, true)]
+    [InlineData(true, 12f, false)]
+    public void ArenaReturn_UsesActualHazardOrSoakDeadline(bool soak, float deadline, bool shouldSprint)
+    {
+        var arena = ArenaBounds.CreateRect(new Vector2(0f, -331f), 17.5f, 17.5f);
+        var player = SolverPlayerState.Standing(new Vector2(0f, soak ? -308f : -312.5494f));
+        var goal = soak
+            ? GoalSpec.CreateSoakDisk(new Vector2(0f, -314.25f), 0.5f) with { DeadlineSec = deadline }
+            : GoalSpec.None();
+        ReadOnlySpan<HazardPrimitive> hazards = soak ? [] : [HazardPrimitive.CreateCircle(player.Position, 1f, deadline, 13f)];
+        var result = new HybridAvoidanceSolver().Solve(new SolverWorkspace(), WalkableDomain.FromArena(arena),
+            hazards, goal, player, 10f, SolverConfig.CasterTurret);
+
+        Assert.True(result.NeedsMove);
+        Assert.Equal(0f, result.TimeUntilMandatoryMoveSec);
+        var frame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
+        Assert.Equal(shouldSprint, MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in frame, in result, in goal, goalIsMandatory: soak, sinkWantSprint: false,
+            [], nowSec: 10f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out var request));
+        if (shouldSprint)
+            Assert.Equal(SprintSchedulePriority.MandatoryHard, request.Priority);
+    }
+
+    [Theory]
+    [InlineData(true, 0u, BossId, 0L, true)]
+    [InlineData(false, 3077u, BossId, 3000L, true)]
+    [InlineData(false, 3077u, 0UL, 0L, true)]
+    [InlineData(false, 3077u, PlayerId, 3000L, false)]
+    [InlineData(false, 3077u, 1002UL, 3000L, false)]
+    [InlineData(false, 3077u, BossId, -1L, false)]
+    [InlineData(false, 50u, BossId, 3000L, false)]
+    public void ArenaReturn_RespectsLearnedDeathwallAndPlayerBoundaryDamage(
+        bool learned, uint statusId, ulong source, long remainingMs, bool shouldSprint)
+    {
+        var arena = ArenaBounds.CreateRect(new Vector2(0f, -331f), 17.5f, 17.5f);
+        var domain = new WalkableDomain(arena, learnedDeathwall: learned ? arena : default);
+        var player = SolverPlayerState.Standing(new Vector2(0.759f, -312.5494f));
+        var goal = GoalSpec.None();
+        var result = new HybridAvoidanceSolver().Solve(new SolverWorkspace(), domain, [],
+            goal, player, 10f, SolverConfig.CasterTurret);
+        var frame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true) with
+        {
+            Party = new[] { new PartyMemberSnapshot { Slot = 2, ObjectId = 1002UL } },
+            Statuses = new[] { new StatusSnapshot(PlayerId, statusId, source, remainingMs, null) }
+        };
+
+        Assert.Equal(shouldSprint, MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in frame, in result, in goal, goalIsMandatory: false, sinkWantSprint: false,
+            [], nowSec: 10f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out var request));
+        if (shouldSprint)
+            Assert.Equal(SprintSchedulePriority.MandatoryHard, request.Priority);
+    }
+
     [Fact]
     public void TryBuildSprintScheduleRequest_DoesNotTriggerSurvivalSprintOnPlannedInstantZeroTtiOrInfiniteDeadline()
     {

@@ -898,6 +898,48 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         Assert.NotEqual(hashBefore, rig.Grid.TopologyHash);
     }
 
+    [Theory]
+    [InlineData(false, false, 1.75f, true)]
+    [InlineData(true, false, 1.75f, false)]
+    [InlineData(false, true, 1.75f, false)]
+    [InlineData(false, false, 1.51f, false)] // 角色仍高于脚下地面，不能用滞空高度重锚。
+    [InlineData(false, false, -5f, false)] // 低层地板不能填补当前层的洞。
+    public void DynamicFloorSampler_ReanchorsFromConfirmedGroundOnAnOutOfCombatRamp(
+        bool inCombat, bool bounded, float confirmedFloorY, bool expectReanchor)
+    {
+        using var rig = new TestRig();
+        var arena = bounded ? ArenaBounds.CreateCircle(Vector2.Zero, 18f) : ArenaBounds.CreateUnbounded();
+        const float upperFloorY = 1.75f;
+        var crest = new Vector3(4.25f, upperFloorY, 0f);
+        var crestXZ = new Vector2(crest.X, crest.Z);
+        var plateauY = upperFloorY;
+        // 从低处采样时，坡顶超出向上探测范围。玩家后来实际走上坡顶，脚下仍有连续地板。
+        rig.Collision.SetFloorEvaluator((xz, _) =>
+            (true, Math.Clamp(xz.X / 4f, 0f, 1f) * plateauY, Vector3.UnitY, 1UL));
+
+        for (var i = 0; i < 12 && rig.Grid.GetCellState(crestXZ) != DynamicFloorCellState.Blocked; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + i * 50L;
+            var low = BuildFrame(rig.Clock.ElapsedMs, Vector3.Zero, inCombat: false);
+            rig.Sampler.UpdateFrame(in low, in arena, Vector3.Zero, rig.Clock.ElapsedMs / 1000f,
+                "test_duty", "p1", false, false);
+        }
+
+        Assert.Equal(DynamicFloorCellState.Blocked, rig.Grid.GetCellState(crestXZ));
+        Assert.Equal(0f, rig.Grid.AnchorElevationY);
+        plateauY = confirmedFloorY;
+        rig.Collision.ResetStats();
+        rig.Clock.ElapsedMs += 250L;
+        var high = BuildFrame(rig.Clock.ElapsedMs, crest, inCombat);
+        rig.Sampler.UpdateFrame(in high, in arena, crest, rig.Clock.ElapsedMs / 1000f,
+            "test_duty", "p1", false, false);
+
+        Assert.Equal(expectReanchor ? upperFloorY : 0f, rig.Grid.AnchorElevationY, 3);
+        Assert.Equal(expectReanchor ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Blocked,
+            rig.Grid.GetCellState(crestXZ));
+        Assert.InRange(rig.Collision.RaycastCount, 0, DynamicFloorSampler.DefaultMaxRaysPerFrame);
+    }
+
     private sealed class MutableMicrosClock : MechanicsIComputeClock
     {
         public long ElapsedMicroseconds { get; set; } = 1_000_000L;

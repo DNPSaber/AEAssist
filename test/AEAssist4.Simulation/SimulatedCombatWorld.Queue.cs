@@ -186,16 +186,23 @@ public sealed partial class SimulatedCombatWorld
     private bool FireQueued()
     {
         var queued = _queuedAction;
+        uint? resolvedActionId = null;
         if (!_sourceLost
             && !IsPlayerActionLocked
-            && queued.Kind is not (NativeActionKind.Item or NativeActionKind.Potion)
-            && TryFindSpec(queued.ActionId, out var spec))
+            && queued.Kind is not (NativeActionKind.Item or NativeActionKind.Potion))
         {
-            var waitMs = UsableInMs(spec);
-            if (waitMs is > 0 and <= QueueWindowMs)
+            var resolved = ResolveActionId(queued.ActionId);
+            resolvedActionId = resolved;
+            // 精确动作发生替换时，直接走释放失败路径，避免按替代动作的时间门控顺延。
+            if ((queued.Kind != NativeActionKind.ExactAction || resolved == queued.ActionId)
+                && TryFindSpecResolved(resolved, out var spec))
             {
-                _queuedAction = queued with { FireAtMs = _clock.ElapsedMs + waitMs };
-                return false;
+                var waitMs = UsableInMs(spec);
+                if (waitMs is > 0 and <= QueueWindowMs)
+                {
+                    _queuedAction = queued with { FireAtMs = _clock.ElapsedMs + waitMs };
+                    return false;
+                }
             }
         }
 
@@ -205,7 +212,8 @@ public sealed partial class SimulatedCombatWorld
         LastQueuedFiredAtMs = _clock.ElapsedMs;
         var savedFailureActionId = LastFailureActionId;
         var savedFailureReason = LastFailureReason;
-        var result = TryUseActionCore(queued.ActionId, queued.Kind, queued.Target, allowQueue: false);
+        var result = TryUseActionCore(queued.ActionId, queued.Kind, queued.Target, allowQueue: false,
+            resolvedActionId: resolvedActionId);
         LastFailureActionId = savedFailureActionId;
         LastFailureReason = savedFailureReason;
         LastQueuedFireSucceeded = result.Succeeded;

@@ -1401,6 +1401,44 @@ public sealed class MeleePositionalCoDesignTests
     }
 
     [Fact]
+    public void Status3808_WithZeroRemainingMs_SuppressesMeleePositionalQueryAndTrueNorth()
+    {
+        var gauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null)
+        {
+            Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.None),
+        };
+        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0);
+        var rearPlan = MeleePositionalPlan.Create(
+            BossId,
+            2_500,
+            MeleePositionalPlanFlags.None,
+            [
+                new MeleePositionalStep(etaMs: 650, requiredSide: JobActionPositional.Rear, missedPotency: 50, flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.Committed),
+            ]);
+        var weaveNowFeedback = MakeFeedback(directive: TrueNorthDirectiveMode.WeaveNow, safeNow: PositionalSectorMask.Front, safeNext: PositionalSectorMask.Front);
+        var earlyWeaveFeedback = MakeFeedback(directive: TrueNorthDirectiveMode.EarlyWeaveNow, safeNow: PositionalSectorMask.Front, safeNext: PositionalSectorMask.Front);
+
+        var frame = BuildFrame(
+            JobId.Samurai, SamuraiActions.Catalog, gauge,
+            playerPos: new Vector3(0f, 0f, 2.5f),
+            statuses: [permanentStatus3808],
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            gcdRemainingMs: 650,
+            feedback: weaveNowFeedback);
+        Assert.True(TargetQuery.TryAttackTarget(frame, out var target, out _));
+        Assert.False(target.IsOmnidirectional == true);
+
+        Assert.False(MeleePositionalQuery.CanEvaluate(frame, JobActionPositional.TrueNorthStatusId, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluateForPlan(frame, out _, out _));
+        Assert.False(MeleePositionalQuery.CanWeaveTrueNorth(frame, in SamuraiActions.TrueNorth, in target));
+        Assert.False(MeleePositionalQuery.NeedsTrueNorth(frame, in target, JobActionPositional.Rear));
+        Assert.False(MeleePositionalQuery.ShouldWeaveTrueNorth(frame, in SamuraiActions.TrueNorth, in target, JobActionPositional.Rear, in weaveNowFeedback));
+        Assert.False(MeleePositionalQuery.ShouldWeaveTrueNorth(frame, in SamuraiActions.TrueNorth, in target, in rearPlan, in weaveNowFeedback));
+        Assert.False(MeleePositionalQuery.ShouldWeaveTrueNorth(frame, in SamuraiActions.TrueNorth, in target, in rearPlan, in earlyWeaveFeedback));
+    }
+
+    [Fact]
     public void DragoonManagesTrueNorthAndAgesEightStepTimersAndReaperModelsEnshroudAndSoulSlicePlan()
     {
         // 1. 龙骑士：声明 ManagesAutoTrueNorth()；贯通刺/长枪连击起点的 8 步计划按步衰减龙枪与樱花 DoT，

@@ -37,6 +37,7 @@ public sealed class DynamicFloorSampler
 
     private const float ArenaReanchorDeltaYalms = 1.0f;
     private const float ElevationProbeIntervalSec = 0.15f;
+    private const float FloorProbeUpYalms = 1.5f;
     private const float MidWaveConnectivityIntervalSec = 0.20f;
     private const float MapEffectResampleCooldownSec = 0.75f;
     private const int MapEffectRingCapacity = 16;
@@ -173,15 +174,29 @@ public sealed class DynamicFloorSampler
             Reset();
 
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+        var elevationDelta = playerPos3D.Y - _referenceY;
+        var crossedElevationThreshold = _hasReferenceY && MathF.Abs(elevationDelta) > ElevationResetDeltaYalms;
+        // 低处探测够不到坡顶时，先复核角色脚下的真实地板；不把旧网格的阻塞格直接改成可行走。
+        var verifyRampUnderfoot = _hasReferenceY && !crossedElevationThreshold
+            && elevationDelta > FloorProbeUpYalms && arena.IsUnbounded && !_anchoredToBoundedArena
+            && frame.Player is { InCombat: false, IsDead: false }
+            && frame.Encounter is not { InCombat: true } and not { IsBetweenAreas: true }
+            && _grid.GetCellState(playerXZ) == DynamicFloorCellState.Blocked;
+        var rampRaysIssued = 0;
 
         // 垂直高度突变超阈值时先节流探测脚下地面：滞空（击退/跳板/跳跃）期间不以空中 Y 重置网格，仅真实落地到新高度平面后重置。
-        if (_hasReferenceY && MathF.Abs(playerPos3D.Y - _referenceY) > ElevationResetDeltaYalms)
+        if (crossedElevationThreshold || verifyRampUnderfoot)
         {
             if (nowSec - _lastElevationProbeSec >= ElevationProbeIntervalSec || nowSec < _lastElevationProbeSec)
             {
                 _lastElevationProbeSec = nowSec;
-                if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var groundedHit, probeUpYalms: 1.5f, maxDropYalms: 2.0f)
-                    && MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms)
+                rampRaysIssued = verifyRampUnderfoot ? 1 : 0;
+                if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var groundedHit,
+                        probeUpYalms: verifyRampUnderfoot ? 0.05f : FloorProbeUpYalms,
+                        maxDropYalms: verifyRampUnderfoot ? 0.2f : ElevationResetDeltaYalms)
+                    && (verifyRampUnderfoot
+                        ? groundedHit.Point.Y - _referenceY > FloorProbeUpYalms
+                        : MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms))
                 {
                     Reset();
                     _hasReferenceY = true;
@@ -384,9 +399,10 @@ public sealed class DynamicFloorSampler
         if (startedNewWave)
             _waveInProgress = true;
 
-        // 稳态零开销：无待探测格与空气墙边时直接返回 0 射线（平移帧仍强制重算连通性）。
+        // 无待探测格与空气墙边时仅记录本帧可能发生的坡面复核（平移帧仍重算连通性）。
         if (_probeQueueCount == 0 && _barrierQueueCount == 0)
         {
+            _lastFrameStats = new DynamicFloorFrameStats(rampRaysIssued, 0, false, 0, 0);
             if (forceConnectivityRecompute)
             {
                 _grid.RecomputeConnectivity(playerXZ, arena.IsUnbounded);
@@ -396,7 +412,7 @@ public sealed class DynamicFloorSampler
             return;
         }
 
-        var raysIssued = 0;
+        var raysIssued = rampRaysIssued;
         var cellsUpdated = 0;
         var barriersUpdated = 0;
         var hadDataBeforeProbes = _grid.HasData;
@@ -414,7 +430,7 @@ public sealed class DynamicFloorSampler
             var prevState = _grid.GetCellState(gx, gz);
 
             raysIssued++;
-            var hasFloor = _collision.TryProbeFloor(cellCenter, _referenceY, out var hit);
+            var hasFloor = _collision.TryProbeFloor(cellCenter, _referenceY, out var hit, probeUpYalms: FloorProbeUpYalms);
             var nextState = hasFloor ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Blocked;
             var nextY = hasFloor ? hit.Point.Y : 0f;
 

@@ -170,7 +170,7 @@ public sealed class BmrWave1To4IntegrationTests
         var bounds = ArenaBoundsSpec.Circle(Vector2.Zero, 20f);
         var module = new StubEncounterModule(bounds);
         var comp = new MisdirectionComponent(module, statusId: 1422u, angularSpeedRadPerSec: 3.0f);
-        var player = new EncounterActor { EntityId = LocalPlayerId, IsPlayer = true, PositionYalms = Vector3.Zero };
+        var player = EncounterActor.FromPlayer(new PlayerSnapshot { ObjectId = LocalPlayerId });
         var world = MakeWorld(2f, player, [player], [player], bounds);
 
         comp.OnStatusGain(in player, new ActorStatusEvent { StatusId = MisdirectionComponent.SpinningStatusId, RemainingSec = 4f }, nowSec: 2f);

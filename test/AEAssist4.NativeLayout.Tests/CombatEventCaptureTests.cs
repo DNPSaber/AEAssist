@@ -419,7 +419,9 @@ public sealed unsafe class CombatEventCaptureTests
     [InlineData(109u, 0x800375A1u, 0x40000001u, 55u, CombatEventKind.DirectorUpdate, 0x40000001u, null, 55u)]
     [InlineData(407u, 0x10000123u, 0u, 0u, CombatEventKind.PlayActionTimeline, 0x0123u, null, 0u)]
     [InlineData(409u, 0x10000004u, 0u, 0u, CombatEventKind.EventObjectState, 4u, null, 0u)]
-    [InlineData(410u, 0x0003u, 0x0007u, 0u, CombatEventKind.EventObjectAnimation, 0x00030007u, null, 0u)]
+    [InlineData(413u, 0x0003u, 0x0007u, 0u, CombatEventKind.EventObjectAnimation, 0x00030007u, null, 0u)]
+    [InlineData(413u, 0x10004u, 0x20010u, 0u, CombatEventKind.EventObjectAnimation, 0x00040010u, null, 0u)]
+    [InlineData(413u, 0x0004u, 0x0020u, 0u, CombatEventKind.EventObjectAnimation, 0x00040020u, null, 0u)]
     public void TryDecodeActorControlMapsAllSupportedCategories(
         uint category,
         uint p1,
@@ -442,6 +444,7 @@ public sealed unsafe class CombatEventCaptureTests
     [Fact]
     public void DecodersHandleNpcYellTimelineSyncMapEffectAndMultiMapEffectAndSimulatorMocks()
     {
+        Assert.False(MemApiCombatEventCapture.TryDecodeActorControl(20, 410, 4, 0x20, 0, out _, out _, out _, out _));
         Assert.False(MemApiCombatEventCapture.TryDecodeActorControl(20, 9999, 1, 2, 3, out _, out _, out _, out _));
 
         // NpcYell: SourceID at +0 (ulong), Message at +0xC (ushort)
@@ -864,6 +867,8 @@ public sealed unsafe class CombatEventCaptureTests
         Assert.Equal(1, count);
         Assert.Equal(newTargetLoc, entitiesBuffer[0].CastLocation);
         Assert.Null(entitiesBuffer[0].CastRotation);
+        var current = entitiesBuffer[0] with { FacingRadians = -0.75f };
+        Assert.Equal(-0.75f, new AEAssist4.Mechanics.EncounterActor(in current).CastRotationRad);
         Assert.False(capture.TryGetLastCastLocation(20UL, 45304u, out _));
         Assert.False(capture.TryGetLastCastRotation(20UL, 45304u, out _));
     }

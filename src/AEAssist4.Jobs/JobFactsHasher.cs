@@ -149,6 +149,8 @@ public static class JobFactsHasher
                     $"cat:{entry.Key.Value}|{entry.Kind}|{entry.CanonicalId}|{entry.TargetCompatibility}|{entry.RequiresReplacementResolution}|{entry.StartsBurst}|{entry.IsOffensiveAoe}|{entry.AoeReplacementId}");
                 if (entry.DealsAreaDamage || entry.AreaDamageReplacementId != 0)
                     text.Append(CultureInfo.InvariantCulture, $"|{entry.DealsAreaDamage}|{entry.AreaDamageReplacementId}");
+                if (entry.RequiresExactActionId)
+                    text.Append("|exact-action-id");
                 text.Append('\n');
             }
         }

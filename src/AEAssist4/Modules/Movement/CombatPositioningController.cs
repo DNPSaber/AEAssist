@@ -388,7 +388,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
             return TryBuildNpcTankFallback(
                 in diag, player.ObjectId, playerPos, party, liveHostiles.Length > 0, localInCombat,
-                in dutyContext, activeHazards, nav.HasLineOfSight, nowSec, prefMargin);
+                in dutyContext, activeHazards, nav.HasLineOfSight, nowSec, prefMargin,
+                mechanicsContext.RequiresVerifiedPath, in navexFeedback);
         }
 
         var targetPos = target.PositionYalms!.Value;
@@ -507,7 +508,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
 
         // 6. 混合路由与 Navex 锚点锁定。
-        var preferNavex = _router.UpdatePreferNavexHysteresis(moveHorizontalDist, heightDelta, groundLosClear, feedbackLosBlocked, nowSec);
+        // 执行端只允许沿核验路点走时，近距离也要锁定目的地，避免每帧按侧移后的位置重算站位。
+        var preferNavex = mechanicsContext.RequiresVerifiedPath
+            || _router.UpdatePreferNavexHysteresis(moveHorizontalDist, heightDelta, groundLosClear, feedbackLosBlocked, nowSec);
         if (preferNavex)
         {
             if (losClear
@@ -532,7 +535,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         if (!_router.TryEnsureSafeDestination(
             activeHazards, playerPos, targetPos, combinedHitbox, target.ObjectId, plan.NavexAnchorPos,
             groundLosClear, feedbackLosBlocked, in dutyContext, in nav, nowSec, prefMargin, hardMargin,
-            ref desiredDest, ref preferNavex))
+            ref desiredDest, ref preferNavex, mechanicsContext.RequiresVerifiedPath))
         {
             _goalChannel?.Clear();
             return RecordInactive(in diag, suppressMacroHold, "HazardBlocked", reason, target.ObjectId, targetHitboxDist, desiredDest, preferNavex);
@@ -677,7 +680,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         ReadOnlySpan<HazardPrimitive> activeHazards,
         Func<Vector3, Vector3, bool>? hasLineOfSight,
         float nowSec,
-        float prefMargin)
+        float prefMargin,
+        bool requiresVerifiedPath,
+        in CombatPositioningNavexFeedback navexFeedback)
     {
         if (!dutyContext.IsNonBossCombatHold || (!hasAnyLiveHostile && !localInCombat))
         {
@@ -727,12 +732,13 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
 
         var losClear = hasLineOfSight is null || hasLineOfSight(playerPos, dest);
-        var preferNavex = _router.UpdatePreferNavexHysteresis(moveDist, MathF.Abs(dest.Y - playerPos.Y), losClear, false, nowSec);
+        var preferNavex = requiresVerifiedPath
+            || _router.UpdatePreferNavexHysteresis(moveDist, MathF.Abs(dest.Y - playerPos.Y), losClear, false, nowSec);
         if (preferNavex)
         {
             dest = _router.ResolveLockedNavexDestination(
                 playerPos, npcTankId, npcTankPos, dest, isLosBlocked: false,
-                CombatPositioningNavexFeedback.None, in dutyContext, activeHazards, nowSec, prefMargin);
+                in navexFeedback, in dutyContext, activeHazards, nowSec, prefMargin);
         }
         else
         {

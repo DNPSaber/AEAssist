@@ -70,7 +70,7 @@ public static class JobActionPositional
     public static bool IsTargetOmnidirectional<TFrame>(in TFrame frame, in EntitySnapshot target) where TFrame : ICombatFrame =>
         target.IsOmnidirectional == true
         || (target.ObjectId != 0UL
-            && FrameQuery.Status(in frame, target.ObjectId, OmnidirectionalStatusId) is { RemainingMs: null or > 0 });
+            && FrameQuery.HasStatus(in frame, target.ObjectId, OmnidirectionalStatusId));
 
     /// <summary>返回给定背/侧身位的对立身位（背↔侧）；其余输入返回 <see cref="None"/>。</summary>
     public static byte OppositePositionalSide(byte side) => side switch

@@ -49,6 +49,8 @@ public interface IMemApiAura
     /// ——骑乘时用动作**会下坐骑**。</para>
     /// </summary>
     bool IsPlayerOccupied();
+    /// <summary>是否处于任务对话或过场动画中（不含骑乘/游泳等占用状态）。</summary>
+    bool IsInQuestEventOrCutscene() => false;
     /// <summary>读取玩家当前的跳跃/读图/占用复合状态标志；来源不可用或未覆写时返回 <see cref="PlayerLocomotionFlags.None"/>。</summary>
     PlayerLocomotionFlags ReadLocomotionFlags() => PlayerLocomotionFlags.None;
     /// <summary>玩家当前是否持有会替换常规技能栏或阻断默认循环施法的变身/角色扮演状态。</summary>

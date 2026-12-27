@@ -34,7 +34,8 @@ internal static class InterfaceSearchItems
         const string overlay = "config.overlay_style_section";
         catalog.Add(Module, 1, "interface.tab_overlay", visibility, capsule, tank, overlay);
         catalog.Add(Module, 1, visibility, "interface.visibility_controls", "interface.visibility_hotkeys",
-            "interface.visibility_capsule", "interface.visibility_tank", "interface.visibility_radar");
+            "interface.visibility_capsule", "interface.visibility_tank", "interface.visibility_radar",
+            "interface.visibility_hide_quest_event");
         catalog.Add(Module, 1, capsule, "interface.capsule_visible", "interface.capsule_compact",
             "interface.capsule_compact_hide_overlays", "interface.capsule_activity_visible",
             "interface.capsule_scale", "interface.capsule_background_alpha");

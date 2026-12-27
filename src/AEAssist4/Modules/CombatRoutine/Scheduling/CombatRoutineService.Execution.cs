@@ -14,7 +14,7 @@ namespace AEAssist4.CombatRoutine;
 
 // CombatRoutineService 的动作执行分段：处理外部请求、命名命令、优先级请求，以及
 // IActionExecutionHost / IManualActionExecutionHost 的冻结、实时校验与动作提交。
-public sealed partial class CombatRoutineService
+public sealed partial class CombatRoutineService : IExactActionExecutionHost
 {
     private const string CustomHotkeyKeyPrefix = "host.custom-hotkey.";
     private const string HostUtilityKeyPrefix = "host.utility.";
@@ -22,6 +22,7 @@ public sealed partial class CombatRoutineService
     // 代码路径的动作意图统一包装成 forced 请求再进调度：策略由宿主封闭，作者不在回调返回值里覆盖。
     private const long CodePathRequestTtlMs = 3_000;
     private const int CodePathRequestPriority = 100;
+    private LogKeyPeriodicGate _nativeActionDiagnosticGate;
 
     internal static bool IsCustomHotkeyKey(ActionCatalogKey key) =>
         key.Value is not null && key.Value.StartsWith(CustomHotkeyKeyPrefix, StringComparison.Ordinal);
@@ -1219,18 +1220,38 @@ public sealed partial class CombatRoutineService
     }
 
     bool IActionExecutionHost.Request(ActionIntent intent, uint actualId, ResolvedActionTarget target)
+        => RequestAction(intent, actualId, target, exact: false);
+
+    bool IExactActionExecutionHost.RequestExactAction(ActionIntent intent, uint actualId, ResolvedActionTarget target)
+        => RequestAction(intent, actualId, target, exact: true);
+
+    void IExactActionExecutionHost.ReportExactActionIdChanged(ActionIntent intent, uint expectedId, uint observedId, ResolvedActionTarget target)
+    {
+        if (ActionUseResult.CheckExactActionId(NativeActionKind.ExactAction, expectedId, observedId) is { } result)
+            LogNativeActionResult(intent.ActionKey, expectedId, null, in target, result, _execution.LastHostState.NowMs);
+    }
+
+    private bool RequestAction(ActionIntent intent, uint actualId, ResolvedActionTarget target, bool exact)
     {
         var isAction = intent.Kind is Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd;
         var state = _execution.LastHostState;
         var trackQueue = isAction && intent.Lane == ActionLane.Gcd && target.Kind == ResolvedActionTargetKind.ObjectId
             && HotbarPressSequence.InQueueWindow(state.GcdRemainingMs);
         var before = trackQueue ? _actions.ReadActionQueue() : null;
-        var adjusted = isAction ? _actions.CheckActionChange(actualId) : 0u;
+        var adjusted = exact ? actualId : isAction ? _actions.CheckActionChange(actualId) : 0u;
         var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
-        if (isAction && simulateHotbarPress)
+        if (!exact && isAction && simulateHotbarPress)
             _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
 
-        var result = _actions.TryUseAction(actualId, intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion ? Framework.MemApi.NativeActionKind.Item : Framework.MemApi.NativeActionKind.Action, target);
+        var nativeKind = exact ? NativeActionKind.ExactAction
+            : intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion ? NativeActionKind.Item : NativeActionKind.Action;
+        var result = _actions.TryUseAction(actualId, nativeKind, target);
+        if (exact && result.Succeeded && simulateHotbarPress)
+            _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
+        if (!result.Succeeded || (isAction && (adjusted != actualId
+            || (result.NativeSubmittedActionId is { } nativeId && nativeId != actualId))))
+            LogNativeActionResult(intent.ActionKey, actualId, isAction && (!exact || result.Succeeded) ? adjusted : null,
+                in target, result, state.NowMs);
         if (result.Succeeded && intent.PrePull && actualId == AEAssist4.Jobs.RedMage.RedMageActions.Acceleration.CanonicalId)
             _actions.ScheduleOwnedStatusRemoval(
                 AEAssist4.Jobs.RedMage.RedMageJobFacts.AccelerationStatus,
@@ -1269,6 +1290,37 @@ public sealed partial class CombatRoutineService
         // 否则事后对不上"这一发是为什么出去的"。`LastFrame` 就是本帧 ACR 看过的那份帧。
         _probe.ObserveUse(intent, actualId, target, result, _execution.LastFrame, ProbeRotationSettings);
         return result.Succeeded;
+    }
+
+    private void LogNativeActionResult(ActionCatalogKey key, uint frozenId, uint? hotbarId,
+        in ResolvedActionTarget target, ActionUseResult result, long nowMs)
+    {
+        var nativeId = result.NativeSubmittedActionId;
+        var observedId = result.ObservedAdjustedActionId;
+        ulong? targetId = target.Kind == ResolvedActionTargetKind.ObjectId ? target.ObjectId : null;
+        var gateKey = HashCode.Combine(key, frozenId, hotbarId, nativeId, observedId, targetId, result.FailureKind, result.Succeeded);
+        if (!_nativeActionDiagnosticGate.ShouldLog(gateKey, nowMs, 2_000))
+            return;
+
+        var failure = result.FailureKind.ToString();
+        var observedText = observedId is { } observed ? $" observedId={observed}" : string.Empty;
+        CoreLogger.Warning($"ACR native action: key={key.Value} frozenId={frozenId} nativeId={nativeId?.ToString() ?? "unknown"} hotbarId={hotbarId?.ToString() ?? "unknown"} target={targetId?.ToString() ?? "none"} accepted={result.Succeeded} failure={failure}{observedText}");
+        if (!CombatLog.IsActive)
+            return;
+
+        CombatLog.Warning(
+            CombatLogCategory.Sched,
+            "sched.exec.native_action",
+            nameof(CombatRoutineService),
+            null,
+            CombatLog.Field("action", key.Value),
+            CombatLog.Field("frozenId", frozenId),
+            nativeId is { } submitted ? CombatLog.Field("nativeId", submitted) : CombatLog.FieldNull("nativeId"),
+            observedId is { } observedAdjusted ? CombatLog.Field("observedId", observedAdjusted) : CombatLog.FieldNull("observedId"),
+            hotbarId is { } hotbar ? CombatLog.Field("hotbarId", hotbar) : CombatLog.FieldNull("hotbarId"),
+            targetId is { } actor ? CombatLog.Field("targetId", actor) : CombatLog.FieldNull("targetId"),
+            CombatLog.Field("accepted", result.Succeeded),
+            CombatLog.Field("failure", failure));
     }
 
     private void TrackPendingQueuedGcd(ActionQueueRead? before, ActionQueueRead? after, uint actionId, ulong targetId,

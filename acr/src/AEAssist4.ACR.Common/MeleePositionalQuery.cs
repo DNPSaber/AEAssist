@@ -18,6 +18,12 @@ public static class MeleePositionalQuery
     /// <inheritdoc cref="JobActionPositional.DefaultTrueNorthMinDowntimeMs"/>
     public const long DefaultTrueNorthMinDowntimeMs = JobActionPositional.DefaultTrueNorthMinDowntimeMs;
 
+    /// <summary>判断目标是否为真全向单位（<c>BNpcBase.IsOmnidirectional</c> 或正持有状态 3808“免除方向要求”）。</summary>
+    private static bool IsTargetOmnidirectional(ICombatFrame frame, in EntitySnapshot target) =>
+        target.IsOmnidirectional == true
+        || (target.ObjectId != 0UL
+            && FrameQuery.HasStatus(in frame, target.ObjectId, JobActionPositional.OmnidirectionalStatusId));
+
     /// <summary>
     /// 校验当前帧是否满足身位预测前提：已进战、非 PvP、玩家存活、未持真北状态、
     /// 存在合法可攻击主目标且目标存活并具有身位方向（非全向单位）。
@@ -32,7 +38,7 @@ public static class MeleePositionalQuery
                 && StatusQuery.HasActiveStatus(frame, frame.Player.ObjectId, trueNorthStatusId))
             || !TargetQuery.TryAttackTarget(frame, out target, out _)
             || target.IsDead == true
-            || target.IsOmnidirectional == true)
+            || IsTargetOmnidirectional(frame, in target))
         {
             target = default;
             return false;
@@ -59,7 +65,7 @@ public static class MeleePositionalQuery
             || frame.Player.IsDead == true
             || !TargetQuery.TryAttackTarget(frame, out target, out _, maxRangeYalms)
             || target.IsDead == true
-            || target.IsOmnidirectional == true)
+            || IsTargetOmnidirectional(frame, in target))
         {
             target = default;
             return false;
@@ -476,6 +482,9 @@ public static class MeleePositionalQuery
     /// <inheritdoc cref="JobActionPositional.NeedsTrueNorth(in PlayerSnapshot, in EntitySnapshot, byte, in WorldHints, long)"/>
     public static bool NeedsTrueNorth(ICombatFrame frame, in EntitySnapshot target, byte requiredPositional)
     {
+        if (IsTargetOmnidirectional(frame, in target))
+            return false;
+
         var worldHints = frame.WorldHints;
         return JobActionPositional.NeedsTrueNorth(
             frame.Player,
@@ -507,7 +516,7 @@ public static class MeleePositionalQuery
             || frame.Encounter.IsPvp == true
             || frame.Player.IsDead == true
             || target.IsDead == true
-            || target.IsOmnidirectional == true)
+            || IsTargetOmnidirectional(frame, in target))
         {
             return false;
         }

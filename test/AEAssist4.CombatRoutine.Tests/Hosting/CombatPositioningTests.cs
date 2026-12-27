@@ -348,6 +348,62 @@ public sealed class CombatPositioningTests
     }
 
     [Fact]
+    public void NpcTankFollowLocksNearbyRouteOnlyWhileFloorRequiresVerification()
+    {
+        var controller = new CombatPositioningController();
+        var mechanics = new CombatPositioningMechanicsContext(true, false, false, false, false);
+        var original = Follow(Vector3.Zero, new Vector3(13f, 0f, 0f), 1.0f);
+        Assert.True(original.IsActive);
+        Assert.False(original.PreferNavex);
+        Assert.Equal("npc_tank_fallback", original.Reason);
+
+        mechanics = mechanics with { RequiresVerifiedPath = true };
+        var initial = Follow(Vector3.Zero, new Vector3(13f, 0f, 0f), 1.1f);
+        Assert.True(initial.PreferNavex);
+        var follow = Follow(new Vector3(2f, 0f, 1f), new Vector3(13f, 0f, 0.25f), 1.6f);
+        Assert.True(follow.PreferNavex);
+        Assert.Equal(initial.Destination3D, follow.Destination3D);
+        var shifted = Follow(new Vector3(2f, 0f, 1f), new Vector3(13f, 0f, 3f), 1.7f);
+        Assert.True(shifted.PreferNavex);
+        Assert.NotEqual(initial.Destination3D, shifted.Destination3D);
+
+        mechanics = mechanics with { RequiresVerifiedPath = false };
+        var cleared = Follow(new Vector3(4f, 0f, 1f), new Vector3(13f, 0f, 3f), 2f);
+        Assert.True(cleared.IsActive);
+        Assert.False(cleared.PreferNavex);
+
+        CombatPositioningRequest Follow(Vector3 player, Vector3 tank, float now)
+        {
+            var frame = MakeFrame(JobRole.MagicDps, player, inCombat: false, currentTargetId: 0,
+                party: [MakePartyMember(10UL, JobRole.Tank, tank, isNpc: true)],
+                entities: [MakeHostile(201UL, new Vector3(25f, 0f, 0f), inCombat: false, targetId: 0)]);
+            return controller.Evaluate(in frame, in DefaultTrashContext, default, default, null, now,
+                mechanicsContext: in mechanics);
+        }
+    }
+
+    [Fact]
+    public void VerifiedApproachRecomputesAReachedWaypointIfTheEnemyIsStillOutOfRange()
+    {
+        var controller = new CombatPositioningController();
+        var mechanics = new CombatPositioningMechanicsContext(true, false, false, false, false) { RequiresVerifiedPath = true };
+        var initial = MakeFrame(JobRole.MagicDps, Vector3.Zero, false, 201UL,
+            entities: [MakeHostile(201UL, new Vector3(24.5f, 0f, 0f))]);
+        var first = controller.Evaluate(in initial, in DefaultTrashContext, default, default, null, 1f,
+            mechanicsContext: in mechanics);
+        Assert.True(first.IsActive && first.PreferNavex);
+
+        // 锚点位移未达到平常重算阈值，但到达旧站位时目标仍在停步范围外。
+        var next = MakeFrame(JobRole.MagicDps, first.Destination3D, false, 201UL,
+            entities: [MakeHostile(201UL, new Vector3(26f, 0f, 0f))]);
+        var arrived = new CombatPositioningNavexFeedback(MacroNavigationStatus.Arrived, 0, first.Destination3D);
+        var second = controller.Evaluate(in next, in DefaultTrashContext, default, default, null, 2f,
+            navexFeedback: in arrived, mechanicsContext: in mechanics);
+        Assert.True(second.IsActive && second.PreferNavex);
+        Assert.True(second.Destination3D.X > first.Destination3D.X + first.ArrivalToleranceYalms);
+    }
+
+    [Fact]
     public void DirectApproachNeverWalksIntoActiveAoeHazardAndUsesNavexWhenLosBlocked()
     {
         var controller = new CombatPositioningController();

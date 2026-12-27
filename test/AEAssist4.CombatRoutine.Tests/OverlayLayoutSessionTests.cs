@@ -91,6 +91,131 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(["a"], pane.Hidden);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task EarlyOverlayEditRetainsSavedOrderVisibilityAndPanelPlacement(bool publish, bool preview)
+    {
+        using var directory = new TemporaryDirectory();
+        var saved = new OverlayLayout(OverlayLayoutLimits.SchemaVersion, new(Identity), 12,
+            [
+                new("pane.a", true, 100, 100, 3, 1, true, ["b", "a"], ["b"]),
+                new("pane.b", false, 512, 384, 3, 0.6, true, ["b"], []),
+            ], OverlayLayoutLimits.DefaultAccentColor(), false)
+        {
+            StandalonePanels = [new("debug", true, true, 610, 130, 0.7, true)],
+        };
+        var path = Path.Combine(directory.Path, RotationUiService.OverlayLayoutFile);
+        await using var store = new AtomicJsonStore<OverlayLayout>(path, 1, saved);
+        store.QueueSave(saved, saved.Revision, TestContext.Current.CancellationToken);
+        Assert.Equal(saved.Revision, (await store.DrainAsync()).LastSavedRevision);
+
+        using var service = new RotationUiService();
+        await using (var session = service.CreateSession(Identity, PackageSessionKey.Create("early-edit"),
+            directory.Path, Definition(), new HashSet<string>(),
+            standalonePanels: [new("debug", "title.debug", DefaultOpen: true, DefaultPoppedOut: false)]))
+        {
+            service.SetCurrent(session);
+            var edited = OverlayLayoutEdit.SetHubOpen(session.OverlayLayout, true);
+            edited = OverlayLayoutEdit.Update(edited, "pane.b", pane => pane with { Y = 275 });
+            edited = OverlayLayoutEdit.UpdateStandalonePanel(edited, "debug", panel => panel with { X = 755 });
+            Assert.True(preview ? RotationUiService.ApplyOverlayLayoutPreview(session, edited) : session.ApplyOverlayLayout(edited));
+            if (publish)
+                Check(await WaitForLayout(session, layout => layout.Revision > saved.Revision));
+        }
+
+        var loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(AtomicJsonRecoveryKind.Main, loaded.Recovery);
+        Assert.Equal(loaded.Revision, loaded.Payload.Revision);
+        Check(loaded.Payload);
+
+        static void Check(OverlayLayout layout)
+        {
+            Assert.True(layout.HubOpen);
+            Assert.Equal(["b", "a"], layout.Panes[0].Order.Take(2));
+            Assert.Equal(["b"], layout.Panes[0].Hidden);
+            Assert.False(layout.Panes[1].Visible);
+            Assert.Equal(512, layout.Panes[1].X);
+            Assert.Equal(275, layout.Panes[1].Y);
+            var panel = Assert.Single(layout.StandalonePanels);
+            Assert.True(panel.PoppedOut);
+            Assert.Equal(755, panel.X);
+            Assert.Equal(130, panel.Y);
+            Assert.Equal(13, layout.Revision);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(RotationUiService.OverlayLayoutFile, false)]
+    [InlineData(RotationUiService.HotkeysFile, false)]
+    [InlineData(RotationUiService.OverlayLayoutFile, true)]
+    [InlineData(RotationUiService.HotkeysFile, true)]
+    public async Task EarlyHubAndHotkeyEditsPreserveOrderedCustomKeysWhenFilesAreBusy(string? lockedFile, bool keepLocked)
+    {
+        using var directory = new TemporaryDirectory();
+        using var service = new RotationUiService();
+        IRotationUiSession Open() => service.CreateSession(Identity, PackageSessionKey.Create("ordered-keys"),
+            directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+
+        string first;
+        await using (var original = Open())
+        {
+            first = Assert.IsType<CustomHotkeyDefinition>(original.AddCustomHotkey(7557, "Peloton")).Key;
+            Assert.True(original.ApplyOverlayLayout(OverlayLayoutEdit.Update(original.OverlayLayout, "hotkeys",
+                pane => pane with { Order = [first, "burst", "fire"], Hidden = [first] })));
+        }
+
+        using var fileLock = lockedFile is null ? null :
+            File.Open(Path.Combine(directory.Path, lockedFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        string added;
+        await using (var session = Open())
+        {
+            Assert.True(session.ApplyOverlayLayout(OverlayLayoutEdit.SetHubOpen(session.OverlayLayout, true)));
+            added = Assert.IsType<CustomHotkeyDefinition>(session.AddCustomHotkey(3, "Sprint")).Key;
+            if (!keepLocked)
+                fileLock?.Dispose();
+        }
+        fileLock?.Dispose();
+
+        await using var restored = Open();
+        var result = await WaitForLayout(restored, layout => layout.Revision > 0);
+        var hotkeys = Assert.Single(result.Panes, pane => pane.PaneKey == "hotkeys");
+        Assert.Equal([first, "burst", "fire"], hotkeys.Order.Take(3));
+        Assert.Equal([first], hotkeys.Hidden);
+        Assert.Equal(!keepLocked, result.HubOpen);
+        if (!keepLocked || lockedFile != RotationUiService.HotkeysFile)
+            Assert.Equal(added, hotkeys.Order[^1]);
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(OverlayLayoutLimits.SchemaVersion, true)]
+    [InlineData(OverlayLayoutLimits.SchemaVersion, false)]
+    public async Task MissingLayoutEntriesDoNotDiscardValidPanesOrStandalonePanels(int version, bool missingPane)
+    {
+        using var directory = new TemporaryDirectory();
+        var pane = new OverlayPaneLayout("pane.b", true, 512, 225, 2, 0.6, true, ["b"], []);
+        var saved = new OverlayLayout(version, new(Identity), 8, missingPane ? [null!, pane] : [pane],
+            OverlayLayoutLimits.DefaultAccentColor(), false)
+        {
+            StandalonePanels = [null!, new("debug", true, true, 610, 130, 0.7, true)],
+        };
+        await using var store = new AtomicJsonStore<OverlayLayout>(
+            Path.Combine(directory.Path, RotationUiService.OverlayLayoutFile), 1, saved);
+        await store.SaveAsync(saved, saved.Revision, TestContext.Current.CancellationToken);
+        using var service = new RotationUiService();
+        await using var session = service.CreateSession(Identity, PackageSessionKey.Create("partial-layout"),
+            directory.Path, Definition(), new HashSet<string>(),
+            standalonePanels: [new("debug", "title.debug", DefaultOpen: true, DefaultPoppedOut: false)]);
+
+        var result = await WaitForLayout(session, layout => layout.Revision == saved.Revision);
+        Assert.Equal(512, result.Panes[1].X);
+        Assert.Equal(610, Assert.Single(result.StandalonePanels).X);
+    }
+
     [Fact]
     public async Task FrameworkToggleValuesAreSharedAcrossRotationOverlays()
     {
@@ -540,8 +665,155 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(OverlayLayoutLimits.DefaultOriginY, rawLoaded.Payload.Panes[0].Y);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task EditingBeforeFirstMigrationKeepsUnchangedSharedValues(bool publish, bool drag)
+    {
+        using var directory = new TemporaryDirectory();
+        await SeedLegacyFullOverlay(directory.Path, Identity,
+            "controls", 210, 120, 3, 0.55, false, false, ["a"],
+            "hotkeys", 210, 260, 6, 0.55, true, true, [],
+            [0.2, 0.7, 0.4], 54, 32, 14, false, false, true);
+        var config = new Configuration();
+        using var service = new RotationUiService(config);
+        IRotationUiSession Open() => service.CreateSession(Identity, PackageSessionKey.Create("migrating"),
+            directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+
+        await using (var editing = Open())
+        {
+            service.SetCurrent(editing);
+            var edited = OverlayLayoutEdit.SetHubOpen(editing.OverlayLayout, true);
+            if (drag)
+                edited = OverlayLayoutEdit.Update(edited, "controls", p => p with { X = 612 });
+            Assert.True(drag ? RotationUiService.ApplyOverlayLayoutPreview(editing, edited) : editing.ApplyOverlayLayout(edited));
+            if (publish)
+                Check(await WaitForLayout(editing, layout => layout.Revision == 2));
+            service.SetCurrent(null);
+        }
+
+        await using var reloaded = Open();
+        service.SetCurrent(reloaded);
+        Check(await WaitForLayout(reloaded, layout => layout.Revision == 2));
+        Assert.Equal(260, config.SharedOverlay?.Hotkeys?.Y);
+        Assert.Equal(54, config.OverlayStyle.IconSize);
+
+        void Check(OverlayLayout layout)
+        {
+            Assert.True(layout.HubOpen);
+            Assert.Equal(drag ? 612 : 210, layout.Panes[0].X);
+            Assert.Equal(120, layout.Panes[0].Y);
+            Assert.False(layout.Panes[0].Visible);
+            Assert.Equal(["a"], layout.Panes[0].Hidden);
+            Assert.Equal(260, layout.Panes[1].Y);
+            Assert.Equal(54, layout.IconSize);
+            Assert.True(layout.Clickthrough);
+        }
+    }
+
     [Fact]
-    public async Task SharedOverlayRespectsPreConfiguredHostStyleOnFirstMigration()
+    public async Task AnEarlyCapsuleEditSurvivesClosingBeforePaneMigration()
+    {
+        using var directory = new TemporaryDirectory();
+        await SeedLegacyLayout(directory.Path, Identity, 372, 61);
+        var config = new Configuration { StatusCapsule = new() { X = 505, Y = 70 } };
+        using var service = new RotationUiService(config);
+        IRotationUiSession Open() => service.CreateSession(Identity, PackageSessionKey.Create("capsule-first"),
+            directory.Path, Definition(), new HashSet<string>());
+
+        await using (var session = Open())
+        {
+            service.SetCurrent(session);
+            Assert.True(session.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsulePosition(session.OverlayLayout, 612, 80)));
+            Assert.Null(config.SharedOverlay);
+            service.SetCurrent(null);
+        }
+
+        await using var reopened = Open();
+        service.SetCurrent(reopened);
+        var layout = await WaitForLayout(reopened, l => l.Revision == 2);
+        Assert.Equal(612, layout.CapsuleX);
+        Assert.Equal(372, layout.Panes[0].X);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, true, false)]
+    public async Task EarlyEditsKeepTheOtherPaneUntilItMigrates(bool controlsMigrated, bool publish, bool preview, bool capsuleMigrated)
+    {
+        using var directory = new TemporaryDirectory();
+        await SeedLegacyFullOverlay(directory.Path, Identity,
+            "controls", 210, 120, 3, 0.55, false, false, ["a"],
+            "hotkeys", 210, 260, 6, 0.55, true, true, [],
+            [0.2, 0.7, 0.4], 54, 32, 14, false, false, true);
+        var shared = new SharedOverlayPaneSettings { X = 390, Y = 170 };
+        var config = new Configuration
+        {
+            StatusCapsule = capsuleMigrated ? new() : null,
+            SharedOverlay = new()
+            {
+                Controls = controlsMigrated ? shared : null,
+                Hotkeys = controlsMigrated ? null : shared,
+            },
+        };
+        using var service = new RotationUiService(config);
+        IRotationUiSession Open() => service.CreateSession(Identity, PackageSessionKey.Create("partial-migration"),
+            directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+
+        await using (var editing = Open())
+        {
+            service.SetCurrent(editing);
+            var key = controlsMigrated ? "controls" : "hotkeys";
+            var edit = OverlayLayoutEdit.Update(editing.OverlayLayout, key, pane => pane with { X = 612 });
+            Assert.True(preview ? RotationUiService.ApplyOverlayLayoutPreview(editing, edit) : editing.ApplyOverlayLayout(edit));
+            if (!capsuleMigrated)
+                Assert.Null(config.StatusCapsule);
+            if (publish)
+                await WaitForLayout(editing, layout => layout.Revision == 2);
+            service.SetCurrent(null);
+        }
+
+        await using var reopened = Open();
+        service.SetCurrent(reopened);
+        var layout = await WaitForLayout(reopened, l => l.Revision == 2);
+        Assert.Equal(612, layout.Panes[controlsMigrated ? 0 : 1].X);
+        Assert.Equal(controlsMigrated ? 260 : 120, layout.Panes[controlsMigrated ? 1 : 0].Y);
+    }
+
+    [Theory]
+    [InlineData(RotationUiService.HotkeysFile)]
+    [InlineData(RotationUiService.OverlayLayoutFile)]
+    public async Task ABriefReadLockDoesNotRequireEditingToRestoreTheLayout(string lockedFile)
+    {
+        using var directory = new TemporaryDirectory();
+        await SeedLegacyLayout(directory.Path, Identity, 220, 126);
+        using var service = new RotationUiService();
+        IRotationUiSession Open() => service.CreateSession(Identity, PackageSessionKey.Create("busy"),
+            directory.Path, DefinitionWithKeys("pane.a", "hotkeys"), new HashSet<string> { "command" });
+        await using (var original = Open())
+            Assert.True(original.SetHotkey("fire", true, new HotkeyChord(66, Shift: true)));
+
+        using var fileLock = File.Open(Path.Combine(directory.Path, lockedFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        await using var session = Open();
+        fileLock.Dispose();
+
+        var layout = await WaitForLayout(session, value => value.Revision == 1);
+        Assert.Equal(220, layout.Panes[0].X);
+        Assert.Equal((true, new HotkeyChord(66, Shift: true)), session.ReadHotkey("fire"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharedOverlayRespectsPreConfiguredHostStyleOnFirstMigration(bool openHub)
     {
         using var directory = new TemporaryDirectory();
         await SeedLegacyFullOverlay(directory.Path, Identity,
@@ -567,7 +839,12 @@ public sealed class OverlayLayoutSessionTests
         using var service = new RotationUiService(config);
         await using var session = service.CreateSession(Identity, PackageSessionKey.Create("precfg"), directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
         service.SetCurrent(session);
-        var layout = await WaitForLayout(session, l => l.Revision == 1);
+        if (openHub)
+            Assert.True(session.ApplyOverlayLayout(OverlayLayoutEdit.SetHubOpen(session.OverlayLayout, true)));
+        var layout = await WaitForLayout(session, l => l.Revision == (openHub ? 2 : 1));
+        Assert.Equal(openHub, layout.HubOpen);
+        Assert.Equal(0.85, config.OverlayStyle.PaneAlpha, 3);
+        Assert.True(session.ApplyOverlayLayout(OverlayLayoutEdit.SetHubOpen(layout, !openHub)));
 
         // 宿主外观已非内置默认，迁移只迁主窗格位置与列数，不覆盖宿主外观。
         Assert.Equal(300f, layout.Panes[0].X);

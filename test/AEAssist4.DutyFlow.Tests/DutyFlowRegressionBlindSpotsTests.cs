@@ -350,6 +350,123 @@ public sealed class DutyFlowRegressionBlindSpotsTests
         Assert.True(abortDecision.ShouldAbortDuty);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void RecoveryShortcut_WaitsForTheLandingBeforeSelectingANode(bool betweenAreasTick, bool actorStillVisible)
+    {
+        var (engine, port, shortcut) = SubmitRecoveryShortcut();
+        var entrance = shortcut.Position;
+        if (betweenAreasTick)
+            engine.Tick(MakeContext(2.1f, entrance) with { IsBetweenAreas = true });
+
+        // 宿主可能只记录到两次流程更新之间的切图，也可能先恢复入口坐标再收到实际落点。
+        for (var frame = 0; frame < 4; frame++)
+        {
+            var t = 2.2f + frame;
+            var position = entrance + new Vector3(frame * 0.25f, 0f, 0f);
+            var waiting = engine.Tick(MakeContext(t, position,
+                nearbyActors: actorStillVisible ? new[] { shortcut } : Array.Empty<DutyFlowActor>())
+                with { SawBetweenAreas = !betweenAreasTick && frame == 0 });
+
+            Assert.Equal(DutyFlowState.WaitingTransition, waiting.State);
+            Assert.False(waiting.MoveRequest.IsActive);
+            Assert.True(engine.GetDebugSnapshot(position, t).RecoveringFromDeath);
+        }
+
+        var landing = new Vector3(-8f, 10f, 0f);
+        var next = engine.Tick(MakeContext(5.4f, landing));
+        Assert.False(engine.GetDebugSnapshot(landing, 5.4f).RecoveringFromDeath);
+        Assert.Equal("checkpoint", next.NodeId);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    [Fact]
+    public void RecoveryShortcut_WithoutDisplacementFallsBackAfterTimeout()
+    {
+        var (engine, port, shortcut) = SubmitRecoveryShortcut();
+        var entrance = shortcut.Position;
+        engine.Tick(MakeContext(2.1f, entrance) with { IsBetweenAreas = true });
+        var waiting = engine.Tick(MakeContext(3f, entrance, nearbyActors: new[] { shortcut }));
+        Assert.Equal(DutyFlowState.WaitingTransition, waiting.State);
+        var expired = engine.Tick(MakeContext(18f, entrance));
+        Assert.False(engine.GetDebugSnapshot(entrance, 18f).RecoveringFromDeath);
+        Assert.Equal("entrance", expired.NodeId);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    [Fact]
+    public void RecoveryShortcut_NonFiniteLandingDoesNotFinishRecovery()
+    {
+        var (engine, port, _) = SubmitRecoveryShortcut();
+        var invalid = new Vector3(float.PositiveInfinity, 10f, 0f);
+        var waiting = engine.Tick(MakeContext(2.1f, invalid) with { SawBetweenAreas = true });
+        Assert.Equal(DutyFlowState.WaitingTransition, waiting.State);
+        Assert.False(waiting.MoveRequest.IsActive);
+        var next = engine.Tick(MakeContext(2.2f, new Vector3(-8f, 10f, 0f)));
+        Assert.Equal("checkpoint", next.NodeId);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    [Fact]
+    public void RecoveryShortcut_RetriesWhenNoLoadingOrDisplacementWasObserved()
+    {
+        var (engine, port, shortcut) = SubmitRecoveryShortcut();
+        var retry = engine.Tick(MakeContext(5.2f, shortcut.Position, nearbyActors: new[] { shortcut }));
+        Assert.Equal(DutyFlowState.WaitingTransition, retry.State);
+        Assert.Equal(2, port.InteractedObjectIds.Count);
+        Assert.All(port.InteractedObjectIds, id => Assert.Equal(shortcut.GameObjectId, id));
+    }
+
+    [Fact]
+    public void RecoveryShortcut_ActualDisplacementAloneStillReanchors()
+    {
+        var (engine, port, _) = SubmitRecoveryShortcut();
+        var landing = new Vector3(-8f, 10f, 0f);
+        var next = engine.Tick(MakeContext(2.2f, landing));
+        Assert.Equal("checkpoint", next.NodeId);
+        Assert.False(engine.GetDebugSnapshot(landing, 2.2f).RecoveringFromDeath);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    private static (DutyFlowEngine Engine, FakeDutyFlowPort Port, DutyFlowActor Shortcut) SubmitRecoveryShortcut()
+    {
+        var port = new FakeDutyFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 1040u,
+            DutyKey = "recovery_landing",
+            Nodes =
+            [
+                new DutyFlowNode { Id = "entrance", Position = new DutyFlowVector3(0f, 100f, 0f) },
+                new DutyFlowNode
+                {
+                    Id = "transfer", Kind = DutyFlowNodeKind.Transition,
+                    Position = new DutyFlowVector3(20f, 100f, 0f),
+                    ExpectedDestination = new DutyFlowVector3(0f, 10f, 0f)
+                },
+                new DutyFlowNode { Id = "checkpoint", Position = new DutyFlowVector3(0f, 10f, 0f) },
+                new DutyFlowNode { Id = "fight", Position = new DutyFlowVector3(30f, 10f, 0f) }
+            ]
+        };
+        var fight = new Vector3(30f, 10f, 0f);
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, fight, nowSec: 0f).IsValid);
+        Assert.True(engine.JumpToNode(3, fight, 0.05f));
+        engine.Tick(MakeContext(0.2f, fight, inCombat: true));
+        engine.Tick(MakeContext(1f, fight, isDead: true));
+        var shortcut = new DutyFlowActor
+        {
+            GameObjectId = 901, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut,
+            Position = new Vector3(-6f, 100f, 0f), IsInteractable = true
+        };
+        var start = engine.Tick(MakeContext(2f, shortcut.Position, nearbyActors: new[] { shortcut }));
+        Assert.Equal(DutyFlowState.WaitingTransition, start.State);
+        Assert.Single(port.InteractedObjectIds);
+        return (engine, port, shortcut);
+    }
+
     [Fact]
     public void ExecuteRecoveryShortcutReanchorsAfterBusyCapInsteadOfExtendingForever()
     {

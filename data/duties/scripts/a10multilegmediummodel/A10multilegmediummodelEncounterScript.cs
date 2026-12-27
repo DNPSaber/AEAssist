@@ -103,7 +103,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public A12HobbesModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-805f, -270f), 20f))
         {
             RegisterComponents();
         }
@@ -111,7 +111,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A12Hobbes/A12Hobbes.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-805f, -270f), 20f));
             b.Oid(0x2C2Bu, 10, isBoss: true);
             b.SimpleAoe(18450u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18887u, HazardShape.Donut, 19f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -132,6 +132,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new Platforms(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 18453u, 8f));
             var wc_18440 = new WildChargeComponent(this, 18440u, 4f, lengthYalms: 60f, iconId: 0u);
             wc_18440.SetPlayerRole(0, WildChargePlayerRole.Target);
@@ -141,6 +142,35 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
             ActivatePersistentComponent(wc_18440);
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 18460u, iconId: 0u, tetherId: 84u, isTankBuster: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2010854u, dropActionId: 18443u));
+        }
+
+        private sealed class Platforms(EncounterModule module) : EncounterComponent(module)
+        {
+            private static readonly Vector2[] Centers = [new(-831f, -225f), new(-805f, -270f), new(-779f, -225f)];
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (world.Player.EntityId == 0)
+                    return;
+                var nearest = Centers[0];
+                for (var i = 1; i < Centers.Length; i++)
+                    if (Vector2.DistanceSquared(world.Player.PosXZ, Centers[i]) < Vector2.DistanceSquared(world.Player.PosXZ, nearest))
+                        nearest = Centers[i];
+                if (Module.CurrentBounds.CenterXZ != nearest)
+                    Module.SetArenaModifier(1, 10, ArenaModifierOp.ReplaceWithIsland, ArenaBoundsSpec.Circle(nearest, 20f));
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                for (byte i = 0; i < Centers.Length; i++)
+                    sink.SubmitPlatformIsland(new PlatformIslandSpec
+                    {
+                        IslandId = i,
+                        Bounds = ArenaBoundsSpec.Circle(Centers[i], 20f),
+                        ElevationY = world.Player.PositionYalms.Y,
+                        IsWalkableNow = true
+                    });
+            }
         }
     }
 

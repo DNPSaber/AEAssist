@@ -32,9 +32,9 @@ public static class BlackMageActions
     public static readonly ActionCatalogEntry BetweenTheLines = Ability("between-the-lines", 7419, self: true);
     public static readonly ActionCatalogEntry ThunderIV = Spell("thunder-iv", 7420, area: true);
     public static readonly ActionCatalogEntry Triplecast = Ability("triplecast", 7421, self: true);
-    public static readonly ActionCatalogEntry Foul = Spell("foul", 7422, area: true);
+    public static readonly ActionCatalogEntry Foul = Spell("foul", 7422, area: true) with { RequiresExactActionId = true };
     public static readonly ActionCatalogEntry Despair = Spell("despair", 16505);
-    public static readonly ActionCatalogEntry Xenoglossy = Spell("xenoglossy", 16507);
+    public static readonly ActionCatalogEntry Xenoglossy = Spell("xenoglossy", 16507) with { RequiresExactActionId = true };
     public static readonly ActionCatalogEntry HighFireII = Spell("high-fire-ii", 25794, area: true);
     public static readonly ActionCatalogEntry HighBlizzardII = Spell("high-blizzard-ii", 25795, area: true);
     public static readonly ActionCatalogEntry Amplifier = Ability("amplifier", 25796, self: true);

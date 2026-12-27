@@ -107,11 +107,13 @@ public sealed partial class Criticalengagement1346EncounterScript : MultiBossEnc
         float halfAngleRad,
         float startSec,
         float endSec,
-        uint id = 0u,
-        float dangerWeight = 1f) =>
+        uint id,
+        float dangerWeight = 1f,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.DonutSector,
             Certainty = HazardCertainty.DeterministicStatic,
             OriginXZ = originXZ,
@@ -230,11 +232,145 @@ public sealed partial class Criticalengagement1346EncounterScript : MultiBossEnc
         private void RegisterComponents()
         {
             // Source: Dawntrail/Foray/FATE/RagingThrall.cs
+            ActivatePersistentComponent(new FocusedTremorComponent(this));
+            ActivatePersistentComponent(new OctupleSwipeComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 47611u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48373u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 47606u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+        }
+
+        private sealed class FocusedTremorComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint Inner = 47607u, Middle = 47608u, Outer = 47609u;
+            private readonly TimedHazard[] _waves = new TimedHazard[6];
+            private int _count;
+
+            public override void Reset() => _count = 0;
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(Inner);
+                sink.RegisterOwnedActionId(Middle);
+                sink.RegisterOwnedActionId(Outer);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is not (Inner or Middle or Outer))
+                    return;
+                Remove(caster.EntityId, cast.ActionId);
+                if (_count == _waves.Length)
+                    return;
+                _waves[_count++] = new TimedHazard
+                {
+                    Id = cast.ActionId,
+                    OwnerId = caster.EntityId,
+                    OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    ActivationSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f + (cast.ActionId - Inner) * 2f
+                };
+                SortByActivation(_waves, _count);
+            }
+
+            private void Remove(ulong owner, uint id)
+            {
+                for (var i = 0; i < _count; ++i)
+                    if (_waves[i].Id == id && _waves[i].OwnerId == owner)
+                    {
+                        RemoveAt(_waves, ref _count, i);
+                        break;
+                    }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+                => Remove(caster.EntityId, cast.ActionId);
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+                => Remove(caster.EntityId, cast.ActionId);
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+                => Remove(caster.EntityId, cast.ActionId);
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                while (_count > 0 && _waves[0].ActivationSec + 0.5f < world.NowSec)
+                    RemoveFirst(_waves, ref _count);
+                for (var i = 0; i < _count; ++i)
+                {
+                    ref readonly var wave = ref _waves[i];
+                    var start = MathF.Max(world.NowSec, wave.ActivationSec - 0.35f);
+                    var end = MathF.Max(wave.ActivationSec, world.NowSec + 0.1f);
+                    var inner = (wave.Id - Inner) * 10f;
+                    var spec = wave.Id == Inner
+                        ? HazardSpec.Circle(wave.OriginXZ, 10f, start, end, ownerEntityId: wave.OwnerId, id: wave.Id, actionId: wave.Id)
+                        : HazardSpec.Donut(wave.OriginXZ, inner, inner + 10f, start, end, ownerEntityId: wave.OwnerId, id: wave.Id, actionId: wave.Id);
+                    if (wave.ActivationSec <= _waves[0].ActivationSec + 0.1f)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
+                }
+            }
+        }
+
+        private sealed class OctupleSwipeComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint Cast = 47600u, Telegraph = 47601u;
+            private readonly TimedHazard[] _swipes = new TimedHazard[8];
+            private int _count;
+
+            public override void Reset() => _count = 0;
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(Cast);
+                sink.RegisterOwnedActionId(Telegraph);
+                for (var id = 47602u; id <= 47605u; ++id)
+                    sink.RegisterOwnedActionId(id);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == Cast)
+                    Reset();
+                if (cast.ActionId != Telegraph || _count == _swipes.Length)
+                    return;
+                var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
+                _swipes[_count] = new TimedHazard
+                {
+                    Id = Telegraph + (uint)_count * 100u,
+                    OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    FacingRad = cast.RotationRad,
+                    ActivationSec = _count == 0 ? end + 8.3f : _swipes[_count - 1].ActivationSec + 2f
+                };
+                ++_count;
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is < 47602u or > 47605u || _count == 0)
+                    return;
+                RemoveFirst(_swipes, ref _count);
+                for (var i = 0; i < _count; ++i)
+                    _swipes[i].ActivationSec = nowSec + (i + 1) * 2f;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                while (_count > 0 && _swipes[0].ActivationSec + 0.5f < world.NowSec)
+                    RemoveFirst(_swipes, ref _count);
+                for (var i = 0; i < Math.Min(3, _count); ++i)
+                {
+                    ref readonly var swipe = ref _swipes[i];
+                    var start = MathF.Max(world.NowSec, swipe.ActivationSec - 0.35f);
+                    var end = MathF.Max(swipe.ActivationSec, world.NowSec + 0.1f);
+                    var spec = HazardSpec.Cone(swipe.OriginXZ, swipe.FacingRad, 40f, MathF.PI / 4f, start, end, id: swipe.Id, actionId: Telegraph);
+                    if (i == 0)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
+                }
+            }
         }
     }
 
@@ -418,12 +554,60 @@ public sealed partial class Criticalengagement1346EncounterScript : MultiBossEnc
         private void RegisterComponents()
         {
             // Source: Dawntrail/Foray/FATE/TerritorialDispute.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 49757u, HazardShape.Donut, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 49756u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new Blizzard(this, 49757u, 49767u, donut: true));
+            ActivatePersistentComponent(new Blizzard(this, 49756u, 49766u, donut: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 49761u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 49759u, HazardShape.Rect, 80f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 49765u, HazardShape.Cone, 50f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 49770u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+        }
+
+        // The helper hits about one second after the visual. Keep the cast location until that hit.
+        private sealed class Blizzard(EncounterModule module, uint visualId, uint hitId, bool donut) : EncounterComponent(module)
+        {
+            private const float HitTimeout = 1.2f;
+            private ulong _caster;
+            private Vector2 _center;
+            private float _castEnd;
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(visualId);
+                sink.RegisterOwnedActionId(hitId);
+            }
+
+            public override void Reset() => _castEnd = 0f;
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != visualId) return;
+                _caster = caster.EntityId;
+                _center = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (caster.EntityId == _caster && cast.ActionId == visualId) Reset();
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (_castEnd == 0f) return;
+                if (cast.ActionId == hitId && nowSec >= _castEnd) Reset();
+                else if (cast.ActionId == visualId && caster.EntityId == _caster && nowSec < _castEnd + HitTimeout)
+                    _castEnd = MathF.Max(_castEnd, nowSec);
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var end = _castEnd + HitTimeout;
+                if (_castEnd == 0f || world.NowSec > end) return;
+                var start = MathF.Max(world.NowSec, _castEnd - 0.35f);
+                sink.SubmitHazard(donut
+                    ? HazardSpec.Donut(_center, 10f, 40f, start, end, ownerEntityId: _caster, id: hitId, actionId: hitId)
+                    : HazardSpec.Circle(_center, 10f, start, end, ownerEntityId: _caster, id: hitId, actionId: hitId));
+            }
         }
     }
 

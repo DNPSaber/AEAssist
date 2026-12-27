@@ -1,4 +1,6 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -16,6 +18,70 @@ internal static partial class WorldHintsAndEdgeLogSystem
     /// <summary>评估瞬移/滑步落点地面可行性（Blink 放行物理实体地面以触达孤岛门控校验）。</summary>
     internal static bool IsLandingWalkable(in WalkableDomain domain, Vector2 point, float timeSec, bool isBlink) =>
         isBlink ? domain.ContainsLandingFloor(point, timeSec) : domain.ContainsConfirmedSlideLanding(point, timeSec);
+
+    // 击退逆像描述结算瞬间的起飞点限制，不是持续覆盖整条路径的地火。
+    // 已免疫的击退由 CombatObjectiveBuilder 过滤。StartSec 是生效时刻，EndSec 含展示余量。
+    internal static bool IsKnockbackLaunchSafe(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 from,
+        Vector2 to,
+        float nowSec,
+        float untilSec,
+        float margin,
+        bool isBlink = false,
+        float snapshotCushionSec = 0f)
+    {
+        var deadline = MathF.Min(untilSec, nowSec + DashSafetyProbeHorizonSec);
+        foreach (ref readonly var h in hazards)
+        {
+            if (h.Kind != HazardKind.KnockbackPreImage || h.DangerWeight <= 0f
+                || h.StartSec < nowSec || h.StartSec > deadline)
+                continue;
+
+            // 实际位移可能比估计更早到达。即使临近结算，也始终复核终点，避免危险位移重新放行。
+            if (!(h.SignedDistanceAt(to, h.StartSec) >= margin))
+                return false;
+            var early = PositionAtImpact(from, to, MathF.Max(0f, h.StartSec - nowSec - snapshotCushionSec), isBlink);
+            if (early == to)
+                continue;
+
+            // 瞬移只可能在起点或终点。滑行复用普通位移的采样间距和步数上限。
+            var steps = isBlink ? 1 : TransitSteps(Vector2.Distance(early, to));
+            for (var i = 0; i < steps; i++)
+            {
+                var point = Vector2.Lerp(early, to, i / (float)steps);
+                if (!(h.SignedDistanceAt(point, h.StartSec) >= margin))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static Vector2 PositionAtImpact(Vector2 from, Vector2 to, float lead, bool isBlink)
+    {
+        if (from == to)
+            return to;
+        if (isBlink)
+            return lead < DefaultBlinkTransitDurationSec ? from : to;
+        var transit = DashTransitSec(Vector2.Distance(from, to));
+        return lead >= transit ? to : Vector2.Lerp(from, to, lead / transit);
+    }
+
+    private static bool IsStationReturnBlink(JobId? jobId)
+    {
+        if (jobId is { } job)
+        {
+            foreach (ref readonly var ability in JobMobilityProfile.ForJob(job))
+                if (ability.TargetMode == MobilityTargetMode.AnchorReturn)
+                    return !ability.RequiresSegmentSafety;
+        }
+        return true;
+    }
+
+    private static float DashTransitSec(float distance) =>
+        Math.Clamp(distance / DefaultDashSpeedYps, DefaultBlinkTransitDurationSec, 0.65f);
+
+    private static int TransitSteps(float distance) => Math.Clamp((int)MathF.Ceiling(distance / 0.5f), 2, 64);
 
     /// <summary>
     /// 评估位移/瞬移线段安全性（修复 P1 #5）：
@@ -36,6 +102,10 @@ internal static partial class WorldHintsAndEdgeLogSystem
         bool allowStrictSurvivalProgress = false)
     {
         if (!IsLandingWalkable(in domain, endXZ, fromSec, isBlink) || !IsLandingWalkable(in domain, endXZ, landingToSec, isBlink))
+            return false;
+
+        if (!IsKnockbackLaunchSafe(hazards, startXZ, endXZ, fromSec, landingToSec, margin, isBlink, snapshotCushionSec)
+            || !IsKnockbackLaunchSafe(futureHazards, startXZ, endXZ, fromSec, landingToSec, margin, isBlink, snapshotCushionSec))
             return false;
 
         // 1. 落点在完整驻留窗 [fromSec, landingToSec] 内校验未来塌陷与危险覆盖。
@@ -64,7 +134,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
         var dist = Vector2.Distance(startXZ, endXZ);
         if (!float.IsFinite(dist))
             return false;
-        var transitDuration = Math.Clamp(dist / DefaultDashSpeedYps, DefaultBlinkTransitDurationSec, 0.65f);
+        var transitDuration = DashTransitSec(dist);
         var transitEndSec = MathF.Min(landingToSec, fromSec + transitDuration);
 
         if (domain.FloorGrid is { HasData: true } floorGrid && !floorGrid.IsSegmentClearOfWalls(startXZ, endXZ))
@@ -76,7 +146,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             return false;
         }
 
-        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.5f), 2, 64);
+        var steps = TransitSteps(dist);
         for (var i = 0; i <= steps; i++)
         {
             var t = i / (float)steps;

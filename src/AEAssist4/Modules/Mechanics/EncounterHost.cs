@@ -75,6 +75,7 @@ public sealed class EncounterHost : IDisposable
     private long _lastRuntimeSessionId;
     private string? _activeDutyKey;
     private EncounterScriptLoadResult? _activeScriptResult;
+    private HuntEncounterModule? _hunt;
     private EncounterModule? _lastActiveModule;
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
     private DutyWaymarksDocument? _activeWaymarks;
@@ -136,10 +137,10 @@ public sealed class EncounterHost : IDisposable
     public int LoadedDutyCount => _catalog.Count;
 
     /// <summary>Current active duty key (null if none).</summary>
-    public string? ActiveDutyKey => _activeDutyKey;
+    public string? ActiveDutyKey => _activeDutyKey ?? _hunt?.DutyKey;
 
-    /// <summary>Whether a compiled custom C# encounter script currently owns the active duty.</summary>
-    public bool HasActiveEncounterEngine => _activeScriptResult?.Script is not null;
+    /// <summary>Whether a duty script or hunt module is active.</summary>
+    public bool HasActiveEncounterEngine => _activeScriptResult?.Script is not null || _hunt is not null;
 
     /// <summary>Whether a compiled custom C# encounter script is currently active.</summary>
     public bool IsCustomScriptActive => _activeScriptResult?.Script is not null;
@@ -165,7 +166,7 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Returns a lightweight read-only diagnostic snapshot of the encounter host.</summary>
     public EncounterDebugInfo GetDebugInfo()
     {
-        var hasScript = _activeScriptResult?.Script is not null;
+        var hasScript = HasActiveEncounterEngine;
         var ecsScript = _activeScriptResult?.Script as IEcsEncounterScript;
         var state = (EncounterScriptState)Volatile.Read(ref _lastScriptState);
         if (Volatile.Read(ref _prewarmingTerritoryId) != 0u && !hasScript)
@@ -175,7 +176,7 @@ public sealed class EncounterHost : IDisposable
 
         return new EncounterDebugInfo(
             TerritoryId: _activeTerritoryId,
-            DutyKey: _activeDutyKey ?? string.Empty,
+            DutyKey: ActiveDutyKey ?? string.Empty,
             DutiesDirectory: _dutiesDirectory ?? string.Empty,
             CatalogLoaded: _catalogInitialized,
             LoadedDutyCount: _catalog.Count,
@@ -294,7 +295,19 @@ public sealed class EncounterHost : IDisposable
             SwitchDuty(territoryId);
         }
 
-        if (_activeScriptResult?.Script is not { } script)
+        var script = _activeScriptResult?.Script;
+        if (script is null && _activeDutyKey is null)
+        {
+            var hunt = HuntEncounterModule.Resolve(in frame, _hunt);
+            if (_hunt is not null && hunt is null)
+            {
+                _worldTracker.Reset();
+                _lastActiveModule = null;
+            }
+            _hunt = hunt;
+            script = hunt;
+        }
+        if (script is null)
         {
             if (_activeDefaultArenaSpec is { } defaultArena && defaultArena.Shape != ArenaShape.Unbounded)
                 sink.SetArenaBounds(in defaultArena);
@@ -376,6 +389,7 @@ public sealed class EncounterHost : IDisposable
     /// <summary>重置单局状态；<paramref name="preserveStage"/> 为 true 时保留多阶段副本已完成阶段与单模块状态机阶段，同时清空全部活跃组件与 ECS 瞬态危险以对齐时钟纪元。</summary>
     public void ResetRun(bool preserveStage)
     {
+        _hunt = null;
         _runState.ResetRun();
         _worldTracker.Reset();
         if (!preserveStage)
@@ -415,6 +429,7 @@ public sealed class EncounterHost : IDisposable
         _activeTerritoryId = 0u;
         _lastLoggedMissTerritoryId = 0u;
         _activeDutyKey = null;
+        _hunt = null;
         _activeStrategyId = string.Empty;
         _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
@@ -445,7 +460,7 @@ public sealed class EncounterHost : IDisposable
 
     private EncounterModule? GetActiveEncounterModule()
     {
-        var script = _activeScriptResult?.Script;
+        var script = _activeScriptResult?.Script ?? _hunt;
         if (script is MultiBossEncounterScript multi)
             return multi.ActiveBossModule ?? (script as EncounterModule);
         return script as EncounterModule;
@@ -691,6 +706,7 @@ public sealed class EncounterHost : IDisposable
 
     private void DisposeActiveScript()
     {
+        _hunt = null;
         EncounterScriptLoadResult? prev;
         lock (_scriptSwapLock)
         {

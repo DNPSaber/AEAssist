@@ -18,6 +18,12 @@ public static class BlueMageActionTable
         [
             // ── 基础与填充 GCD ───────────────────────────────────────────
             Spell(WaterCannon, 2000, 100, AttackRange, potency: 200),
+            Spell(FlyingFrenzy, 1000, 200, 20f, potency: 150) with
+            {
+                AoeRadiusYalms = 6f,
+                AoeSecondaryPotencyMultiplier = HalfSplash,
+                AnimationLockMs = 800f
+            },
             Spell(SonicBoom, 1000, 200, AttackRange, potency: 210),
             Spell(SharpenedKnife, 1000, 200, MeleeRange, potency: 220),
             Spell(GoblinPunch, 0, 200, MeleeRange, potency: 120),

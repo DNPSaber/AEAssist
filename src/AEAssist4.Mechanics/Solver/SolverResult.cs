@@ -166,6 +166,8 @@ public readonly struct SolverResult
     public float SlackToDeadlineSec { get; init; }
     /// <summary>最早威胁或强制目标的绝对死线时刻（秒；无威胁为正无穷）。</summary>
     public float EarliestThreatSec { get; init; }
+    /// <summary>Threat or goal deadline before an arena return forced immediate movement. Null for other moves.</summary>
+    public float? ArenaReturnThreatSec { get; init; }
     /// <summary>规划折线总路径长度（yalms）。</summary>
     public float PathLengthYalms { get; init; }
     /// <summary>预计按当前移速完成折线路径的耗时（秒）。</summary>

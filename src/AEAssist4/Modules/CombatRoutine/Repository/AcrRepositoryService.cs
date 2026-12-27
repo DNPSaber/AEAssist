@@ -505,32 +505,29 @@ public sealed class AcrRepositoryService : IDisposable
                 TimeProvider.System.GetUtcNow());
 
             // 覆盖目标目录前先卸载活跃 ACR 会话；有 dispatcher 时在框架线程单步完成「卸载→原子替换→重载」，避免与 Reload/ReloadAll 并发竞态。
-            if (_dispatcher is not null && _unloadOverride is null && _reloadOverride is null)
+            bool committed;
+            try
             {
-                var committed = await CommitAndReloadOnDispatcherAsync(acrRoot, package.FolderName, stagingDir, metadata, effectiveToken).ConfigureAwait(false);
-                if (!committed)
-                {
-                    SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
-                    return false;
-                }
+                committed = await CommitAndReloadAsync(acrRoot, package.FolderName, stagingDir, metadata, effectiveToken).ConfigureAwait(false);
             }
-            else
+            catch
             {
-                var unloaded = await UnloadBeforeCommitAsync(package.FolderName, effectiveToken).ConfigureAwait(false);
-                if (!unloaded)
+                // 提交或重载抛错时，磁盘上的包可能已经替换。
+                try
                 {
-                    SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
-                    return false;
+                    RefreshInstalledSnapshot();
                 }
+                catch (Exception refreshError)
+                {
+                    CoreLogger.Warning($"Failed to refresh installed ACR packages after updating '{package.FolderName}': {refreshError.Message}");
+                }
+                throw;
+            }
 
-                AcrPackageInstaller.CommitStagedFolder(acrRoot, package.FolderName, stagingDir, metadata);
-                if (!effectiveToken.IsCancellationRequested && !_disposed)
-                {
-                    if (_reloadOverride is not null)
-                        _reloadOverride(package.FolderName);
-                    else
-                        _dispatcher?.Post(() => _rotationManager.Reload(package.FolderName));
-                }
+            if (!committed)
+            {
+                SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
+                return false;
             }
 
             RefreshInstalledSnapshot();
@@ -539,11 +536,14 @@ public sealed class AcrRepositoryService : IDisposable
             CoreLogger.Info($"Installed external ACR package '{package.FolderName}' (version={package.Version ?? "-"}) from {source.Url}.");
             return true;
         }
-        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && _shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (effectiveToken.IsCancellationRequested)
         {
+            SetPackageOperation(folderName, AcrPackageOperationState.Idle, null);
+            if (callerToken.IsCancellationRequested)
+                throw;
             return false;
         }
-        catch (Exception ex) when (!effectiveToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             SetPackageOperation(folderName, AcrPackageOperationState.Failed, ex.Message);
             CoreLogger.Warning($"Failed to install external ACR '{package.FolderName}': {ex.Message}");
@@ -555,42 +555,29 @@ public sealed class AcrRepositoryService : IDisposable
         }
     }
 
-    private async Task<bool> CommitAndReloadOnDispatcherAsync(
+    private async Task<bool> CommitAndReloadAsync(
         string acrRoot,
         string folderName,
         string stagingDir,
         AcrInstalledMetadata metadata,
         CancellationToken cancellationToken)
     {
+        if (_dispatcher is null)
+            return CommitAndReload(acrRoot, folderName, stagingDir, metadata, cancellationToken);
+
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = cancellationToken.Register(
-            static state =>
-            {
-                var (source, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
-                source.TrySetCanceled(token);
-            },
-            (tcs, cancellationToken));
-
-        _dispatcher!.Post(() =>
+        using var registration = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
+        _dispatcher.Post(() =>
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                tcs.TrySetCanceled(cancellationToken);
-                return;
-            }
-
+            // 回调接管暂存目录后，由它负责释放安装锁。
+            registration.Unregister();
             try
             {
-                if (!_rotationManager.Unload(folderName))
-                {
-                    tcs.TrySetResult(false);
-                    return;
-                }
-
-                AcrPackageInstaller.CommitStagedFolder(acrRoot, folderName, stagingDir, metadata);
-                if (!cancellationToken.IsCancellationRequested && !_disposed)
-                    _rotationManager.Reload(folderName);
-                tcs.TrySetResult(true);
+                tcs.TrySetResult(CommitAndReload(acrRoot, folderName, stagingDir, metadata, cancellationToken));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                tcs.TrySetCanceled(cancellationToken);
             }
             catch (Exception ex)
             {
@@ -601,42 +588,50 @@ public sealed class AcrRepositoryService : IDisposable
         return await tcs.Task.ConfigureAwait(false);
     }
 
-    private async Task<bool> UnloadBeforeCommitAsync(string folderName, CancellationToken cancellationToken)
+    private bool CommitAndReload(
+        string acrRoot,
+        string folderName,
+        string stagingDir,
+        AcrInstalledMetadata metadata,
+        CancellationToken cancellationToken)
     {
-        if (_unloadOverride is not null)
-            return _unloadOverride(folderName);
+        cancellationToken.ThrowIfCancellationRequested();
+        var unloaded = _unloadOverride?.Invoke(folderName) ?? (_dispatcher is null || _rotationManager.Unload(folderName));
+        if (!unloaded)
+            return false;
 
-        if (_dispatcher is null)
-            return true;
-
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = cancellationToken.Register(
-            static state =>
-            {
-                var (source, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
-                source.TrySetCanceled(token);
-            },
-            (tcs, cancellationToken));
-
-        _dispatcher.Post(() =>
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                tcs.TrySetCanceled(cancellationToken);
-                return;
-            }
-
+            cancellationToken.ThrowIfCancellationRequested();
+            AcrPackageInstaller.CommitStagedFolder(acrRoot, folderName, stagingDir, metadata);
+        }
+        catch
+        {
             try
             {
-                tcs.TrySetResult(_rotationManager.Unload(folderName));
+                if (File.Exists(Path.Combine(acrRoot, folderName, folderName + ".dll")) || _rotationManager.HasBundledPackage(folderName))
+                    ReloadPackage(folderName);
             }
             catch (Exception ex)
             {
-                tcs.TrySetException(ex);
+                CoreLogger.Warning($"Failed to restore external ACR '{folderName}': {ex.Message}");
             }
-        });
+            throw;
+        }
 
-        return await tcs.Task.ConfigureAwait(false);
+        ReloadPackage(folderName);
+        return true;
+    }
+
+    private void ReloadPackage(string folderName)
+    {
+        if (_disposed)
+            return;
+
+        if (_reloadOverride is not null)
+            _reloadOverride(folderName);
+        else if (_dispatcher is not null)
+            _rotationManager.Reload(folderName);
     }
 
     public void Dispose()

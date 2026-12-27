@@ -54,6 +54,13 @@ public static class UiSelect
     /// <summary>下拉选择框封装（由 <c>ImRaii.Combo</c> 保证配对 <c>EndCombo</c>）。</summary>
     public static void Combo(string label, string preview, Action drawOptions, ImGuiComboFlags flags = ImGuiComboFlags.None)
     {
+        // Combo popups inherit the card's vertical padding. Selectables extend into half the row spacing.
+        var style = ImGui.GetStyle();
+        var padding = style.WindowPadding;
+        var minimumY = MathF.Ceiling(style.ItemSpacing.Y * 0.5f) + style.PopupBorderSize;
+        using var inset = padding.Y < minimumY
+            ? ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, padding with { Y = MathF.Max(style.FramePadding.X, minimumY) })
+            : default;
         using var combo = ImRaii.Combo(label, preview, flags);
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordLastItem(UiWidgetRole.Combo, label, isChecked: (bool)combo, valueText: preview);

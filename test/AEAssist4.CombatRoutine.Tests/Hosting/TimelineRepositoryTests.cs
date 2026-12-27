@@ -374,6 +374,193 @@ public sealed class TimelineRepositoryTests
     }
 
     [Fact]
+    public void PruneOnlyCleansExpiredInstallerFoldersWithRecoverableContents()
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        var old = DateTime.UtcNow.AddHours(-3);
+        string MakeOld(string name)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+            File.WriteAllText(Path.Combine(directory, "entry"), name);
+            Directory.SetLastWriteTimeUtc(directory, old);
+            return directory;
+        }
+
+        var kept = new[]
+        {
+            MakeOld(".git"),
+            MakeOld(".vscode"),
+            MakeOld(".staging-copy"),
+            MakeOld(".my.repo.bak.manual"),
+            MakeOld(".my.repo.bak.123456"),
+            MakeOld($".my.repo.bak.20231201-101010.1234567-{Guid.NewGuid():N}-notes"),
+            MakeOld($".my.repo.bak.20231301-101010.1234567-{Guid.NewGuid():N}"),
+            MakeOld(".my.repo.bak.20231201-101010.1234567-abcdef"),
+            MakeOld($".orphan.bak.{Guid.NewGuid():N}"),
+            MakeOld($".incomplete.bak.{Guid.NewGuid():N}"),
+            Directory.CreateDirectory(Path.Combine(root, $".my.repo.bak.{Guid.NewGuid():N}")).FullName
+        };
+        Directory.CreateDirectory(Path.Combine(root, "incomplete"));
+        var active = Directory.CreateDirectory(Path.Combine(root, "my.repo"));
+        File.WriteAllBytes(Path.Combine(active.FullName, TimelineRepositoryLayout.ManifestFileName), Manifest("my.repo", "2.0.0"));
+        var staging = MakeOld(".staging");
+        var previous = MakeOld($".my.repo.bak.{Guid.NewGuid():N}");
+
+        TimelineRepositoryInstaller.PruneStaleFolders(root);
+
+        Assert.All(kept, directory => Assert.True(Directory.Exists(directory), directory));
+        Assert.False(Directory.Exists(staging));
+        Assert.False(Directory.Exists(previous));
+    }
+
+    [Fact]
+    public void EmptyStagedTimelineCannotDisplaceTheInstalledRepository()
+    {
+        using var temp = new TemporaryDirectory();
+        CommitTestVersion(temp.Path, "demo", "1.0.0");
+        var stage = Directory.CreateDirectory(Path.Combine(temp.Path, ".staging", "demo"));
+        File.WriteAllBytes(Path.Combine(stage.FullName, TimelineRepositoryLayout.ManifestFileName), []);
+        Assert.Throws<InvalidDataException>(() => TimelineRepositoryInstaller.CommitStagedFolder(temp.Path, "demo", stage.FullName));
+        Assert.Equal(Manifest("demo", "1.0.0"), File.ReadAllBytes(Path.Combine(temp.Path, "demo", TimelineRepositoryLayout.ManifestFileName)));
+    }
+
+    [Fact]
+    public void BackupFailureKeepsPreviousVersionUntilArchivingCanSucceed()
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        CommitTestVersion(root, "demo", "1.0.0");
+        var backups = Path.Combine(root, TimelineRepositoryInstaller.BackupsFolderName);
+        File.WriteAllText(backups, "occupied");
+        CommitTestVersion(root, "demo", "2.0.0");
+
+        var previous = Assert.Single(Directory.GetDirectories(root, ".demo.bak.*"));
+        Directory.SetLastWriteTimeUtc(previous, DateTime.UtcNow.AddHours(-3));
+        var cutoff = DateTime.UtcNow.AddHours(1);
+        TimelineRepositoryInstaller.PruneStaleFoldersBefore(root, cutoff);
+        Assert.Equal(Manifest("demo", "1.0.0"), File.ReadAllBytes(Path.Combine(previous, TimelineRepositoryLayout.ManifestFileName)));
+        Assert.Equal(Manifest("demo", "2.0.0"), File.ReadAllBytes(Path.Combine(root, "demo", TimelineRepositoryLayout.ManifestFileName)));
+
+        File.Move(backups, Path.Combine(root, "occupied"));
+        TimelineRepositoryInstaller.PruneStaleFolders(root);
+        Assert.True(Directory.Exists(previous));
+        TimelineRepositoryInstaller.PruneStaleFoldersBefore(root, cutoff);
+        var archived = Assert.Single(Directory.GetDirectories(backups));
+        Assert.Equal(Manifest("demo", "1.0.0"), File.ReadAllBytes(Path.Combine(archived, TimelineRepositoryLayout.ManifestFileName)));
+        Assert.False(Directory.Exists(previous));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void DelayedArchiveRotatesByReplacementTimeBetweenEarlierAndLaterUpdates(int lastBlockedUpdate)
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        var backups = Path.Combine(root, TimelineRepositoryInstaller.BackupsFolderName);
+        var saved = Path.Combine(root, "saved");
+        CommitTestVersion(root, "demo", "1.0.0");
+        CommitTestVersion(root, "demo", "2.0.0");
+        Directory.SetLastWriteTimeUtc(Path.Combine(root, "demo"), DateTime.UtcNow.AddDays(-2));
+
+        Directory.Move(backups, saved);
+        File.WriteAllText(backups, "occupied");
+        for (var i = 3; i <= lastBlockedUpdate; i++)
+            CommitTestVersion(root, "demo", $"{i}.0.0");
+        var pending = Directory.GetDirectories(root, ".demo.bak.*");
+        Assert.Equal(lastBlockedUpdate - 2, pending.Length);
+        foreach (var path in pending)
+            Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-3));
+        File.Move(backups, Path.Combine(root, "occupied"));
+        Directory.Move(saved, backups);
+
+        for (var i = lastBlockedUpdate + 1; i <= 5; i++)
+            CommitTestVersion(root, "demo", $"{i}.0.0");
+        TimelineRepositoryInstaller.PruneStaleFoldersBefore(root, DateTime.UtcNow.AddHours(1));
+        Assert.Empty(Directory.GetDirectories(root, ".demo.bak.*"));
+        AssertVersions("2.0.0", "3.0.0", "4.0.0");
+
+        CommitTestVersion(root, "demo", "6.0.0");
+        AssertVersions("3.0.0", "4.0.0", "5.0.0");
+
+        void AssertVersions(params string[] versions)
+        {
+            var actual = Directory.GetDirectories(backups)
+                .Select(path => File.ReadAllText(Path.Combine(path, TimelineRepositoryLayout.ManifestFileName)));
+            Assert.Equal(versions.Select(v => Encoding.UTF8.GetString(Manifest("demo", v))).Order(), actual.Order());
+        }
+    }
+
+    [Fact]
+    public void DelayedArchiveCannotEvictANewerBackup()
+    {
+        using var temp = new TemporaryDirectory();
+        var backups = Path.Combine(temp.Path, TimelineRepositoryInstaller.BackupsFolderName);
+        CommitTestVersion(temp.Path, "demo", "1.0.0");
+        File.WriteAllText(backups, "occupied");
+        CommitTestVersion(temp.Path, "demo", "2.0.0");
+        var pending = Assert.Single(Directory.GetDirectories(temp.Path, ".demo.bak.*"));
+        Directory.SetLastWriteTimeUtc(pending, DateTime.UtcNow.AddHours(-3));
+        File.Move(backups, Path.Combine(temp.Path, "occupied"));
+        for (var i = 3; i <= 5; i++)
+            CommitTestVersion(temp.Path, "demo", $"{i}.0.0");
+
+        var saved = Path.Combine(temp.Path, "saved");
+        Directory.Move(backups, saved);
+        File.Move(Path.Combine(temp.Path, "occupied"), backups);
+        var cutoff = DateTime.UtcNow.AddHours(1);
+        TimelineRepositoryInstaller.PruneStaleFoldersBefore(temp.Path, cutoff);
+        Assert.True(Directory.Exists(pending));
+        File.Move(backups, Path.Combine(temp.Path, "occupied"));
+        Directory.Move(saved, backups);
+
+        TimelineRepositoryInstaller.PruneStaleFoldersBefore(temp.Path, cutoff);
+        Assert.False(Directory.Exists(pending));
+        var versions = Directory.GetDirectories(backups)
+            .Select(path => File.ReadAllText(Path.Combine(path, TimelineRepositoryLayout.ManifestFileName)));
+        var expected = new[] { "2.0.0", "3.0.0", "4.0.0" }.Select(v => Encoding.UTF8.GetString(Manifest("demo", v)));
+        Assert.Equal(expected.Order(), versions.Order());
+        Assert.Equal(Manifest("demo", "5.0.0"), File.ReadAllBytes(Path.Combine(temp.Path, "demo", TimelineRepositoryLayout.ManifestFileName)));
+    }
+
+    [Fact]
+    public void RotationKeepsLatestVersionsPerRepositoryAndRecognizesLegacyTimestamps()
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        var backups = Path.Combine(root, TimelineRepositoryInstaller.BackupsFolderName);
+        var legacy = Directory.CreateDirectory(Path.Combine(backups, "my-20231201-101010-abcdef")).FullName;
+        var unrelated = new[]
+        {
+            "my-20231301-101010-abcdef",
+            "my-20231201-101010-manual",
+            "my-20231201-101010-ab",
+            "my-notes"
+        };
+        foreach (var name in unrelated)
+            Directory.CreateDirectory(Path.Combine(backups, name));
+
+        foreach (var id in new[] { "my-repo", "my" })
+        {
+            for (var i = 1; i <= 8; i++)
+                CommitTestVersion(root, id, $"{i}.0.0");
+        }
+
+        Assert.False(Directory.Exists(legacy));
+        Assert.All(unrelated, name => Assert.True(Directory.Exists(Path.Combine(backups, name)), name));
+        var versions = Directory.GetDirectories(backups)
+            .Where(path => !unrelated.Contains(Path.GetFileName(path)))
+            .Select(path => File.ReadAllText(Path.Combine(path, TimelineRepositoryLayout.ManifestFileName)))
+            .Order()
+            .ToArray();
+        var expected = from id in new[] { "my-repo", "my" }
+                       from version in new[] { "5.0.0", "6.0.0", "7.0.0" }
+                       select Encoding.UTF8.GetString(Manifest(id, version));
+        Assert.Equal(expected.Order(), versions);
+    }
+
+    [Fact]
     public async Task InstallAndUninstallTriggerRepositoriesChangedNotification()
     {
         using var temp = new TemporaryDirectory();

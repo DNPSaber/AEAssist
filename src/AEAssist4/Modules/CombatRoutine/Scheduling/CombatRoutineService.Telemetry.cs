@@ -1372,6 +1372,7 @@ public sealed partial class CombatRoutineService
         _gaugeDropGate.Reset();
         _gaugeAnomalyGate.Reset();
         _executionGate.Reset();
+        _nativeActionDiagnosticGate.Reset();
         _actionNotUsableGate.Reset();
         _itemNotUsableGate.Reset();
         _resolveMissGate.Reset();

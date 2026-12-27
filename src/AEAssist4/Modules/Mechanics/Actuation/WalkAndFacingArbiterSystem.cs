@@ -267,6 +267,21 @@ internal static class WalkAndFacingArbiterSystem
                     nowSec,
                     safetyMarginYalms + solveOut.EffectiveExtraClearanceYalms + 1.5f)))
         {
+            // 仅脚下采样不通过时，约束后续路径来源，不能虚报危险或持续占用移动。
+            if (result.PlanNeedsMove && perception.IsFrameExecutable && !perception.InCombat
+                && !hasActiveHazardOrBranch && !hasActiveBranchMask && activeHazards.IsEmpty
+                && forbiddenArcs.IsEmpty && !effectiveLockedFacingRad.HasValue && !mobilityRequestedPreFacing
+                && !reqNeedStop && IsIdleCorridorFloorConflict(in domain, playerXZ, nowSec)
+                && !HasMovementConstraint(in objective, in solveOut, in gate, in actuationOut))
+            {
+                return new MicroMovementRequest(
+                    IsActive: false, HasActiveHazard: false, TargetPoint3D: playerPos3D,
+                    AllowMoveWhileCasting: false, IsTurretMode: objective.IsTurretMode)
+                {
+                    RequiresVerifiedPath = true
+                };
+            }
+
             return new MicroMovementRequest(
                 IsActive: false,
                 HasActiveHazard: true,
@@ -283,6 +298,33 @@ internal static class WalkAndFacingArbiterSystem
         }
 
         return MicroMovementRequest.None;
+    }
+
+    private static bool IsIdleCorridorFloorConflict(in WalkableDomain domain, Vector2 playerXZ, float nowSec) =>
+        domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded
+        && domain.CorridorPatch is { } corridor && corridor.ContainsWalkable(playerXZ, nowSec)
+        && domain.FloorGrid is { HasData: true } floor && !floor.ContainsReachableWalkable(playerXZ, true);
+
+    // 脱战后仍存在的驻留价值区（如黑魔纹）本身不要求站定。强制目标、位移和施法约束仍优先。
+    private static bool HasMovementConstraint(
+        in CombatObjectiveFrameOutput objective, in TacticalSolveFrameOutput solve,
+        in GuardGateOutput gate, in MechanicsActuationOutput actuation)
+    {
+        if (solve.PlayerInDangerHint || solve.FutureHazardCount != 0 || objective.MergedHazardCount != 0
+            || objective.GoalIsMandatory || objective.SolverGoal.Kind != GoalKind.None
+            || objective.SolverGoal.HasIslandOrStateRequirement || !objective.HardConstraints.IsEmpty
+            || objective.HasActiveUnexemptLocalKnockback || objective.EffectiveNextKnockbackInSec.HasValue
+            || objective.AntiKnockbackPlan != AntiKnockbackPlanMode.None)
+            return true;
+
+        if (objective.EffectiveStillness.IsActive || gate.EffectiveSpecialMode != WorldSpecialMode.None
+            || gate.MovementProhibited || objective.FacingPreLockActive || objective.MisdirectionActive
+            || solve.Result.PlannedMobility.HasAction || objective.HasActiveMobilityLease
+            || objective.IsCasting || objective.IsMovementCancellingChannelActive)
+            return true;
+
+        return actuation.State != MechanicsActuationState.Idle || actuation.RequestStopMove
+            || actuation.RequestHoldCasts || actuation.HasPendingDutyAction || actuation.DidInteractThisFrame;
     }
 
     private const float ObliqueGazeMinWindowRad = 5f * (MathF.PI / 180f);

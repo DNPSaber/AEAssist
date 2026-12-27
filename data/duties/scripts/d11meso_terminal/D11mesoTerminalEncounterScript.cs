@@ -366,6 +366,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private const uint SidCellBlockDelta = 4545u;
             private const uint SidFugitiveFromJustice = 4550u;
             private const uint SidMechanic = 2552u;
+            private const uint SidBind = 3457u;
 
             private const uint TetherCellBlock = 249u;
             private const uint TetherChains = 341u;
@@ -373,10 +374,18 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private const int MaxPrisons = 4;
             private const int MaxHellmakerAoes = 4;
 
+            private struct Prison
+            {
+                public ulong OwnerId;
+                public uint OwnerDataId;
+                public Vector2 Center;
+            }
+
             private readonly ulong[] _assignedBossEntityId = new ulong[8];
             private readonly uint[] _assignedBossDataId = new uint[8];
-            private readonly Vector2[] _prisonCenters = new Vector2[MaxPrisons];
+            private readonly Prison[] _prisons = new Prison[MaxPrisons];
             private int _prisonCount;
+            private ulong _occupiedPrisonOwner;
             private readonly Vector2[] _hellmakerAoes = new Vector2[MaxHellmakerAoes];
             private int _hellmakerAoeCount;
 
@@ -390,6 +399,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 Array.Clear(_assignedBossDataId, 0, _assignedBossDataId.Length);
                 Array.Clear(_assignedPlayerEntity, 0, _assignedPlayerEntity.Length);
                 _prisonCount = 0;
+                _occupiedPrisonOwner = 0UL;
                 _hellmakerAoeCount = 0;
             }
 
@@ -460,14 +470,22 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             {
                 if (status.StatusId == SidMechanic && status.ExtraParam == 0x394)
                 {
-                    var rounded = RoundHalf(actor.PosXZ);
+                    if (actor.DataId is not (OidBloodyHeadsman or OidPaleHeadsman or OidRavenousHeadsman or OidPestilentHeadsman))
+                        return;
                     for (var i = 0; i < _prisonCount; i++)
                     {
-                        if ((_prisonCenters[i] - rounded).LengthSquared() < 0.25f)
+                        if (_prisons[i].OwnerId == actor.EntityId)
                             return;
                     }
                     if (_prisonCount < MaxPrisons)
-                        _prisonCenters[_prisonCount++] = rounded;
+                    {
+                        _prisons[_prisonCount++] = new Prison
+                        {
+                            OwnerId = actor.EntityId,
+                            OwnerDataId = actor.DataId,
+                            Center = RoundHalf(actor.PosXZ)
+                        };
+                    }
                     return;
                 }
 
@@ -488,17 +506,17 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (status.StatusId == SidMechanic && status.ExtraParam == 0x394)
+                // Status removal can omit the parameter, and the headsman may have moved.
+                if (status.StatusId != SidMechanic)
+                    return;
+                for (var i = 0; i < _prisonCount; i++)
                 {
-                    var rounded = RoundHalf(actor.PosXZ);
-                    for (var i = 0; i < _prisonCount; i++)
-                    {
-                        if ((_prisonCenters[i] - rounded).LengthSquared() < 0.25f)
-                        {
-                            _prisonCenters[i] = _prisonCenters[--_prisonCount];
-                            return;
-                        }
-                    }
+                    if (_prisons[i].OwnerId != actor.EntityId)
+                        continue;
+                    if (_occupiedPrisonOwner == actor.EntityId)
+                        _occupiedPrisonOwner = 0UL;
+                    _prisons[i] = _prisons[--_prisonCount];
+                    return;
                 }
             }
 
@@ -623,28 +641,26 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             private ArenaBoundsSpec ResolveBounds(in EncounterWorldView world)
             {
-                if (!TryGetLocalAssignment(world.Player.EntityId, out _, out _))
-                    return DefaultArenaBounds;
-
-                if (_prisonCount > 0)
+                if (world.Player.IsAlive && TryGetLocalAssignment(world.Player.EntityId, out var bossEntityId, out var bossDataId))
                 {
-                    var playerPos = world.Player.PosXZ;
-                    var bestIdx = -1;
-                    var bestDistSq = float.MaxValue;
                     for (var i = 0; i < _prisonCount; i++)
                     {
-                        var dSq = (_prisonCenters[i] - playerPos).LengthSquared();
-                        if (dSq < bestDistSq)
-                        {
-                            bestDistSq = dSq;
-                            bestIdx = i;
-                        }
+                        ref readonly var prison = ref _prisons[i];
+                        if (bossEntityId != 0UL ? prison.OwnerId != bossEntityId : prison.OwnerDataId != bossDataId)
+                            continue;
+
+                        // Chains can cross another cell. Enforce the assigned cell only after landing.
+                        var bounds = ArenaBoundsSpec.Circle(prison.Center, 7.8f);
+                        if (_occupiedPrisonOwner != prison.OwnerId &&
+                            (world.HasStatus(world.Player.EntityId, SidBind) || !bounds.ToArenaBounds().ContainsPlayer(world.Player.PosXZ)))
+                            break;
+
+                        _occupiedPrisonOwner = prison.OwnerId;
+                        return bounds;
                     }
-                    // Guard against matching a teammate's cell spawned before the local player's cell (radius 7.8y; cells are >=17.5y apart).
-                    if (bestIdx >= 0 && bestDistSq <= 100f)
-                        return ArenaBoundsSpec.Circle(_prisonCenters[bestIdx], 7.8f);
                 }
 
+                _occupiedPrisonOwner = 0UL;
                 return DefaultArenaBounds;
             }
 

@@ -1,12 +1,13 @@
 using AEAssist4.Framework.Di;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.UI;
 
 namespace AEAssist4.Framework.MemApi;
 
 // 战斗/区域状态 MemApi 适配器。
 [Service(typeof(IMemApiAura))]
-internal sealed class MemApiAura : IMemApiAura
+internal sealed unsafe class MemApiAura : IMemApiAura
 {
     private readonly ICondition _condition;
     private readonly IObjectTable? _objectTable;
@@ -56,6 +57,27 @@ internal sealed class MemApiAura : IMemApiAura
         || _condition[ConditionFlag.InThisState89]
         || _condition[ConditionFlag.MeldingMateria]
         || _condition[ConditionFlag.BetweenAreas51];
+
+    public bool IsInQuestEventOrCutscene()
+    {
+        if (_condition[ConditionFlag.OccupiedInQuestEvent]
+            || _condition[ConditionFlag.OccupiedInCutSceneEvent]
+            || _condition[ConditionFlag.WatchingCutscene]
+            || _condition[ConditionFlag.WatchingCutscene78])
+            return true;
+        // Plain NPC dialogue sets none of these flags; the Talk addon is the visible signal.
+        // Offline simulator runs this real adapter: Instance() throws off-process (MemApi AGENTS.md).
+        try
+        {
+            var manager = RaptureAtkUnitManager.Instance();
+            var talk = manager == null ? null : manager->GetAddonByName("Talk");
+            return talk != null && talk->IsVisible;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     public PlayerLocomotionFlags ReadLocomotionFlags()
     {

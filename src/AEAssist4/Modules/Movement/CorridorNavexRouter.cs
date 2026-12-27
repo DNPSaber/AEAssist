@@ -370,7 +370,10 @@ internal sealed class CorridorNavexRouter
         float nowSec,
         float hazardMargin)
     {
-        if (_hasLockedNavexDest
+        // 已到达旧落点但仍需接近时，使用当前站位需求。微小锚点位移也可能让旧落点留在射程外。
+        var reached = navexFeedback.Status == MacroNavigationStatus.Arrived
+            && navexFeedback.CurrentDestination == _lockedNavexDest;
+        if (_hasLockedNavexDest && !reached
             && _lockedNavexAnchorId == anchorId
             && _lockedNavexWasLosBlocked == isLosBlocked
             && !navexFeedback.HasPathFailure)
@@ -438,7 +441,8 @@ internal sealed class CorridorNavexRouter
         float prefMargin,
         float hardMargin,
         ref Vector3 desiredDest,
-        ref bool preferNavex)
+        ref bool preferNavex,
+        bool requiresVerifiedPath = false)
     {
         if (activeHazards.Length == 0)
         {
@@ -474,7 +478,8 @@ internal sealed class CorridorNavexRouter
         var safeDist = HorizontalDistance(playerPos, desiredDest);
         var safeHeightDelta = MathF.Abs(desiredDest.Y - playerPos.Y);
         var safeLosClear = nav.HasLineOfSight is null || nav.HasLineOfSight(playerPos, desiredDest);
-        preferNavex = UpdatePreferNavexHysteresis(safeDist, safeHeightDelta, safeLosClear && groundLosClear, feedbackLosBlocked, nowSec);
+        preferNavex = requiresVerifiedPath
+            || UpdatePreferNavexHysteresis(safeDist, safeHeightDelta, safeLosClear && groundLosClear, feedbackLosBlocked, nowSec);
         if (preferNavex)
         {
             _hasLockedNavexDest = true;

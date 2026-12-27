@@ -38,7 +38,7 @@ public sealed class MisdirectionComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (!actor.IsPlayer || !IsTrackedStatus(status.StatusId))
+        if (!actor.IsLocalPlayer || !IsTrackedStatus(status.StatusId))
             return;
         _active = true;
         _activeStatusId = status.StatusId;
@@ -49,7 +49,7 @@ public sealed class MisdirectionComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
+        if (actor.IsLocalPlayer && _active && status.StatusId == _activeStatusId)
         {
             _active = false;
             _activeStatusId = 0u;

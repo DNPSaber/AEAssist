@@ -47,6 +47,7 @@ public sealed class M09nvampfataleEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        ActivatePersistentComponent(new StageFloor(this));
         ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 19174u, dropActionId: 0u, moveHintLength: 7f));
         ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 19173u, dropActionId: 0u, moveHintLength: 2f));
         ActivatePersistentComponent(new TowerComponent(this, 45883u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
@@ -66,5 +67,81 @@ public sealed class M09nvampfataleEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SimpleAoeComponent(this, 45913u, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 45908u, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 45909u, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
+    }
+
+    private sealed class StageFloor(EncounterModule module) : EncounterComponent(module)
+    {
+        private const uint Screech = 45875u;
+        private const uint Wake = 45877u;
+        private const ushort Floor = 1;
+        private float _sidesAt;
+        private int _lostRows = -1;
+
+        public override void Reset()
+        {
+            _sidesAt = 0f;
+            _lostRows = -1;
+            Module.ClearArenaModifier(Floor);
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(Screech);
+            sink.RegisterOwnedActionId(Wake);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == Screech)
+                _sidesAt = nowSec + 5.8f;
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == Screech)
+                _sidesAt = 0f;
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == Wake && _lostRows is >= 0 and < 3)
+                SetStrip(_lostRows + 1);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index is not (0 or 0x10))
+                return;
+            if (mapEffect.State == 0x00080004u)
+                Reset();
+            else if (mapEffect.State == 0x00020001u)
+            {
+                _sidesAt = 0f;
+                if (mapEffect.Index == 0)
+                    SetStrip(0);
+                else
+                {
+                    _lostRows = -1;
+                    Module.SetArenaModifier(Floor, 10, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f));
+                }
+            }
+        }
+
+        private void SetStrip(int lostRows)
+        {
+            _lostRows = lostRows;
+            var shift = 5f * lostRows;
+            var bounds = ArenaBoundsSpec.Rect(new Vector2(100f, 100f + shift), 10f, 20f - shift);
+            Module.SetArenaModifier(Floor, 10, ArenaModifierOp.ReplaceOuter, in bounds);
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_sidesAt <= world.NowSec)
+                return;
+            var start = MathF.Max(world.NowSec, _sidesAt - 0.35f);
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 80f), 0f, 50f, 5f, start, _sidesAt, id: 0x90001u, actionId: Screech));
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 80f), 0f, 50f, 5f, start, _sidesAt, id: 0x90002u, actionId: Screech));
+        }
     }
 }

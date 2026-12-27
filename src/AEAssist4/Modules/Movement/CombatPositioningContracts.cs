@@ -32,6 +32,9 @@ public readonly record struct CombatPositioningMechanicsContext(
     /// <summary>机制未接管移动时的空上下文。</summary>
     public static CombatPositioningMechanicsContext None => default;
 
+    /// <summary>脚下地面存疑时，接近目标也要在选点阶段启用寻路并稳定落点。</summary>
+    internal bool RequiresVerifiedPath { get; init; }
+
     /// <summary>机制避险当前是否已进入首领平面控制态（首领已交战或有界首领场地已门控生效）。</summary>
     public bool IsPlanarBossControlActive =>
         IsControlMovementEnabled && (IsBossEngaged || HasActiveBoundedArena);

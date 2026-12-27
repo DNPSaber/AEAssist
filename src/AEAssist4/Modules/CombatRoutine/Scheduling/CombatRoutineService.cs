@@ -2765,7 +2765,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var catalog = rotation?.Rotation is PackageRotationProxy package
             ? package.Metadata.ActionCatalog.Entries
             : rotation?.Rotation.ActionCatalog.Entries ?? [];
-        _frames.ConfigureActions(catalog.Select(entry => new ActionSamplerEntry(entry.Key, entry.CanonicalId, (byte)entry.Kind, (byte)entry.TargetCompatibility, entry.RequiresReplacementResolution)).ToArray());
+        _frames.ConfigureActions(catalog.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
         // 换 rotation 就是换时间轴数据源：候选、生效项、用户的临时选择全部作废，下一帧重新解析。
         _timelineCoordinator?.ResetSession();
         if (rotation != null)

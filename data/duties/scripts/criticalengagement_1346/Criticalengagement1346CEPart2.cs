@@ -267,6 +267,8 @@ public sealed partial class Criticalengagement1346EncounterScript
         {
             private const uint VisualId = 49787u;
             private const uint CircleId = 49788u;
+            private const uint InnerId = 49789u;
+            private const uint OuterId = 49790u;
             private const uint RingOuterOid = 0x1EC02Bu;
             private const uint RingInnerOid = 0x1EC02Cu;
 
@@ -290,9 +292,10 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
+                sink.RegisterOwnedActionId(VisualId);
                 sink.RegisterOwnedActionId(CircleId);
-                sink.RegisterOwnedActionId(49789u);
-                sink.RegisterOwnedActionId(49790u);
+                sink.RegisterOwnedActionId(InnerId);
+                sink.RegisterOwnedActionId(OuterId);
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -316,13 +319,13 @@ public sealed partial class Criticalengagement1346EncounterScript
                 if (actor.DataId == RingOuterOid)
                 {
                     _hasOuter = true;
-                    _outerRot = MechanicsMath.NormalizeSignedAngle(actor.FacingRad + sign * 1.1780972f);
+                    _outerRot = MechanicsMath.NormalizeSignedAngle(actor.FacingRad + sign * (3f * MathF.PI / 8f) + MathF.PI / 8f);
                     _outerAct = nowSec + 10f;
                 }
                 else
                 {
                     _hasInner = true;
-                    _innerRot = MechanicsMath.NormalizeSignedAngle(actor.FacingRad + sign * 2.0943951f);
+                    _innerRot = MechanicsMath.NormalizeSignedAngle(actor.FacingRad + sign * (2f * MathF.PI / 3f) - MathF.PI / 3f);
                     _innerAct = nowSec + 10f;
                 }
             }
@@ -347,15 +350,15 @@ public sealed partial class Criticalengagement1346EncounterScript
                 }
                 if (_hasOuter)
                 {
-                    var s1 = DonutSectorHazard(center, _outerRot, 12f, 20f, 1.1780972f, world.NowSec, _outerAct, id: 49790u);
-                    var s2 = DonutSectorHazard(center, MechanicsMath.NormalizeSignedAngle(_outerRot + MathF.PI), 12f, 20f, 1.1780972f, world.NowSec, _outerAct, id: 49790u + 100u);
+                    var s1 = DonutSectorHazard(center, _outerRot, 12f, 20f, 1.1780972f, world.NowSec, _outerAct, id: OuterId, actionId: OuterId);
+                    var s2 = s1 with { Id = OuterId + 100u, FacingRad = MechanicsMath.NormalizeSignedAngle(_outerRot + MathF.PI) };
                     sink.SubmitHazard(in s1);
                     sink.SubmitHazard(in s2);
                 }
                 if (_hasInner)
                 {
-                    var s1 = DonutSectorHazard(center, _innerRot, 5f, 12f, 1.0471976f, world.NowSec, _innerAct, id: 49789u);
-                    var s2 = DonutSectorHazard(center, MechanicsMath.NormalizeSignedAngle(_innerRot + MathF.PI), 5f, 12f, 1.0471976f, world.NowSec, _innerAct, id: 49789u + 100u);
+                    var s1 = DonutSectorHazard(center, _innerRot, 5f, 12f, 1.0471976f, world.NowSec, _innerAct, id: InnerId, actionId: InnerId);
+                    var s2 = s1 with { Id = InnerId + 100u, FacingRad = MechanicsMath.NormalizeSignedAngle(_innerRot + MathF.PI) };
                     sink.SubmitHazard(in s1);
                     sink.SubmitHazard(in s2);
                 }

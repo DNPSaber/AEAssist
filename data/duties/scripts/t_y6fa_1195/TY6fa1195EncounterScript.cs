@@ -526,20 +526,30 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
         private const uint AidFreezingDust = 36177u;
         private const uint SidFreezingUp = 3523u;
         private const uint SidDeepFreeze = 4150u;
+        private const float FreezingUpDurationSec = 2f;
 
+        private ulong _playerId;
+        private bool _coldSeen;
         private bool _active;
         private float _startSec;
         private float _endSec;
 
         public FreezingDustComponent(EncounterModule module) : base(module) { }
 
-        public override void Reset() => _active = false;
+        public override void Reset()
+        {
+            _playerId = 0;
+            _coldSeen = false;
+            _active = false;
+        }
+
         public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidFreezingDust);
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId != AidFreezingDust)
                 return;
+            _coldSeen = false;
             _active = true;
             _startSec = nowSec;
             _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.8f) + 1f;
@@ -547,18 +557,50 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidFreezingUp)
-                _active = false;
+            if (_playerId != 0 && actor.EntityId == _playerId && status.StatusId == SidFreezingUp)
+                StopMoving();
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidDeepFreeze)
-                _active = false;
+            if (_playerId == 0 || actor.EntityId != _playerId)
+                return;
+            if (status.StatusId == SidFreezingUp)
+                BeginCold(nowSec, status.RemainingSec);
+            else if (status.StatusId == SidDeepFreeze)
+                StopMoving();
+        }
+
+        private void BeginCold(float nowSec, float remainingSec)
+        {
+            _coldSeen = true;
+            _active = true;
+            _startSec = nowSec;
+            _endSec = nowSec + (remainingSec > 0f && float.IsFinite(remainingSec) ? remainingSec : FreezingUpDurationSec);
+        }
+
+        private void StopMoving()
+        {
+            // Do not re-arm from a stale status snapshot on the resolution frame.
+            _coldSeen = true;
+            _active = false;
         }
 
         public override void Update(in EncounterWorldView world)
         {
+            if (_playerId != world.Player.EntityId)
+            {
+                if (_playerId != 0)
+                    Reset();
+                _playerId = world.Player.EntityId;
+            }
+
+            // Recover a missed gain once, without pushing the timeout forward each frame.
+            if (world.HasStatus(_playerId, SidDeepFreeze))
+                StopMoving();
+            else if (!_coldSeen && world.TryGetStatus(_playerId, SidFreezingUp, out var cold))
+                BeginCold(world.NowSec, cold.RemainingSec);
+
             if (_active && world.NowSec > _endSec + 0.1f)
                 _active = false;
         }
@@ -577,7 +619,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
             });
             // Avoid emitting a PointAnchor while Freezing is imminent/active so it does not fight continuous movement.
-            if (world.NowSec < _endSec - 2.0f)
+            if (!_coldSeen && world.NowSec < _endSec - 2.0f)
             {
                 sink.SubmitGoal(new GoalHintSpec
                 {

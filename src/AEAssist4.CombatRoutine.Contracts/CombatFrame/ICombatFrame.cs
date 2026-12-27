@@ -23,6 +23,8 @@ public interface ICombatFrame
     ReadOnlyMemory<ActionStateSnapshot> ActionStates { get; }
     /// <summary>当前回调内查询已声明动作对指定对象的原生射程和视线。无法提供查询时返回 null。</summary>
     bool? IsActionTargetReachable(ActionCatalogKey action, ulong targetObjectId) => null;
+    /// <summary>常规 GCD 回调内，该动作对指定目标是否因连续本地拒绝而短暂让位。未提供反馈时返回 false。</summary>
+    bool IsGcdRetryDeferred(ActionCatalogKey action, ulong targetObjectId) => false;
     /// <summary>遭遇状态（逐事实可空）。</summary>
     EncounterSnapshot Encounter { get; }
     /// <summary>GCD/插槽执行窗口。</summary>

@@ -100,6 +100,32 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
         return false;
     }
 
+    public uint GetLockedTargetReplacementDataId(in CombatFrame frame)
+    {
+        if (_spec.StatusToDataIdCellRules.Count == 0 || !Applies(in frame)
+            || frame.CurrentTarget.ObjectId is not { } currentId || currentId == 0UL
+            || !TargetSelection.TryFindEntity(frame, currentId, out var current)
+            || current.IsDead != false || current.CurrentHp == 0)
+            return 0u;
+
+        foreach (var rule in _spec.StatusToDataIdCellRules)
+        {
+            if (!rule.AllowProximityAddWhileTargetLocked || rule.ProximityAddDataId == 0u
+                || rule.BypassAllPlayerStatusId != 0u && FrameQuery.HasPlayerStatus(frame, rule.BypassAllPlayerStatusId))
+                continue;
+
+            var index = IndexOfDataId(rule.PairedDataIds, current.DataId);
+            if (index < 0 || !FrameQuery.HasPlayerStatus(frame, rule.PlayerStatusStart + (uint)index))
+                continue;
+            for (var i = 0; i < rule.PairedDataIds.Length; i++)
+                if (i != index && FrameQuery.HasPlayerStatus(frame, rule.PlayerStatusStart + (uint)i))
+                    return 0u;
+
+            return rule.ProximityAddDataId;
+        }
+        return 0u;
+    }
+
     public ulong? GetExclusiveTarget(in CombatFrame frame)
     {
         if (!Applies(in frame))

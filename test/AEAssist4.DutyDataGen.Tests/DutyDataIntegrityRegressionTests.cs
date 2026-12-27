@@ -465,7 +465,9 @@ public sealed class DutyDataIntegrityRegressionTests
                 ecs.Update(in afterView);
                 var afterSink = new ProbeSink();
                 ecs.Emit(in afterView, afterSink);
-                if (afterSink.Hazards.Any(h => h.ActionId == af.ActionId))
+                // A ground effect can reuse the action ID after the cast-bound instance expires.
+                if (afterSink.Hazards.Any(h => h.Id == matched.Id
+                    || (h.ActionId == af.ActionId && h.OwnerEntityId == caster.EntityId)))
                     failures.Add($"[{modName}] AID {af.ActionId} leaked hazard after CastFinished.");
             }
         }

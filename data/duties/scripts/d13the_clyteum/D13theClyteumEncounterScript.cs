@@ -258,6 +258,18 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
                 if (_ringActive || (distanceSq >= SafeRadius * SafeRadius && world.HasStatus(world.Player.EntityId, StandingInBleed)))
                     Module.SetArenaModifier(RingIndex, 10, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, SafeRadius));
             }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_ringActive || !world.Player.InCombat || !world.Player.IsAlive || Module.CurrentBounds.HalfWidthOrRadius > SafeRadius)
+                    return;
+
+                // The map effect can precede the player's bleed status.
+                var distanceSq = Vector2.DistanceSquared(world.Player.PosXZ, ArenaCenter);
+                if (distanceSq > SafeRadius * SafeRadius && distanceSq <= FloorRadius * FloorRadius)
+                    sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, SafeRadius, FloorRadius,
+                        world.NowSec, world.NowSec + 1f, id: RingIndex, actionId: 0u));
+            }
         }
 
         private sealed class BodyWeightExorcismGoalComponent : EncounterComponent

@@ -9,9 +9,9 @@
 - `TimelineSessionCoordinator` — 候选发现、外部轴加载、异步 Roslyn 编译协调、战后复盘与爆发暂缓。
 - `CombatScheduler`、`PullWindowTracker`（开怪窗口）、`TargetOutlineController`（AoE 描边，`2500ms`）、`FrameRangeCheckCache`（128 容量同帧射程缓存）。
 - `PlanCoordinator` / `ActivePlan`（`PlanStateMachine.cs`）— plan 目录/激活/关闸；`Aborted` 后 `500ms` 内同 key 返回 `Busy`；`ActivePlan` 为纯值状态机。
-- `PriorityRequestFacade` / `PriorityRequestQueue` — 按 lane 升序 → priority 降序 → FIFO → id 排队；`ResolverDirectory` / `ResolverLaneRunner` 稳定扫描并隔离异常。
-- `IActionExecutionHost` / `IManualActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`、`ExecutionWindowGates`（`CastSubmissionGate`）、`CombatActionToggleGate`（`BurstDisabled`/`AoeDisabled`）。
-- `ManualActionQueue` / `HotbarPressSequence` — 热栏插队（容量 4）；入 GCD 队列后每 `140ms` 续播热栏动画（`SimulateHotbarPress`，默认开启）。
+- `PriorityRequestFacade` / `PriorityRequestQueue` 按 lane ↑、priority ↓、FIFO、id 排队；`ResolverDirectory` / `ResolverLaneRunner` 稳定扫描并隔离异常，`ResolverGcdRejectionGuard` 对连续本地拒绝退避。
+- `IActionExecutionHost`/`IManualActionExecutionHost`/`IExactActionExecutionHost`、`ExecutionHostState`、`FrozenSubmission`、`CastSubmissionGate`、`CombatActionToggleGate`（`BurstDisabled`/`AoeDisabled`）。
+- `ManualActionQueue`（热栏插队上限 4）/ `HotbarPressSequence`（`SimulateHotbarPress` 默认开，GCD 排队每 140ms 续播）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），已被职业时间轴脚本 `mit.*` 命令监听接管的机制事件不再由自动减伤重复响应（按机制事件粒度、分团伤/死刑通道，动作/别名 + 命中时刻匹配；过滤在候选入池前逐条判定），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。DSR 圣杖阶段由 `DsrSanctityKnockback` 识别机制时段，框架按实际读条和玩家站位复核防击退预测。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期（`RetireMissedOgcd` 仅在常规循环跨周期重试仍就绪的单充能长冷却能力技时撤销无本地发送记录的旧请求）、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
 - `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `BossModRebornReflectionFallback` / `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`；状态快照经 `BossMod.Config.Get` 与 `Presets.GetActive`（回退 `AI.GetPreset`）并配合只读反射兜底探测 AI 开关（`AIManager.Beh` / 原版 `AIConfig.Enabled`）、移动暂停与活跃预设；兼容原版/第三方未修改 BMR（匹配 `BossModReborn`/`BossMod` 插件名、热病本地强断读条、定制 IPC 缺失时表达式编译只读反射兜底凝视倒计时与死刑点名掩码、`BossMod.Config.SetTemporary` 临时让权及预设身位桥接回退 `AI.GetPreset` 并自动关跟随）。

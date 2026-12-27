@@ -275,7 +275,7 @@
   "target_selector.deep_dungeon_unengaged": "深层迷宫允许选择未进战敌人",
   "target_selector.deep_dungeon_unengaged_hint": "没有可选的已进战敌人时，选中最近的未进战敌人。同时开启「主动攻击」可能自动开怪。",
   "target_selector.keep_current_target": "当前有目标时不切换",
-  "target_selector.keep_current_target_hint": "当前已有目标时不自动切换（包括自动选中的目标），目标清空后再恢复自动选敌。",
+  "target_selector.keep_current_target_hint": "保留当前目标（含自动选中的目标），清空后恢复自动选敌。中央终端被捕时，可从对应处刑人切到本牢房的焦热刑具。",
   "target_selector.priority": "固定选敌优先级",
   "target_selector.priority_hint": "仅用于普通副本排序；副本特殊规则与攻击标记优先于此项。可用 /ae target priority 切换。",
   "target_selector.subtitle": "自动管理当前目标，按场景策略与副本特殊机制规则选敌。",
@@ -931,7 +931,7 @@
   "target_selector.duty_rules.windurst_alexander.desc": "排除带「绝对防御」的目标，优先击破无防护的戈耳狄系统；防护消失后立即恢复选中。",
   "target_selector.duty_rules.meso_terminal.name": "永久幽界中央终端",
   "target_selector.duty_rules.meso_terminal.scope": "老二 · 处刑人",
-  "target_selector.duty_rules.meso_terminal.desc": "按「罪犯被捕」状态只打对应处刑人，优先打牢狱旁焦热刑具；「破狱」后可打全部处刑人。",
+  "target_selector.duty_rules.meso_terminal.desc": "按「罪犯被捕」状态只选对应处刑人。即使开启「当前有目标时不切换」，也会从对应处刑人转火本牢房的焦热刑具。「破狱」后可打全部处刑人。",
   "target_selector.duty_rules.meso_terminal.detail_desc": "开场未分配状态时，若处刑人已带「捉拿罪犯」会暂时跳过，避免选中不可伤害的目标。",
   "target_selector.duty_rules.pilgrims_traverse.name": "朝圣交错路与卓异的悲寂",
   "target_selector.duty_rules.pilgrims_traverse.scope": "91–100 层 / 歼灭战 / 深想战",
@@ -1819,5 +1819,6 @@
   "global_search.action.49078": "突进",
   "global_search.action.49101": "惩戒之光",
   "network_capture.enable": "启用只读收包诊断",
-  "network_capture.enable_hint": "仅以只读方式记录战斗相关收包诊断信息，不包含任何发包钩子或数据修改，默认关闭。"
+  "network_capture.enable_hint": "仅以只读方式记录战斗相关收包诊断信息，不包含任何发包钩子或数据修改，默认关闭。",
+  "interface.visibility_hide_quest_event": "任务对话/过场时隐藏浮层"
 }

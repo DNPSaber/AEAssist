@@ -186,6 +186,64 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
                 session.Locate(MainWin, UiWidgetRole.Button, idContains: "##ts-clear-8").ExpectVisible();
                 session.CaptureWindow(MainWin, "36_tank_support_settings.png");
             });
+
+            session.RecordStep("Reset all positions restores visible and disabled tank support bars", () =>
+            {
+                var edit = App.Resolve<HudEditModeService>();
+                var wasEditing = edit.IsActive;
+                var ui = session.Rotations.Snapshot.CurrentRotation?.Ui;
+                var layout = ui?.OverlayLayout;
+                var plugin = App.Resolve<IDalamudPluginInterface>();
+                var bindings = Enumerable.Range(0, TankSupportBarSettings.SlotCount).Select(settings.GetChord).ToArray();
+                try
+                {
+                    session.MainWindow.IsOpen = false;
+                    edit.Enter();
+                    visibility.TankSupportBar = OverlayVisibilityMode.DutyOnly;
+                    settings.X = settings.Y = null;
+                    session.StepFrame(6);
+                    var defaultPosition = session.RequireWindow(TankBarWin).Pos;
+                    var reset = session.Locate(null, UiWidgetRole.Button, idContains: "##hud-edit-reset");
+                    foreach (var (enabled, locked) in new[] { (true, true), (false, false), (true, false) })
+                    {
+                        settings.Enabled = enabled;
+                        settings.Locked = locked;
+                        settings.X = 520f;
+                        settings.Y = 70f;
+                        session.Configuration.Save(plugin);
+                        session.StepFrame(3);
+                        if (enabled)
+                            Require(session.RequireWindow(TankBarWin).Pos != defaultPosition, "Custom tank bar position was not applied");
+
+                        reset.Click();
+                        session.StepFrame(3);
+                        Require(settings.X is null && settings.Y is null, "Reset all left custom tank bar coordinates");
+                        Require((session.TryFindWindow(TankBarWin) is { Visible: true }) == enabled, "Reset changed tank bar visibility");
+                        var saved = JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(plugin.ConfigFile.FullName));
+                        Require(saved?.TankSupportBar is { X: null, Y: null } bar && bar.Enabled == enabled && bar.Locked == locked
+                            && saved.OverlayVisibility.TankSupportBar == OverlayVisibilityMode.DutyOnly
+                            && bindings.SequenceEqual(Enumerable.Range(0, bindings.Length).Select(bar.GetChord)),
+                            "Reset must persist only the tank bar position change");
+                        settings.Enabled = true;
+                        session.StepFrame(3);
+                        Require(session.RequireWindow(TankBarWin).Pos == defaultPosition, "Tank bar did not return to its default position");
+                    }
+
+                    session.ArrangeWindow(TankBarWin, 520f, 70f);
+                    session.StepFrame(3);
+                    Require(settings.X is null && settings.Y is null && session.RequireWindow(TankBarWin).Pos != defaultPosition,
+                        "Expected a displaced bar without saved coordinates");
+                    reset.Click();
+                    session.StepFrame(3);
+                    Require(session.RequireWindow(TankBarWin).Pos == defaultPosition, "Reset ignored the unsaved tank bar position");
+                }
+                finally
+                {
+                    edit.SetActive(wasEditing);
+                    if (ui is not null && layout is not null)
+                        ui.ApplyOverlayLayout(layout);
+                }
+            });
         }
         finally
         {
@@ -207,6 +265,7 @@ internal sealed class TankSupportBarSuite : IUiTestSuite
             session.World.SetPlayer(savedPlayer);
             session.World.SetParty(savedParty);
             session.World.SetCurrentTarget(savedTarget);
+            session.Configuration.Save(App.Resolve<IDalamudPluginInterface>());
             session.Input.MoveMouse(new Vector2(1400f, 880f));
             session.MainWindow.IsOpen = savedMainOpen;
             session.StepFrame(3);

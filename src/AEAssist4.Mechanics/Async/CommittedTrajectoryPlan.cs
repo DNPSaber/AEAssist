@@ -59,6 +59,8 @@ public sealed class CommittedTrajectoryPlan
     public float SlackToDeadlineSec = float.PositiveInfinity;
     /// <summary>最早威胁或强制目标绝对死线时刻（秒；无威胁为正无穷）。</summary>
     public float EarliestThreatSec = float.PositiveInfinity;
+    /// <inheritdoc cref="SolverResult.ArenaReturnThreatSec"/>
+    public float? ArenaReturnThreatSec;
     /// <summary>规划折线总路径长度（yalms）。</summary>
     public float PathLengthYalms;
     /// <summary>预计按当前移速完成折线路径的耗时（秒）。</summary>
@@ -168,6 +170,7 @@ public sealed class CommittedTrajectoryPlan
         TimeUntilMandatoryMoveSec = float.PositiveInfinity;
         SlackToDeadlineSec = float.PositiveInfinity;
         EarliestThreatSec = float.PositiveInfinity;
+        ArenaReturnThreatSec = null;
         PathLengthYalms = 0f;
         EstimatedTravelSec = 0f;
         UrgencyTier = GuideUrgencyTier.None;
@@ -212,6 +215,7 @@ public sealed class CommittedTrajectoryPlan
         TimeUntilMandatoryMoveSec = source.TimeUntilMandatoryMoveSec;
         SlackToDeadlineSec = source.SlackToDeadlineSec;
         EarliestThreatSec = source.EarliestThreatSec;
+        ArenaReturnThreatSec = source.ArenaReturnThreatSec;
         PathLengthYalms = source.PathLengthYalms;
         EstimatedTravelSec = source.EstimatedTravelSec;
         UrgencyTier = source.UrgencyTier;

@@ -13,7 +13,13 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
     // 当前 resolver 目录归属哪个 rotation（供会话同步判断）。
     public IRotationCallbackHost? Owner => _resolvers.Owner;
 
-    public void Reset() => _resolvers.Reset();
+    internal ResolverGcdRejectionGuard GcdRejections { get; } = new();
+
+    public void Reset()
+    {
+        _resolvers.Reset();
+        GcdRejections.Reset();
+    }
 
     // 脱战优先运行 Pull 准备队列，授权后按原顺序追加常规队列。倒计时由常规队列产出显式标记的预拉意图。
     public (ActionIntent? Intent, bool StopFrame) Resolve(
@@ -45,6 +51,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         {
             var proactive = outOfCombat && lanes[laneIndex] != ResolverLane.Pull;
             var laneRegistrations = _resolvers.ForLane(lanes[laneIndex]);
+            var filterGcd = lanes[laneIndex] == ResolverLane.Gcd && !outOfCombat && !prePullOnly && GcdRejections.HasRefusals;
             for (var index = 0; index < laneRegistrations.Length; index++)
             {
                 var registration = laneRegistrations[index];
@@ -55,6 +62,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                 try
                 {
                     if (proactive) callbackFrame.IsProactiveAttack = true;
+                    if (filterGcd) callbackFrame.GcdRejections = GcdRejections;
                     result = rotation.Resolve(callbackFrame, registration.Key, epoch);
                 }
                 catch (Exception exception)
@@ -68,8 +76,11 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                 }
                 finally
                 {
+                    if (filterGcd) callbackFrame.GcdRejections = null;
                     if (proactive) callbackFrame.IsProactiveAttack = false;
                 }
+                if (filterGcd && result.Outcome == ResolverOutcome.Execute && GcdRejections.ShouldSkip(callbackFrame, result.Intent))
+                    continue;
                 if (proactive && result.Outcome == ResolverOutcome.Execute
                     && !AllowsProactiveIntent(callbackFrame, result.Intent, rotation.ActionCatalog))
                     continue;

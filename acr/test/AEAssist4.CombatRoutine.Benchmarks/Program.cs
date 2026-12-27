@@ -899,8 +899,7 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
             .ToArray();
 
         _harness.NowMs = 3_000;
-        _harness.ConfigureActions([.. _rotation.ActionCatalog.Entries.Select(entry => new ActionSamplerEntry(
-            entry.Key, entry.CanonicalId, (byte)entry.Kind, (byte)entry.TargetCompatibility, entry.RequiresReplacementResolution))]);
+        _harness.ConfigureActions([.. _rotation.ActionCatalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry)]);
 
         byte level = jobId switch
         {
@@ -1358,8 +1357,7 @@ sealed class HighDensityRaidScenario : IFrameScenario, IScenarioReport, IScenari
             .ToArray();
 
         _harness.NowMs = 15_000;
-        _harness.ConfigureActions([.. _rotation.ActionCatalog.Entries.Select(entry => new ActionSamplerEntry(
-            entry.Key, entry.CanonicalId, (byte)entry.Kind, (byte)entry.TargetCompatibility, entry.RequiresReplacementResolution))]);
+        _harness.ConfigureActions([.. _rotation.ActionCatalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry)]);
 
         var selfMember = party[0];
         _harness.Player = new PlayerSnapshot(

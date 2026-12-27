@@ -379,7 +379,8 @@ public sealed class BmrParityCoreTests
 
         // Misdirection Spinning 2973u
         var mis = new MisdirectionComponent(module, statusId: 1422u);
-        mis.OnStatusGain(in playerActor, new ActorStatusEvent { StatusId = MisdirectionComponent.SpinningStatusId, RemainingSec = 4f }, 1f);
+        var self = EncounterActor.FromPlayer(new PlayerSnapshot { ObjectId = playerActor.EntityId });
+        mis.OnStatusGain(in self, new ActorStatusEvent { StatusId = MisdirectionComponent.SpinningStatusId, RemainingSec = 4f }, 1f);
         Assert.True(mis.IsMisdirectionActive);
 
         // WildCharge Avoid role emits Rect hazard

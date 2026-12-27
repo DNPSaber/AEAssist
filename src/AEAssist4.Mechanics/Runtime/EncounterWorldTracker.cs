@@ -25,6 +25,7 @@ public sealed class EncounterWorldTracker
         public EncounterActor Actor;
         public bool HasDispatchedCast;
         public uint DispatchedCastActionId;
+        public uint SynthesizedAt;
     }
 
     private struct DispatchedCastKey
@@ -39,6 +40,7 @@ public sealed class EncounterWorldTracker
         public uint StatusId;
         public ulong SourceEntityId;
         public ushort ExtraParam;
+        public byte Stacks;
         public uint LastSeenGeneration;
     }
 
@@ -208,6 +210,7 @@ public sealed class EncounterWorldTracker
         var hasPrimaryBoss = false;
         var primaryBossScore = 0;
         EncounterActor primaryBoss = default;
+        var markId = (activeModule as HuntEncounterModule)?.ObjectId ?? 0;
         _dispatchedCastEventCount = 0;
         _pendingCastSynthesisCount = 0;
 
@@ -223,7 +226,9 @@ public sealed class EncounterWorldTracker
             _actorsScratch[actorCount++] = actor;
 
             var bossScore = 0;
-            if (primaryBossDataId != 0u && actor.DataId == primaryBossDataId && !actor.IsDead)
+            if (markId != 0)
+                bossScore = actor.EntityId == markId && !actor.IsDead ? 3 : 0;
+            else if (primaryBossDataId != 0u && actor.DataId == primaryBossDataId && !actor.IsDead)
                 bossScore = 3;
             else if (entity.IsBoss == true && !actor.IsDead)
                 bossScore = 2;
@@ -248,8 +253,17 @@ public sealed class EncounterWorldTracker
         if (activeModule is not null)
         {
             var eventsSpan = frame.Events.Events.Span;
+            var joiningHunt = markId != 0 && hasPrimaryBoss && _generation <= 2;
+            if (joiningHunt && _generation == 1)
+                RestoreHuntStatuses(activeModule, in primaryBoss, in playerActor, eventsSpan, statusCount, nowSec);
             for (var i = 0; i < eventsSpan.Length; i++)
-                DispatchCombatEvent(in eventsSpan[i], activeModule, in playerActor, actorCount, partyCount, statusCount, nowSec);
+            {
+                ref readonly var ev = ref eventsSpan[i];
+                if (joiningHunt && ev.Kind == CombatEventKind.StatusApplied
+                    && IsRestoredHuntStatus(in ev, markId, selfId, eventsSpan[..i]))
+                    continue;
+                DispatchCombatEvent(in ev, activeModule, in playerActor, actorCount, partyCount, statusCount, nowSec);
+            }
 
             SynthesizePendingMidCasts(activeModule, nowSec);
         }
@@ -387,6 +401,7 @@ public sealed class EncounterWorldTracker
             {
                 slot.HasDispatchedCast = true;
                 slot.DispatchedCastActionId = actor.CastActionId;
+                slot.SynthesizedAt = 0;
                 if (_pendingCastSynthesisCount < _pendingCastSynthesisIndices.Length)
                     _pendingCastSynthesisIndices[_pendingCastSynthesisCount++] = actorIndex;
             }
@@ -395,6 +410,7 @@ public sealed class EncounterWorldTracker
         {
             slot.HasDispatchedCast = false;
             slot.DispatchedCastActionId = 0u;
+            slot.SynthesizedAt = 0;
         }
 
         if (!prev.IsDead && actor.IsDead) activeModule.DispatchActorDeath(in actor, nowSec);
@@ -437,7 +453,8 @@ public sealed class EncounterWorldTracker
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
                 var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: false);
                 RecordDispatchedCastEvent(ev.ActorObjectId, ev.ActionId);
-                MarkTrackedCastDispatched(ev.ActorObjectId, ev.ActionId);
+                if (!TryMarkCastStarted(ev.ActorObjectId, ev.ActionId))
+                    break;
                 module.DispatchCastStarted(in caster, in cast, evSec);
                 break;
             }
@@ -605,6 +622,44 @@ public sealed class EncounterWorldTracker
         return new ActorStatusEvent { StatusId = statusId, SourceEntityId = sourceId, Stacks = (byte)(auxiliaryValue & 0xFFu), ExtraParam = (ushort)(auxiliaryValue & 0xFFFFu) };
     }
 
+    // A hunt can start mid-cast. Seed directional statuses before consuming the first cast.
+    private void RestoreHuntStatuses(EncounterModule module, in EncounterActor mark, in EncounterActor player,
+        ReadOnlySpan<CombatEvent> events, int statusCount, float nowSec)
+    {
+        for (var i = 0; i < statusCount; ++i)
+        {
+            ref readonly var status = ref _statusesScratch[i];
+            if (status.TargetEntityId != mark.EntityId && status.TargetEntityId != player.EntityId) continue;
+            if (HasRemoval(events, status.TargetEntityId, status.StatusId)) continue;
+            RecordDispatchedStatusGain(status.TargetEntityId, status.StatusId);
+            var gain = new ActorStatusEvent
+            {
+                StatusId = status.StatusId, SourceEntityId = status.SourceEntityId, RemainingSec = status.RemainingSec,
+                ExtraParam = status.ExtraParam, Stacks = status.Stacks, CanDispel = status.CanDispel
+            };
+            module.DispatchStatusGain(status.TargetEntityId == mark.EntityId ? mark : player, in gain, nowSec);
+        }
+    }
+
+    private bool IsRestoredHuntStatus(in CombatEvent ev, ulong markId, ulong selfId, ReadOnlySpan<CombatEvent> earlier)
+    {
+        var target = ev.TargetObjectId ?? ev.ActorObjectId;
+        if (target != selfId && target != markId) return false;
+        if (HasRemoval(earlier, target, ev.ActionId)) return false;
+        if (_generation == 1) return WasStatusGainDispatched(target, ev.ActionId);
+        var index = FindTrackedStatusIndex(target, ev.ActionId, ev.ActorObjectId);
+        return index >= 0 && ev.ObservedAtMs >= _sessionOriginMs && ev.AuxiliaryValue <= _trackedStatuses[index].Stacks;
+    }
+
+    private static bool HasRemoval(ReadOnlySpan<CombatEvent> events, ulong target, uint status)
+    {
+        foreach (ref readonly var ev in events)
+            if (ev.Kind == CombatEventKind.StatusRemoved && ev.ActionId == status
+                && (ev.TargetObjectId ?? ev.ActorObjectId) == target)
+                return true;
+        return false;
+    }
+
     private static ActorCastInfo BuildCastInfo(in EncounterActor caster, in CombatEvent ev, float evSec, bool isFinished)
     {
         var sameCast = caster.IsCasting && caster.CastActionId == ev.ActionId;
@@ -674,6 +729,7 @@ public sealed class EncounterWorldTracker
                         StatusId = s.StatusId,
                         SourceEntityId = s.SourceEntityId,
                         ExtraParam = s.ExtraParam,
+                        Stacks = s.Stacks,
                         LastSeenGeneration = _generation
                     };
                 }
@@ -683,6 +739,7 @@ public sealed class EncounterWorldTracker
             ref var slot = ref _trackedStatuses[idx];
             var prevExtra = slot.ExtraParam;
             slot.ExtraParam = s.ExtraParam;
+            slot.Stacks = s.Stacks;
             slot.LastSeenGeneration = _generation;
 
             if (activeModule is not null
@@ -778,6 +835,8 @@ public sealed class EncounterWorldTracker
                 continue;
 
             RecordDispatchedCastEvent(actor.EntityId, actor.CastActionId);
+            var index = FindTrackedIndex(actor.EntityId);
+            if (index >= 0) _tracked[index].SynthesizedAt = _generation;
             var cast = new ActorCastInfo
             {
                 ActionId = actor.CastActionId,
@@ -822,16 +881,20 @@ public sealed class EncounterWorldTracker
         return false;
     }
 
-    private void MarkTrackedCastDispatched(ulong entityId, uint actionId)
+    private bool TryMarkCastStarted(ulong entityId, uint actionId)
     {
         if (entityId == 0UL || actionId == 0u)
-            return;
+            return true;
         var idx = FindTrackedIndex(entityId);
-        if (idx >= 0)
-        {
-            _tracked[idx].HasDispatchedCast = true;
-            _tracked[idx].DispatchedCastActionId = actionId;
-        }
+        if (idx < 0) return true;
+        ref var slot = ref _tracked[idx];
+        // Snapshot diffs are queued after event sampling and can arrive one frame after synthesis.
+        var duplicate = slot.SynthesizedAt != 0 && slot.SynthesizedAt + 1 == _generation
+            && slot.DispatchedCastActionId == actionId && slot.Actor.IsCasting && slot.Actor.CastActionId == actionId;
+        slot.SynthesizedAt = 0;
+        slot.HasDispatchedCast = true;
+        slot.DispatchedCastActionId = actionId;
+        return !duplicate;
     }
 
     private void ClearTrackedCastDispatched(ulong entityId, uint actionId)
@@ -843,6 +906,7 @@ public sealed class EncounterWorldTracker
         {
             _tracked[idx].HasDispatchedCast = false;
             _tracked[idx].DispatchedCastActionId = 0u;
+            _tracked[idx].SynthesizedAt = 0;
         }
     }
 

@@ -388,6 +388,12 @@ internal sealed class InterfaceModule : IModule
         settings.Capsule = _visibility.Draw("interface.visibility_capsule", settings.Capsule, ref changed);
         settings.TankSupportBar = _visibility.Draw("interface.visibility_tank", settings.TankSupportBar, ref changed);
         radar.Visibility = _visibility.Draw("interface.visibility_radar", radar.Visibility, ref changed);
+        var hideDuringQuestEvent = settings.HideDuringQuestEvent;
+        if (ConfigCheckbox.Draw(SettingSearch.Label("interface.visibility_hide_quest_event"), ref hideDuringQuestEvent))
+        {
+            settings.HideDuringQuestEvent = hideDuringQuestEvent;
+            changed = true;
+        }
         if (changed)
             _configuration.Save(_pluginInterface);
     }

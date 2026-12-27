@@ -39,7 +39,7 @@ internal static class OverlayLayoutReconcile
         var storedPanes = new Dictionary<string, OverlayPaneLayout>(StringComparer.Ordinal);
         if (source is not null)
             foreach (var pane in source.Panes ?? [])
-                if (!string.IsNullOrWhiteSpace(pane.PaneKey))
+                if (pane is not null && !string.IsNullOrWhiteSpace(pane.PaneKey))
                     storedPanes[pane.PaneKey] = pane;
 
         var panes = new List<OverlayPaneLayout>(declared.Count);
@@ -53,7 +53,7 @@ internal static class OverlayLayoutReconcile
         var storedPanels = new Dictionary<string, StandalonePanelLayout>(StringComparer.Ordinal);
         if (source?.StandalonePanels is not null)
             foreach (var panel in source.StandalonePanels)
-                if (!string.IsNullOrWhiteSpace(panel.PanelKey))
+                if (panel is not null && !string.IsNullOrWhiteSpace(panel.PanelKey))
                     storedPanels[panel.PanelKey] = panel;
 
         var panels = new List<StandalonePanelLayout>(declaredPanels.Count);
@@ -126,7 +126,7 @@ internal static class OverlayLayoutReconcile
             return stored;
 
         var legacyLook = stored.SchemaVersion < OverlayLayoutLimits.IslandRestyleVersion;
-        var panes = stored.Panes ?? [];
+        IReadOnlyList<OverlayPaneLayout> panes = stored.Panes?.OfType<OverlayPaneLayout>().ToArray() ?? [];
         if (stored.SchemaVersion < 4)
             panes = MigratePaneAlpha(panes, 1.0);
         if (legacyLook)

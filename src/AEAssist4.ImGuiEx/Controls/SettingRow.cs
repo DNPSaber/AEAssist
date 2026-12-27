@@ -96,11 +96,11 @@ public static class SettingRow
             {
                 using (UiLayout.Disabled(!enabled))
                 {
-                    ImGui.SetNextItemWidth(widthLogical * ImGuiHelpers.GlobalScale);
                     changed = UiInput.SliderFloat($"##sr-sf-{id}", ref current, min, max, format);
                     edited = ImGui.IsItemDeactivatedAfterEdit();
                 }
-            });
+            },
+            fitItemWidth: true);
         deactivatedAfterEdit = edited;
         if (changed)
             value = current;
@@ -148,11 +148,11 @@ public static class SettingRow
             {
                 using (UiLayout.Disabled(!enabled))
                 {
-                    ImGui.SetNextItemWidth(widthLogical * ImGuiHelpers.GlobalScale);
                     changed = UiInput.SliderInt($"##sr-si-{id}", ref current, min, max);
                     edited = ImGui.IsItemDeactivatedAfterEdit();
                 }
-            });
+            },
+            fitItemWidth: true);
         deactivatedAfterEdit = edited;
         if (changed)
             value = current;
@@ -177,11 +177,9 @@ public static class SettingRow
             drawRight: () =>
             {
                 using (UiLayout.Disabled(!enabled))
-                {
-                    ImGui.SetNextItemWidth(widthLogical * ImGuiHelpers.GlobalScale);
                     UiSelect.Combo($"##sr-cb-{id}", preview, drawOptions);
-                }
-            });
+            },
+            fitItemWidth: true);
     }
 
     /// <summary>绘制 RGB 颜色选择行（右侧紧凑 <see cref="ColorChipPicker"/>）。</summary>
@@ -237,7 +235,8 @@ public static class SettingRow
         string? badge,
         Vector4? badgeColor,
         float rightWidthLogical,
-        Action drawRight)
+        Action drawRight,
+        bool fitItemWidth = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var startScreen = ImGui.GetCursorScreenPos();
@@ -282,6 +281,8 @@ public static class SettingRow
         ImGui.SetCursorPos(new Vector2(rightStartX, rowTopY));
         using (ImRaii.Group())
         {
+            if (fitItemWidth)
+                ImGui.SetNextItemWidth(rightW);
             drawRight();
         }
 

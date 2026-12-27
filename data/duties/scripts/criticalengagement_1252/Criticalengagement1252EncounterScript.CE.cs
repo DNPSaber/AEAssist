@@ -479,11 +479,10 @@ public sealed partial class Criticalengagement1252EncounterScript
 
         private struct HopEntry
         {
+            public uint ActionId;
             public bool IsDonut;
             public Vector2 OriginXZ;
             public float Radius;
-            public float OuterRadius;
-            public float StartSec;
             public float EndSec;
         }
 
@@ -513,131 +512,96 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             var id = cast.ActionId;
             var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
-
-            if (id == AidHoppingMad1)
+            var radius = id switch
             {
-                Add(false, loc, 8f, 0f, nowSec, endSec);
-                Add(true, loc, 8f, 60f, nowSec, endSec + 2.1f);
-                return;
-            }
-
-            var r = id switch
-            {
-                AidHoppingMad2 => 24f,
-                AidHoppingMad3 => 16f,
-                AidHoppingMad4 => 8f,
+                AidHoppingMad1 or AidHoppingMad4 or AidBedrockUplift1 => 8f,
+                AidHoppingMad2 or AidBedrockUplift2 => 24f,
+                AidHoppingMad3 or AidBedrockUplift3 => 16f,
                 _ => 0f
             };
-            if (r <= 0f)
+            if (radius == 0f)
                 return;
 
-            Add(false, loc, r, 0f, nowSec, endSec);
-            if (id == AidHoppingMad2)
-                Add(true, loc, 24f, 60f, nowSec, endSec + 2.1f);
+            if (id is AidBedrockUplift1 or AidBedrockUplift2 or AidBedrockUplift3)
+            {
+                // The real ring cast supersedes the estimate from the jump.
+                Upsert(id, loc, radius, true, cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.5f);
+            }
+            else
+            {
+                var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+                Upsert(id, loc, radius, false, end);
+                var next = id switch
+                {
+                    AidHoppingMad2 => AidBedrockUplift2,
+                    AidHoppingMad3 => AidBedrockUplift3,
+                    _ => AidBedrockUplift1
+                };
+                Upsert(next, loc, radius, true, end + 2.1f);
+            }
+            SortByEndSec();
+        }
 
-            if (_count >= 2)
-                SortByEndSec();
+        private void Upsert(uint id, Vector2 origin, float radius, bool donut, float end)
+        {
+            var index = 0;
+            while (index < _count && _aoes[index].ActionId != id)
+                ++index;
+            if (index == _aoes.Length)
+                return;
+            _aoes[index] = new HopEntry { ActionId = id, OriginXZ = origin, Radius = radius, IsDonut = donut, EndSec = end };
+            if (index == _count)
+                ++_count;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            var id = cast.ActionId;
-            if (_count > 0 && id is AidHoppingMad1 or AidHoppingMad2 or AidHoppingMad3 or AidHoppingMad4 or AidBedrockUplift1 or AidBedrockUplift2 or AidBedrockUplift3)
-                RemoveAt(0);
-
-            var targetRadius = id switch
-            {
-                AidBedrockUplift2 => 16f,
-                AidBedrockUplift3 => 8f,
-                _ => 0f
-            };
-            if (targetRadius <= 0f)
-                return;
-
-            for (var i = 0; i < _count; i++)
-            {
-                if (!_aoes[i].IsDonut && MathF.Abs(_aoes[i].Radius - targetRadius) < 0.1f)
+            for (var i = 0; i < _count; ++i)
+                if (_aoes[i].ActionId == cast.ActionId)
                 {
-                    InsertAt(1, new HopEntry
-                    {
-                        IsDonut = true,
-                        OriginXZ = _aoes[i].OriginXZ,
-                        Radius = targetRadius,
-                        OuterRadius = 60f,
-                        StartSec = nowSec,
-                        EndSec = _aoes[i].EndSec + 2.1f
-                    });
-                    return;
+                    RemoveAt(i);
+                    break;
                 }
-            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            for (var i = _count - 1; i >= 0; i--)
-            {
-                if (world.NowSec > _aoes[i].EndSec + 1.5f)
-                    RemoveAt(i);
-            }
+            while (_count > 0 && world.NowSec > _aoes[0].EndSec + 0.5f)
+                RemoveAt(0);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_count == 0)
                 return;
+            var emitCount = Math.Min(3, _count);
+            foreach (ref readonly var actor in world.Actors)
+                if (actor.IsCasting && actor.CastActionId == AidHeatedOutburst)
+                    emitCount = 1;
 
-            var hasHeatedOutburst = false;
-            for (var i = 0; i < world.Actors.Length; i++)
+            for (var i = 0; i < emitCount; ++i)
             {
-                ref readonly var a = ref world.Actors[i];
-                if (a.IsCasting && a.CastActionId == AidHeatedOutburst)
+                ref readonly var wave = ref _aoes[i];
+                var start = MathF.Max(world.NowSec, wave.EndSec - 0.35f);
+                var end = MathF.Max(world.NowSec + 0.1f, wave.EndSec);
+                var spec = wave.IsDonut
+                    ? HazardSpec.Donut(wave.OriginXZ, wave.Radius, 60f, start, end, id: wave.ActionId, actionId: wave.ActionId)
+                    : HazardSpec.Circle(wave.OriginXZ, wave.Radius, start, end, id: wave.ActionId, actionId: wave.ActionId);
+                if (i != 0)
                 {
-                    hasHeatedOutburst = true;
-                    break;
+                    sink.SubmitFutureHazard(in spec);
+                    continue;
                 }
+                sink.SubmitHazard(in spec);
+                if (_count < 2)
+                    continue;
+
+                // Stay within two yalms of the boundary for the next reversal.
+                var edge = wave.IsDonut
+                    ? HazardSpec.Circle(wave.OriginXZ, wave.Radius - 2f, start, end, id: 10730u, dangerWeight: 0.3f, actionId: wave.ActionId)
+                    : HazardSpec.Donut(wave.OriginXZ, wave.Radius + 2f, 60f, start, end, id: 10730u, dangerWeight: 0.3f, actionId: wave.ActionId);
+                sink.SubmitHazard(in edge);
             }
-
-            var emitCount = hasHeatedOutburst ? 1 : _count;
-            for (var i = 0; i < emitCount; i++)
-            {
-                ref readonly var a = ref _aoes[i];
-                var weight = i == 0 ? 1f : 0.6f;
-                if (a.IsDonut)
-                    sink.SubmitHazard(HazardSpec.Donut(a.OriginXZ, a.Radius, a.OuterRadius, a.StartSec, a.EndSec, id: 10710u + (uint)i, dangerWeight: weight));
-                else
-                    sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, a.Radius, a.StartSec, a.EndSec, id: 10710u + (uint)i, dangerWeight: weight));
-            }
-
-            // BMR AddAIHints: stay close to the border to transition smoothly to the next ring/circle.
-            if (_count >= 2)
-            {
-                ref readonly var first = ref _aoes[0];
-                if (!first.IsDonut)
-                    sink.SubmitHazard(HazardSpec.Donut(first.OriginXZ, first.Radius + 2f, 60f, first.StartSec, first.EndSec, id: 10730u, dangerWeight: 0.3f));
-                else if (first.Radius > 2.5f)
-                    sink.SubmitHazard(HazardSpec.Circle(first.OriginXZ, first.Radius - 2f, first.StartSec, first.EndSec, id: 10730u, dangerWeight: 0.3f));
-            }
-        }
-
-        private void Add(bool isDonut, Vector2 origin, float radius, float outerRadius, float startSec, float endSec)
-        {
-            if (_count >= _aoes.Length)
-                return;
-            _aoes[_count++] = new HopEntry { IsDonut = isDonut, OriginXZ = origin, Radius = radius, OuterRadius = outerRadius, StartSec = startSec, EndSec = endSec };
-        }
-
-        private void InsertAt(int index, in HopEntry entry)
-        {
-            if (_count >= _aoes.Length)
-                return;
-            if (index > _count)
-                index = _count;
-            var move = _count - index;
-            if (move > 0)
-                Array.Copy(_aoes, index, _aoes, index + 1, move);
-            _aoes[index] = entry;
-            _count++;
         }
 
         private void RemoveAt(int index)

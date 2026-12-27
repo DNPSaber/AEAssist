@@ -149,7 +149,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || target.IsTargetable == false
             || target.IsDead == true
             || target.IsInvincible
-            || target.IsOmnidirectional == true)
+            || JobActionPositional.IsTargetOmnidirectional(in frame, in target))
         {
             return null;
         }

@@ -172,6 +172,7 @@ internal sealed class BlueMageSimulationHooks : IJobSimulationHooks
         IsMagicalDirectSpell(actionId) || actionId is 34567 or 34579;
 
     private static bool IsPhysicalSpell(uint actionId) => actionId is
+        11389 or // 狂乱
         11400 or // 锋利菜刀
         34563 or // 哥布林乱拳
         23264 or // 渔叉三段

@@ -45,6 +45,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private readonly Configuration _configuration;
     private readonly IMemApiWorldProjection? _worldProjection;
     private readonly IMemApiDuty? _duty;
+    private readonly IMemApiAura? _aura;
     private readonly IMechanicsRadarStateSource _stateSource;
     private readonly ILocalization? _localization;
     private readonly HudEditModeService? _hudEditMode;
@@ -63,12 +64,14 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         ILocalization? localization = null,
         HudEditModeService? hudEditMode = null,
         IDalamudPluginInterface? pluginInterface = null,
-        IMemApiDuty? duty = null)
+        IMemApiDuty? duty = null,
+        IMemApiAura? aura = null)
     {
         _combat = combat;
         _configuration = configuration;
         _worldProjection = worldProjection;
         _duty = duty;
+        _aura = aura;
         _stateSource = stateSource ?? NullMechanicsRadarStateSource.Instance;
         _localization = localization;
         _hudEditMode = hudEditMode;
@@ -99,8 +102,9 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         OverlayVisibilityMode visibility,
         bool inCombat,
         bool inDuty,
-        bool hudEditing)
-        => isRadarVisible && visibility.Allows(inCombat, inDuty, hudEditing);
+        bool hudEditing,
+        bool hideForQuestEvent = false)
+        => isRadarVisible && visibility.Allows(inCombat, inDuty, hudEditing, hideForQuestEvent);
 
     /// <summary>纯函数：计算 2D 战术雷达窗口的 ImGui 标志（HUD 布局编辑模式下临时解除穿透与透明无框）。</summary>
     internal static ImGuiWindowFlags ComputeRadarWindowFlags(
@@ -131,7 +135,8 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         var radarSettings = _configuration.Mechanics.Radar;
         var hudEditing = _hudEditMode?.IsActive == true;
         if (!ShouldRenderRadar(isRadarVisible, radarSettings.Visibility,
-                snapshot.InCombat, _duty?.IsInDutyCondition() == true, hudEditing))
+                snapshot.InCombat, _duty?.IsInDutyCondition() == true, hudEditing,
+                _configuration.OverlayVisibility.HideDuringQuestEvent && _aura?.IsInQuestEventOrCutscene() == true))
             return;
 
         // P0/P1 fix: read live camera azimuth from active ViewProjection matrix (never hardcode South-up).

@@ -422,6 +422,11 @@ public sealed partial class Criticalengagement1346EncounterScript
             private const uint AcclaimShort = 47158u;
             private const uint GolemVisualOid = 0x4BBFu;
             private const uint BlueArrowStatus = 2056u;
+            private const float FirstRepeatSec = 8.35f;
+            private const float RepeatSec = 7.35f;
+            private const float EffectGraceSec = 0.15f;
+            // Nominal NPC cast durations can precede the effect by over 300 ms.
+            private const float EffectTimeoutSec = 0.45f;
             private const float Range = 40f;
             private const float HalfAngle = 0.7853982f;
             private const int MaxAoes = 32;
@@ -437,7 +442,6 @@ public sealed partial class Criticalengagement1346EncounterScript
             private int _aoeCount;
             private readonly PendingGolem[] _golems = new PendingGolem[MaxGolems];
             private int _golemCount;
-            private int _totalGolems;
             private uint _seq = 1u;
 
             public AcclaimComponent(EncounterModule module) : base(module) { }
@@ -446,7 +450,6 @@ public sealed partial class Criticalengagement1346EncounterScript
             {
                 _aoeCount = 0;
                 _golemCount = 0;
-                _totalGolems = 0;
                 _seq = 1u;
             }
 
@@ -458,11 +461,36 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId != AcclaimLong || caster.DataId != GolemVisualOid || _aoeCount >= MaxAoes)
+                if (cast.ActionId is not (AcclaimLong or AcclaimShort) || caster.DataId != GolemVisualOid)
                     return;
                 var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                var act = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12f;
-                _aoes[_aoeCount++] = new TimedHazard { OriginXZ = loc, FacingRad = cast.RotationRad, ActivationSec = act, Param1 = 1f, Id = AcclaimLong ^ (_seq++ * 2654435761u) };
+                var isLong = cast.ActionId == AcclaimLong;
+                var act = cast.EndSec > nowSec ? cast.EndSec : nowSec + (isLong ? 12f : 3f);
+                // The short cast supersedes the arrow forecast for this golem only.
+                var index = FindWave(caster.EntityId, cast.ActionId, act);
+                if (index < 0)
+                {
+                    if (_aoeCount == MaxAoes) return;
+                    index = _aoeCount++;
+                    _aoes[index] = new TimedHazard { OwnerId = caster.EntityId, Id = cast.ActionId ^ (_seq++ * 2654435761u) };
+                }
+                ref var wave = ref _aoes[index];
+                wave.OriginXZ = loc;
+                wave.FacingRad = cast.RotationRad;
+                wave.ActivationSec = act;
+                wave.Param1 = isLong ? 1f : 0f;
+            }
+
+            private int FindWave(ulong owner, uint action, float at)
+            {
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    ref readonly var wave = ref _aoes[i];
+                    if (wave.OwnerId == owner && (wave.Param1 > 0.5f) == (action == AcclaimLong)
+                        && MathF.Abs(wave.ActivationSec - at) < 2f)
+                        return i;
+                }
+                return -1;
             }
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -479,7 +507,6 @@ public sealed partial class Criticalengagement1346EncounterScript
                 if (turns != 0)
                 {
                     _golems[_golemCount++] = new PendingGolem { EntityId = actor.EntityId, Turns = turns };
-                    _totalGolems++;
                 }
             }
 
@@ -487,20 +514,25 @@ public sealed partial class Criticalengagement1346EncounterScript
             {
                 if (cast.ActionId is not (AcclaimLong or AcclaimShort))
                     return;
-                if (_aoeCount > 0)
-                    RemoveFirst(_aoes, ref _aoeCount);
-                if (_aoeCount == 0)
-                {
-                    _golemCount = 0;
-                    _totalGolems = 0;
-                }
+                var index = FindWave(caster.EntityId, cast.ActionId, nowSec);
+                if (index >= 0) RemoveAt(_aoes, ref _aoeCount, index);
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is not (AcclaimLong or AcclaimShort)) return;
+                for (var i = _aoeCount - 1; i >= 0; --i)
+                    if (_aoes[i].OwnerId == caster.EntityId)
+                        RemoveAt(_aoes, ref _aoeCount, i);
             }
 
             public override void Update(in EncounterWorldView world)
             {
+                for (var i = _aoeCount - 1; i >= 0; --i)
+                    if (world.NowSec > _aoes[i].ActivationSec + EffectTimeoutSec)
+                        RemoveAt(_aoes, ref _aoeCount, i);
                 if (_golemCount == 0)
                     return;
-                var added = false;
                 for (var g = _golemCount - 1; g >= 0; g--)
                 {
                     if (!world.TryFindActor(_golems[g].EntityId, out var golemActor))
@@ -510,21 +542,22 @@ public sealed partial class Criticalengagement1346EncounterScript
                     var initialCount = _aoeCount;
                     for (var i = 0; i < initialCount; i++)
                     {
-                        if (Vector2.DistanceSquared(_aoes[i].OriginXZ, golemActor.PosXZ) > 0.25f)
+                        if (_aoes[i].Param1 < 0.5f || Vector2.DistanceSquared(_aoes[i].OriginXZ, golemActor.PosXZ) > 0.25f)
                             continue;
                         var rot = _aoes[i].FacingRad;
                         var origin = _aoes[i].OriginXZ;
                         var baseAct = _aoes[i].ActivationSec;
-                        for (var t = 0; t < turns && _aoeCount < MaxAoes; t++)
+                        var owner = _aoes[i].OwnerId;
+                        for (var t = 0; t < 3 && _aoeCount < MaxAoes; t++)
                         {
-                            rot = MechanicsMath.NormalizeSignedAngle(rot - 1.5707964f);
-                            _aoes[_aoeCount++] = new TimedHazard { OriginXZ = origin, FacingRad = rot, ActivationSec = baseAct + 7.3f * (t + 1), Param1 = 0f, Id = AcclaimShort ^ (_seq++ * 2654435761u) };
-                            added = true;
-                        }
-                        for (var t = 0; t < 3 - turns && _aoeCount < MaxAoes; t++)
-                        {
-                            _aoes[_aoeCount++] = new TimedHazard { OriginXZ = origin, FacingRad = rot, ActivationSec = baseAct + 7.3f * (turns + t + 1), Param1 = 0f, Id = AcclaimShort ^ (_seq++ * 2654435761u) };
-                            added = true;
+                            if (t < turns) rot = MechanicsMath.NormalizeSignedAngle(rot - MathF.PI / 2f);
+                            var at = baseAct + FirstRepeatSec + RepeatSec * t;
+                            if (FindWave(owner, AcclaimShort, at) >= 0) continue;
+                            _aoes[_aoeCount++] = new TimedHazard
+                            {
+                                OwnerId = owner, OriginXZ = origin, FacingRad = rot, ActivationSec = at,
+                                Id = AcclaimShort ^ (_seq++ * 2654435761u)
+                            };
                         }
                         matched = true;
                         break;
@@ -536,21 +569,20 @@ public sealed partial class Criticalengagement1346EncounterScript
                         _golemCount = last;
                     }
                 }
-                if (added)
-                    SortByActivation(_aoes, _aoeCount);
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_aoeCount == 0)
-                    return;
-                var max = _totalGolems > 0 && _totalGolems < _aoeCount ? _totalGolems : _aoeCount;
-                for (var i = 0; i < max; i++)
+                for (var i = 0; i < _aoeCount; i++)
                 {
                     ref readonly var a = ref _aoes[i];
                     if (a.ActivationSec - 5f > world.NowSec)
                         continue;
-                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, Range, HalfAngle, world.NowSec, a.ActivationSec, id: a.Id, actionId: a.Param1 > 0.5f ? AcclaimLong : AcclaimShort);
+                    var end = MathF.Min(a.ActivationSec + EffectTimeoutSec,
+                        MathF.Max(world.NowSec, a.ActivationSec) + EffectGraceSec);
+                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, Range, HalfAngle,
+                        MathF.Max(world.NowSec, a.ActivationSec - 0.35f), end,
+                        ownerEntityId: a.OwnerId, id: a.Id, actionId: a.Param1 > 0.5f ? AcclaimLong : AcclaimShort);
                     sink.SubmitHazard(in spec);
                 }
             }

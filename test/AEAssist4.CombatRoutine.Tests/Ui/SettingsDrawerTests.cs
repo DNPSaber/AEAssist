@@ -233,6 +233,12 @@ public sealed class SettingsDrawerTests
         Assert.Equal((true, true, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, true, true, false));
         Assert.Equal((true, true, true, true), RotationOverlayRenderer.ResolveVisibility(layout, modes, false, false, true));
         Assert.True(layout.CapsuleVisible);
+        // Quest dialogue/cutscene hides everything by default, even in combat/duty.
+        Assert.Equal((false, false, false, false),
+            RotationOverlayRenderer.ResolveVisibility(layout, modes, true, true, false, inQuestEvent: true));
+        modes.HideDuringQuestEvent = false;
+        Assert.Equal((true, true, true, true),
+            RotationOverlayRenderer.ResolveVisibility(layout, modes, true, true, false, inQuestEvent: true));
     }
 
     [Fact]

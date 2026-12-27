@@ -808,7 +808,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
                 kind = CombatEventKind.EventObjectState;
                 actionId = (ushort)p1;
                 return true;
-            case 410:
+            case 413:
                 kind = CombatEventKind.EventObjectAnimation;
                 actionId = ((p1 & 0xFFFFu) << 16) | (p2 & 0xFFFFu);
                 return true;

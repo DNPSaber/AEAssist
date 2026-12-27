@@ -287,6 +287,206 @@ public sealed class RotationUiTests
     }
 
     [Fact]
+    public async Task ClosingBeforePublicationMergesEditedKeysWithSavedControlsSettingsAndPreferences()
+    {
+        using var directory = new TemporaryDirectory();
+        using var service = new RotationUiService();
+        var identity = new RotationIdentity(new("package"), new("rotation"));
+        var definition = new RotationUi(
+            [Toggle("control"), Toggle("savedControl")],
+            [Toggle("setting"), Toggle("savedSetting")], []);
+        IRotationUiSession Open() => service.CreateSession(identity, PackageSessionKey.Create("rotation"),
+            directory.Path, definition, new HashSet<string>());
+        static UiControl Toggle(string key) => new(key, "demo." + key, UiControlKind.Toggle, SettingValue.FromBool(false));
+
+        await using (var first = Open())
+        {
+            Assert.True(first.SetControl("control", SettingValue.FromBool(true)));
+            Assert.True(first.SetControl("savedControl", SettingValue.FromBool(true)));
+            Assert.True(first.SetSetting("setting", SettingValue.FromBool(true)));
+            Assert.True(first.SetSetting("savedSetting", SettingValue.FromBool(true)));
+            Assert.True(first.SetPreference(HostPreferenceKey.WeaveSafetyMarginMs, SettingValue.FromFiniteDouble(125)));
+            Assert.True(first.SetPreference(HostPreferenceKey.AllowMovementActions, SettingValue.FromBool(false)));
+        }
+
+        await using (var editing = Open())
+        {
+            Assert.True(editing.SetControl("control", SettingValue.FromBool(false)));
+            Assert.True(editing.SetSetting("setting", SettingValue.FromBool(false)));
+            Assert.True(editing.SetPreference(HostPreferenceKey.WeaveSafetyMarginMs, SettingValue.FromFiniteDouble(180)));
+            editing.Close();
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var controls = await LoadAsync(RotationUiService.ControlPanelFile);
+        var settings = await LoadAsync(RotationUiService.PrivateSettingsFile);
+        await using var store = new AtomicJsonStore<RotationUiService.PreferenceFile>(
+            Path.Combine(directory.Path, RotationUiService.HostPreferencesFile), 1, new(identity, new()));
+        var preferences = await store.LoadAsync(token);
+        Assert.Equal(AtomicJsonRecoveryKind.Main, preferences.Recovery);
+        Assert.False(controls["control"].Bool);
+        Assert.True(controls["savedControl"].Bool);
+        Assert.False(settings["setting"].Bool);
+        Assert.True(settings["savedSetting"].Bool);
+        Assert.Equal(180, preferences.Payload.Values[nameof(HostPreferenceKey.WeaveSafetyMarginMs)].Number);
+        Assert.False(preferences.Payload.Values[nameof(HostPreferenceKey.AllowMovementActions)].Bool);
+
+        async Task<Dictionary<string, RotationUiService.StoredValue>> LoadAsync(string name)
+        {
+            await using var values = new AtomicJsonStore<RotationUiService.ValueFile>(
+                Path.Combine(directory.Path, name), 1, new(identity, new()));
+            var loaded = await values.LoadAsync(token);
+            Assert.Equal(AtomicJsonRecoveryKind.Main, loaded.Recovery);
+            return loaded.Payload.Values;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public async Task EarlyBuiltInHotkeyEditProtectsCustomBindingsAcrossRecoveryAndClose(
+        bool publish, bool lockedAtOpen, bool keepLocked)
+    {
+        using var directory = new TemporaryDirectory();
+        using var service = new RotationUiService();
+        var identity = new RotationIdentity(new("package"), new("rotation"));
+        var path = Path.Combine(directory.Path, RotationUiService.HotkeysFile);
+        var custom = new CustomHotkeyDefinition("custom.hotkey.1", 7557, "Peloton", CustomHotkeyTargetKind.PartySlot, 4);
+        var stored = new RotationUiService.HotkeyFile(identity,
+            new() { ["command"] = new(false, new(67)), [custom.Key] = new(true, new(69, Alt: true)) }, [custom]);
+        var token = TestContext.Current.CancellationToken;
+        await using var store = new AtomicJsonStore<RotationUiService.HotkeyFile>(path, 1, new(identity, new()));
+        await store.SaveAsync(new(identity, new()), 14, token);
+        await store.SaveAsync(stored, 15, token);
+        Assert.True(File.Exists(path + ".bak"));
+
+        using var fileLock = lockedAtOpen ? File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+        var session = service.CreateSession(identity, PackageSessionKey.Create("rotation"), directory.Path,
+            Definition(), new HashSet<string> { "command" });
+        var edited = new HotkeyChord(66, Shift: true);
+        await using (session)
+        {
+            if (publish)
+                fileLock?.Dispose();
+            Assert.True(session.SetHotkey("command", true, edited));
+            if (!keepLocked)
+                fileLock?.Dispose();
+            if (publish)
+            {
+                await WaitUntilAsync(() =>
+                {
+                    session.PublishFrame();
+                    return session.Persistence.Hotkeys.LastSavedRevision > 0;
+                }, "merged hotkey save");
+                Assert.Equal(custom, Assert.Single(session.CustomHotkeys));
+                Assert.Equal((true, edited), session.ReadHotkey("command"));
+                Assert.Equal((true, new HotkeyChord(69, Alt: true)), session.ReadHotkey(custom.Key));
+            }
+            session.Close();
+        }
+        fileLock?.Dispose();
+
+        var loaded = await store.LoadAsync(token);
+        Assert.Equal(AtomicJsonRecoveryKind.Main, loaded.Recovery);
+        Assert.Equal(custom, Assert.Single(loaded.Payload.CustomHotkeys!));
+        Assert.Equal(stored.Values[custom.Key], loaded.Payload.Values[custom.Key]);
+        if (keepLocked)
+        {
+            Assert.True(session.Persistence.Hotkeys.HasFailure);
+            Assert.Equal(15, loaded.Revision);
+            Assert.Equal(stored.Values["command"], loaded.Payload.Values["command"]);
+        }
+        else
+        {
+            Assert.True(loaded.Revision > 15);
+            Assert.Equal(new RotationUiService.HotkeyOverride(true, edited), loaded.Payload.Values["command"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task AddingACustomHotkeyBeforeRecoveryKeepsBothKeysAndBindings(bool publish, bool grouped)
+    {
+        using var directory = new TemporaryDirectory();
+        using var service = new RotationUiService();
+        var identity = new RotationIdentity(new("package"), new("rotation"));
+        var primaryKey = grouped ? "combat" : RotationUiService.SynthesizedHotkeysPaneKey;
+        var definition = Definition();
+        if (grouped)
+            definition = definition with
+            {
+                Panes =
+                [
+                    new(primaryKey, "demo.combat", OverlayPaneKind.Hotkeys, ["command"]),
+                    new("utility", "demo.utility", OverlayPaneKind.Hotkeys, ["command"]),
+                ],
+            };
+        IRotationUiSession Open() => service.CreateSession(identity, PackageSessionKey.Create("rotation"),
+            directory.Path, definition, new HashSet<string> { "command" });
+
+        CustomHotkeyDefinition first;
+        CustomHotkeyDefinition second;
+        await using (var original = Open())
+        {
+            first = Assert.IsType<CustomHotkeyDefinition>(original.AddCustomHotkey(7557, "Peloton"));
+            Assert.True(original.SetHotkey(first.Key, true, new(65, Alt: true)));
+            var layout = OverlayLayoutEdit.Update(original.OverlayLayout, primaryKey, pane => pane with
+            {
+                Order = [first.Key, "command"],
+                Hidden = [first.Key],
+            });
+            if (grouped)
+                layout = OverlayLayoutEdit.Update(layout, "utility", pane => pane with { Hidden = ["command"] });
+            Assert.True(original.ApplyOverlayLayout(layout));
+        }
+        await using (var editing = Open())
+        {
+            second = Assert.IsType<CustomHotkeyDefinition>(editing.AddCustomHotkey(3, "Sprint"));
+            Assert.NotEqual(first.Key, second.Key);
+            Assert.True(editing.SetHotkey(second.Key, true, new(66, Shift: true)));
+            if (publish)
+                await AssertRecoveredAsync(editing);
+            editing.Close();
+        }
+
+        await using var restored = Open();
+        await AssertRecoveredAsync(restored);
+        var third = Assert.IsType<CustomHotkeyDefinition>(restored.AddCustomHotkey(7548, "Arm's Length"));
+        Assert.NotEqual(first.Key, third.Key);
+        Assert.NotEqual(second.Key, third.Key);
+        Assert.True(restored.RemoveCustomHotkey(second.Key));
+        Assert.Equal([first, third], restored.CustomHotkeys);
+
+        async Task AssertRecoveredAsync(IRotationUiSession session)
+        {
+            await WaitUntilAsync(() =>
+            {
+                session.PublishFrame();
+                return session.CustomHotkeys.Count == 2 && session.OverlayLayout.Revision > 0;
+            }, "both custom hotkeys and the saved layout");
+            Assert.Contains(first, session.CustomHotkeys);
+            Assert.Contains(second, session.CustomHotkeys);
+            Assert.Equal((true, new HotkeyChord(65, Alt: true)), session.ReadHotkey(first.Key));
+            Assert.Equal((true, new HotkeyChord(66, Shift: true)), session.ReadHotkey(second.Key));
+            var pane = Assert.Single(session.OverlayLayout.Panes, item => item.PaneKey == primaryKey);
+            Assert.Equal([first.Key, "command", second.Key], pane.Order);
+            Assert.Equal([first.Key], pane.Hidden);
+            if (grouped)
+            {
+                var utility = Assert.Single(session.OverlayLayout.Panes, item => item.PaneKey == "utility");
+                Assert.Equal(["command"], utility.Order);
+                Assert.Equal(["command"], utility.Hidden);
+            }
+        }
+    }
+
+    [Fact]
     public async Task HotkeyOverridePersistsAndIsUsedByReloadedSession()
     {
         using var directory = new TemporaryDirectory();

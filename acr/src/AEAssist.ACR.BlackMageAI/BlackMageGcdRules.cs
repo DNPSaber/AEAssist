@@ -530,7 +530,9 @@ internal static class BlackMageGcdRules
                 return ResolverResult.NoDecision;
             }
 
-            return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(BlizzardIII);
+            return ctx.ShouldWaitForManafont || ctx.ShouldDeferBlizzardIIIForManafont
+                ? ResolverResult.NoDecision
+                : Hit(BlizzardIII);
         }
         if (!preserveAstralFire && level < BlizzardIIILevel && ctx.CanCast(Blizzard))
             return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(Blizzard);

@@ -72,6 +72,11 @@ internal sealed class FrameView(
     public bool HoldCasts { get; private set; }
     public bool? HasAnyDispellableStatus { get; private set; }
 
+    internal ResolverGcdRejectionGuard? GcdRejections { get; set; }
+
+    public bool IsGcdRetryDeferred(ActionCatalogKey action, ulong targetObjectId) =>
+        GcdRejections?.IsDeferred(action, targetObjectId) == true;
+
     public bool? IsActionTargetReachable(ActionCatalogKey action, ulong targetObjectId)
     {
         if (_actions is null || targetObjectId is 0 or 0xE0000000

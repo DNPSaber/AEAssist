@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AEAssist4.DutyFlow.Tests;
 
-// Schema parsing and strict validation tests for DutyFlowDocument and real data/duties/flows/1040.flow.json.
+// Schema parsing and strict validation tests for DutyFlowDocument and bundled duty routes.
 public sealed class DutyFlowValidationAndSchemaTests
 {
     private static string FindFlowPath(string fileName)
@@ -106,6 +106,115 @@ public sealed class DutyFlowValidationAndSchemaTests
         Assert.True(validation.IsValid, string.Join(Environment.NewLine, validation.Issues.Select(i => $"{i.Code}: {i.Message}")));
         // 三个首领房上下重叠：高度写错会把角色带到别的楼层。
         Assert.Empty(validation.Issues);
+    }
+
+    [Fact]
+    public void RealResearchFacilityFlowUsesWorldSpaceBossRoomsAndWalksThroughTheSecondRoom()
+    {
+        var doc = ReadResearchFacility();
+        Assert.Empty(DutyFlowValidator.Validate(doc).Issues);
+        var rooms = doc.Nodes.Where(n => n.Kind == DutyFlowNodeKind.BossArena).ToArray();
+        Assert.Equal(4, rooms.Length);
+        CheckRoom(rooms[1], new DutyFlowVector3(248f, 225.138f, 272f));
+        CheckRoom(rooms[2], new DutyFlowVector3(230f, -96.46f, -181f));
+        CheckRoom(rooms[3], new DutyFlowVector3(230f, -456.46f, 79f));
+
+        // 二号从西门步行穿过同层房间，离开东门后才有踩线传送。
+        var index = doc.Nodes.IndexOf(rooms[1]);
+        Assert.Equal(DutyFlowNodeKind.PullAnchor, doc.Nodes[index - 1].Kind);
+        Assert.Equal(DutyFlowNodeKind.PullAnchor, doc.Nodes[index + 1].Kind);
+        Assert.True(doc.Nodes[index - 1].Position.X < 230f);
+        Assert.True(doc.Nodes[index + 1].Position.X > 267f);
+
+        static void CheckRoom(DutyFlowNode room, DutyFlowVector3 center)
+        {
+            var bounds = Assert.IsType<DutyFlowArenaBounds>(room.ArenaBounds);
+            Assert.Equal(DutyArenaShape.Circle, bounds.Shape);
+            Assert.InRange(DutyFlowVector3.HorizontalDistanceSquared(bounds.Center, center), 0f, 1f);
+            Assert.InRange(MathF.Abs(bounds.Center.Y - center.Y), 0f, 1f);
+            Assert.InRange(MathF.Abs(room.Position.Y - center.Y), 0f, 1f);
+            Assert.True(DutyFlowVector3.HorizontalDistanceSquared(room.Position, center) < bounds.Radius * bounds.Radius);
+        }
+    }
+
+    [Fact]
+    public void RealResearchFacilityKeepsNavexOnTheTwoSlopedPulls()
+    {
+        var doc = ReadResearchFacility();
+        // 一号后两段折坡不能在行进途中锁成直走，否则地面恢复时不再有可验证的路径。
+        var ramp = doc.Nodes.Single(n => n.Id == "pull_8");
+        var turn = doc.Nodes.Single(n => n.Id == "pull_9");
+        foreach (var segment in new[] { ramp, turn })
+        {
+            Assert.Equal(DutyFlowNavigationMode.Navex, segment.NavigationMode);
+            Assert.False(segment.BypassNavmesh);
+        }
+        var corner = Assert.Single(turn.Waypoints);
+        Assert.InRange(MathF.Abs(corner.Y - 218.979f), 0f, 1f);
+    }
+
+    [Fact]
+    public void RealResearchFacilityTransitionsUseTheObservedLandingsRatherThanTheNextWalkTarget()
+    {
+        var doc = ReadResearchFacility();
+        var transitions = doc.Nodes.Where(n => n.Kind == DutyFlowNodeKind.Transition).ToArray();
+        DutyFlowVector3[] arrivals =
+        [
+            new(-48.071f, 201.126f, 55.598f),
+            new(-360.954f, -299.984f, -249.902f),
+            new(308.826f, -27.923f, 275.825f),
+            new(234.243f, -96.339f, -145.875f),
+            new(230.159f, -456.458f, 96.892f)
+        ];
+        Assert.Equal(arrivals.Length, transitions.Length);
+        for (var i = 0; i < transitions.Length; i++)
+        {
+            var node = transitions[i];
+            Assert.NotNull(node.ExpectedDestination);
+            var end = node.ExpectedDestination.Value;
+            Assert.InRange(MathF.Abs(end.Y - arrivals[i].Y), 0f, 1f);
+            Assert.InRange(DutyFlowVector3.HorizontalDistanceSquared(end, arrivals[i]), 0f, 16f);
+        }
+    }
+
+    [Fact]
+    public void RealResearchFacilitySeparatesThePlatformSwitchFromVerticalLifts()
+    {
+        var doc = ReadResearchFacility();
+        var start = doc.Nodes.Single(n => n.DataId == 2005307u);
+        Assert.Equal(DutyFlowNodeKind.Interactable, start.Kind);
+        Assert.Equal(DutyInteractableKind.Lever, start.InteractableKind);
+        Assert.Null(start.ExpectedDestination);
+        // 平台激活后约 11 秒才进战，清场后出口屏障还会持续约 12 秒。
+        var wait = doc.Nodes[doc.Nodes.IndexOf(start) + 1];
+        Assert.Equal(DutyFlowNodeKind.Wait, wait.Kind);
+        Assert.Equal(DutyFlowWaitCondition.None, wait.WaitCondition);
+        Assert.InRange(wait.WaitTimeoutSec, 10f, 13f);
+        var wave = doc.Nodes[doc.Nodes.IndexOf(start) + 2];
+        Assert.Equal(DutyFlowNodeKind.PullAnchor, wave.Kind);
+        Assert.InRange(wave.PostCombatWaveGraceSec, 11f, 14f);
+        Assert.InRange(DutyFlowVector3.HorizontalDistanceSquared(wave.Position, wait.Position), 0f, 1f);
+
+        // 电梯靠同一台面上的实际落底位置解除等待，离梯后的走廊与转场线均不属于落点。
+        foreach (var id in new[] { 2005308u, 2005309u })
+        {
+            var lift = doc.Nodes.Single(n => n.DataId == id);
+            Assert.Equal(DutyInteractableKind.Lift, lift.InteractableKind);
+            Assert.NotNull(lift.ExpectedDestination);
+            var end = lift.ExpectedDestination.Value;
+            Assert.InRange(lift.Position.Y - end.Y, 28f, 33f);
+            Assert.InRange(DutyFlowVector3.HorizontalDistanceSquared(lift.Position, end), 0f, 16f);
+            Assert.InRange(MathF.Abs(end.Y - (id == 2005308u ? -58.163f : -89.269f)), 0f, 0.25f);
+        }
+    }
+
+    private static DutyFlowDocument ReadResearchFacility()
+    {
+        var json = File.ReadAllText(FindFlowPath("1110.flow.json"));
+        var doc = JsonSerializer.Deserialize(json, DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+        Assert.Equal(1110u, doc.TerritoryId);
+        return doc;
     }
 
     [Fact]

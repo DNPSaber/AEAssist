@@ -176,7 +176,8 @@ public sealed partial class CombatObjectiveBuilder
     private readonly PositionalExecutionCoordinator _positionalCoordinator = new();
     private readonly HazardPrimitive[] _mergedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
     private readonly HazardMetadata[] _mergedHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
-    private readonly HazardPrimitive[] _resolvedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    // 尾部保留给尚未确认免疫的击退，仅供位移技复核，不增加步行求解器的危险容量。
+    private readonly HazardPrimitive[] _resolvedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards + EncounterMechanicSink.MaxKnockbacks];
     private readonly HazardPrimitive[] _mergedFutureHazardsScratch = new HazardPrimitive[TacticalInputSlot.MaxFutureHazards];
     private readonly CooperativeHazardVisual[] _coopVisuals = new CooperativeHazardVisual[SolverWorkspace.MaxHazards];
     private readonly SlotMemberState[] _slotMembers = new SlotMemberState[CombinatorialSlotSolver.MaxSize];
@@ -187,6 +188,7 @@ public sealed partial class CombatObjectiveBuilder
 
     private int _mergedHazardCount;
     private int _resolvedHazardCount;
+    private int _pendingAntiKnockbackCount;
     private int _slotDebugCount;
     private int _nextStageSlotCount;
     private int _forbiddenArcCount;
@@ -265,6 +267,10 @@ public sealed partial class CombatObjectiveBuilder
 
     /// <summary>最近一帧经 SRD 协同展开后的活跃威胁切片（零堆分配）。</summary>
     public ReadOnlySpan<HazardPrimitive> ResolvedHazards => _resolvedHazards.AsSpan(0, _resolvedHazardCount);
+
+    /// <summary>位移不可撤回，防击退只有已确认覆盖结算时才能放过出界落点。</summary>
+    public ReadOnlySpan<HazardPrimitive> MobilityProbeHazards =>
+        _resolvedHazards.AsSpan(0, _resolvedHazardCount + _pendingAntiKnockbackCount);
 
     /// <summary>最近一帧后续阶段槽位前瞻锚点切片。</summary>
     public ReadOnlySpan<Vector2> NextStageSlotAnchors => _nextStageSlotAnchors.AsSpan(0, _nextStageSlotCount);
@@ -347,6 +353,7 @@ public sealed partial class CombatObjectiveBuilder
         _positionalCoordinator.Reset();
         _mergedHazardCount = 0;
         _resolvedHazardCount = 0;
+        _pendingAntiKnockbackCount = 0;
         _slotDebugCount = 0;
         _nextStageSlotCount = 0;
         _forbiddenArcCount = 0;
@@ -386,6 +393,7 @@ public sealed partial class CombatObjectiveBuilder
     {
         _mergedHazardCount = 0;
         _resolvedHazardCount = 0;
+        _pendingAntiKnockbackCount = 0;
         _nextStageSlotCount = 0;
         _forbiddenArcCount = 0;
         LastHardConstraints = HardConstraintBuffer.Empty;
@@ -555,6 +563,7 @@ public sealed partial class CombatObjectiveBuilder
         float? earliestPreventableKbRemSec = null;
         KnockbackArbitrationPlan primaryKbPlan = default;
         var hasPrimaryKbPlan = false;
+        var pendingAntiKnockbacks = 0u;
 
         if (sink.Knockbacks.Length > 0)
         {
@@ -629,6 +638,8 @@ public sealed partial class CombatObjectiveBuilder
                 if (kbPlan.SuppressKnockbackPreImage && kbPlan.Mode == KnockbackArbitrationMode.PlanA_UseAntiKnockback)
                 {
                     anyPlanASuppressed = true;
+                    if (!arena.IsUnbounded)
+                        pendingAntiKnockbacks |= 1u << i;
                     continue;
                 }
 
@@ -675,9 +686,17 @@ public sealed partial class CombatObjectiveBuilder
             moveSpeed,
             nowSec,
             settings.Coop.SafetyMarginYalms,
-            _resolvedHazards,
+            _resolvedHazards.AsSpan(0, SolverWorkspace.MaxHazards),
             _coopVisuals);
         _resolvedHazardCount = coopOut.ResolvedHazardCount;
+        _pendingAntiKnockbackCount = 0;
+        // 仅保留本地玩家等待免疫的条目。普通走位仍使用上面的 Plan A 仲裁结果。
+        for (var i = 0; pendingAntiKnockbacks != 0; i++, pendingAntiKnockbacks >>= 1)
+        {
+            if ((pendingAntiKnockbacks & 1) != 0)
+                _resolvedHazards[_resolvedHazardCount + _pendingAntiKnockbackCount++] =
+                    sink.Knockbacks[i].ToKnockbackPreImage().ToHazardPrimitive(in arena, id: unchecked(0x4B42_0000u ^ (uint)i));
+        }
         var activeHazards = _resolvedHazards.AsSpan(0, _resolvedHazardCount);
 
         // 7. 构造凝视禁止弧与预锁向窗（M-07）。

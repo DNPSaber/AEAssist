@@ -1,10 +1,7 @@
-using System.Numerics;
 using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Primitives;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 namespace AEAssist4.Interface;
@@ -22,10 +19,7 @@ internal sealed class OverlayVisibilitySelector
     {
         _key = key;
         _selected = current;
-        var width = MathF.Min(240f, ImGui.GetContentRegionAvail().X * 0.58f / ImGuiHelpers.GlobalScale);
-        // The card has no padding. Keep the popup highlights inside its rounded border.
-        using var padding = UiLayout.WithWindowPadding(new Vector2(ImGui.GetStyle().FramePadding.X));
-        SettingRow.Combo(key, SettingSearch.Label(key), Label(current), _drawOptions, widthLogical: width);
+        SettingRow.Combo(key, SettingSearch.Label(key), Label(current), _drawOptions, widthLogical: 240f);
         changed |= _selected != current;
         return _selected;
     }

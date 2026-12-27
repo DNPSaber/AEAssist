@@ -446,6 +446,75 @@ public sealed class PositionalAvoidanceCoordinationTests
     }
 
     /// <summary>
+    /// 复现 M10S（T1323）实机常驻无倒计时 Status 3808（免除方向要求，RemainingMs == 0L）：
+    /// 1) CombatFramePublisher 对 RemainingMs == 0L 与 null 的 3808 均写入 IsOmnidirectional = true，而 RemainingMs == -1L 不触发；
+    /// 2) 绕过 Publisher 的合成帧携带 RemainingMs == 0L 的 3808 时，Builder、FrameworkActionDecision.SelectTrueNorth（含 trustPlannerDirective/emergencyWindow）
+    ///    与 MeleePositionalAdvisor.Evaluate 均正确识别全向并抑制身位与真北。
+    /// </summary>
+    [Fact]
+    public void Status3808_WithZeroOrNullRemainingMs_SuppressesPositionalAndTrueNorth_WhileNegativeDoesNot()
+    {
+        var nonOmniBoss = new EntitySnapshot(
+            BossId, 1002u, CombatEntityCategory.Hostile, Vector3.Zero, 3.0f, 0f,
+            false, false, null, null, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
+        {
+            IsBoss = true,
+            IsOmnidirectional = false
+        };
+
+        foreach (var (remainingMs, expectedOmni) in new (long? RemainingMs, bool Expected)[] { (0L, true), (null, true), (-1L, false) })
+        {
+            var status = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, remainingMs, 0);
+            var publisher = new CombatFramePublisher(new SingleTargetPublisherSource(11_000L, nonOmniBoss, [status]), new TargetMemory());
+            bool? entityOmni = null;
+            var helperOmni = false;
+            Assert.True(publisher.TryPublish((in CombatFrame f) =>
+            {
+                entityOmni = f.Entities.Span[0].IsOmnidirectional;
+                helperOmni = JobActionPositional.IsTargetOmnidirectional(in f, in f.Entities.Span[0]);
+            }));
+            Assert.Equal(expectedOmni, entityOmni == true);
+            Assert.Equal(expectedOmni, helperOmni);
+        }
+
+        // 绕过 Publisher 的合成帧：实体 IsOmnidirectional=false，但携带实机常驻 RemainingMs=0L 的 Status 3808。
+        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0);
+        var config = CreateEnabledConfig();
+        var planChannel = new MeleePositionalPlanChannel();
+        var hintsChannel = new MechanicsWorldHintsChannel();
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        var pipe = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new CoordTestGeometry()), hintsChannel);
+        var builder = new CombatObjectiveBuilder(config, host, positionalPlanChannel: planChannel);
+        planChannel.Publish(MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear, etaMs: 800, missedPotency: 50, publishedAtMs: 12_000));
+
+        // 站正面 (+Z, facing=0) 且处于末段可穿插窗：若未识别 3808 必然触发真北与身位提示。
+        var frame = MakeSamFrame(
+            atMs: 12_000L,
+            playerPos: new Vector3(0f, 0f, 4.0f),
+            bossFacingRad: 0f,
+            gcdRemainingMs: 800L,
+            remainingWeaveCapacity: 1,
+            trueNorthCharges: 2,
+            statuses: [permanentStatus3808]);
+        var circleArena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var perception = MakePerception(in frame, in circleArena);
+        pipe.Sink.BeginFrame(perception.NowSec);
+
+        var obj = builder.Build(in frame, pipe, in perception, false, false, true, default);
+        Assert.Equal(PositionalExecutionState.FreeOmniOrBuff, obj.PositionalExecutionState);
+        Assert.False(obj.IsCalmPositionalSteer);
+        Assert.Equal(TrueNorthDirectiveMode.SuppressDowntimeOrOmni, obj.MeleePositionalFeedback.TrueNorthDirective);
+
+        var decision = new FrameworkActionDecision(new CombatRoutineSettings { AutoTrueNorth = true }, new StubActionApi(2u));
+        Assert.Null(decision.SelectTrueNorth(in frame, JobActionPositional.Rear));
+        Assert.Null(decision.SelectTrueNorth(in frame, JobActionPositional.Rear, allowEarlyWeave: true, trustPlannerDirective: true));
+        Assert.Null(decision.SelectTrueNorth(in frame, JobActionPositional.Rear, emergencyWindow: true));
+
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in frame, resolvedGcdActionId: 0, acrForecastPositional: JobActionPositional.Rear));
+    }
+
+    /// <summary>
     /// 复现 T1345 F0014 108.8s 7.55y 绕背/提前 2 GCD 走位，并完整覆盖状态机核心不变量：
     /// 3.5y 平静步行上限、2.0y 未来危险步行上限、1.4s 触发提前窗、2-GCD 填充静默、4 人本小怪静默、
     /// 0.5s 避险后稳定期、0.8s 手动移动让权与末段真北兜底、步行赶不上时提前中止让位真北。

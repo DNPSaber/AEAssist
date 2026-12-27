@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
@@ -149,7 +150,11 @@ public sealed class TurretP0V2SafetyTests
         var mobility = hintsChannel.LatestOutput.WorldHints.CasterMobility;
         Assert.True(mobility.HasActiveStationAnchor);
         Assert.True(mobility.IsStationAnchorCenterSafe);
-        Assert.True(mobility.IsStationReturnPathSafe);
+        // 7419 实际提交使用滑行安全探针，魔纹中心安全不代表能穿过当前月环。
+        Assert.True(MovementActionCatalog.RequiresSegmentPathSafety(7419u));
+        Assert.True(hintsChannel.IsMechanicsSolverActive);
+        Assert.False(hintsChannel.IsDashSafe(in frame, new Vector3(22f, 0f, 0f), Vector3.Zero, isBlink: false));
+        Assert.False(mobility.IsStationReturnPathSafe);
     }
 
     [Fact]

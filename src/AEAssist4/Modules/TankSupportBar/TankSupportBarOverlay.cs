@@ -20,7 +20,7 @@ namespace AEAssist4.TankSupportBar;
 
 // 四坦统一的支援减热键栏：宿主级独立浮层，只负责绘制、命中与配置读写。
 [Service(typeof(IUiOverlayRenderer))]
-public sealed class TankSupportBarOverlay : IUiOverlayRenderer
+public sealed class TankSupportBarOverlay : IUiOverlayRenderer, IDisposable
 {
     private const string WindowName = "###ae-tank-support-bar";
     private const float PanelPadding = 8f;
@@ -67,6 +67,21 @@ public sealed class TankSupportBarOverlay : IUiOverlayRenderer
         _pluginInterface = pluginInterface;
         _skin = new HotkeyIconSkin(icons);
         _contextMenuAction = DrawContextMenuCore;
+        _hudEditMode.ResetAllRequested += ResetPosition;
+    }
+
+    public void Dispose() => _hudEditMode.ResetAllRequested -= ResetPosition;
+
+    private void ResetPosition()
+    {
+        _geometryInitialized = false;
+        var settings = _configuration.TankSupportBar;
+        if (settings.X is null && settings.Y is null)
+            return;
+
+        settings.X = null;
+        settings.Y = null;
+        _configuration.Save(_pluginInterface);
     }
 
     public void Draw()
@@ -79,7 +94,8 @@ public sealed class TankSupportBarOverlay : IUiOverlayRenderer
         }
 
         if (!_configuration.OverlayVisibility.TankSupportBar.Allows(
-                _aura.IsInCombat(), _duty.IsInDutyCondition(), _hudEditMode.IsActive))
+                _aura.IsInCombat(), _duty.IsInDutyCondition(), _hudEditMode.IsActive,
+                _configuration.OverlayVisibility.HideDuringQuestEvent && _aura.IsInQuestEventOrCutscene()))
             return;
 
         var scale = ImGuiHelpers.GlobalScale;
@@ -394,11 +410,7 @@ public sealed class TankSupportBarOverlay : IUiOverlayRenderer
         }
 
         if (UiSelect.Selectable(App.Loc("tank_support.context_reset"), false)) // 恢复默认位置
-        {
-            settings.X = null;
-            settings.Y = null;
-            _configuration.Save(_pluginInterface);
-        }
+            ResetPosition();
 
         if (UiSelect.Selectable(App.Loc("tank_support.context_hide"), false)) // 隐藏支援减热键栏
         {

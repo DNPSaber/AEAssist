@@ -175,11 +175,18 @@ internal static class SprintReservationSystem
     {
         request = default;
 
-        var remainingToThreatSec = float.IsFinite(result.EarliestThreatSec)
-            ? MathF.Max(0f, result.EarliestThreatSec - nowSec)
+        var deadlineSec = result.EarliestThreatSec;
+        var slackSec = result.SlackToDeadlineSec;
+        if (result.ArenaReturnThreatSec is { } threatSec && !HasBoundaryDamage(in frame))
+        {
+            slackSec += threatSec - deadlineSec;
+            deadlineSec = threatSec;
+        }
+        var remainingToThreatSec = float.IsFinite(deadlineSec)
+            ? MathF.Max(0f, deadlineSec - nowSec)
             : float.PositiveInfinity;
-        var hasTightDeadline = float.IsFinite(result.SlackToDeadlineSec)
-            ? result.SlackToDeadlineSec <= 0.15f
+        var hasTightDeadline = float.IsFinite(slackSec)
+            ? slackSec <= 0.15f
             : float.IsFinite(remainingToThreatSec) && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec;
         var walkMissesMandatoryDeadline = result.PlanNeedsMove
             && result.RequiredMoveDistanceYalms > 0.1f
@@ -194,7 +201,7 @@ internal static class SprintReservationSystem
             && (result.UrgencyTier is GuideUrgencyTier.SprintRequired or GuideUrgencyTier.Unavoidable
                 || result.MustInterruptCast
                 || result.Regime == CasterMovementRegime.EmergencyBreak
-                || (float.IsFinite(result.SlackToDeadlineSec) && result.SlackToDeadlineSec <= 0.35f)
+                || (float.IsFinite(slackSec) && slackSec <= 0.35f)
                 || (goalIsMandatory && result.UrgencyTier >= GuideUrgencyTier.Critical)))
             || walkMissesMandatoryDeadline;
 
@@ -203,13 +210,13 @@ internal static class SprintReservationSystem
             long ponrOffsetMs;
             if (result.MustInterruptCast
                 || result.Regime == CasterMovementRegime.EmergencyBreak
-                || (float.IsFinite(result.SlackToDeadlineSec) && result.SlackToDeadlineSec <= 0f))
+                || (float.IsFinite(slackSec) && slackSec <= 0f))
             {
                 ponrOffsetMs = 0L;
             }
-            else if (float.IsFinite(result.SlackToDeadlineSec))
+            else if (float.IsFinite(slackSec))
             {
-                ponrOffsetMs = (long)Math.Clamp(result.SlackToDeadlineSec * 1000f, 0f, 3_000f);
+                ponrOffsetMs = (long)Math.Clamp(slackSec * 1000f, 0f, 3_000f);
             }
             else if (float.IsFinite(result.TimeUntilMandatoryMoveSec) && result.TimeUntilMandatoryMoveSec >= 0f)
             {
@@ -220,8 +227,8 @@ internal static class SprintReservationSystem
                 ponrOffsetMs = 500L;
             }
 
-            var deadlineOffsetMs = float.IsFinite(result.EarliestThreatSec) && result.EarliestThreatSec > nowSec
-                ? (long)Math.Clamp((result.EarliestThreatSec - nowSec) * 1000f, 1_500f, 6_000f)
+            var deadlineOffsetMs = float.IsFinite(deadlineSec) && deadlineSec > nowSec
+                ? (long)Math.Clamp((deadlineSec - nowSec) * 1000f, 1_500f, 6_000f)
                 : Math.Max(ponrOffsetMs + 1_000L, 2_500L);
 
             var ponrMs = nowMs + ponrOffsetMs;
@@ -305,7 +312,7 @@ internal static class SprintReservationSystem
         // 避免无威胁或目标点反复横跳期间误交疾跑。
         var hasFiniteImminentMeleeThreat = float.IsFinite(remainingToThreatSec)
             && remainingToThreatSec <= MeleeUptimeMaxRemainingThreatSec
-            && (!float.IsFinite(result.SlackToDeadlineSec) || result.SlackToDeadlineSec <= MeleeUptimeMaxSlackSec)
+            && (!float.IsFinite(slackSec) || slackSec <= MeleeUptimeMaxSlackSec)
             && float.IsFinite(result.TimeUntilMandatoryMoveSec);
         var meleeUptimeBenefit = (role is JobRole.MeleeDps or JobRole.Tank
                 || goal.Kind is GoalKind.MeleeTargetRing or GoalKind.PositionalSector)
@@ -319,7 +326,7 @@ internal static class SprintReservationSystem
             && result.RequiredMoveDistanceYalms >= CasterUptimeSprintMinDistanceYalms
             && float.IsFinite(remainingToThreatSec)
             && remainingToThreatSec <= CasterUptimeMaxRemainingThreatSec
-            && (!float.IsFinite(result.SlackToDeadlineSec) || result.SlackToDeadlineSec <= CasterUptimeMaxSlackSec);
+            && (!float.IsFinite(slackSec) || slackSec <= CasterUptimeMaxSlackSec);
 
         if (!meleeUptimeBenefit && !casterUptimeBenefit)
             return false;
@@ -331,5 +338,29 @@ internal static class SprintReservationSystem
             Priority: SprintSchedulePriority.UptimeOptimization,
             Source: MechanicsSprintSource);
         return true;
+    }
+
+    private static bool HasBoundaryDamage(in CombatFrame frame)
+    {
+        foreach (ref readonly var status in frame.Statuses.Span)
+        {
+            if (status.TargetObjectId == frame.Player.ObjectId && FrameQuery.IsStatusActive(in status)
+                && RuntimeDeathwallLearner.IsBoundaryDotStatus(status.StatusId)
+                && !IsFriendlySource(in frame, status.SourceObjectId))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsFriendlySource(in CombatFrame frame, ulong? source)
+    {
+        if (source is null or 0)
+            return false;
+        if (source == frame.Player.ObjectId)
+            return true;
+        foreach (ref readonly var member in frame.Party.Span)
+            if (member.ObjectId == source)
+                return true;
+        return false;
     }
 }

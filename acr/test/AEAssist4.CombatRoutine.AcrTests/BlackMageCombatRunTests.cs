@@ -282,6 +282,48 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("surecast", antiKb.Intent.ActionKey.Value);
     }
 
+    [Theory]
+    [InlineData(0, 6_900, 0, true, false, null)]
+    [InlineData(370, 6_900, 0, true, false, null)]
+    [InlineData(493, 6_900, 0, true, false, null)]
+    [InlineData(494, 6_900, 0, true, false, "blizzard-iii")]
+    [InlineData(900, 6_900, 0, true, false, "blizzard-iii")]
+    [InlineData(370, 6_900, 0, false, false, "blizzard-iii")]
+    [InlineData(370, 6_900, 0, true, true, "blizzard-iii")]
+    [InlineData(370, 6_000, 1, true, false, "high-thunder")]
+    [InlineData(370, 6_900, 1, true, false, "xenoglossy")]
+    public void FireExitWaitsOnlyForUsableManafontWithinTheGcdQueue(
+        int cooldownMs, int dotMs, byte polyglot, bool autoManafont, bool dungeonTrash, string? expectedGcd)
+    {
+        var frozen = LoadFrozenRotation();
+        var settings = new Dictionary<string, SettingValue> { ["auto-manafont"] = SettingValue.FromBool(autoManafont) };
+        var lifecycle = new LifecycleContext(1, default, settings);
+        var resolver = new ResolverContext(1, default, settings);
+        var gauge = new BlackMageGauge(polyglot, 0, 3, 0, 0, 15_000, false, false, true, true);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 400, inCombat: true,
+            nowMs: 117_893, ogcdQueueOpen: true, isDungeon: dungeonTrash,
+            statuses: [new(1, 3870, 1, 18_000, 1), new(7, 3871, 1, dotMs, 1)],
+            actionOverride: state => state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = cooldownMs }
+                : state);
+        frame = frame with { ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 493 } };
+        frozen.Update?.Invoke(frame, lifecycle);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolver);
+        if (expectedGcd is not null)
+        {
+            Assert.Equal(expectedGcd, gcd.Intent.ActionKey.Value);
+            return;
+        }
+
+        Assert.Equal(ResolverOutcome.NoDecision, gcd.Outcome);
+        var ready = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 400, inCombat: true,
+            nowMs: 118_386, ogcdQueueOpen: true,
+            statuses: [new(1, 3870, 1, 17_507, 1), new(7, 3871, 1, dotMs - 493, 1)]);
+        frozen.Update?.Invoke(ready, lifecycle);
+        var idle = frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](ready, resolver);
+        Assert.Equal("manafont", idle.Intent.ActionKey.Value);
+    }
+
     [Fact]
     public void ManafontPendingGracePreventsBlizzardIIITransition()
     {
@@ -878,6 +920,40 @@ public sealed class BlackMageCombatRunTests
         var decision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
         Assert.Equal("high-thunder", decision.Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PullPreservesFreshAstralFireUntilCombatOrTimeout(bool entersCombat)
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycle = new LifecycleContext(1, default);
+        var resolver = new ResolverContext(1, default);
+        var fire = new BlackMageGauge(0, 0, 3, 0, 0, 29_000, false, false, true, true);
+        var idle = BuildResolverFrame(frozen.ActionCatalog, default, mp: 10_000, inCombat: false,
+            nowMs: 4_950, targetInCombat: false);
+        frozen.Update?.Invoke(idle, lifecycle);
+
+        ResolverResult PullAt(long nowMs)
+        {
+            var frame = BuildResolverFrame(frozen.ActionCatalog, fire, mp: 8_000, inCombat: false,
+                nowMs: nowMs, ogcdQueueOpen: true, targetInCombat: false);
+            frozen.Update?.Invoke(frame, lifecycle);
+            return frozen.ResolverHandlers["Pull:blackmage-pull"](frame, resolver);
+        }
+
+        Assert.Equal(ResolverOutcome.NoDecision, PullAt(5_000).Outcome);
+        Assert.Equal(ResolverOutcome.NoDecision, PullAt(6_370).Outcome);
+        if (entersCombat)
+        {
+            var combat = BuildResolverFrame(frozen.ActionCatalog, fire, mp: 8_000, inCombat: true,
+                nowMs: 6_400, statuses: [new(1, 3870, 1, 28_000, 1)]);
+            frozen.Update?.Invoke(combat, lifecycle);
+            Assert.Equal("high-thunder", frozen.ResolverHandlers["Gcd:blackmage-gcd"](combat, resolver).Intent.ActionKey.Value);
+        }
+
+        Assert.Equal("transpose", PullAt(entersCombat ? 6_500 : 7_100).Intent.ActionKey.Value);
     }
 
     [Fact]
@@ -1619,6 +1695,77 @@ public sealed class BlackMageCombatRunTests
         var decision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](frame, resolverCtx);
         AssertNotAction(decision, "triplecast");
         AssertNotAction(decision, "swiftcast");
+    }
+
+    [Theory]
+    [InlineData(1, "xenoglossy", 36986u, "fire-iv")]
+    [InlineData(3, "foul", 36987u, "flare")]
+    public void PolyglotReplacementChangesCurrentAndForecastDecisionsUntilRestored(
+        int enemyCount, string spender, uint replacementId, string fallback)
+    {
+        var rotation = LoadFrozenRotation();
+        var entry = Assert.Single(rotation.ActionCatalog.Entries, action => action.Key.Value == spender);
+        Assert.True(entry.RequiresExactActionId);
+        Assert.False(entry.RequiresReplacementResolution);
+
+        var lifecycle = new LifecycleContext(1, default);
+        var resolver = new ResolverContext(1, default);
+        var enemies = BuildHostilePack(enemyCount, inCombat: true);
+        var gauge = new BlackMageGauge(3, 0, 3, 3, 0, 5_000, false, false, true, true);
+        var gcd = rotation.ResolverHandlers["Gcd:blackmage-gcd"];
+        var ogcd = rotation.ResolverHandlers["Ogcd:blackmage-ogcd"];
+        var time = 5_000L;
+
+        CheckDecisions(entry.CanonicalId, spender, needsSwiftcast: false);
+        CheckDecisions(replacementId, fallback, needsSwiftcast: true);
+        CheckDecisions(replacementId, fallback, needsSwiftcast: true);
+        CheckDecisions(entry.CanonicalId, spender, needsSwiftcast: false);
+
+        void CheckDecisions(uint resolvedId, string expectedGcd, bool needsSwiftcast)
+        {
+            var executeFrame = BuildFrame(resolvedId, forecast: false);
+            rotation.Update?.Invoke(executeFrame, lifecycle);
+            var execute = gcd(executeFrame, resolver);
+            Assert.Equal(ResolverOutcome.Execute, execute.Outcome);
+            Assert.Equal(expectedGcd, execute.Intent.ActionKey.Value);
+
+            // GCD 冷却未结束时，即刻咏唱依赖前瞻判断移动中能否直接使用无损瞬发。
+            var forecastFrame = BuildFrame(resolvedId, forecast: true);
+            rotation.Update?.Invoke(forecastFrame, lifecycle);
+            var weave = ogcd(forecastFrame, resolver);
+            if (needsSwiftcast)
+            {
+                Assert.Equal(ResolverOutcome.Execute, weave.Outcome);
+                Assert.Equal("swiftcast", weave.Intent.ActionKey.Value);
+            }
+            else
+            {
+                AssertNotAction(weave, "swiftcast");
+            }
+        }
+
+        CombatFrame BuildFrame(uint resolvedId, bool forecast) =>
+            BuildResolverFrame(rotation.ActionCatalog, gauge, mp: 8_000, inCombat: true,
+                nowMs: time += FrameMs, entities: enemies, moving: forecast,
+                canSubmitGcd: !forecast, canSubmitOgcd: forecast,
+                actionOverride: state => state.ActionKey.Value switch
+                {
+                    var key when key == spender => state with
+                    {
+                        ResolvedId = resolvedId,
+                        IsUsable = !forecast,
+                        CooldownRemainingMs = forecast ? 1_200 : 0,
+                        CastTimeMs = 0,
+                    },
+                    var key when key == fallback => state with
+                    {
+                        IsUsable = !forecast,
+                        CooldownRemainingMs = forecast ? 1_200 : 0,
+                        CastTimeMs = 2_000,
+                    },
+                    "swiftcast" => state,
+                    _ => state with { IsUnlocked = false, IsUsable = false, IsResourceSufficient = false },
+                });
     }
 
     [Fact]
@@ -3025,8 +3172,7 @@ public sealed class BlackMageCombatRunTests
         harness.Statuses.Clear();
         if (statuses is not null)
             harness.Statuses.AddRange(statuses);
-        harness.ConfigureActions(catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));
@@ -3096,8 +3242,7 @@ public sealed class BlackMageCombatRunTests
         harness.Entities.Add(new EntitySnapshot(
             7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
             false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null));
-        harness.ConfigureActions(catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));

@@ -159,6 +159,79 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     }
 
     [Fact]
+    public void FourHeadsmenOnlyEnforcesTheAssignedCellAfterChainsLand()
+    {
+        using var loaded = CompileDutyScript("data/duties/scripts/d11meso_terminal/D11mesoTerminalEncounterScript.cs", out var cache);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var arena = new Vector2(60f, -258f);
+            var cell = new Vector2(77.5f, -258f);
+            var owner = MakeBoss(BossId, 18579u, new Vector3(77.47f, 0f, -258.015f));
+            var south = MakeBoss(CloneId, 18577u, new Vector3(60f, 0f, -248f));
+            var north = MakeBoss(9003UL, 18576u, new Vector3(60f, 0f, -268f));
+
+            ArenaBounds Advance(long now, float x, float z, CombatEvent[]? events = null, bool bound = false, bool dead = false)
+            {
+                var frame = new CombatFrame
+                {
+                    Header = new CombatFrameHeader(now, 1292u, 1UL),
+                    Player = MakePlayer(new Vector3(x, 0f, z)) with { IsDead = dead },
+                    Entities = new[] { owner, south, north },
+                    Statuses = bound ? new[] { new StatusSnapshot(LocalPlayerId, 3457u, BossId, 1000L, null) } : default,
+                    Events = new CombatEventBatch(now - 16, now, new EventLoss(EventLossKind.Complete, null), events ?? [])
+                };
+                var world = tracker.ProcessFrame(in frame, script.SyncActiveBoss(in frame));
+                sink.BeginFrame(world.NowSec);
+                script.Update(in world);
+                script.Emit(in world, sink);
+                return sink.ArenaBounds;
+            }
+
+            Advance(3138, 62f, -238f, [new(CombatEventKind.StatusApplied, BossId, 4545u, 3138, 1, 1, TargetObjectId: LocalPlayerId)]);
+            Advance(20968, 62f, -238f, [
+                new(CombatEventKind.StatusApplied, CloneId, 2552u, 20809, 1, 2, AuxiliaryValue: 0x394u),
+                new(CombatEventKind.StatusApplied, 9003UL, 2552u, 20900, 1, 3, AuxiliaryValue: 0x394u),
+                new(CombatEventKind.StatusApplied, BossId, 2552u, 20968, 1, 4, AuxiliaryValue: 0x394u)
+            ]);
+            Assert.Equal(arena, Advance(22023, 62.796f, -238.568f, bound: true).Center);
+            Assert.Equal(arena, Advance(22437, 71.643f, -250.259f, bound: true).Center);
+            Assert.Equal(arena, Advance(22856, 75.946f, -255.947f, bound: true).Center);
+            var landed = Advance(24020, cell.X, cell.Y);
+            Assert.Equal(cell, landed.Center);
+            Assert.True(landed.ContainsRawPoint(cell + new Vector2(7.7f, 0f)));
+            Assert.False(landed.ContainsRawPoint(cell + new Vector2(7.9f, 0f)));
+
+            owner = owner with { PositionYalms = new Vector3(74f, 0f, -258f) };
+            Assert.Equal(cell, Advance(25000, 69f, -258f).Center);
+            Assert.Equal(arena, Advance(94878, cell.X, cell.Y, dead: true).Center);
+            Advance(94894, cell.X, cell.Y, [new(CombatEventKind.StatusRemoved, BossId, 2552u, 94894, 1, 5)], dead: true);
+            Assert.Equal(arena, Advance(114434, cell.X, cell.Y).Center);
+            Assert.Equal(arena, Advance(122103, 61.653f, -270.081f).Center);
+
+            owner = owner with { PositionYalms = new Vector3(cell.X, 0f, cell.Y) };
+            Assert.Equal(arena, Advance(122213, 61.653f, -270.081f, [
+                new(CombatEventKind.Tether, BossId, 341u, 122199, 1, 6, TargetObjectId: LocalPlayerId),
+                new(CombatEventKind.StatusApplied, BossId, 2552u, 122213, 1, 7, AuxiliaryValue: 0x394u)
+            ]).Center);
+            // A missing bind snapshot must not enforce the cell before entry.
+            Assert.Equal(arena, Advance(123494, 69.8f, -263.9f).Center);
+            Assert.Equal(arena, Advance(124634, cell.X, cell.Y, bound: true).Center);
+            Assert.Equal(cell, Advance(125235, cell.X, cell.Y).Center);
+            // Fugitive also releases the cell if its removal event is missing.
+            Assert.Equal(arena, Advance(127193, cell.X, cell.Y, [
+                new(CombatEventKind.StatusApplied, BossId, 4550u, 127193, 1, 8, TargetObjectId: LocalPlayerId)
+            ]).Center);
+        }
+        finally
+        {
+            TryDeleteTempDir(cache);
+        }
+    }
+
+    [Fact]
     public void ChortReturnsAnOuterRingPullToSafetyBeforeBleeding()
     {
         using var loaded = CompileDutyScript("data/duties/scripts/d13the_clyteum/D13theClyteumEncounterScript.cs", out var cache);
@@ -174,7 +247,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
             var entrance = new Vector2(659.998f, -123.003f);
 
             SolverResult Advance(long now, Vector2 position, uint wallState = 0, bool casting = false,
-                uint bleed = 0, bool inCombat = true, bool? bossInCombat = null)
+                uint bleed = 0, bool inCombat = true, bool? bossInCombat = null, bool? expectSprint = null)
             {
                 if (!inCombat)
                 {
@@ -213,35 +286,49 @@ public sealed class CrossDutySensorAndScriptRegressionTests
                     RemainingCastSec = casting ? 2f : 0f,
                     EffectiveGcdSec = 2.5f
                 };
-                return solver.Solve(workspace, WalkableDomain.FromArena(sink.ArenaBounds), sink.Hazards,
-                    GoalSpec.None(), player, world.NowSec, SolverConfig.CasterTurret);
+                var goal = GoalSpec.None();
+                var result = solver.Solve(workspace, WalkableDomain.FromArena(sink.ArenaBounds), sink.Hazards,
+                    goal, player, world.NowSec, SolverConfig.CasterTurret);
+                if (expectSprint is { } shouldSprint)
+                {
+                    Assert.Equal(shouldSprint, MechanicsCoordinator.TryBuildSprintScheduleRequest(
+                        in frame, in result, in goal, goalIsMandatory: false, sink.WantSprint, [],
+                        world.NowSec, now, inCombat, isTurretMode: true, hasTimelineOrStrategySprintReserve: false,
+                        out var request));
+                    if (shouldSprint)
+                        Assert.Equal(SprintSchedulePriority.MandatoryHard, request.Priority);
+                }
+                return result;
             }
 
-            var pull = Advance(1000, entrance);
+            var pull = Advance(1000, entrance, expectSprint: false);
             Assert.True(pull.MovePermittedNow);
             Assert.True(Vector2.Distance(pull.TargetPoint, center) < 15f);
             Assert.False(Advance(1016, entrance, casting: true).MustInterruptCast);
 
-            var wall = Advance(9779, entrance, 0x00020001u, casting: true);
+            var wall = Advance(9779, entrance, 0x00020001u, casting: true, expectSprint: true);
             Assert.True(wall.MovePermittedNow);
             Assert.True(wall.MustInterruptCast);
             Assert.True(Vector2.Distance(wall.TargetPoint, center) < 15f);
             Assert.True(Vector2.Distance(wall.NextWaypoint, center) < Vector2.Distance(entrance, center));
-            Assert.False(Advance(20026, new Vector2(663.703f, -127.253f), bleed: 3078u).PlanNeedsMove);
+            Assert.False(Advance(20026, new Vector2(663.703f, -127.253f), bleed: 3078u, expectSprint: false).PlanNeedsMove);
+            Advance(20042, center + new Vector2(14.9f, 0f), expectSprint: false);
+            Assert.True(sink.Hazards.IsEmpty);
 
             Advance(135342, center, 0x00080004u);
             gate.Reset();
-            Assert.True(Advance(135500, entrance).MovePermittedNow);
+            Assert.True(Advance(135500, entrance, expectSprint: false).MovePermittedNow);
 
             script.ResetRun();
             gate.Reset();
-            Assert.True(Advance(136000, entrance, 0x00020001u).MovePermittedNow);
-            Assert.True(Advance(136016, entrance, casting: true).MustInterruptCast);
+            Assert.True(Advance(136000, entrance, 0x00020001u, expectSprint: false).MovePermittedNow);
+            Assert.True(Advance(136016, entrance, casting: true, expectSprint: true).MustInterruptCast);
 
             script.ResetRun();
             gate.Reset();
             Assert.True(Advance(137000, entrance, bleed: 3077u).MovePermittedNow);
-            Assert.True(Advance(137016, entrance, casting: true, bleed: 3077u).MustInterruptCast);
+            Assert.True(Advance(137016, entrance, casting: true, bleed: 3077u, expectSprint: true).MustInterruptCast);
+            Assert.True(sink.Hazards.IsEmpty);
 
             Advance(138000, entrance, 0x00080004u, inCombat: false);
             Assert.True(Advance(139000, entrance, 0x00020001u).MovePermittedNow);

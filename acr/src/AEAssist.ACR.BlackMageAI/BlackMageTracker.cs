@@ -224,6 +224,7 @@ internal sealed class BlackMageTracker
     private readonly MotionStateTracker _motion = new();
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
+    private long? _lastPrecombatNonFireMs;
     private byte _lastUmbralHearts;
     private bool _lastInstantReady;
     private bool _lastFirestarter;
@@ -306,6 +307,7 @@ internal sealed class BlackMageTracker
         _motion.Reset();
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
+        _lastPrecombatNonFireMs = null;
         _lastUmbralHearts = 0;
         _lastInstantReady = false;
         _lastFirestarter = false;
@@ -442,6 +444,9 @@ internal sealed class BlackMageTracker
     /// <summary>获取当前自身爆发节拍只读快照。</summary>
     internal SelfBurstCadenceSnapshot BurstCadenceSnapshot => _burstCadence.Snapshot;
 
+    internal bool IsFreshPrecombatFire(long nowMs) =>
+        _lastPrecombatNonFireMs is { } previous && nowMs - previous is >= 0 and < 2_000;
+
     /// <summary>获取最近一次计算得到的零分配移动承诺。</summary>
     internal CasterMoveCommitment LatestCommitment => _latestCommitment;
 
@@ -529,6 +534,14 @@ internal sealed class BlackMageTracker
         var inAf = gauge is { InAstralFire: true };
         var ui = gauge?.UmbralIceStacks ?? 0;
         var uh = gauge?.UmbralHearts ?? 0;
+
+        // The gauge can reach AF III before the opening hit sets the combat flag.
+        if (frame.Encounter.InCombat != false || frame.Encounter.IsBetweenAreas == true
+            || !hasAttackTarget || frame.Player.IsDead == true
+            || gauge is null || (inAf && gauge.Value.AstralFireStacks < ElementStackCap))
+            _lastPrecombatNonFireMs = null;
+        else if (!inAf)
+            _lastPrecombatNonFireMs = nowMs;
 
         if ((_transposeDirection == BlackMageElementTransition.ToAstralFire && !inUi)
             || (_transposeDirection == BlackMageElementTransition.ToUmbralIce && !inAf)

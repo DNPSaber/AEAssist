@@ -170,7 +170,7 @@ public enum ActionRangeCheck : byte
     TargetUnresolved
 }
 
-/// <summary>原生动作类别：Action / Item / Potion。</summary>
+/// <summary>原生动作类别及技能 ID 约束。</summary>
 public enum NativeActionKind
 {
     /// <summary>技能动作。</summary>
@@ -178,7 +178,9 @@ public enum NativeActionKind
     /// <summary>物品。</summary>
     Item,
     /// <summary>药水。</summary>
-    Potion
+    Potion,
+    /// <summary>仅提交与请求 ID 一致的实时技能。</summary>
+    ExactAction
 }
 /// <summary>动作使用失败的类别。</summary>
 public enum ActionUseFailureKind
@@ -190,7 +192,9 @@ public enum ActionUseFailureKind
     /// <summary>目标解析失败。</summary>
     TargetResolutionFailed,
     /// <summary>底层使用动作调用失败。</summary>
-    UseActionFailed
+    UseActionFailed,
+    /// <summary>精确提交的实时技能 ID 与请求 ID 不一致。</summary>
+    ActionIdChanged
 }
 
 /// <summary>道具自身状态：背包里有没有, 以及道具自己的复唱(CD)转没转。</summary>
@@ -237,11 +241,24 @@ public sealed record ActionUseResult(
     // 失败原因说明（成功时为 null）。
     string? FailureReason)
 {
-    /// <summary>成功结果（唯一实例）。</summary>
+    /// <summary>实际传入原生 UseAction/UseActionLocation 的 ID。未调用或复用未调整的成功结果时为空。</summary>
+    public uint? NativeSubmittedActionId { get; init; }
+
+    /// <summary>精确提交被拦截时读取到的调整后 ID，未观测时为空。</summary>
+    public uint? ObservedAdjustedActionId { get; init; }
+
+    /// <summary>未调整 ID 的共享成功结果。</summary>
     public static ActionUseResult Success { get; } = new(true, ActionUseFailureKind.None, null);
 
     /// <summary>按失败类别与原因构造失败结果。</summary>
     public static ActionUseResult Fail(ActionUseFailureKind failureKind, string failureReason) => new(false, failureKind, failureReason);
+
+    /// <summary>精确提交遇到 ID 变化时返回失败；无需拦截时返回 null。</summary>
+    public static ActionUseResult? CheckExactActionId(NativeActionKind kind, uint requestedId, uint adjustedId) =>
+        kind == NativeActionKind.ExactAction && requestedId != adjustedId
+            ? new ActionUseResult(false, ActionUseFailureKind.ActionIdChanged, $"Action ID changed from {requestedId} to {adjustedId}")
+                { ObservedAdjustedActionId = adjustedId }
+            : null;
 }
 
 /// <summary>HQ/NQ 物品 ID 的纯解析规则，供原生背包读取与单测共用。</summary>

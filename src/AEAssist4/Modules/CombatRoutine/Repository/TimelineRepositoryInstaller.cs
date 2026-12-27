@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using AEAssist4.CombatRoutine.Contracts;
 
@@ -17,6 +18,10 @@ public static class TimelineRepositoryInstaller
 
     /// <summary>每个仓库在 <see cref="BackupsFolderName"/> 中最多保留的更新前备份份数。</summary>
     public const int MaxBackupsPerRepository = 3;
+
+    private const string BackupTimeFormat = "yyyyMMdd-HHmmss.fffffff";
+    private const string LegacyBackupTimeFormat = "yyyyMMdd-HHmmss";
+    private static long _lastRetirementTicks;
 
     /// <summary>单个归档允许的最大条目数。</summary>
     public const int MaxArchiveEntries = 4096;
@@ -110,18 +115,22 @@ public static class TimelineRepositoryInstaller
         }
     }
 
-    /// <summary>原子替换仓库目录：旧目录先改名备份，新目录就位后删除备份；失败时回滚。</summary>
+    /// <summary>原子替换仓库，成功后归档旧版本。</summary>
     public static void CommitStagedFolder(string timelinesRoot, string repositoryId, string stagedDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(timelinesRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryId);
         ArgumentException.ThrowIfNullOrWhiteSpace(stagedDirectory);
+        if (!HasManifest(stagedDirectory))
+            throw new InvalidDataException("Missing or empty staged timeline manifest.");
 
         var root = Path.GetFullPath(timelinesRoot);
         Directory.CreateDirectory(root);
 
         var target = Path.Combine(root, repositoryId);
-        var backup = Path.Combine(root, $".{repositoryId}.bak.{Guid.NewGuid():N}");
+        var retiredUtc = NextRetirementTime();
+        var stamp = retiredUtc.ToString(BackupTimeFormat, CultureInfo.InvariantCulture);
+        var backup = Path.Combine(root, $".{repositoryId}.bak.{stamp}-{Guid.NewGuid():N}");
         var movedOld = false;
 
         try
@@ -146,12 +155,25 @@ public static class TimelineRepositoryInstaller
         }
 
         if (movedOld)
-            ArchivePreviousBackup(root, repositoryId, backup);
+            ArchivePreviousBackup(root, repositoryId, backup, retiredUtc);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0008",
         Justification = "Backup folder timestamps are generated on a background repository installer path, outside any combat frame.")]
-    private static void ArchivePreviousBackup(string root, string repositoryId, string backupDirectory)
+    private static DateTime NextRetirementTime()
+    {
+        // 连续归档受阻时也要区分同一系统时钟刻度内的多次替换。
+        var ticks = DateTime.UtcNow.Ticks;
+        while (true)
+        {
+            var last = Volatile.Read(ref _lastRetirementTicks);
+            var next = Math.Max(ticks, last + 1);
+            if (Interlocked.CompareExchange(ref _lastRetirementTicks, next, last) == last)
+                return new DateTime(next, DateTimeKind.Utc);
+        }
+    }
+
+    private static void ArchivePreviousBackup(string root, string repositoryId, string backupDirectory, DateTime retiredUtc, bool retry = false)
     {
         if (!Directory.Exists(backupDirectory))
             return;
@@ -161,23 +183,49 @@ public static class TimelineRepositoryInstaller
             var backupsRoot = Path.Combine(root, BackupsFolderName);
             Directory.CreateDirectory(backupsRoot);
 
-            var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            var prefix = repositoryId + "-";
+            var existing = Directory.EnumerateDirectories(backupsRoot)
+                .Select(path => (Path: path, Time: ReadBackupTime(Path.GetFileName(path), prefix)))
+                .Where(static entry => entry.Time.HasValue)
+                .ToArray();
+
+            // 系统时钟重复同一刻度时，仍按更新顺序排列备份。
+            if (!retry && existing.Max(static entry => entry.Time) is { } latest && latest >= retiredUtc)
+            {
+                if (latest == DateTime.MaxValue)
+                    return;
+                retiredUtc = latest.AddTicks(1);
+            }
+            var stamp = retiredUtc.ToString(BackupTimeFormat, CultureInfo.InvariantCulture);
             var suffix = Guid.NewGuid().ToString("N")[..6];
             var archivePath = Path.Combine(backupsRoot, $"{repositoryId}-{stamp}-{suffix}");
             Directory.Move(backupDirectory, archivePath);
 
-            var prefix = repositoryId + "-";
-            var existing = Directory.EnumerateDirectories(backupsRoot, $"{prefix}*", SearchOption.TopDirectoryOnly)
-                .OrderByDescending(static dir => Path.GetFileName(dir), StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            for (var i = MaxBackupsPerRepository; i < existing.Length; i++)
-                TryDelete(existing[i]);
+            // 延迟归档的旧备份不能挤掉较新的版本。
+            foreach (var expired in existing.Append((Path: archivePath, Time: (DateTime?)retiredUtc))
+                         .OrderByDescending(static entry => entry.Time)
+                         .Skip(MaxBackupsPerRepository))
+                TryDelete(expired.Path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TryDelete(backupDirectory);
+            // 原地保留旧版本，供后续重试归档。
         }
+    }
+
+    private static bool HasManifest(string directory) =>
+        new FileInfo(Path.Combine(directory, TimelineRepositoryLayout.ManifestFileName)) is { Exists: true, Length: > 0 };
+
+    private static DateTime? ReadBackupTime(string name, string prefix)
+    {
+        if (name.Length <= prefix.Length + 7 || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || name[^7] != '-' || !name[^6..].All(char.IsAsciiHexDigit))
+            return null;
+
+        var stamp = name.AsSpan(prefix.Length, name.Length - prefix.Length - 7);
+        var format = stamp.Length == LegacyBackupTimeFormat.Length ? LegacyBackupTimeFormat : BackupTimeFormat;
+        return DateTime.TryParseExact(stamp, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time : null;
     }
 
     /// <summary>删除第三方仓库目录；官方 <c>_baseline</c> 与无清单目录一律拒绝。</summary>
@@ -202,24 +250,50 @@ public static class TimelineRepositoryInstaller
     /// <summary>清理超过保留期的暂存/备份目录（<paramref name="maxAgeMinutes"/> 之外）。</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0008",
         Justification = "Staging-folder age is evaluated on a background installer path, outside any combat frame.")]
-    public static void PruneStaleFolders(string timelinesRoot, int maxAgeMinutes = 60)
+    public static void PruneStaleFolders(string timelinesRoot, int maxAgeMinutes = 60) =>
+        PruneStaleFoldersBefore(timelinesRoot, DateTime.UtcNow.AddMinutes(-Math.Max(1, maxAgeMinutes)));
+
+    internal static void PruneStaleFoldersBefore(string timelinesRoot, DateTime cutoffUtc)
     {
         var root = Path.GetFullPath(timelinesRoot);
         if (!Directory.Exists(root))
             return;
 
-        var cutoff = DateTime.UtcNow.AddMinutes(-Math.Max(1, maxAgeMinutes));
         foreach (var directory in Directory.EnumerateDirectories(root, ".*", SearchOption.TopDirectoryOnly))
         {
             var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
-            if (string.Equals(name, BackupsFolderName, StringComparison.OrdinalIgnoreCase))
-                continue;
-
             try
             {
-                if (Directory.GetLastWriteTimeUtc(directory) > cutoff)
+                if (string.Equals(name, StagingFolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Directory.GetLastWriteTimeUtc(directory) <= cutoffUtc)
+                        TryDelete(directory);
                     continue;
-                TryDelete(directory);
+                }
+
+                var marker = name.LastIndexOf(".bak.", StringComparison.OrdinalIgnoreCase);
+                if (!name.StartsWith('.') || marker <= 1)
+                    continue;
+
+                var token = name.AsSpan(marker + 5);
+                if (token.Length < 32 || !Guid.TryParseExact(token[^32..], "N", out _))
+                    continue;
+
+                // 目录移动保留安装时的修改时间，只有旧格式需要回退到该时间。
+                DateTime retiredUtc;
+                if (token.Length == 32)
+                    retiredUtc = Directory.GetLastWriteTimeUtc(directory);
+                else if (token.Length != BackupTimeFormat.Length + 33 || token[^33] != '-'
+                    || !DateTime.TryParseExact(token[..^33], BackupTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out retiredUtc))
+                    continue;
+                if (retiredUtc > cutoffUtc)
+                    continue;
+
+                var id = name[1..marker];
+                if (TimelineRepositoryLayout.TryValidateRepositoryId(id, out _)
+                    && !TimelineRepositoryLayout.IsBaselineRepositoryId(id)
+                    && HasManifest(Path.Combine(root, id)))
+                    ArchivePreviousBackup(root, id, directory, retiredUtc, retry: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

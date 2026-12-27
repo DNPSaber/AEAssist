@@ -470,12 +470,8 @@ public sealed class ExternalAcrRepositoryTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task InstallUnloadsViaFrameworkDispatcherBeforeCommitAndAbortsWhenUnloadFails()
+    private static HttpMessageHandler CreateDispatchAcrHandler()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var dir = new TemporaryDirectory();
-        var acrRoot = Path.Combine(dir.Path, "ACR");
         var zipBytes = BuildZip(("DispatchAcr/DispatchAcr.dll", [7, 8, 9]));
         var zipHash = Sha256Hex(zipBytes);
 
@@ -493,12 +489,120 @@ public sealed class ExternalAcrRepositoryTests : IDisposable
             }
             """;
 
-        var handler = new StubHttpMessageHandler(req => req.RequestUri!.AbsoluteUri switch
+        return new StubHttpMessageHandler(req => req.RequestUri!.AbsoluteUri switch
         {
             "https://127.0.0.1/acr-repo.json" => StubHttpMessageHandler.Text(HttpStatusCode.OK, manifestJson),
             "https://127.0.0.1/dispatch.zip" => StubHttpMessageHandler.Bytes(HttpStatusCode.OK, zipBytes),
             _ => StubHttpMessageHandler.Empty(HttpStatusCode.NotFound),
         });
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public async Task InterruptedCommitRestoresThePreviousRotation(bool dispatch, bool cancelDuringUnload, bool failReload)
+    {
+        const string url = "https://127.0.0.1/acr-repo.json";
+        const string folder = "DispatchAcr";
+        var ct = TestContext.Current.CancellationToken;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var dir = new TemporaryDirectory();
+        var root = Path.Combine(dir.Path, "ACR");
+        var installed = Directory.CreateDirectory(Path.Combine(root, folder));
+        var entryPath = Path.Combine(installed.FullName, folder + ".dll");
+        File.WriteAllText(entryPath, "previous");
+        var dispatcher = dispatch ? new FrameworkDispatcher() : null;
+        dispatcher?.MarkFrameworkThread();
+        var calls = new List<string>();
+        var (manager, config, pluginInterface) = CreateManagerCore(dir.Path, root);
+        using var ownedManager = manager;
+        using var service = new AcrRepositoryService(config, pluginInterface, manager, dispatcher, CreateDispatchAcrHandler(),
+            reloadOverride: name =>
+            {
+                calls.Add($"reload {name} {File.ReadAllText(entryPath)}");
+                if (failReload)
+                    throw new InvalidOperationException("Restore failed.");
+            },
+            unloadOverride: name =>
+            {
+                calls.Add($"unload {name}");
+                if (cancelDuringUnload)
+                    cancel.Cancel();
+                else
+                {
+                    var staged = Directory.EnumerateDirectories(Path.Combine(root, ".staging"), folder + "-*").Single();
+                    Directory.Move(staged, Path.Combine(dir.Path, "interrupted"));
+                }
+                return true;
+            });
+        Assert.True(service.AddSource(url, "Local", out _));
+        Assert.True(await service.ProbeSourceAsync(url, ct));
+
+        var install = service.InstallPackageAsync(url, folder, cancel.Token);
+        if (dispatcher is not null)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!install.IsCompleted && sw.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                dispatcher.OnFrameworkUpdate();
+                await Task.Delay(10, ct);
+            }
+        }
+
+        if (cancelDuringUnload)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => install.WaitAsync(TimeSpan.FromSeconds(5), ct));
+        else
+            Assert.False(await install.WaitAsync(TimeSpan.FromSeconds(5), ct));
+        var operation = service.Snapshot.OperationsByFolder[folder];
+        Assert.Equal(cancelDuringUnload ? AcrPackageOperationState.Idle : AcrPackageOperationState.Failed, operation.State);
+        if (!cancelDuringUnload)
+            Assert.Contains(folder + ".dll", operation.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("previous", File.ReadAllText(entryPath));
+        Assert.Equal(new[] { "unload DispatchAcr", "reload DispatchAcr previous" }, calls);
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(root, ".staging")));
+    }
+
+    [Fact]
+    public async Task ReloadFailureAfterCommitReportsTheInstalledPackageAndOriginalError()
+    {
+        const string url = "https://127.0.0.1/acr-repo.json";
+        const string folder = "DispatchAcr";
+        var ct = TestContext.Current.CancellationToken;
+        using var dir = new TemporaryDirectory();
+        var root = Path.Combine(dir.Path, "ACR");
+        var installed = Directory.CreateDirectory(Path.Combine(root, folder));
+        var entry = Path.Combine(installed.FullName, folder + ".dll");
+        File.WriteAllText(entry, "previous");
+        var (service, manager) = CreateRepositoryService(dir.Path, root, CreateDispatchAcrHandler(),
+            _ => throw new InvalidOperationException("Reload failed."), _ => true);
+        using (manager)
+        using (service)
+        {
+            Assert.False(service.Snapshot.InstalledByFolder[folder].ManagedByRepository);
+            Assert.True(service.AddSource(url, "Local", out _));
+            Assert.True(await service.ProbeSourceAsync(url, ct));
+            Assert.False(await service.InstallPackageAsync(url, folder, ct));
+
+            var snapshot = service.Snapshot;
+            Assert.Equal(AcrPackageOperationState.Failed, snapshot.OperationsByFolder[folder].State);
+            Assert.Equal("Reload failed.", snapshot.OperationsByFolder[folder].Error);
+            Assert.Equal(new byte[] { 7, 8, 9 }, File.ReadAllBytes(entry));
+            var committed = AcrPackageInstaller.ScanInstalledMetadata(root)[folder];
+            Assert.True(committed.ManagedByRepository);
+            Assert.Equal(url, committed.SourceUrl);
+            Assert.Equal(committed, snapshot.InstalledByFolder[folder]);
+        }
+    }
+
+    [Fact]
+    public async Task InstallUnloadsViaFrameworkDispatcherBeforeCommitAndAbortsWhenUnloadFails()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var dir = new TemporaryDirectory();
+        var acrRoot = Path.Combine(dir.Path, "ACR");
+        var handler = CreateDispatchAcrHandler();
 
         // 1. 验证 unloadOverride 返回 false 时禁止落盘覆盖。
         var (blockedService, blockedManager) = CreateRepositoryService(dir.Path, acrRoot, handler, _ => { }, _ => false);
@@ -522,6 +626,14 @@ public sealed class ExternalAcrRepositoryTests : IDisposable
         {
             Assert.True(service.AddSource("https://127.0.0.1/acr-repo.json", "Local", out _));
             Assert.True(await service.ProbeSourceAsync("https://127.0.0.1/acr-repo.json", ct));
+
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var queued = service.InstallPackageAsync("https://127.0.0.1/acr-repo.json", "DispatchAcr", cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(TimeSpan.FromSeconds(5), ct));
+            dispatcher.OnFrameworkUpdate();
+            Assert.False(Directory.Exists(Path.Combine(acrRoot, "DispatchAcr")));
+            Assert.Equal(AcrPackageOperationState.Idle, service.Snapshot.OperationsByFolder["DispatchAcr"].State);
 
             var installTask = service.InstallPackageAsync("https://127.0.0.1/acr-repo.json", "DispatchAcr", ct);
 
@@ -687,6 +799,72 @@ public sealed class ExternalAcrRepositoryTests : IDisposable
         Assert.False(Directory.Exists(stagingDir));
         Assert.False(Directory.Exists(bakDir));
         Assert.True(Directory.Exists(realDir));
+    }
+
+    [Fact]
+    public void PruneOnlyRemovesRecognizedAcrBackupsWithAnInstalledCopy()
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        var old = DateTime.UtcNow.AddHours(-3);
+        string MakeOld(string name)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+            File.WriteAllText(Path.Combine(directory, "entry"), name);
+            Directory.SetLastWriteTimeUtc(directory, old);
+            return directory;
+        }
+
+        var installed = Directory.CreateDirectory(Path.Combine(root, "Example.Acr"));
+        File.WriteAllBytes(Path.Combine(installed.FullName, "Example.Acr.dll"), [1]);
+        var kept = new[]
+        {
+            MakeOld(".Example.Acr.bak.manual"),
+            MakeOld(".Example.Acr.bak.1234567"),
+            MakeOld(".Example.Acr.bak.123456.copy"),
+            MakeOld(".Example.Acr.bak.1234567890123456789012345678901Z"),
+            MakeOld(".Orphan.bak.123456"),
+            MakeOld($".Orphan.bak.{Guid.NewGuid():N}"),
+            Directory.CreateDirectory(Path.Combine(root, $".Example.Acr.bak.{Guid.NewGuid():N}")).FullName
+        };
+        var legacy = MakeOld(".Example.Acr.bak.123456");
+        var modern = MakeOld($".Example.Acr.bak.{Guid.NewGuid():N}");
+
+        AcrPackageInstaller.PruneStaleFolders(root);
+
+        Assert.All(kept, directory => Assert.True(Directory.Exists(directory), directory));
+        Assert.False(Directory.Exists(legacy));
+        Assert.False(Directory.Exists(modern));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncompleteEntryCannotReplaceOrRetireTheLastPackage(bool emptyFile)
+    {
+        using var temp = new TemporaryDirectory();
+        var root = temp.Path;
+        const string folder = "Example.Acr";
+        var active = Directory.CreateDirectory(Path.Combine(root, folder)).FullName;
+        var entry = Path.Combine(active, folder + ".dll");
+        var backup = Directory.CreateDirectory(Path.Combine(root, $".{folder}.bak.{Guid.NewGuid():N}")).FullName;
+        var previous = Path.Combine(backup, folder + ".dll");
+        File.WriteAllText(previous, "working");
+        Directory.SetLastWriteTimeUtc(backup, DateTime.UtcNow.AddHours(-3));
+        if (emptyFile)
+            File.WriteAllBytes(entry, []);
+
+        AcrPackageInstaller.PruneStaleFolders(root);
+        Assert.Equal("working", File.ReadAllText(previous));
+
+        File.WriteAllText(entry, "working");
+        var stage = Directory.CreateDirectory(Path.Combine(root, ".staging", folder)).FullName;
+        if (emptyFile)
+            File.WriteAllBytes(Path.Combine(stage, folder + ".dll"), []);
+        var metadata = new AcrInstalledMetadata(folder, null, null, null, null, 1, default);
+        Assert.Throws<InvalidDataException>(() => AcrPackageInstaller.CommitStagedFolder(root, folder, stage, metadata));
+        Assert.False(File.Exists(Path.Combine(stage, AcrPackageInstaller.SourceMetadataFileName)));
+        Assert.Equal("working", File.ReadAllText(entry));
     }
 
     [Fact]

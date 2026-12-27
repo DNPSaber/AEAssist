@@ -358,11 +358,16 @@ internal sealed class TargetSelectorService(
         }
 
         var keepCurrentHardTarget = settings.KeepCurrentTarget && current is > 0;
-        if (keepCurrentHardTarget && !canScoreAoe && !hasActiveRequestedTarget)
+        var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
+        var lockedTargetReplacementDataId = keepCurrentHardTarget && settings.Enabled && inCombat
+            && now >= _preserveCurrentUntilMs && !_timelineAutoTargetSuspended && !_externalAutoTargetSuspended
+            && activePrioritySource?.ForbidAllTargets != true
+            && mechanicsHints is not { IsMechanicsSolverActive: true, ForbidAllTargets: true }
+            ? _ranker.GetLockedTargetReplacementDataId(in frame) : 0u;
+        if (keepCurrentHardTarget && lockedTargetReplacementDataId == 0u && !canScoreAoe && !hasActiveRequestedTarget)
             return false;
 
         // Neutral duty targets may be protected even before combat starts.
-        var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
         var exclusionsChanged = false;
         _nextBlockedTargets.Clear();
         if (inCombat || HasHostileOrInvincibleEntity(frame.Entities.Span))
@@ -410,7 +415,7 @@ internal sealed class TargetSelectorService(
         //        新刷入目标或当前目标不可伤时打破 1200ms 手动锁定；
         // <=0 软建议，严格遵守软策略与 LazyTurret。
         var blockRankerSwitch = false;
-        if (!prioritySpecs.IsEmpty
+        if (lockedTargetReplacementDataId == 0u && !prioritySpecs.IsEmpty
             && TryResolveBestPriorityTarget(in frame, prioritySpecs, directionalParries, out var prioritySpec, out var priorityEntity))
         {
             var priority = prioritySpec.Priority;
@@ -529,7 +534,7 @@ internal sealed class TargetSelectorService(
         }
 
         // 时间轴显式目标仲裁槽：尊重无敌/不可选/视线阻挡/手动宽限期，独立于自动选敌暂缓生效。
-        if (!blockRankerSwitch && hasActiveRequestedTarget && settings.Enabled && now >= _preserveCurrentUntilMs)
+        if (lockedTargetReplacementDataId == 0u && !blockRankerSwitch && hasActiveRequestedTarget && settings.Enabled && now >= _preserveCurrentUntilMs)
         {
             if (current == _timelineRequestedTargetId)
             {
@@ -614,14 +619,15 @@ internal sealed class TargetSelectorService(
             blockedTargets: _blockedTargets,
             parriedTargets: _parriedTargets.Count > 0 ? _parriedTargets : null,
             preferredTargets: _preferredTargets.Count > 0 ? _preferredTargets : null,
-            suppressTimelineFocusOverride: suppressTimelineFocusOverride);
+            suppressTimelineFocusOverride: suppressTimelineFocusOverride,
+            lockedTargetReplacementDataId: lockedTargetReplacementDataId);
         _aoeDecision = aoeDecision;
         _aoeHostileCount = aoeDecision.IsValid ? liveHostileCount : 0;
         if (!settings.Enabled || _timelineAutoTargetSuspended || _externalAutoTargetSuspended)
             return false;
         if (blockRankerSwitch)
             return false;
-        if (hasActiveRequestedTarget && current == _timelineRequestedTargetId)
+        if (lockedTargetReplacementDataId == 0u && hasActiveRequestedTarget && current == _timelineRequestedTargetId)
             return false;
 
         if (deferNormalSwitch)

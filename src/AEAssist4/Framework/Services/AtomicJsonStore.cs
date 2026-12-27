@@ -90,11 +90,18 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
     }
 
     // 返回 ContextFreeTask：ACR 重载路径会在框架线程同步等待此链，防止续体被捕获回框架线程导致死锁。
-    public async ContextFreeTask<AtomicJsonLoadResult<T>> LoadAsync(CancellationToken cancellationToken = default)
+    public ContextFreeTask<AtomicJsonLoadResult<T>> LoadAsync(CancellationToken cancellationToken = default)
+        => LoadCoreAsync(cancellationToken, forEdit: false);
+
+    // 文件暂时不可读时，不能用默认值或旧备份覆盖原件。
+    internal ContextFreeTask<AtomicJsonLoadResult<T>> LoadForEditAsync(CancellationToken cancellationToken)
+        => LoadCoreAsync(cancellationToken, forEdit: true);
+
+    private async ContextFreeTask<AtomicJsonLoadResult<T>> LoadCoreAsync(CancellationToken cancellationToken, bool forEdit)
     {
-        var main = await TryLoadAsync(_main, AtomicJsonRecoveryKind.Main, cancellationToken).ConfigureAwait(false);
+        var main = await TryLoadAsync(_main, AtomicJsonRecoveryKind.Main, forEdit, cancellationToken).ConfigureAwait(false);
         if (main is { } validMain) return validMain;
-        var backup = await TryLoadAsync(_backup, AtomicJsonRecoveryKind.Backup, cancellationToken).ConfigureAwait(false);
+        var backup = await TryLoadAsync(_backup, AtomicJsonRecoveryKind.Backup, forEdit, cancellationToken).ConfigureAwait(false);
         return backup ?? new(_defaults, 0, AtomicJsonRecoveryKind.Defaults);
     }
 
@@ -324,7 +331,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         public int RefCount;
     }
 
-    private async ValueTask<AtomicJsonLoadResult<T>?> TryLoadAsync(string path, AtomicJsonRecoveryKind recovery, CancellationToken cancellationToken)
+    private async ValueTask<AtomicJsonLoadResult<T>?> TryLoadAsync(string path, AtomicJsonRecoveryKind recovery, bool forEdit, CancellationToken cancellationToken)
     {
         try
         {
@@ -344,6 +351,8 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         {
+            if (forEdit && (ex is IOException or UnauthorizedAccessException) && !Directory.Exists(path))
+                throw;
             CoreLogger.Warning($"JSON store could not load {recovery} file '{path}'; falling back: {ex.GetType().Name}: {ex.Message}");
             return null;
         }

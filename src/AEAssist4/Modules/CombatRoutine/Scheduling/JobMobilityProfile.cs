@@ -721,7 +721,7 @@ public static class JobMobilityProfile
             Usage: MobilityUsageFlags.Evade,
             CastTimeMs: 1_000,
             IsGcd: true,
-            RequiredMpCost: 300u),
+            RequiredMpCost: 200u),
         new(
             ActionId: 18325u,
             Job: JobId.BlueMage,
@@ -739,7 +739,8 @@ public static class JobMobilityProfile
             BasePotency: 300,
             Tier: MobilityTier.Tier2Damaging,
             Usage: MobilityUsageFlags.ReEngage,
-            SharedRecastGroup: 7),
+            SharedRecastGroup: 7,
+            RequiredMpCost: 300u),
         new(
             ActionId: 11389u,
             Job: JobId.BlueMage,
@@ -758,7 +759,8 @@ public static class JobMobilityProfile
             Tier: MobilityTier.Tier2Damaging,
             Usage: MobilityUsageFlags.ReEngage,
             CastTimeMs: 1_000,
-            IsGcd: true),
+            IsGcd: true,
+            RequiredMpCost: 200u),
     ];
 
     private static readonly JobMobilityAbilitySpec[] BeastmasterAbilities =

@@ -338,7 +338,7 @@ public sealed class CombatFramePublisher
                     continue;
                 var isInvincibleStatus = checkInvincible && invincible!.Contains(status.StatusId);
                 var isOmniStatus = status.StatusId == JobActionPositional.OmnidirectionalStatusId
-                    && status.RemainingMs is null or > 0;
+                    && FrameQuery.IsStatusActive(in status);
                 if (!isInvincibleStatus && !isOmniStatus)
                     continue;
                 var slot = entityIndex.IndexOf(sampledEntities, status.TargetObjectId);

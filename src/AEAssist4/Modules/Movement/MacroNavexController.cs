@@ -132,6 +132,8 @@ public sealed class MacroNavexController
     private bool _preserveCachedOnFailure;
     private bool _wasGroundReady;
     private Vector3? _destination;
+    private Vector3? _verifiedWaypointDestination;
+    private bool _verifiedWaypointsOnly;
     private NavigationMoveMode _moveMode = NavigationMoveMode.Ground;
     private float _arrivalToleranceYalms = 0.35f;
     private long _lastSessionEpoch;
@@ -247,7 +249,43 @@ public sealed class MacroNavexController
         Vector3 destination,
         float toleranceYalms,
         bool forceReplan,
+        float nowSec) =>
+        FollowCore(currentPos, destination, toleranceYalms, forceReplan, nowSec, verifiedWaypointsOnly: false);
+
+    /// <summary>推进算路，只允许消费同一目标的真实 Navex 路点。</summary>
+    internal MacroNavigationStep FollowVerifiedWaypoints(
+        Vector3 currentPos,
+        Vector3 destination,
+        float toleranceYalms,
+        bool forceReplan,
         float nowSec)
+    {
+        var step = FollowCore(currentPos, destination, toleranceYalms, forceReplan, nowSec, verifiedWaypointsOnly: true);
+        if (step.Status == MacroNavigationStatus.Moving)
+        {
+            if (HasVerifiedWaypoints(destination, ClampTolerance(toleranceYalms)))
+                return step with { NextWaypoint = CurrentWaypoint };
+
+            if (step.ActivePlanId == 0 && _destination == destination)
+            {
+                RejectUnverifiedPath(nowSec);
+                return step with { Status = _status, WaypointCount = 0, NextWaypoint = null, IsFinalWaypoint = false };
+            }
+        }
+        return step with { NextWaypoint = null };
+    }
+
+    private bool HasVerifiedWaypoints(Vector3 destination, float toleranceYalms) =>
+        _verifiedWaypointDestination == destination && HasFollowableWaypoints()
+        && IsWithinArrival(_waypoints[^1], destination, toleranceYalms);
+
+    private MacroNavigationStep FollowCore(
+        Vector3 currentPos,
+        Vector3 destination,
+        float toleranceYalms,
+        bool forceReplan,
+        float nowSec,
+        bool verifiedWaypointsOnly)
     {
         _nowSec = nowSec;
         if (!IsFinite(destination))
@@ -255,6 +293,10 @@ public sealed class MacroNavexController
             Stop();
             return Update(currentPos, nowSec);
         }
+
+        _verifiedWaypointsOnly = verifiedWaypointsOnly;
+        if (_verifiedWaypointsOnly)
+            _preserveCachedOnFailure = false;
 
         var effectiveTolerance = ClampTolerance(toleranceYalms);
         var toleranceNarrowed = effectiveTolerance < _arrivalToleranceYalms - 1e-3f;
@@ -264,7 +306,11 @@ public sealed class MacroNavexController
         var retargetDistSq = _destination is { } current
             ? Vector3.DistanceSquared(current, destination)
             : float.PositiveInfinity;
+        var waitingForRetry = nowSec < _nextRetrySec
+            && _status is MacroNavigationStatus.Failed or MacroNavigationStatus.PartialArrived;
+        // 在失败退避期内没有可复用的路径，站位微调不能提前重试。到期后按最新目标重新规划。
         var retargeted = !_destination.HasValue
+            || (verifiedWaypointsOnly && !waitingForRetry && _destination != destination)
             || retargetDistSq > RetargetThresholdYalms * RetargetThresholdYalms;
         var teleported = _hasLastPlayerPos
             && _status == MacroNavigationStatus.Moving
@@ -274,6 +320,8 @@ public sealed class MacroNavexController
         {
             MacroNavigationStatus.Idle or MacroNavigationStatus.UserCanceled => true,
             MacroNavigationStatus.Failed or MacroNavigationStatus.StuckAborted or MacroNavigationStatus.PartialArrived => nowSec >= _nextRetrySec,
+            MacroNavigationStatus.Moving when verifiedWaypointsOnly && _pendingPlanId == 0
+                && !HasVerifiedWaypoints(destination, effectiveTolerance) => nowSec >= _nextRetrySec,
             MacroNavigationStatus.Arrived => !IsWithinArrival(currentPos, destination, effectiveTolerance)
                 && (toleranceNarrowed
                     || nowSec >= _nextRetrySec
@@ -283,7 +331,9 @@ public sealed class MacroNavexController
         };
 
         var shouldStart = false;
-        if (!_destination.HasValue || forceReplan || needsRestart || teleported)
+        // 等待核验期间，同一目标的看门狗脉冲不能丢弃在途结果或跳过失败退避。
+        var deferForcedReplan = verifiedWaypointsOnly && !retargeted && (_pendingPlanId != 0 || waitingForRetry);
+        if (!_destination.HasValue || (forceReplan && !deferForcedReplan) || needsRestart || teleported)
         {
             shouldStart = true;
         }
@@ -303,7 +353,7 @@ public sealed class MacroNavexController
         {
             // 同方向/邻近目标（<= 8y）微调重规划时：规划期间与失败后均保留缓存路点继续平稳前行；
             // 远距离前向点位切换（> 8y、同楼层且与当前路点方向夹角 <= 60°）：仅在异步 Planning 期间保持续走防顿挫，若新算路失败则立刻清空不走旧区。
-            var canKeepWhilePlanning = retargeted
+            var canKeepWhilePlanning = !verifiedWaypointsOnly && retargeted
                 && !forceReplan
                 && !needsRestart
                 && !teleported
@@ -316,7 +366,8 @@ public sealed class MacroNavexController
                 && IsForwardAlignedWithCurrentWaypoint(currentPos, destination);
             var preserveWhilePlanning = canKeepWhilePlanning && (nearShift || forwardSameFloorShift);
             var preserveOnFailure = canKeepWhilePlanning && nearShift;
-            StartMoveToCore(currentPos, destination, NavigationMoveMode.Ground, effectiveTolerance, preserveWhilePlanning, preserveOnFailure);
+            StartMoveToCore(currentPos, destination, NavigationMoveMode.Ground, effectiveTolerance,
+                preserveWhilePlanning, preserveOnFailure);
             started = true;
         }
 
@@ -328,8 +379,15 @@ public sealed class MacroNavexController
         Vector3 currentPos,
         Vector3 destination,
         NavigationMoveMode mode = NavigationMoveMode.Ground,
-        float toleranceYalms = 0.35f) =>
-        StartMoveToCore(currentPos, destination, mode, toleranceYalms, preserveWaypointsWhilePlanning: false, preserveWaypointsOnFailure: false);
+        float toleranceYalms = 0.35f)
+    {
+        if (!IsFinite(currentPos) || !IsFinite(destination))
+            return false;
+
+        _verifiedWaypointsOnly = false;
+        return StartMoveToCore(currentPos, destination, mode, toleranceYalms,
+            preserveWaypointsWhilePlanning: false, preserveWaypointsOnFailure: false);
+    }
 
     private bool StartMoveToCore(
         Vector3 currentPos,
@@ -433,7 +491,8 @@ public sealed class MacroNavexController
             return true;
         }
 
-        return StartMoveTo(currentPos, dest, _moveMode, _arrivalToleranceYalms);
+        return StartMoveToCore(currentPos, dest, _moveMode, _arrivalToleranceYalms,
+            preserveWaypointsWhilePlanning: false, preserveWaypointsOnFailure: false);
     }
 
     /// <summary>Pauses active macro navigation while keeping the destination and cached waypoints.</summary>
@@ -484,6 +543,7 @@ public sealed class MacroNavexController
         _preservingCachedWaypoints = false;
         ClearWaypoints();
         _destination = null;
+        _verifiedWaypointsOnly = false;
         _isPaused = false;
         _hasLastPlayerPos = false;
         _triedNearestPointSnap = false;
@@ -498,7 +558,8 @@ public sealed class MacroNavexController
     public MacroNavigationStep Update(Vector3 currentPos, float nowSec) =>
         UpdateCore(currentPos, nowSec, alreadyPolledThisFrame: false);
 
-    private MacroNavigationStep UpdateCore(Vector3 currentPos, float nowSec, bool alreadyPolledThisFrame)
+    private MacroNavigationStep UpdateCore(
+        Vector3 currentPos, float nowSec, bool alreadyPolledThisFrame)
     {
         _nowSec = nowSec;
         var epochChanged = !alreadyPolledThisFrame && CheckSessionEpochChanged();
@@ -551,7 +612,8 @@ public sealed class MacroNavexController
             ClearWaypoints();
             if (!_isPaused)
             {
-                StartMoveTo(currentPos, dest, _moveMode, _arrivalToleranceYalms);
+                StartMoveToCore(currentPos, dest, _moveMode, _arrivalToleranceYalms,
+                    preserveWaypointsWhilePlanning: false, preserveWaypointsOnFailure: false);
                 alreadyPolledThisFrame = true;
             }
             else
@@ -561,7 +623,8 @@ public sealed class MacroNavexController
         }
         else if (_status == MacroNavigationStatus.DegradedStraightLine && !_isPaused && (groundReadyRisingEdge || nowSec >= _nextRetrySec))
         {
-            StartMoveTo(currentPos, dest, _moveMode, _arrivalToleranceYalms);
+            StartMoveToCore(currentPos, dest, _moveMode, _arrivalToleranceYalms,
+                preserveWaypointsWhilePlanning: false, preserveWaypointsOnFailure: false);
             alreadyPolledThisFrame = true;
         }
 
@@ -662,7 +725,18 @@ public sealed class MacroNavexController
                 _preservingCachedWaypoints = false;
                 _preserveCachedOnFailure = false;
                 CopyFiniteWaypoints(info.Value.Waypoints);
+                // Ready 的兼容兜底会在空结果时合成目标点。严格放行只认原始、连续的路点列表。
+                _verifiedWaypointDestination = _waypoints.Count > 0 && _waypoints.Count == info.Value.Waypoints.Count
+                    ? _destination
+                    : null;
                 ReleasePendingPlan(cancelFirst: false);
+                if (_verifiedWaypointsOnly && (_verifiedWaypointDestination is not { } verifiedDestination
+                    || !IsWithinArrival(_waypoints[^1], verifiedDestination, _arrivalToleranceYalms)))
+                {
+                    RejectUnverifiedPath(nowSec);
+                    return false;
+                }
+
                 ConsecutiveFailures = 0;
 
                 if (_waypoints.Count == 0)
@@ -747,6 +821,7 @@ public sealed class MacroNavexController
             var snapDist = HorizontalDistance(snapped, destination);
             if (snapDist >= 0.1f
                 && snapDist <= SameFloorSnapMaxHorizontalYalms
+                && (!_verifiedWaypointsOnly || IsWithinArrival(snapped, destination, toleranceYalms))
                 && MathF.Abs(snapped.Y - currentPos.Y) <= MaxArrivalHeightDeltaYalms
                 && _navigation.QueryGroundIsConnected(currentPos, snapped))
             {
@@ -774,7 +849,7 @@ public sealed class MacroNavexController
         for (var i = 0; i < DisconnectedPullbackDistancesYalms.Length; i++)
         {
             var pullback = DisconnectedPullbackDistancesYalms[i];
-            if (pullback >= horizDist - 0.5f)
+            if (pullback >= horizDist - 0.5f || (_verifiedWaypointsOnly && pullback > toleranceYalms))
                 break;
 
             var t = pullback * invDist;
@@ -787,6 +862,7 @@ public sealed class MacroNavexController
                 continue;
 
             if (MathF.Abs(candidate.Y - currentPos.Y) > MaxArrivalHeightDeltaYalms
+                || (_verifiedWaypointsOnly && !IsWithinArrival(candidate, destination, toleranceYalms))
                 || HorizontalDistance(candidate, destination) < 0.1f
                 || HorizontalDistance(currentPos, candidate) <= minForwardDist)
             {
@@ -1078,6 +1154,16 @@ public sealed class MacroNavexController
         return true;
     }
 
+    private void RejectUnverifiedPath(float nowSec)
+    {
+        _preservingCachedWaypoints = false;
+        ClearWaypoints();
+        _status = MacroNavigationStatus.Failed;
+        LastFailedDestination = _destination;
+        ConsecutiveFailures++;
+        _nextRetrySec = nowSec + ComputeRetryDelaySec(ConsecutiveFailures);
+    }
+
     private static float ComputeRetryDelaySec(int consecutiveFailures) =>
         MathF.Min(MaxRetryBackoffSec, RetryIntervalSec * MathF.Pow(1.5f, Math.Max(0, consecutiveFailures - 1)));
 
@@ -1099,6 +1185,7 @@ public sealed class MacroNavexController
     private void ClearWaypoints()
     {
         _waypoints.Clear();
+        _verifiedWaypointDestination = null;
         _waypointIndex = 0;
         _preserveCachedOnFailure = false;
     }

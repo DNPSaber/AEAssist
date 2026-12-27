@@ -59,7 +59,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x92Du], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 735u, HazardShape.Cone, 13f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 735u, HazardShape.Cone, 13f, 1.0471976f, originAtTarget: false));
         }
     }
 
@@ -96,7 +96,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x930u, 0x983u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0x930u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, enemyOids: [0x930u], originAtTarget: false));
         }
     }
 
@@ -241,7 +241,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1775u, HazardShape.Cone, 12.6f, 0.785f, enemyOids: [0x96Au], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1775u, HazardShape.Cone, 12.6f, 1.0471976f, enemyOids: [0x96Au], originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x96Au, 0x968u, 0x969u], priority: 10));
         }
     }
@@ -263,7 +263,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-395f, 285f), 45f));
             b.Oid(0x95Eu, 10, isBoss: true);
             b.SimpleAoe(1792u, HazardShape.Cone, 35f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(1790u, HazardShape.Cone, 11f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(1790u, HazardShape.Cone, 11f, 1.0471976f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }
 
         protected override void OnInitializeComponents()
@@ -338,7 +338,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0x961u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, enemyOids: [0x961u], originAtTarget: false));
         }
     }
 }

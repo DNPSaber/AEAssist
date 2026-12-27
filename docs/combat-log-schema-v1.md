@@ -41,7 +41,7 @@
 | 分类 `cat` | 事件 ID（`ev`） |
 |---|---|
 | `combat` | `combat.start`, `combat.end`, `log.dropped`, `combat.heartbeat`, `combat.scope`, `combat.rotation`, `combat.toggle`, `combat.countdown` |
-| `sched` | `sched.submit.ok`, `sched.submit.fail`, `sched.attempt`, `sched.cast.cancel`, `sched.cast.block`, `sched.no_decision`, `sched.opener`, `sched.exec.gate`, `sched.exec.not_usable`, `sched.exec.resolve_miss`, `sched.burst.suppress`, `sched.fault`, `sched.diag` |
+| `sched` | `sched.submit.ok`, `sched.submit.fail`, `sched.attempt`, `sched.cast.cancel`, `sched.cast.block`, `sched.no_decision`, `sched.opener`, `sched.exec.gate`, `sched.exec.not_usable`, `sched.exec.resolve_miss`, `sched.exec.native_action`, `sched.burst.suppress`, `sched.fault`, `sched.diag` |
 | `plan` | `plan.transition`, `plan.wait`, `plan.window_blocked` |
 | `req` | `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger` |
 | `target` | `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch` |
@@ -50,6 +50,14 @@
 | `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.action.rejected`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
 | `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
 | `trust` | `trust.context`（`MechanicsCoordinator` 边沿运行上下文：`dutyKey`/`scriptState`/`activeModule`/`stageId`/`controlMovement`/`bossEngaged`/`arenaGateAllows`/`arena`）、`trust.load`（`EncounterHost` 声明式目录加载/重载与耗时，`kind`: `catalog`/`catalog_reload`）、`trust.compile`（`EncounterHost` 主线程刷出单副本按需 Roslyn 编译结果、耗时与诊断数）、`trust.flow.node`（`DutyFlowPortAdapters` 纯 JSON 副本流程节点推进）、`trust.phase`（`MechanicsCoordinator` 阶段切换边沿 `{ prev, next, trigger: "stage_change" }`）、`trust.slot.assign`（`MechanicsCoordinator` 组合槽位分配 `{ ruleId, slotIndex, partyPos, allowedMask, reason }`）、`trust.slot.rebind`（`MechanicsCoordinator` 槽位重绑定 `{ ruleId, standardSlot, actualSlot, reason, partyPos }`）、`trust.move.plan`（`MechanicsCoordinator` 走位计划边沿变更，含目标坐标、距离、紧急度、控制模式 `reason`，以及可选 `px`/`pz`/`hazards`/`topHazardActionId`/`takeover`/`owner`/`stillness`）、`trust.sprint.plan`（`MechanicsCoordinator` 冲刺请求/清除边沿，含距离、余量秒数与 `hasSprintReady`）、`trust.guard.fallback`（`MechanicsSolveDispatcher` 异步管线首帧/主线程护栏熔断回退同步保底，`fallbackLevel`: `sync_bootstrap`）、`trust.hit.unplanned`（`MechanicsUnplannedHitTracker` 受击法医抓拍：原有 `actionId`/`actionName`/`sourceEntityId`/`sourceDataId`/`damage`/`mechanicHint`/`playerX`/`playerZ`，以及可选 `hitKind`/`coverage`/`solverState`/`dutyKey`/`activeModule`/`scriptState`/`stageId`/`playerY`/`playerRot`/`playerHp`/`playerMaxHp`/`playerMoving`/`playerCasting`/`playerDead`/`playerStatuses`/`sourceBnpcNameId`/`sourceName`/`srcX`/`srcY`/`srcZ`/`srcRot`/`srcHitbox`/`effectX`/`effectY`/`effectZ`/`cast`/`solver`/`arena`/`activeHazardCount`/`matchingHazardCount`/`hazards`）、`trust.terrain.diff`（动态地形网格变化与连通性差分：`dutyKey`/`stageId`/`mapEffects`/`disappearedCells`/`disappearedAabb`/`restoredCells`/`restoredAabb`/`reachableCells`/`disconnectedCells`）、`trust.arena_mismatch`（脚本声明场地边界与实时地形/玩家落点不一致告警：`dutyKey`/`stageId`/`kind`/`durationSec`/`playerX`/`playerZ`/`signedDistanceInside`/`insideBlockedCells`/`arenaKind`） |
+
+### 本地动作请求诊断
+
+本地请求失败或技能 ID 出现变化时，`sched.exec.native_action` 记录动作键 `action`、预期的 `frozenId`、热键反馈使用的 `hotbarId`、实际传入原生动作接口的 `nativeId`、目标 `targetId`、本地受理结果 `accepted` 和失败类型 `failure`。缺失的读数为 `null`。普通成功请求不单独记录。
+
+常规循环提交声明了 `RequiresExactActionId` 的技能时，若实际 ID 与目录的规范 ID 不符，`failure=ActionIdChanged`，`observedId` 为观测到的 ID（包括 0）。此时 `accepted=false`，`nativeId` 和 `hotbarId` 均为 `null`。这次拦截未调用游戏执行接口。旧日志可能没有 `observedId`。选招或前瞻阶段已跳过的技能不会产生这条提交事件。
+
+同一会话中相同动作、ID、目标和结果在两秒内限流。切换会话后重新计时。此事件与 `sched.submit.fail` 可能描述同一次请求，不能相加统计。`accepted` 仅表示本地请求受理，效果确认查看 `sched.attempt`。
 
 ## 离线分析工具
 

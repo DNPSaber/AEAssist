@@ -435,7 +435,18 @@ internal readonly ref struct BlackMageContext
         && !IsUntimedDungeonBossFinish
         && !(IsDungeonTrash && SaveBurst && PackDying);
 
-    public bool CanUseManafontNow =>
+    public bool CanUseManafontNow => CanUseManafont(forecast: false);
+
+    public bool ShouldDeferBlizzardIIIForManafont =>
+        !Forecast
+        && Level >= FlareStarLevel
+        && Frame.ExecutionWindow is { CanSubmitGcd: true, GcdRemainingMs: > 0 }
+        && !CastConstrained
+        && !AoeOrCleave
+        && ManafontAllowedByEncounter
+        && CanUseManafont(forecast: true);
+
+    private bool CanUseManafont(bool forecast) =>
         AutoManafontEnabled
         && HasTarget
         && InCombat
@@ -451,7 +462,8 @@ internal readonly ref struct BlackMageContext
             SaveBurst,
             CircleHits,
             AliveCombatEnemies,
-            PackAvgHpPercent);
+            PackAvgHpPercent,
+            forecast);
 
     public bool ShouldWaitForManafont =>
         HasTarget
@@ -774,7 +786,13 @@ internal readonly ref struct BlackMageContext
 
     /// <summary>判断技能在当前帧（或前瞻窗内）与原生目标准入下是否就绪。</summary>
     public bool CanUse(ActionCatalogEntry action) =>
-        BlackMagePolicy.Ready(Frame, action, NativeTarget, Forecast);
+        !DeferGcdRetry(action) && BlackMagePolicy.Ready(Frame, action, NativeTarget, Forecast);
+
+    // 同一招可对别的敌人使用；前瞻仍读取真实就绪状态。
+    private bool DeferGcdRetry(ActionCatalogEntry action) =>
+        !Forecast && HasTarget && action.Kind == ActionKind.Gcd
+        && action.TargetCompatibility == ActionTargetCompatibility.Hostile
+        && Frame.IsGcdRetryDeferred(action.Key, _target.ObjectId);
 
     /// <summary>判断不带原生目标过滤的自释放技能是否就绪。</summary>
     public bool CanUseSelf(ActionCatalogEntry action) =>
@@ -798,6 +816,7 @@ internal readonly ref struct BlackMageContext
         && spell.Key == Foul.Key
         && Level >= FoulLevel
         && Level < XenoglossyLevel
+        && !DeferGcdRetry(spell)
         && BlackMagePolicy.Ready(Frame, spell, NativeTarget, Forecast, ignoreAoeDisabled: true);
 
     /// <summary>判断指定技能是否就绪（不考虑前瞻窗，并按玩家控制开关过滤自动触发）。</summary>
@@ -964,7 +983,8 @@ internal readonly ref struct BlackMageContext
         bool saveBurst,
         int hits,
         int aliveCombatEnemies,
-        int packAvgHpPercent)
+        int packAvgHpPercent,
+        bool forecast)
     {
         var manafontDowntime = nextDowntimeInMs is >= 0 and <= 5_000;
         var trashHold = isDungeonTrash && saveBurst
@@ -976,6 +996,6 @@ internal readonly ref struct BlackMageContext
             && !manafontDowntime
             && fightRemainingMs > 1_000
             && !trashHold
-            && BlackMagePolicy.Ready(frame, Manafont);
+            && BlackMagePolicy.Ready(frame, Manafont, forecast: forecast);
     }
 }

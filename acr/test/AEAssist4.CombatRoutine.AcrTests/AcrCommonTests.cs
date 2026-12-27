@@ -92,6 +92,42 @@ public sealed class AcrCommonTests
     }
 
     [Fact]
+    public void ExactActionIdGuardPreservesNormalAndReplacementReadiness()
+    {
+        const uint canonical = 100;
+        const uint adjusted = 200;
+        var normal = new ActionCatalogEntry(new("hit"), ActionKind.Gcd, canonical, ActionTargetCompatibility.Hostile, false);
+        var exact = normal with { RequiresExactActionId = true };
+        var replaceable = normal with { RequiresReplacementResolution = true };
+        var state = new ActionStateSnapshot(
+            normal.Key, Availability.Available, canonical, adjusted, true, true, 2_500, 0, 1, 1, 0, 0, 600, 0, 25,
+            ActionTargetCompatibility.Hostile) { IsOffCooldown = true, IsResourceSufficient = true };
+        var frame = BaseFrame() with { ActionStates = new[] { state } };
+        var queuedFrame = frame with { ActionStates = new[] { state with { IsUsable = false } } };
+
+        Assert.False(ActionReadyQuery.TryReadyResolved(state, exact, false, out _));
+        Assert.False(ActionReadyQuery.TryReadyByResolved(state, exact, 0, false, out _));
+        Assert.False(ActionReadyQuery.IsReady(frame, exact));
+        Assert.False(ActionReadyQuery.IsOffCooldownForCommand(queuedFrame, exact));
+
+        Assert.True(ActionReadyQuery.TryReadyResolved(state, normal, false, out var normalId));
+        Assert.Equal(adjusted, normalId);
+        Assert.True(ActionReadyQuery.TryReadyByResolved(state, normal, 0, false, out _));
+        Assert.False(ActionReadyQuery.IsReady(frame, normal));
+        Assert.False(ActionReadyQuery.IsOffCooldownForCommand(queuedFrame, normal));
+
+        Assert.True(ActionReadyQuery.IsReady(frame, replaceable));
+        Assert.True(ActionReadyQuery.IsOffCooldownForCommand(queuedFrame, replaceable));
+
+        var canonicalState = state with { ResolvedId = canonical };
+        Assert.True(ActionReadyQuery.TryReadyByResolved(canonicalState, exact, 0, false, out var exactId));
+        Assert.Equal(canonical, exactId);
+        Assert.True(ActionReadyQuery.IsReady(frame with { ActionStates = new[] { canonicalState } }, exact));
+        Assert.True(ActionReadyQuery.IsOffCooldownForCommand(
+            queuedFrame with { ActionStates = new[] { canonicalState with { IsUsable = false } } }, exact));
+    }
+
+    [Fact]
     public void DamageDashRangeGuardHonorsHostLimit()
     {
         var unlimited = default(CombatFrame);

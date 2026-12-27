@@ -914,9 +914,12 @@ public sealed partial class HybridAvoidanceSolver
                 ? MathF.Min(effectiveDeadlineSec, goalDeadlineSec)
                 : goalDeadlineSec;
         }
-        // 物理坐标已越出有界场地原边界（如外圈出血区）时立即返场，禁止炮台模式继续原地读条；不影响 0.5y 软内缩带。
+        // Start returning immediately, but only a hazard or a timed goal can make the trip late.
+        float? arenaReturnThreatSec = null;
         if (planNeedsMove && !domain.Arena.IsUnbounded && !domain.Arena.ContainsRawPoint(player.Position))
         {
+            if (domain.LearnedDeathwall.IsUnbounded || domain.LearnedDeathwall.ContainsRawPoint(player.Position))
+                arenaReturnThreatSec = effectiveDeadlineSec;
             effectiveDeadlineSec = float.IsFinite(effectiveDeadlineSec)
                 ? MathF.Min(effectiveDeadlineSec, nowSec)
                 : nowSec;
@@ -934,8 +937,8 @@ public sealed partial class HybridAvoidanceSolver
             ? effectiveDeadlineSec - nowSec - sprintTravelSec - waitReserveSec - budgetSec
             : float.PositiveInfinity;
         var wantSprint = tier == SolveTier.Unavoidable
-            ? (planNeedsMove && pathLen >= 2.0f)
-            : ComputeWantSprint(planNeedsMove, pathLen, effectiveDeadlineSec, nowSec + waitReserveSec, speed, budgetSec, in config);
+            ? (planNeedsMove && pathLen >= 2.0f && arenaReturnThreatSec != float.PositiveInfinity)
+            : ComputeWantSprint(planNeedsMove, pathLen, arenaReturnThreatSec ?? effectiveDeadlineSec, nowSec + waitReserveSec, speed, budgetSec, in config);
 
         var slideWin = ResolveSlideWindow(in config);
         var castWaitSec = player.IsCasting ? MathF.Max(0f, player.RemainingCastSec - slideWin) : 0f;
@@ -1101,6 +1104,7 @@ public sealed partial class HybridAvoidanceSolver
             SlidecastStepsPlanned = slideSteps,
             SlackToDeadlineSec = slackSec,
             EarliestThreatSec = effectiveDeadlineSec,
+            ArenaReturnThreatSec = arenaReturnThreatSec,
             PathLengthYalms = pathLen,
             EstimatedTravelSec = travelSec,
             UrgencyTier = urgencyTier,

@@ -1161,8 +1161,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             false, false, null, null, true, true, false, true, curHp, maxHp, 0, 0, null));
         harness.Statuses.Clear();
         harness.Statuses.AddRange(statuses);
-        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));

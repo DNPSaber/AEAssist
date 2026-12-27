@@ -94,7 +94,7 @@ public sealed partial class SimulatedCombatWorld
     public ActionQueueRead? ReadActionQueue() =>
         _sourceLost
             ? null
-            : _hasQueuedAction && _queuedAction.Kind == NativeActionKind.Action
+            : _hasQueuedAction && _queuedAction.Kind is NativeActionKind.Action or NativeActionKind.ExactAction
                 ? new ActionQueueRead(_queuedAction.ResolvedActionId, _queuedAction.Target.ObjectId, _actionSequence)
                 : new ActionQueueRead(0, 0, _actionSequence);
 
@@ -240,11 +240,20 @@ public sealed partial class SimulatedCombatWorld
     // 提交的实现。`allowQueue` 只在"从队列放出来"那条路径上为 false——否则放出来的那一发若仍差一点
     // 时间，会把自己重新排进队列，于是同一个动作永远在队列里打转、一次也不落地。
     private ActionUseResult TryUseActionCore(
-        uint actionId, NativeActionKind actionKind, ResolvedActionTarget target, bool allowQueue)
+        uint actionId, NativeActionKind actionKind, ResolvedActionTarget target, bool allowQueue,
+        uint? resolvedActionId = null)
     {
         // 来源整体不可用 = 环境没起来，与"这个动作没声明"分开报，调用方才能分辨是哪一类问题。
         if (_sourceLost)
             return Fail(actionId, ActionUseFailureKind.ActionManagerUnavailable, "simulated source loss");
+
+        var resolved = resolvedActionId ?? ResolveActionId(actionId);
+        if (ActionUseResult.CheckExactActionId(actionKind, actionId, resolved) is { } changed)
+        {
+            LastFailureActionId = actionId;
+            LastFailureReason = changed.FailureReason;
+            return changed;
+        }
 
         // 锁行动：真机上这一发连按键都发不出去（不是"发了被拒"）。报在技能表之前，因为它与
         // "这个动作认不认识"无关——被锁的时候所有动作都同一个答案。
@@ -252,7 +261,7 @@ public sealed partial class SimulatedCombatWorld
             return Fail(actionId, ActionUseFailureKind.UseActionFailed, "玩家被锁行动（时间轴窗口）");
 
         // ── ① 校验 ──
-        if (!TryFindSpec(actionId, out var spec))
+        if (!TryFindSpecResolved(resolved, out var spec))
             return Fail(actionId, ActionUseFailureKind.UseActionFailed, $"动作 {actionId} 不在模拟世界的技能表里");
 
         // 提交时说的种类要与声明的一致（宿主给的是 intent 的种类，声明是世界这边的真相）。

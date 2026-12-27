@@ -462,7 +462,7 @@ public sealed class TacticalActuationBridge
                 in objective,
                 in solveOut,
                 sink,
-                activeHazards,
+                objectiveBuilder.MobilityProbeHazards,
                 rawActiveHazards,
                 futureHazards,
                 in gate,
@@ -687,7 +687,9 @@ public sealed class TacticalActuationBridge
         if (_probeObjectiveBuilder is null)
             return true;
 
-        var resolved = _probeObjectiveBuilder.ResolvedHazards;
+        var resolved = _probeObjectiveBuilder.MobilityProbeHazards;
+        if (!WorldHintsAndEdgeLogSystem.IsKnockbackLaunchSafe(resolved, dstXZ, dstXZ, _probeSampledSec, _probeSampledSec + horizon, _probeSafetyMargin))
+            return false;
         if (!resolved.IsEmpty
             && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(resolved, dstXZ, _probeSampledSec, _probeSampledSec + horizon, _probeSafetyMargin, _probeSnapshotCushionSec) < 0f)
         {
@@ -695,6 +697,8 @@ public sealed class TacticalActuationBridge
         }
 
         var future = _probePlannerRuntime is not null ? _probePlannerRuntime.LastFutureHazards : ReadOnlySpan<HazardPrimitive>.Empty;
+        if (!WorldHintsAndEdgeLogSystem.IsKnockbackLaunchSafe(future, dstXZ, dstXZ, _probeSampledSec, _probeSampledSec + horizon, _probeSafetyMargin))
+            return false;
         if (!future.IsEmpty
             && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(future, dstXZ, _probeSampledSec, _probeSampledSec + horizon, _probeSafetyMargin, _probeSnapshotCushionSec) < 0f)
         {
@@ -726,8 +730,8 @@ public sealed class TacticalActuationBridge
             return true;
 
         var raw = _probeObjectiveBuilder.MergedHazards;
-        return raw.IsEmpty
-            || WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
+        return WorldHintsAndEdgeLogSystem.IsKnockbackLaunchSafe(raw, dstXZ, dstXZ, _probeSampledSec, landingToSec, _probeSafetyMargin)
+            && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
                 raw, dstXZ, _probeSampledSec, landingToSec, _probeSafetyMargin, _probeSnapshotCushionSec) >= 0f;
     }
 
@@ -765,7 +769,7 @@ public sealed class TacticalActuationBridge
         var fromXZ = new Vector2(from.X, from.Z);
         var toXZ = new Vector2(to.X, to.Z);
         var landingToSec = _probeSampledSec + SafetyProbeHorizonSec;
-        var resolved = _probeObjectiveBuilder is null ? ReadOnlySpan<HazardPrimitive>.Empty : _probeObjectiveBuilder.ResolvedHazards;
+        var resolved = _probeObjectiveBuilder is null ? ReadOnlySpan<HazardPrimitive>.Empty : _probeObjectiveBuilder.MobilityProbeHazards;
         var future = _probePlannerRuntime is not null ? _probePlannerRuntime.LastFutureHazards : ReadOnlySpan<HazardPrimitive>.Empty;
         // 修复 P1 #5 与 Blink 豁免：直线滑行采用短穿越窗 + 1.5s 落点驻留窗，Blink 瞬移（缩地/回归）豁免中间段地面危险。
         return WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(

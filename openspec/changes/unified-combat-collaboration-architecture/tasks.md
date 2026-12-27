@@ -1,123 +1,127 @@
-# 任务清单：统一战斗协作架构（P0–P4）
+# 实施任务与验收：先证明缺口，再接管行为
 
-每项任务均附独立可执行的验收命令（Windows PowerShell 5.1）。
+这是后续实施清单，**没有一项因文档完成而自动完成**。基线 `5d4c7085`；变更原则和指标定义见 [主设计 §8](design.md#8-怎样判定设计有效)。B、S 是两条可独立交付的线。B 不依赖搬目录；S 不依赖全职业升级。两线共用的只有预报 v1 的格式和样本。
 
----
+## 0. 验收约定和命令字典
 
-## P0 立即止血（低风险直修，先拿确定性收益）
+以下为 Windows PowerShell 5.1，仓库根执行。每项的“验收”引用这里的函数或原生命令，**逐条运行**。`Check` 必须在对应原生命令后立即执行；有错即停。`+` 标记的类或参数是该任务要先补的验收设施，不代表当前可运行。测试类传通配全名；核对每个类的实际执行总数大于 0、无故跳过为失败。`.agents/scripts/run-tests.ps1:98-121` 的定向模式只转交进程退出码，不能把命令返回 0 当作命中证明。
 
-- [ ] **P0.1 接入斜视背对与方向弧段安全守卫，校准背对禁区角**
-  - 范围：`src/AEAssist4/Modules/Mechanics/Actuation/WalkAndFacingArbiterSystem.cs`、`WorldHintsAndEdgeLogSystem.cs`、`CombatObjectiveBuilder.cs`、`src/AEAssist4/Modules/CombatRoutine/Scheduling/CombatRoutineService.Execution.cs`
-  - 动作：将 `DefaultGazeForbiddenHalfAngleRad` 从 `0.40π`（±72°）校准至 `±50–55°`；接入 `TrySolveObliqueGazeFacing`；严守 `AutoFaceTarget` 安全红线——目标方位角在所有禁区外时放行指向技能，目标即背对源时仅在精确快照窗口内禁放指向技能并放行自身 buff。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Class BmrWave1To4IntegrationTests; dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll four-axis-bench`（0% 可避免受击回归）
+```powershell
+$ErrorActionPreference = 'Stop'
+$V = 'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll'
+$R = 'Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll'
+$D = 'Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll'
+$A = 'Output/Release/ACR'
+$T = 'acr/config/timelines/_baseline'
+$Out = 'artifacts/collaboration'
+function Check { if ($LASTEXITCODE -ne 0) { throw "exit=$LASTEXITCODE" } }
+function VerifyClass([string]$scope,[string]$name) {
+    powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Configuration Release -Scope $scope -Class "*$name"
+    Check
+}
+function HostCase([string]$name) { VerifyClass host $name }
+function AcrCase([string]$name) { VerifyClass acr $name }
+function BuildTool([string]$project) {
+    dotnet build $project -c Release -p:Platform=x64
+    Check
+}
+function ReplayGate {
+    BuildTool 'tools/AEAssist4.CombatReplay'
+    dotnet $R four-axis-bench --json
+    Check
+}
+function Axis([string]$zone,[string]$id,[string]$job) {
+    dotnet $V validate --level=all --encounter "$T/encounters/$zone/$id.encounter.json" --job "$T/jobs/$zone/ai.$job/$id.job.json" --acr-dir $A
+    Check
+}
+function EvalJob([string]$job,[string]$run) {
+    $base = "$Out/$job-base.json"
+    $dest = "$Out/$job-$run.json"
+    if (Test-Path $dest) { throw "choose a fresh run id: $dest" }
+    $extra = @()
+    if ($run -ne 'base') {
+        if (!(Test-Path $base)) { throw "missing baseline: $base" }
+        $extra = @('--compare',$base,'--fail-below-baseline')
+    }
+    dotnet $V eval-acr --job $job --acr-dir $A --suite all --seeds 1,2,3 --json $dest @extra
+    Check
+}
+function FullGate {
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/gate-run.ps1 -Subset all -Tier full
+    Check
+}
+```
 
-- [ ] **P0.2 修复 TurretMode `R2 PlannedInstant` 断崖与 `MaxCastTimeMs` 滑步语义分裂**
-  - 范围：`src/AEAssist4.Mechanics/Solver/HybridAvoidanceSolver.cs`、`src/AEAssist4/Modules/Mechanics/MechanicsSolverHintsAdapter.cs`
-  - 动作：修复未读条且滑步链放不下时在 `slackSec > 2.0s` 下将 `timeUntilMove` 置 `0f` 并强置 `HoldCasts = true` 的断崖；统一非读条近战分支与 `ExpectedSafeDwellAtCurrentMs <= 4s` 截断分支的滑步信用口径。
-  - 验收：`dotnet build src/AEAssist4.Mechanics -c Debug -p:Platform=x64; dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll four-axis-bench`
+**使用前提。** `Axis`、`EvalJob` 均先在对应版本执行 `BuildTool 'acr/AEAssist.ACR.sln'`，确认载入的包来自该次构建。基线和候选使用不同输出副本，基线报告只读。每次复测换新 run id。`eval-acr` 要求 `--job`、只有 `--compare` 加载成功才执行比较，且默认阈值允许均值小幅下降（`acr/tools/AEAssist4.Timeline.Validator/Program.cs:1288-1301`、`acr/tools/AEAssist4.Timeline.Validator/Validation/EvalAcrCommand.cs:162-171,240-258`）；还须用 B02 逐场比较。`--dir` 不是这里的 L1–L5；`four-axis-bench` 是固定内置场景，不会读取真实副本输入。禁用旧二进制、空输入或只看均值放行。
 
-- [ ] **P0.3 修复黑魔 `ReadWorldDowntimeMs` 缺陷**
-  - 范围：`acr/src/AEAssist.ACR.BlackMageAI/BlackMageContext.cs`
-  - 动作：将 `ReadWorldDowntimeMs` 改为在 `Timeline.FightEndMs` 已知时仍与 `WorldHints.NextDowntimeInMs` 取 `Math.Min`。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope acr -Class BlackMageTurretAndTimelineP2Tests`
+### 波次、互斥范围与放行责任
 
-- [ ] **P0.4 武士接入 `IdleOgcd` 自动 `默想` 与临时 `StopFlush` 止血接线**
-  - 范围：`acr/src/AEAssist.ACR.SamuraiAI/SamuraiPackageEntry.cs`、`SamuraiOgcdRules.cs`、`src/AEAssist4/Modules/Movement/MovementService.cs`
-  - 动作：补齐武士 `IdleOgcd` 通道支持上天/长脱离自动 `默想`；临时将武士 `IsCastGcd` 接至 `StopFlush`（P2 正式收敛至统一 `PlannedGcdStep[8]`）。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope acr -Class SamuraiCombatRunTests; dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --acr=SamuraiAI --fail-below-baseline`
+下表指定后续实施时的文件所有权，**不是本次已修改的文件**。统筹人先冻结输入和预期，独立验收人按任务原命令复跑。路径前缀 `Core` 指 `src/AEAssist4/Modules/`，`Acr` 指 `acr/src/`。同一目录有多个任务时串行交接，测试由对应功能负责人补充，验收人只读对照。共享配置、构建与 CI 只由集成人改动。
 
----
+| 波次 | 主统筹冻结点 | 执行者互斥范围 | 独立复核与通过条件 |
+|---|---|---|---|
+| B01–B03、B02a | 固定版本、事件带与机会清单 | 评测：`acr/tools/AEAssist4.Timeline.Validator/Validation/`；夹具：`test/AEAssist4.HostTestKit/` 和宿主测试；职业用例：ACR 测试 | B01–B03、B02a 命令；A/A 一致，错误输入必被拦截 |
+| B04–B10 | 先冻结 ABI、时钟和预检原因，再接管 | 契约：`src/AEAssist4.CombatRoutine.Contracts/`；宿主：`Core/CombatRoutine/`；空间：`Core/Mechanics/`、`Core/Movement/` 和机制纯库；流程：`Core/DutyFlow/` | 各项 HostCase、B08 跨职业与回放；无重复请求、错误放行或变更旧二进制语义 |
+| B11–B15 | 分开确定性修正、职业新能力与独立实验 | BLM、SAM 各自包；公共原语由 `Acr/AEAssist4.ACR.Common/` 单一负责人维护；评测工具和模拟改动另行串行 | 各项 AcrCase、Axis、EvalJob 与全门禁；按真实机会比较，未验证不得扩大范围 |
+| S0–S2 | 冻结身份清单，再验选择与安装，最后决策是否搬迁 | 资产：`data/`、`tools/AEAssist4.DutyDataGen/`；轴：`acr/config/` 与 Validator；宿主：仓库与运行时路径 | S0–S2 命令、跨平台路由和 ZIP 回读；原候选、编辑稿及实际激活行为一致 |
 
-## P1 宿主因果闭环（破坏性管线重排）
+共同条件：构建 0 Error、0 Warning；按现行规格和 `acr/docs/ai-acr/acr-pitfalls.md` 核对反例。涉及 UI 时附双语文案与 `node tools/check-ui-copy.mjs`。涉及结构及契约时执行 `powershell -NoProfile -ExecutionPolicy Bypass -File docs/conventions/check-agents-chains.ps1`，核对架构、选敌、时间轴仓库、作者指南及四项时间轴技能。不同波次涉及同一目录时，必须在上一项验收后再开始写入。
 
-- [ ] **P1.1 前移 `TimelineSessionCoordinator.Tick` 指令/策略段**
-  - 范围：`src/AEAssist4/Modules/CombatRoutine/Scheduling/CombatRoutineService.cs`、`src/AEAssist4/Modules/CombatRoutine/Timeline/TimelineSessionCoordinator.cs`
-  - 动作：将策略/指令触发与指导通道写入前移至 `TargetSelector` 与 `MechanicsCoordinator` 之前；将读取 ACR `SetFact` 的观察者留在 ACR 之后，消除指令晚 1 帧滞后。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Class CombatRoutineServiceTargetTests`
+## 1. B 线：建立可信对照
 
-- [ ] **P1.2 将战斗态 `MovementArbitration` 并入 P5 尾部**
-  - 范围：`src/AEAssist4/Config/UpdatePriorities.cs`、`src/AEAssist4/Modules/CombatRoutine/Scheduling/CombatRoutineService.cs`、`src/AEAssist4/Modules/Movement/MovementService.cs`、`MovementArbiter.cs`
-  - 动作：战斗态下紧随 `CombatScheduler.Commit` 完成运动与面向裁决，消除 P5 读 P11 上一帧状态的 800ms 起步锁存与 `StopFlush` 乒乓；原 P11 仅保留非战斗/暂停态 `DutyFlow` 寻路。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Class RuntimePerfGateTests; dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke`
+- [ ] **B01 冻结基线和样本。** 依赖：无。保存宿主、ACR、工具、数据版本与运行参数，留存原编译 v1/v2 包及其依赖，不用新引用重新编译。固定绝伊甸黑魔、M10S 武士、无轴副本、外部提示接管、旧包案例及合法取得的本地回放；缺真实输入标未验证。验收：`EvalJob blm base`、`EvalJob sam base`、`Axis ultimate fru blm`、`Axis savage m10s sam`、`ReplayGate`。核对套件、种子、阶段及报告非空；不一致重建基线，不修改预期来适应候选。
+- [ ] **B02 建立逐事件比较器和负对照。** 依赖：B01。在 ACR 工具侧复用回放与无头 harness，增加 `+CollaborationComparisonTests`，以 16ms、33ms、同毫秒双更新、帧抖动、后台阻塞与高延迟输入计算实际覆盖、误停、位置、分位数和分场差异。验收：`AcrCase CollaborationComparisonTests`。A/A 重放结果一致；人为增加一次受击、一次重复请求、缺一条输入或替换职业版本均须被判失败，不得由其他场景收益抵消。失败时后续只做影子观测。
+- [ ] **B02a 验证场景真正触发了目标分支。** 依赖：B02。给每个样本附主设计 §8.1 的预期机会和结果，按观察者标识区分“直接注入提示”和“生产感知到职业消费”。验收：`AcrCase CollaborationCoverageTests`（+）、`AcrCase BlackMageLiveAuditRegressionTests`、`HostCase IntentCommitmentP1BTests`。先用非木桩、真实有效机动提示的正例确认覆盖，再故意换成木桩、移除提示或撤销分支；即使 rPPS 不变，缺必需机会也必须拦下。无轴负例则必须命中降级。不接受只有合成注入而没有端到端样本的收益结论。此项是全部策略接管的共同前置。
+- [ ] **B03 固定现状反例。** 依赖：B01。给现有夹具增加持续解释器、选前/选后提示单次轮询、受限读条改选、暂停旁路竞争、错误候选提前写状态等对照。验收：`HostCase MovementClosedLoopPipelineTests`、`HostCase TargetPipelineFastSwitchTests`、`HostCase CombatSchedulerTests`、`AcrCase BlackMageCombatRunTests`。记录基线与目标差异，已通过的旧能力不重做。用可重复的输入输出证明缺口；未复现项不进入优化名单。
 
-- [ ] **P1.3 实现约束级 Top-K（≤3）同帧回退与 `SelfInitiatedTeleportEvent` 重锚**
-  - 范围：`src/AEAssist4/Modules/CombatRoutine/Scheduling/CombatScheduler.cs`、`src/AEAssist4.Mechanics/Async/SyncRealtimeGuard.cs`、`src/AEAssist4/Modules/Mechanics/TacticalActuationBridge.cs`
-  - 动作：`CombatScheduler` 仅在宿主环境约束拒绝白名单（`WindowUnavailable`/背对、`OutOfRange`、`DashUnsafe`、`CastHeld`）时同帧回退至候选 #2/#3（严禁对 `AnimationLock`/`GcdNotReady`/`InsufficientResource` 回退）；ACR 副作用提交推迟至 Post-Commit；自发位移后发 `SelfInitiatedTeleportEvent(expectedLandingXZ, nowMs)` 重锚轨迹而不触发 `0.60y` 偏差急停。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host; dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll four-axis-bench`
+## 2. B 线：契约、同帧约束与影子观测
 
-- [ ] **P1.4 全职业统一 Lazy-Deadline + P95/P99 实时 RTT + 分级安全边距**
-  - 范围：`src/AEAssist4.Mechanics/Async/LatencyBudgetModel.cs`、`src/AEAssist4.Mechanics/Solver/HybridAvoidanceSolver.cs`、`src/AEAssist4/Config/MechanicsSettings.cs`
-  - 动作：以 P95/P99 实时 RTT（EWMA + 3σ，下限 ≥ 60ms）+ 服务端位置量化余量替代静态 `150ms`；滑步信用取保守动态值 `clamp(350..420ms - rttJitter)`；实施分级安全边距（致命/未知边缘 `0.5–0.8y`，已知几何/近战缝/黑魔纹边缘 `0.25–0.35y`）；将延迟出发推广至非炮台职业。
-  - 验收：`dotnet build src/AEAssist4.Mechanics -c Release -p:Platform=x64; dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll four-axis-bench`（确认 0% 可避免受击回归且行走距离下降）
+- [ ] **B04 加法 ABI 与生命周期。** 依赖：B03。先增加 v3 只读视图、候选构建/受理通知、未来偏好注册与会话代理，不删除旧公开面。验证声明、清单和旧调用入口。验收：`HostCase ContractVersionHandshakeTests`、`HostCase ContractsAbiPhaseOneTests`、`HostCase WorldHintsTests`、`HostCase LegacyBinaryCollaborationTests`（+最后一类）。未重编 v1/v2 的选择、调用、重载、卸载一致；未标版本按 v1；超范围包在入口前拒绝；旧会话回调为零。失败先撤下 v3 包，不让旧宿主加载新能力。
+- [ ] **B05 保持执行顺序并共享请求配额。** 依赖：B03。框架更新序号、暂停机制请求合并、P5/P10/P11 发布与失效、排队保护和手操让权。验收：`HostCase MovementClosedLoopPipelineTests`、`HostCase UpdateRequestBudgetTests`（+）。同帧最多一次战斗请求和一次运动裁决，游戏拒绝、重入、跳帧、暂停转恢复、P10 新接敌锚点均覆盖；不阻断独立流程非战斗工作。失败关闭新接管，保留唯一请求保护。
+- [ ] **B06 同步阶段访问、HP 预报与早期策略。** 依赖：B05。实现单次阶段观测与原子发布，增加静态声明校验和旧监听兼容。验收：`HostCase TimelineDowntimeForecasterTests`、`HostCase TimelineInterpreterTests`、`HostCase TargetPipelineFastSwitchTests`、`HostCase PhaseForecastOrderingTests`（+）。真实多帧过阈值当帧可见，同名重入清旧策略，零偏移只派一次，失目标和暂停不重复推进，外部轮询计数不增。失败停用早期策略，保持旧调度。
+- [ ] **B07 预报投影和注解 v1。** 依赖：B04、B06。实现按对象/代次/来源的只读查询与旧提示映射，保留短期概率、分段停手、减伤归属；接入可选伴随文件及校验器，不依赖物理搬迁。验收：`HostCase IntentCommitmentP1BTests`、`HostCase StochasticAndSinkP3Tests`、`HostCase EncounterForecastFusionTests`（+）、`Axis ultimate fru blm`、`Axis savage m10s sam`。覆盖 5.5s 重叠、31→30s 唤醒、缺视界、溢出、哈希失配、错误槽位和同名多段。失败隔离注解，保留 v4 和现场提示。
+- [ ] **B08 分开当前运动约束与未来停步意图。** 依赖：B05、B07。接通纯驻留、实测停稳、起手等待、滑步与额外锁定；异步保鲜不随职业偏好停更。验收：`HostCase MechanicsHostWave2BFixesTests`、`HostCase WallCircleDispatchTests`、`HostCase MotionConstraintBoundaryTests`（+）、`ReplayGate`；另执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Project test/AEAssist4.Mechanics.Tests -Class '*WallCircleEscapeRegressionTests'`。比较 100/101ms 边界、强制逃生、连续两秒行走、150/151ms 过期、贴墙下一波、暂停及 P11 手操。失败恢复原保守时限，不放宽护栏。
+- [ ] **B09 纯候选与事务化接受。** 依赖：B04、B08。先在隔离回放运行候选预检，不改变线上提交；通过后仅为试点启用。验收：`HostCase CombatSchedulerTests`、`HostCase SubmissionOutcomePairingTests`、`HostCase ResolverCandidateTransactionTests`（+）。逐项检查 0/1/3/4 项、跨 lane、所有候选无效、首选被环境拒绝、动画锁/资源等待、替换技、最终拒绝、受理通知异常、重复回执。没有副作用泄漏或额外请求；失败退至旧 handler。
+- [ ] **B10 验证动作方向与位移归属。** 依赖：B08、B09。按候选方向与所有锁向原因预检，关联位移受理、在途、落点核验及过期。验收：`HostCase ForbiddenFacingArcHostTests`、`HostCase MobilityLeaseIntegrationTests`、`HostCase FacingAndLandingTests`（+）、`ReplayGate`。多眼、反向凝视、非眼同向、薄冰叠加、自身与地面动作、滑行跨坑、队友换位、击退重叠、回执先于坐标均需覆盖。失败恢复原禁令与实时护栏；不改变默认角度。
 
----
+## 3. B 线：职业试点与接管
 
-## P2 统一契约与预报融合总线（Contracts vNext）
+- [ ] **B11 黑魔确定性修正。** 依赖：B02、B03。先统一上下文与追踪器的停手来源，保留 FRU 脚本与团队分工。验收：`AcrCase BlackMageCombatRunTests`、`AcrCase BlackMageIntentCollabP1BTests`、`AcrCase BlackMageForecastBudgetTests`（+）、`EvalJob blm correction`。仅终战已知、冲突可撤销提示、无轴、窗口内、替换目标和被拒绝请求逐项对照。失败撤回该项，不动旧轴。
+- [ ] **B12 黑魔受限窗口接管。** 依赖：B09、B11。按 [黑魔试点](job-pilots.md) 合并窗口、显式储备与已有风险，补分支视界来源。验收：`AcrCase BlackMageForecastBudgetTests`、`AcrCase CollaborationComparisonTests`、`EvalJob blm candidate`、`Axis ultimate fru blm`。FRU 指令不漏，已知窗口减少误停或断条，未知不放宽，受理与效果分离。失败只退回旧预算。
+- [ ] **B13 武士有效射程、读条与脱离。** 依赖：B02、B10。按 [武士试点](job-pilots.md) 接入前瞻和排队冻结，保留身位重排、真北与分队减伤。验收：`AcrCase SamuraiCombatRunTests`、`AcrCase SamuraiStrategyBenchmarkTests`、`AcrCase SamuraiDisengageTests`（+）、`EvalJob sam candidate`、`Axis savage m10s sam`。覆盖同步等级、5/6/8/20 码两侧、可转火、剑气不足、无回场、危险落点；未通过禁用新序列。
+- [ ] **B14 性能、未迁移包和回滚演练。** 依赖：B12、B13。新增三候选、预报投影、预算重算专档和耗时比较，执行 `HostCase RuntimePerfGateTests`、`AcrCase CollaborationComparisonTests`、`FullGate`，另执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope all -AllTests -Configuration Release`。对照主设计 §8，包括赤魔、治疗、近战及旧 DLL；逐一关闭新增能力，旧行为可恢复。证据不全不得扩大范围。
+- [ ] **B15a 黑魔离线首步与后续价值实验。** 依赖：B14。按职业专题 §4.1 以最多三种首步、相同后续优先级和相同时间边界对照，短推演总上限 128 节点。验收：`AcrCase BlackMageContinuationTests`（+）、`dotnet $V audit-acr --job blm --acr-dir $A --grid --grid-suite all`、`EvalJob blm continuation`。必须复现窗口内领先、续演后落后的反例；逆序、截断、跨界生效及资源不足不误选。现有网格和评测只防回归，不证明续演被执行。失败保留原规则，不开启线上广义 DFS。
+- [ ] **B15b 独立职业实验。** 依赖：B14。黑魔双点、武士回返预留、默想或夜天分别开关；先补每跳收益、提前退出、引导防抖与实际位移证据。验收：`AcrCase CollaborationExperimentTests`（+）、`AcrCase CollaborationCoverageTests`、`AcrCase CollaborationComparisonTests`、`FullGate`。每次只改一个变量，记录已启用策略和触发次数，不能仅改运行标签。提前回场首个 GCD 不晚于未引导对照；手动默想不被取消。角度、RTT 和安全边距另需同输入真机记录。单项失败关闭单项。
 
-- [ ] **P2.1 定义 Contracts vNext 对称零分配契约并升级 ABI 版本**
-  - 范围：`src/AEAssist4.CombatRoutine.Contracts/`
-  - 动作：新增版本化只读 Span 视图 `EncounterForecastView`、`ActionConstraintField`（显式拆分 `MaxStationaryMs` / `EffectiveSlidecastCreditMs` / `MaxCastTimeMs`、暴露 `ForbiddenFacingArcs` / `TargetBearingInForbiddenArc` / `GazeSnapshotInMs` / `KnockbackInMs` / `MobilityGainReport`）及上行 `RotationIntentPlan`（`TopKIntents[3]`、统一 `PlannedGcdStep[8]`、4 级离散 `MobilityOfferTier`、`StationAnchorIntent`）。
-  - 验收：`dotnet build AEAssist4.sln -c Release -p:Platform=x64; powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host`
+### 必须随任务复跑的存量行为与新增反例
 
-- [ ] **P2.2 落地 `EncounterForecastFusionService`、`MechanicsForecastExtractor` 与 `LegacyChannelAdapter`**
-  - 范围：`src/AEAssist4/Modules/Mechanics/`、`src/AEAssist4/Modules/CombatRoutine/`、`src/AEAssist4/Framework/Di/ServiceRegistrar.cs`
-  - 动作：将 441 个既有副本脚本与 `strategies.json` 零重写投影为 0–6s 精确切片，与时间轴及 Boss HP 斜率融合为 `EncounterForecastView`（含伤害倒计时桥接）；提供 `LegacyChannelAdapter` 让其余 21 个内置 ACR 及外部 ACR 无感兼容运行。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host; dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke`
+| 任务 | 实际复跑入口 | 不可省略的断言 |
+|---|---|---|
+| B06 | `HostCase PhaseForecastOrderingTests` | 同回调读旧事实并请求当前目标，只冻结选后 B；机制抑制时不提前派发 |
+| B08 | `HostCase CasterTurretP0Tests`、`HostCase TurretP0V2SafetyTests`、`AcrCase FastMeleePositionalAndSafetyTests` | `test/AEAssist4.CombatRoutine.Tests/Mechanics/CasterTurretP0Tests.cs:155-176` 无下一发可信计划的原例保留 R2；另设已知可读、路径可行例。覆盖净余量 800ms、快照缓冲遮蔽 RTT、2900ms 不开天地人 |
+| B08 | `HostCase MovementClosedLoopPipelineTests`、`HostCase MotionConstraintBoundaryTests` | 原 M2 不饿死接敌，180ms 到达提前解除，799/800/801ms 不续锁，真实移动不能被到期放行，StopFlush 超时单独测 |
+| B09–B10 | `HostCase BmrWave1To4IntegrationTests`、`HostCase FacingAndLandingTests`、`HostCase MobilityLeaseIntegrationTests` | 必须走自动传感→接收槽→构弧→正式提交，比较双输入的实际时窗与最终并集；`FireAndForget` 未落地不重锚；旧包经上下文发布与撤销租约可见 |
+| B11–B12 | `AcrCase BlackMageLiveAuditRegressionTests`、`AcrCase BlackMageForecastBudgetTests`、`AcrCase CollaborationCoverageTests` | 保留无计划且无先验时的保守断言；新增完整覆盖才放宽、视界为零、远期恢复不可提前抵扣、FRU 冰晶转火和队友偏好 |
+| B13 | `AcrCase SamuraiDisengageTests`、`AcrCase CollaborationCoverageTests` | 移动 7y 的瞬发回返、过期不空等、追身位不误刹、同步等级、两次 800ms 动画锁与 20 剑气不能漏算 |
 
-- [ ] **P2.3 升级 `.encounter.json` 至 v5 语义分布注解并瘦身 Job Timeline 控制面**
-  - 范围：`acr/config/timelines/_baseline/encounters/`、`acr/tools/AEAssist4.Timeline.Validator/`、`src/AEAssist4/Modules/CombatRoutine/Timeline/`
-  - 动作：为代表高难本（如 `m9s`–`m12s`、`fru`、`top`）补齐 `MoveDemand`、`DisengageWindow`、`StationDwellEnvelope`、`ControlConstraint` 与 `DamageEvent` 分布注解；更新 L1–L5 校验器；标记/收敛基线 0 调用的冗余空间/身位控制 API；异步 SIPP 边缘哈希仅在 GCD 边界/阶段切换/突发新危险时更新。
-  - 验收：`dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false; dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules`
+## 4. S 线：内容包独立验收
 
-- [ ] **P2.4 定义 `pack.json` / `duty.meta.json` 规范并实现 `DutyDataGen migrate-layout` 与 `index`**
-  - 范围：`tools/AEAssist4.DutyDataGen/`、`data/packs/_official/`、`data/drafts/`、`data/tools-assets/`
-  - 动作：实现 `migrate-layout` 自动将 441 个 C# 副本脚本、76 份航点与 37 份标点按统一 `dutyKey` 归位至 `data/packs/_official/duties/<category>/<dutyKey>/`（不重写脚本内部逻辑）并拆分生成 `duty.meta.json`；实现 `index` 自动聚合生成单一 `pack.json`；将 `_bmr_drafts/`、`job-profiles/` 移入 `data/drafts/` 与 `data/tools-assets/`，将 `guides/`、`reports/`、`plans/` 剥离出运行时数据包。
-  - 验收：`dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll migrate-layout --dry-run; dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official; dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official`
+- [ ] **S0a 全量资产对账和野外激活验证。** 依赖：无。按内容专题 §2.1 输出逐文件去向及真实激活对照。验收：`HostCase ContentActivationParityTests`（+）、`python acr/config/timelines/tools/audit_pos_matrix.py --slug m10s`。复核 `dsr ↔ dsw2` 别名、未同名预设、八类之外条目、野外 DataId 输入至脚本响应和离场释放、位置规划证据与工具仍可用。辅助方法单测不代替常规切换入口；未证实组标未验证，留旧根。
+- [ ] **S0 双根逻辑索引，不搬文件。** 依赖：S0a。验收：`BuildTool 'tools/AEAssist4.DutyDataGen'`、`dotnet $D validate --data data/duties`；新增后 `dotnet $D index --pack data/packs/_official`（+），两次生成索引字节一致；`HostCase ContentPackResolutionTests`（+）。同源冲突与路径越界须失败，跨仓同名同哈希必须并存；1062 步骤和超时、M10S 各职业和 FRU 分支无缺失。失败继续读原根。
+- [ ] **S1 角色校验、编辑、部署和回滚。** 依赖：S0；预报集成依赖 B07。验收：`HostCase EncounterTimelineRepositoryTests`、`HostCase ContentPackLifecycleTests`（+）、`dotnet $V validate --level=all --pack data/packs/_official`（+，需先构建含扩展的 Validator）。测试安装中断、未授权、撤销、升级冲突、卸载保稿、自定义根保存→重启、临时回放覆写；对两个试点所有职业轴逐对跑 `Axis` 并比对阶段、事件、队位和确认。失败恢复上一完整快照，不回写原包。
+- [ ] **S1a 旧仓库与跨平台独立复核。** 依赖：S1。先接入增量分类和校验路径，再验收 `HostCase EncounterTimelineLoaderTests`、`HostCase EncounterTimelineRepositoryTests`、`HostCase ContentPackLifecycleTests`；Windows 用 `powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1`，Linux 用 `node .agents/scripts/verify.mjs`。分别验证仅改新预报、旧轴、规划源、索引时实际执行的检查名；对照 `gate.yml` 和 `linux-headless.yml` 两条 CI 的输入与报告。第三方 v1 安装不抢选、会话重启回归默认、同仓哈希错不跨仓掩盖、撤权不混编。CI 未运行或少一侧绑定报告不得切换。
+- [ ] **S2 可选物理落位与发布回读。** 依赖：S1a。先改词典、作者工具与打包 smoke，再搬样本。验收：`HostCase ContentPackDistributionTests`（+）、`FullGate`、`cmd /c build-release.bat full`。在隔离副本执行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/gate-run.ps1 -Subset auto -Tier quick`，放入一份错误绑定须非零且指向对应条目，恢复后通过。解压 ZIP 后用干净用户根和旧用户根分别启动回读，验证不依赖源码目录、无草稿混入、旧路径可恢复。失败退回双根；不在本清单中删除旧布局。
 
-- [ ] **P2.5 升级 `RuntimePathLayout`、`DutyDataCatalog` 与 `EncounterTimelineLoader` 支持 `Packs/` 同构布局与旧路径双读回退**
-  - 范围：`src/AEAssist4/Framework/RuntimePathLayout.cs`、`src/AEAssist4.Mechanics/Declarative/DutyDataCatalog.cs`、`src/AEAssist4/Modules/CombatRoutine/Timeline/`、`build-release.bat`
-  - 动作：运行时统一解析只读 `Packs/_official/` 与可写 `pluginConfigs/AEAssist4/Packs/<third-party-pack-id>/`（支持第三方内容包按文件粒度叠加覆盖）；过渡期保留旧 `Duties/` 与 `Timelines/<repo>/` 只读回退与迁移提示日志；同步更新开发期 staging 脚本。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host; dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke`
+## 5. 归档前追踪
 
-- [ ] **P2.6 代表高难本迁入 `Encounter.cs` / `Strategy.cs` / `jobs/_party.cs`（`[JobStrategy]`）**
-  - 范围：`data/packs/_official/duties/{savage,ultimate}/`、`acr/tools/AEAssist4.Timeline.Validator/`
-  - 动作：将首批代表高难本（`m9s`–`m12s`、`fru`、`top`）的阶段状态机、编舞逻辑与客观事件表拆分迁入 `Encounter.cs`、`Strategy.cs` 与可选 `encounter.events.meta.json`；将 21 份重复 `.job.json` 收敛为共享 `jobs/_party.cs` + 仅保留特化覆写的 `jobs/<acrId>.cs`；适配 L1–L5 校验器支持 `[JobStrategy]` 特性绑定。
-  - 验收：`dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official; dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official`
+| 增量 | 至少需要的任务 |
+|---|---|
+| [框架顺序](specs/framework-frame-update-pipeline/spec.md)、[调度](specs/combat-routine-scheduling/spec.md) | B03、B05、B08–B10 |
+| [执行窗口](specs/combat-routine-execution-windows/spec.md) | B03、B08–B10 |
+| [加载](specs/combat-routine-rotation-loading/spec.md)、[快照](specs/combat-routine-combat-snapshot/spec.md) | B04、B07、B14 |
+| [副本轴](specs/combat-routine-encounter-timeline/spec.md)、[职业轴](specs/combat-routine-trigger-timeline/spec.md)、[预报](specs/combat-routine-encounter-forecast/spec.md) | B06–B07、S1 |
+| [Resolver](specs/combat-routine-resolver-pipeline/spec.md)、[意图](specs/combat-routine-rotation-intent-plan/spec.md) | B04、B08–B10 |
+| [黑魔](specs/combat-routine-blm-reliability/spec.md)、[武士](specs/combat-routine-sam-reliability/spec.md) | B01–B03（含 B02a）、B11–B14、B15a/B15b |
+| [内容包](specs/content-pack-layout/spec.md) | S0a、S0、S1、S1a、S2 |
 
----
-
-## P3 黑魔（BLM）与武士（SAM）标杆高手化
-
-- [ ] **P3.1 黑魔：事件驱动 Tier-1 预算器 + 30s 双点黑魔纹评估 + 退场 `Conservative` 一刀切**
-  - 范围：`acr/src/AEAssist.ACR.BlackMageAI/`、`acr/config/timelines/_baseline/jobs/ultimate/ai.blm/scripts/fru/`
-  - 动作：迁移至原生 `EncounterForecastView` + `RotationIntentPlan`；以 `[now, now+CD]` P90/CVaR 余量门控替代 `BlmTurretMode.Conservative`；上线原地 30s + 魔纹移步双点停留评估；删除绝伊甸 `AtPhaseTime -> blm.reserve_instants` 等硬编码脚本。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope acr -Class BlackMageIntentCollabP1BTests; dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --acr=BlackMageAI --fail-below-baseline`
-
-- [ ] **P3.2 黑魔：推广 56 B 栈上 `BlackMageMicroRollout` 至任意受限 4–6 GCD 窗**
-  - 范围：`acr/src/AEAssist.ACR.BlackMageAI/BlackMageMicroRollout.cs`、`BlackMageGcdRules.cs`
-  - 动作：接入时间索引 `forecast.CanHardcastAt` / `IsTargetableAt`；限定触发为 `GcdRemainingMs <= 600ms || stateHashChanged` 且 `MaxNodes <= 128`；输出完整 `PlannedGcdStep[8]` 吸附非紧急移动至天然瞬发。
-  - 验收：`dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks`（维持 `0.00 B/frame`、`Gen0/1/2 == 0`）
-
-- [ ] **P3.3 武士：接入 `EncounterForecastView` 实现脱离闭环与 2m 防漂移**
-  - 范围：`acr/src/AEAssist.ACR.SamuraiAI/`
-  - 动作：以事件驱动 Tier-1 确定性规则实现居合/奥义错峰（通过 `PlannedGcdStep.CastMs` 正式接入统一 `StopFlush`）、3–8y 脱离预攒 6y 乱雪月花 / 8y 奥义、>8y 脱离自动 `夜天 → 强化燕飞 → 晓天`、20–45s 中途上天前闪/彼岸花/叶隐防漂移（不强套 DFS 树搜索）。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope acr -Class SamuraiStrategyBenchmarkTests; dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --acr=SamuraiAI --fail-below-baseline; dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks`
-
----
-
-## P4 全职业推广与旧通道退场
-
-- [ ] **P4.1 分批迁移其余 21 个内置 ACR 至 `RotationIntentPlan`**
-  - 范围：`acr/src/AEAssist.ACR.*/`
-  - 动作：按职能（法系 → 近战 → 治疗 → 坦克 → 远敏）分批迁移，移除对旧通道与角色隔离字段的依赖。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/gate-run.ps1`
-
-- [ ] **P4.2 正式下线 `LegacyChannelAdapter` 与 6 条旧碎片通道并同步现行文档**
-  - 范围：`src/AEAssist4.CombatRoutine.Contracts/`、`src/AEAssist4/Modules/`、`docs/`、`AGENTS.md`
-  - 动作：移除旧通道、清理 `strategies.json` 冗余编舞字段，并将最终有效架构同步并入 `docs/architecture.md`、`docs/mechanics-and-dutyflow.md` 与对应 `AGENTS.md`。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/gate-run.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File docs/conventions/check-agents-chains.ps1; openspec validate --all --strict`
-
-- [ ] **P4.3 正式下线旧 `Duties/` 与 `Timelines/` 双头路径回退及 `acr/config/timelines/` 旧目录**
-  - 范围：`src/AEAssist4/Framework/RuntimePathLayout.cs`、`build-release.bat`、`tools/package-dalamud-release.ps1`、`data/duties/`、`acr/config/timelines/`、`docs/mechanics-and-dutyflow.md`、`data/packs/` 文档
-  - 动作：确认内置与社区包均完成迁移后移除旧路径只读回退代码、旧目录与双头分发逻辑；发布包仅分发 `Packs/_official/`；同步更新打包脚本与现行文档。
-  - 验收：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/gate-run.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File docs/conventions/check-agents-chains.ps1; openspec validate --all --strict`
+每项记录版本、命令、实际匹配数量、逐场结论、失败反例及回滚结果。可选实验未通过时记录禁用结论；变更归档前把未实施且仍需探索的要求另案处理，不能以规划产物齐全代替实施验收。

@@ -800,7 +800,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         if (ShouldSkipHeavySampling())
         {
             foreach (var entry in entries)
-                destination[count++] = new ActionStateSnapshot(entry.Key, Availability.Unavailable, entry.CanonicalId, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                destination[count++] = MemApiAction.UnavailableActionState(entry);
             return true;
         }
         // 对通用敌对探测未命中的手选战斗 NPC，仍按具体技能补查目标兼容性。
@@ -853,7 +853,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             // 虚拟动作（Kind 4）没有对应的游戏实体，条目保留键与规范 id，其余事实全部为空。
             if (entry.Kind == 4)
             {
-                destination[count++] = new ActionStateSnapshot(entry.Key, Availability.Unavailable, entry.CanonicalId, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                destination[count++] = MemApiAction.UnavailableActionState(entry);
                 continue;
             }
 
@@ -871,6 +871,11 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             }
 
             var resolved = entry.RequiresReplacementResolution ? actions.CheckActionChange(entry.CanonicalId) : entry.CanonicalId;
+            if (entry.RequiresReplacementResolution && resolved == 0)
+            {
+                destination[count++] = MemApiAction.UnavailableActionState(entry);
+                continue;
+            }
             // 三个冷却事实各答一个问题，不要互相顶替：
             //   总时长 = 按一次要等多久（多充能技能是单层时长）
             //   剩余   = 还要多久才能按（手里有层时是 0）

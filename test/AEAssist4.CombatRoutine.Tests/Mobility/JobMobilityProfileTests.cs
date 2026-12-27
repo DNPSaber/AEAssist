@@ -74,6 +74,22 @@ public sealed class JobMobilityProfileTests
         Assert.True(JobMobilityProfile.ForJob(JobId.Astrologian).IsEmpty);
     }
 
+    [Theory]
+    [InlineData(11389u, 200u)]
+    [InlineData(18325u, 300u)]
+    public void BlueMageDashesRequireTheSpellCost(uint actionId, uint cost)
+    {
+        Assert.True(JobMobilityProfile.TryGetAbility(actionId, out var dash));
+        Assert.Equal(cost, dash.RequiredMpCost);
+        var actions = JobCatalog.For(JobId.BlueMage)!.World.ActionsForLevel(80);
+        var spell = Assert.Single(actions, a => a.ActionId == actionId);
+        Assert.Equal(cost, spell.ResourceCost);
+        Assert.Equal(dash.CastRangeYalms, spell.RangeYalms);
+        Assert.Equal((float)dash.BasePotency, spell.Potency);
+        Assert.Equal(6f, spell.AoeRadiusYalms);
+        Assert.Equal(0.5f, spell.AoeSecondaryPotencyMultiplier);
+    }
+
     [Fact]
     public void ClassifiesBlinkVsSlideDashPreFacingAndBackstepKinematicsAccurately()
     {
@@ -370,16 +386,16 @@ public sealed class JobMobilityProfileTests
             JobId.Summoner, 100, 1_000L, MobilityUsageFlags.ReEngage, MobilityExecutionPolicy.Conservative,
             MobilityUrgency.Routine, in aggressiveLease, smnRt, [JobMobilityProfile.IfritsFavorStatusId], new JobMobilityEnvironmentState(HasValidEnemyTarget: true), dest));
 
-        // 青魔绒绒织 (11401) 移动中或蓝量不足 (< 300 MP) 均不可用，站定且 MP 充足时放行。
+        // 青魔法师施放若隐若现时需站定并持有至少 200 MP。
         ReadOnlySpan<JobMobilityActionRuntime> bluRt = [new(11401u, CurrentCharges: 1)];
         Assert.Equal(0, JobMobilityProfile.QueryAvailable(
             JobId.BlueMage, 80, 1_000L, MobilityUsageFlags.Evade, MobilityExecutionPolicy.Conservative,
             MobilityUrgency.MechanicAvoidance, in empty, bluRt, noStatuses, new JobMobilityEnvironmentState(CurrentMp: 10_000u, PlayerIsMoving: true), dest));
         Assert.Equal(0, JobMobilityProfile.QueryAvailable(
             JobId.BlueMage, 80, 1_000L, MobilityUsageFlags.Evade, MobilityExecutionPolicy.Conservative,
-            MobilityUrgency.MechanicAvoidance, in empty, bluRt, noStatuses, new JobMobilityEnvironmentState(CurrentMp: 200u, PlayerIsMoving: false), dest));
+            MobilityUrgency.MechanicAvoidance, in empty, bluRt, noStatuses, new JobMobilityEnvironmentState(CurrentMp: 199u, PlayerIsMoving: false), dest));
         Assert.Equal(1, JobMobilityProfile.QueryAvailable(
             JobId.BlueMage, 80, 1_000L, MobilityUsageFlags.Evade, MobilityExecutionPolicy.Conservative,
-            MobilityUrgency.MechanicAvoidance, in empty, bluRt, noStatuses, new JobMobilityEnvironmentState(CurrentMp: 500u, PlayerIsMoving: false), dest));
+            MobilityUrgency.MechanicAvoidance, in empty, bluRt, noStatuses, new JobMobilityEnvironmentState(CurrentMp: 200u, PlayerIsMoving: false), dest));
     }
 }

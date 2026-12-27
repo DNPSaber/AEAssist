@@ -77,6 +77,7 @@ internal sealed class BuiltInDutyTargetRuleCatalog
                 ProximityAddDataId = 18642u, // 焦热刑具
                 ProximityRangeYalms = 12f,
                 ProximityAddPriority = 1,
+                AllowProximityAddWhileTargetLocked = true,
                 BypassStatusDamageGateForMatched = true,
             },
         ],

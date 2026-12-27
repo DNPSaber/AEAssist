@@ -1,59 +1,56 @@
+# 统一战斗协作：让本帧动作受真实约束，让未来计划有据可撤
+
 ## Why
 
-AEAssist4 的机制避险（`AEAssist4.Mechanics` + 宿主 `Modules/Mechanics` + `Modules/Movement`）、宿主调度与契约桥接（`CombatScheduler` + `CombatRoutine.Contracts`）、黑魔/武士 ACR（`BlackMageAI` / `SamuraiAI`）以及时间轴（`.encounter.json` + `.job.json` / `ITimelineJobScript`）各自已具备相当高的成熟度，但在高难副本实战中仍未协同出“人类顶尖玩家”的表现。
+原提案 `4f4ce804` 期望用尽可能少的走位、背对和断条换取更高的持续输出，并让职业提前为未来 5–60 秒的机制准备资源。保留这三个目标，但不能以减少安全余量、强制所有职业切换 ABI 或搬完全部副本为前提。事实基线为 `5d4c7085`，调用链、反例和取舍见 [主设计](design.md)。
 
-根本目标有三项：
-1. **最少但必要的移动、背对与转向**：只在确实必要的时间点和弧段上移动或转向，杜绝过早起步、多余走位、过度保守背对停手与无意义断条。
-2. **尽可能高的持续输出比率（uptime）**：保住读条/滑步窗、黑魔纹停留、近战身位缝与脱离期 GCD 覆盖率，避免宿主拦截后本帧空转。
-3. **人类高手级的未来规划能力**：在实时处理机制的同时，基于未来一段时间（5–60s）的具体副本环境规划最优资源留存、循环对齐、脱离解法与位移时机。
-
-当前源码审计表明，阻碍这三项指标的不是“缺单个功能”，而是四类系统性结构瓶颈：
-- 三套互不联通的“副本真相”（441 个反应式 C# 副本脚本、12 本 `strategies.json` 编舞、13 份 `.encounter.json` 时间轴），导致中长期预报断裂；
-- 全局性 **1 帧因果倒置**（`TimelineSessionCoordinator.Tick` 晚于 `TargetSelector` 和 `MechanicsCoordinator`；战斗态 `MovementArbitration` 跑在 P11 而 P5 读上一帧状态）与 `ValidateLive` 拒绝后无同帧回退；
-- 背对与移动执行层过度保守且语义分裂（斜视背对 `TrySolveObliqueGazeFacing` 0 生产调用、TurretMode `R2 PlannedInstant` 断崖、`MaxCastTimeMs` 滑步语义不一致、静态 150ms RTT + 1.0y 留白、武士 `IsCastGcd` 未接 `StopFlush`）；
-- 职业时间轴退化为手工硬写 `AtPhaseTime -> blm.reserve_instants` 的命令式技能微操，无法跨职业与副本自然扩展；
-- **配置文件与脚本路径严重散乱**：同一高难副本横跨宿主 `data/duties/` 与 ACR `acr/config/timelines/_baseline/` 两个物理根、10+ 目录，混用 3 套键名（`TerritoryId` / `scriptKey` / `dutyKey`），JSON 里夹杂过程式编舞与状态机逻辑，且运行时数据包混入报告、攻略与 21×N 重复 `.job.json` 空壳，导致发布与热更新双头维护。
+当前系统已经能在选敌前感知、在求解器计算分支风险、在 Resolver 扫描中跳过受限读条、在提交后保护排队读条。缺口主要在交接处：阶段与停手预报不同步；同一停手提示在职业不同分支结论不一；旧执行结果、当前事实、未来偏好混在一起；有些决策在宿主接受之前就改变职业状态。目录分散会放大维护成本，但不是这些时序问题的原因。
 
 ## What Changes
 
-1. **统一运行时未来预报总线（保留双层物理来源）**：在宿主侧新增 `EncounterForecastFusionService` 与 `MechanicsForecastExtractor`，将 `AEAssist4.Mechanics` 的 0–6s 精确几何/运动学切片与 `.encounter.json` v5 的 5–60s 语义/随机分布切片（移动需求、近战脱离窗、安全停留包络、背对/停手/击退控制窗、全屏/死刑/必中受击、身位锁与上天/击杀 ETA）融合为版本化零分配视图 `EncounterForecast`。将 Job Timeline 瘦身为团队级战略覆写层，逐步退场命令式 `AtPhaseTime` 循环微操及基线 0 调用的冗余控制 API。
-2. **重排宿主每帧管线，建立双速同帧因果闭环（破坏性）**：将 `TimelineSessionCoordinator.Tick` 的指令/策略段前移至 `TargetSelector` 与 `MechanicsCoordinator` 之前；将战斗态 `MovementArbitration` 并入 P5 尾部消除跨帧乒乓；后台三缓冲 `AsyncTacticalComputeHost` 继续按稳定边缘哈希异步重算且不在主线程 `Join`；`CombatScheduler` 新增仅针对宿主约束拒绝的 **Top-K（≤3）同帧回退**；新增 `SelfInitiatedTeleportEvent` 通知 `SyncRealtimeGuard` 在 ACR 自发位移时重锚轨迹而非误报急停。
-3. **收敛 Contracts ABI 为对称双契约（破坏性，配兼容适配）**：将 6 条碎片化、按职能隔离的通道（`CasterMobilityHints`、`MovementPlanIntent`、`MeleePositionalFeedback`、`ICasterMoveCommitmentChannel`、`IMeleePositionalPlanChannel`、`IMobilityLeaseChannel`）收敛为下行 `EncounterForecast` + `ActionConstraintField` 与上行 `RotationIntentPlan`（含 `TopKIntents[3]`、统一 `PlannedGcdStep[8]`、4 级离散 `MobilityOffers[4]` 与可选 `StationAnchorIntent`），避免膨胀 `in CombatFrame` 值类型。新增宿主侧 `LegacyChannelAdapter`，使其余 21 个内置 ACR 及外部 ACR 可渐进迁移。
-4. **精修最少必要移动、背对与面向合法化**：接入斜视背对与方向弧段合法化（严格区分“目标方位在安全弧外”与“目标即背对源”，守住 FFXIV `AutoFaceTarget` 客户端强制转向红线），校准背对禁区至 `±50–55°`；修复 `HybridAvoidanceSolver` `R2 PlannedInstant` 的 `timeUntilMove = 0f` 断崖，拆分 `MaxStationaryMs` 与 `MaxCastTimeMs`；将 Lazy-Deadline 延迟出发推广至非炮台职业（含武士读条）；以 P95/P99 实时 RTT + 服务器位置量化余量 + 分级上下文安全边距替代静态 `150ms` 与全局 `1.0y`；采用 4 级离散报价完成职业位移仲裁。
-5. **黑魔（BLM）与武士（SAM）标杆“人类高手化”**：严守 `0.00 B/frame` 零分配与 `acr/docs/ai-acr/negative-results.md` 铁律，采用“事件驱动 Tier-1 预算器 + 按职业可选 Tier-2 栈上微搜索”：
-   - **黑魔**：废除 `BlmTurretMode.Conservative` 一刀切，改用 `[now, now+CD]` P90/CVaR 瞬发余量门控；上线 30s 黑魔纹 + 魔纹移步（Retrace）双点停留评估；修复 `ReadWorldDowntimeMs` 忽略 `WorldHints.NextDowntimeInMs` 的缺陷；将现有 56 B `BlackMageMicroRollout` 推广至任意受限 4–6 GCD 窗（时间索引预报查询、`GcdRemainingMs <= 600ms || stateHashChanged` 触发、`MaxNodes <= 128`），输出完整 `PlannedGcdStep[8]`。
-   - **武士**：不对高度结构化的 60s/120s 循环强套树搜索；以事件驱动 Tier-1 确定性逻辑与优先级规则实现居合/奥义读条错峰并自动接入统一 `StopFlush`、3–8y 中短距脱离预攒 6y 乱雪月花 / 8y 奥义、>8y 脱离自动 `夜天 → 强化燕飞 → 晓天`、补齐 `IdleOgcd` 自动 `默想`，以及 20–45s 中途上天前的闪/彼岸花/叶隐抗漂移。
-6. **统一内容包与路径重构（流程机制优先 C# 脚本，Meta 信息使用 JSON）**：按副本包（Duty Bundle）将原本散落在 `data/duties/` 与 `acr/config/timelines/_baseline/` 的内容收敛至仓库根非编译目录 `data/packs/_official/duties/<category>/<dutyKey>/`（运行时与源码严格同构为只读 `Packs/_official/` 与用户持久化 `Packs/<third-party-pack-id>/`）：流程/机制/编舞/机关/职业覆写统一归 C# 脚本（`Encounter.cs`、`Strategy.cs`、`Flow.cs`、`jobs/_party.cs` + `jobs/<acrId>.cs`），纯元数据与静态表归 JSON（自动聚合的 `pack.json`、`duty.meta.json`、`waymarks.json`、`flow.waypoints.json`、可选 `encounter.events.meta.json` 与 `static/`），离线草稿/排轴档案/报告/攻略迁出运行时数据包；过渡期保留旧 `Duties/` 与 `Timelines/` 只读回退。
+1. **分清当前帧与未来计划。** 保持 P5 决策、P10 副本流程、P11 运动执行。一次推进阶段与 HP 观测；在选敌前仅应用可静态确认的只读策略。提交前根据当前感知、实测运动和有效承诺计算动作约束。实测未能停稳时不能以计划代替事实。
+2. **新增可选 ABI 能力。** 目标契约范围 `[1,3]`。为声明新能力的包提供回调期预报、按候选的动作约束和有界职业意图；旧包不要求重新编译。普通单个 Resolver 可给出至多三个同 lane 候选，只有在正式目标解析前才允许跳过确定的环境冲突；最终校验或游戏请求失败立即结束。暂停直发和正常执行共享本次更新的请求配额。
+3. **补足预报语义，不重造求解器。** 对齐时间域、来源、适用对象、覆盖区间和失效代次。短期实测危险可否决行动，长期注解只能改变偏好。沿用 v4 阶段图、现有事件、随机分支计算和减伤归属；按需加载独立的 `forecast` v1 注解。数据不足时显式返回未知。
+4. **用职业试点验证收益。** 黑魔先统一停手与储备，再离线对比不同首步在相同时间内的后续循环；武士优先让已有瞬发回返覆盖脱离，单独验证默想退出、夜天和回场。保留旧职业轴和人工覆写作为对照。见 [职业设计](job-pilots.md)。
+5. **内容包并行演进。** 先核对全量资产、别名和实际加载，再试点物理搬迁。保留 v1 时间轴仓库并存和用户临时选轴，安装、授权、选用是独立操作。按来源隔离编译和更新，不用文件优先级决定谁接管战斗。见 [内容包设计](content-packs.md)。
+
+## 成功标准
+
+- 在固定副本、角色、起始状态和延迟轨迹的逐场对照中，不新增可避免受击、错误目标、非法动作或重复请求；安全失败不能被平均伤害抵消。
+- 先证明相关输入有效、目标分支确实执行、对应结果可观察，再比较逐场收益。用同一输入证明至少一项预先指定的走位、停手或输出指标改善，其他受保护指标不退化；不能把次数乘固定 GCD 当作有效覆盖率。
+- 至少覆盖绝伊甸黑魔、M10S 武士、无轴副本和未迁移包。长预报能力按有证据的窗口验收，不以脚本文件数代替覆盖率。
+- 已有包、v4 时间轴与本地编辑成果可继续使用；内容迁移通过行为等价和安装、更新、回滚演练。量化口径与分批退出条件见 [任务](tasks.md)。
 
 ## Non-goals
 
-- 不重写现有 441 个 `data/duties/scripts/` C# 副本脚本的内部战斗逻辑（仅通过工具自动完成目录归位与 `duty.meta.json` 拆分），不将 C# 机制脚本与 `.encounter.json` 合并为同一物理文件（严守宿主不引用 `acr/` 与 `AEAssist4.Mechanics` 零 Dalamud/Core 纯度）。
-- 不引入热路径堆分配、重型通用状态规划器或离线 CART 蒸馏/自动残差挖掘（严守 `0.00 B/frame` 与 `acr/docs/ai-acr/negative-results.md` 结论）；不对武士强套 DFS 树搜索。
-- 不要求 23 个内置 ACR 及外部 ACR 在同一次变更中全部破坏式重构；先通过 `LegacyChannelAdapter` 保证旧 ACR 兼容运行，由 BLM 与 SAM 打穿标杆并过门禁后再分批迁移。
-- 不把 `DutyFlow`（副本进退、战备确认、宏观 3D 寻路）耦合进战斗循环规划。
-- 本次变更仅沉淀可评审的架构提案、设计与分阶段验收任务文档，不直接修改生产源码、测试或既有 `docs/` 现行参考文档。
+- 本变更只提出设计、规格增量与后续实施任务，不修改生产代码、数据、工具、测试或现行主规格。下述 API、格式与数值预算均不是已发布能力。
+- 不移除六类旧通道，不把所有脚本改写成 C#，不强制升级轴格式或下线旧目录；不引入第二个动作执行器、跨线程共享帧或主线程等待后台求解。
+- 不因预报为空就假定安全，不自动缩小凝视角、安全边距或移除 HP 外推限制。不保证所有副本都能预测 60 秒，不以“达到人类顶尖”代替验收。
+- 不把终战 DFS 推广到常规在线循环，不把野外脚本文件存在当作生产已激活，不为迁移而启用未验证的内容。
 
 ## Capabilities
 
 ### New Capabilities
-- `combat-routine-encounter-forecast`：宿主统一运行时未来预报融合视图（0–6s 几何精确切片 + 5–60s 语义/随机分布切片 + Boss HP 动态转场/击杀 ETA）与面向弧段/时间预算的 `ActionConstraintField` 契约。
-- `combat-routine-rotation-intent-plan`：ACR 对称上行契约 `RotationIntentPlan`（约束级 `TopKIntents[3]`、统一 `PlannedGcdStep[8]`、4 级离散 `MobilityOffers[4]`、可选 `StationAnchorIntent`）及 `LegacyChannelAdapter` 兼容语义。
-- `content-pack-layout`：统一内容包目录规范（`data/packs/_official/` ↔ 运行时 `Packs/`）、“流程机制优先 C# 脚本、Meta 信息使用 JSON”边界、自动聚合清单 `pack.json` 与过渡期旧路径双读回退语义。
+
+- `combat-routine-encounter-forecast`：来源、覆盖与时效、分支风险和保守降级。
+- `combat-routine-rotation-intent-plan`：候选、计划、获选通知与实际位移核验。
+- `combat-routine-sam-reliability`：同步等级下的武士读条、脱离与回场保障。
+- `content-pack-layout`：副本内容身份、分角色选择、更新和迁移等价。
 
 ### Modified Capabilities
-- `framework-frame-update-pipeline`：将战略级时间轴同步前移、战斗态运动仲裁与统一 `StopFlush` 收敛至 P5 尾部，保持非战斗/暂停态 `DutyFlow` 独立。
-- `combat-routine-scheduling`：增加仅限宿主约束拒绝的 Top-K 同帧回退、约束语义拆分（`MaxStationaryMs` / `MaxCastTimeMs`）与 `SelfInitiatedTeleportEvent` 轨迹重锚。
-- `combat-routine-encounter-timeline`：升级 `.encounter.json` v5 语义与随机分布注解，桥接伤害事件至统一预报，保留现有阶段图与 `SyncPoints`。
-- `combat-routine-trigger-timeline`：收敛 Job Timeline 为团队级战略覆写层，清理基线 0 调用的冗余空间/身位控制面，退场命令式 `AtPhaseTime` 瞬发保留微操。
-- `combat-routine-blm-reliability`：废除 `Conservative` 一刀切、修复 `ReadWorldDowntimeMs`、上线 30s 双点黑魔纹评估与广义 4–6 GCD 栈上微搜索。
-- `combat-routine-combat-snapshot`：将角色隔离的 `WorldHints` 扩展字段与旧通道收敛至版本化零分配视图。
+
+- `framework-frame-update-pipeline`：决策、流程与运动的可见顺序及失败清理。
+- `combat-routine-scheduling`：请求配额、最终提交边界和暂停例外。
+- `combat-routine-execution-windows`：预检与正式校验分界、真实起手、纯驻留和起步锁存。
+- `combat-routine-resolver-pipeline`：原有有序注册上的可选候选预检。
+- `combat-routine-combat-snapshot`：借用视图、未知分区与回调寿命。
+- `combat-routine-rotation-loading`：对齐已有版本握手与加法演化约束。
+- `combat-routine-encounter-timeline`：阶段、停手预报同代发布及可选注解绑定。
+- `combat-routine-trigger-timeline`：早期策略、旧监听时机与阶段切换。
+- `combat-routine-blm-reliability`：统一停手判定、资源保留与可信降级。
 
 ## Impact
 
-- **宿主与 ABI**：`src/AEAssist4.CombatRoutine.Contracts/`（ABI 版本升级，需重载插件）、`src/AEAssist4/Config/UpdatePriorities.cs`、`src/AEAssist4/Modules/CombatRoutine/Scheduling/`、`src/AEAssist4/Modules/CombatRoutine/Timeline/`、`src/AEAssist4/Modules/Mechanics/`、`src/AEAssist4/Modules/Movement/`、`src/AEAssist4/Modules/TargetSelector/`。
-- **机制纯库**：`src/AEAssist4.Mechanics/`（`HybridAvoidanceSolver`、`SyncRealtimeGuard`、`LatencyBudgetModel`、`CombatValueField` 等，保持零 Dalamud/Roslyn/Core 与零堆分配）。
-- **ACR 标杆与兼容**：`acr/src/AEAssist.ACR.BlackMageAI/`、`acr/src/AEAssist.ACR.SamuraiAI/`、`acr/src/AEAssist4.ACR.Common/`；其余 21 个内置 ACR 及外部 ACR 经 `LegacyChannelAdapter` 无感过渡。
-- **内容包、路径与构建分发**：`data/packs/`、`data/drafts/`、`data/tools-assets/`、`src/AEAssist4/Framework/RuntimePathLayout.cs`、`DutyDataCatalog`、`EncounterTimelineLoader`、`build-release.bat`、`tools/package-dalamud-release.ps1`、`tools/AEAssist4.DutyDataGen/`。
-- **时间轴与工具链**：`acr/config/timelines/_baseline/`（高难本 `.encounter.json` v5 语义注解、绝伊甸 BLM 冗余脚本退场及渐进迁入 `data/packs/_official/`）、`acr/tools/AEAssist4.Timeline.Validator/`（L1–L5 校验适配 v5 与 `Packs/`）。
-- **门禁与基准**：`test/AEAssist4.CombatRoutine.Tests/`（含 `RuntimePerfGateTests`）、`acr/test/AEAssist4.CombatRoutine.AcrTests/`、`acr/test/AEAssist4.CombatRoutine.Benchmarks/`、`tools/AEAssist4.CombatReplay`（`four-axis-bench`）、`tools/gate/gate-run.ps1`。
-- **外部依赖**：不新增任何第三方包依赖。
+- 宿主：Contracts、包加载与回调代理、时间轴、选敌、调度、机制求解/执行、Movement 和 DutyFlow 之间的交接。Mechanics 保持纯计算；游戏查询仍走 MemApi 接口。
+- 职业：先改公共查询、BLM 与 SAM；其他包用旧入口验证兼容。职业事实仍由 Jobs 提供，宿主不读取 ACR 源码。
+- 内容与工具：涉及运行时路径、仓库安装与候选选择、编辑器、录制器、校验器、回放、Windows/Linux 构建与增量门禁。保留位置规划源、作者工具与证据链。实施时同步架构、选敌、仓库契约和作者指南；旧路径及回退删除须另行提案。无计划新增第三方依赖。

@@ -225,6 +225,8 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && IsTargetReachableOrSatisfiesMandatory(in domain, in objective, stationCenter, nowSec)
             && AreMandatorySpatialConstraintsSatisfied(in objective, stationCenter, nowSec)
             && AreActiveBranchesSatisfied(sink, in objective, stationCenter)
+            && IsKnockbackLaunchSafe(activeHazards, stationCenter, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms)
+            && IsKnockbackLaunchSafe(futureHazards, stationCenter, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms)
             && EvaluateMinHazardSdfOverWindow(activeHazards, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms, cushionSec) >= 0f
             && EvaluateMinHazardSdfOverWindow(futureHazards, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms, cushionSec) >= 0f;
 
@@ -245,7 +247,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
                 nowSec + stationHorizonSec,
                 safetyMarginYalms,
                 cushionSec,
-                isBlink: true);
+                isBlink: IsStationReturnBlink(frame.Player.JobId));
 
         var expectedDwellCurrentMs = EvaluateExpectedSafeDwellMs(
             in domain,
@@ -659,6 +661,9 @@ internal static partial class WorldHintsAndEdgeLogSystem
             var landingXZ = allyXZ + (allyVel * TeleportLandingLeadSec);
             if (!domain.ContainsWalkable(landingXZ, landingSec)
                 || !domain.ContainsWalkable(landingXZ, dwellEndSec))
+                continue;
+            if (!IsKnockbackLaunchSafe(resolvedHazards, playerXZ, landingXZ, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec: snapshotCushionSec)
+                || !IsKnockbackLaunchSafe(futureHazards, playerXZ, landingXZ, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec: snapshotCushionSec))
                 continue;
             if (EvaluateMinHazardSdfOverWindow(resolvedHazards, landingXZ, landingSec, dwellEndSec, safetyMargin, snapshotCushionSec) < 0f)
                 continue;

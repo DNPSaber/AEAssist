@@ -851,6 +851,98 @@ public sealed class TargetSelectorIntegrationTests
         Assert.Equal(expectedTarget == 11 ? 12UL : 11UL, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
     }
 
+    [Theory]
+    [InlineData(4542u, 18576u, true)]
+    [InlineData(4543u, 18577u, false)]
+    [InlineData(4544u, 18578u, true)]
+    [InlineData(4545u, 18579u, false)]
+    public void MesoTerminalOverridesKeepCurrentOnlyForTheAssignedHellmakerAfterManualGrace(
+        uint assignment, uint headsmanId, bool hostile)
+    {
+        var world = World();
+        world.SetHeader(1292, 1);
+        world.SetEncounter(world.Encounter with { ContentId = 1028 });
+        var boss = new SimEntity(EnemyTargetRankerTests.Enemy(11, 10) with { DataId = headsmanId }, "Headsman");
+        var add = EnemyTargetRankerTests.Enemy(12, 20) with
+        {
+            DataId = 18642, Category = hostile ? CombatEntityCategory.Hostile : CombatEntityCategory.Friendly,
+            IsHostile = hostile, InCombat = false
+        };
+        var own = new SimEntity(add, "Own Hellmaker") { ObjectKind = SimObjectKind.BattleNpc };
+        var other = own with { Snapshot = add with { ObjectId = 13, PositionYalms = new(-4, 0, 0) } };
+        world.SetEntities([boss, other]);
+        world.SetEnemyList([11]);
+        world.SetStatuses([new(world.Player.ObjectId, assignment, null, null, null)]);
+        using var provider = Services(world);
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.Enabled = settings.KeepCurrentTarget = true;
+
+        Publish(provider, routine);
+        Assert.Equal(11UL, world.CurrentTargetObjectId);
+        world.SetEntities([boss, other, own]);
+        AssertTarget(160, 12);
+
+        world.SetCurrentTarget(13);
+        AssertTarget(500, 13);
+        AssertTarget(1_500, 13);
+        world.SetCurrentTarget(11);
+        AssertTarget(160, 11);
+        AssertTarget(1_199, 11);
+        AssertTarget(160, 12);
+
+        void AssertTarget(int elapsed, ulong expected)
+        {
+            world.Advance(elapsed);
+            Publish(provider, routine);
+            Assert.Equal(expected, world.CurrentTargetObjectId);
+            Assert.Equal(expected, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
+        }
+    }
+
+    [Fact]
+    public void MesoTerminalKeepsTheHeadsmanWithoutAnEligibleHellmaker()
+    {
+        var world = World();
+        world.SetHeader(1292, 1);
+        world.SetEncounter(world.Encounter with { ContentId = 1028 });
+        var boss = new SimEntity(EnemyTargetRankerTests.Enemy(11, 10) with { DataId = 18579 }, "Pestilent Headsman");
+        var add = EnemyTargetRankerTests.Enemy(12, 20) with { DataId = 18642 };
+        var fallback = new SimEntity(EnemyTargetRankerTests.Enemy(13, 1) with { DataId = 18576 }, "Bloody Headsman");
+        var player = world.Player.ObjectId;
+        var assigned = new StatusSnapshot(player, 4545, null, null, null);
+        world.SetCurrentTarget(11);
+        world.SetEnemyList([11, 12, 13]);
+        using var provider = Services(world, new HashSet<uint> { 325 });
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.KeepCurrentTarget = settings.ExcludeIgnoreMarkedTargets = true;
+
+        AssertKept(add, assigned);
+        settings.Enabled = true;
+        AssertKept(add);
+        AssertKept(add with { PositionYalms = new(5, 0, 0) }, new StatusSnapshot(player, 4542, null, null, null));
+        AssertKept(add, assigned, new(player, 4542, null, null, null));
+        AssertKept(add, assigned, new(player, 4550, null, null, null));
+        AssertKept(add, assigned, new(12, 325, null, null, null));
+        AssertKept(add with { PositionYalms = new(22.1f, 0, 0) }, assigned);
+        AssertKept(add with { IsTargetable = false }, assigned);
+        AssertKept(add with { HasIgnoreMarker = true }, assigned);
+        AssertKept(add with { CurrentHp = 1 }, assigned);
+        AssertKept(add with { CurrentHp = 0, IsDead = true }, assigned);
+        world.SetEncounter(world.Encounter with { InCombat = false });
+        AssertKept(add, assigned);
+
+        void AssertKept(EntitySnapshot candidate, params StatusSnapshot[] statuses)
+        {
+            world.SetEntities([boss, new(candidate, "Hellmaker"), fallback]);
+            world.SetStatuses(statuses);
+            world.Advance(1_500);
+            Publish(provider, routine);
+            Assert.Equal(11UL, world.CurrentTargetObjectId);
+        }
+    }
+
     [Fact]
     public void MesoTerminalSelectsItsNeutralHellmakerOutsideTheEnemyListAndReturnsToTheBossAfterward()
     {

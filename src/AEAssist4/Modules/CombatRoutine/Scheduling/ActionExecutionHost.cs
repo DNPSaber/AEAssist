@@ -95,6 +95,13 @@ public interface IActionExecutionHost
     bool Request(ActionIntent intent, uint actualId, ResolvedActionTarget target);
 }
 
+// 只供调度器为需保持技能身份的自动 GCD 提交和记录拒绝。
+internal interface IExactActionExecutionHost
+{
+    bool RequestExactAction(ActionIntent intent, uint actualId, ResolvedActionTarget target);
+    void ReportExactActionIdChanged(ActionIntent intent, uint expectedId, uint observedId, ResolvedActionTarget target);
+}
+
 // 手动动作以热栏确认的目标为准，目标和资源许可由游戏实时复核。
 internal interface IManualActionExecutionHost
 {
