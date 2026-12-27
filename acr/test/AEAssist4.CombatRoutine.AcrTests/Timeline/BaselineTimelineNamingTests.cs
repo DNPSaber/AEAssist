@@ -14,7 +14,7 @@ public sealed class BaselineTimelineNamingTests
     public void OfficialBaselineEncountersAndJobsUseUnifiedNamingAndLayout()
     {
         var acrRoot = RepositoryRoots.Find();
-        var baselineRoot = Path.Combine(acrRoot, "config", "timelines", "_baseline");
+        var baselineRoot = RepositoryRoots.PackTimelineRoot;
         var encountersRoot = Path.Combine(baselineRoot, "encounters");
         var jobsRoot = Path.Combine(baselineRoot, "jobs");
         var profilesDir = Path.Combine(acrRoot, "config", "job-profiles");

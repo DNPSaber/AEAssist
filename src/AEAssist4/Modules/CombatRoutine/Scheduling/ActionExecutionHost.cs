@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 
@@ -44,6 +45,12 @@ public readonly record struct ExecutionHostState(
     internal long? TankBusterAtMs { get; init; }
     // BMR 允许新动作使用的最大读条时长；空表示没有时限。
     internal long? MaxCastTimeMs { get; init; }
+    // 同源纯驻留上限毫秒（来自内置机制求解器 WorldHints.MaxStationaryMs）；null 表示未知/仅有旧保守上限。
+    internal long? MaxStationaryMs { get; init; }
+    // 外部硬上限毫秒（停手状态/强制断条等），仅已知纯驻留预算路径使用；null 表示无外部硬上限。
+    internal long? ExternalMaxCastTimeMs { get; init; }
+    // 预计起手等待毫秒（仅计一次）；未知时为 0。
+    internal long StartDelayMs { get; init; }
     // BMR 要求立即打断当前读条并阻止本帧起手新读条（如热病或凝视机制临近）。
     internal bool ForceCancelCast { get; init; }
     // BMR 特殊机制（如热病）要求临近或生效期间全面停手并关闭自动攻击。
@@ -64,6 +71,10 @@ public readonly record struct ExecutionHostState(
     internal ulong TankBusterPlayersMask { get; init; }
     // BMR ForbiddenDirectionsNextActivation 临近时阻止面向目标的敌对技能提交（规避凝视判定）。
     internal bool SuppressTargetFacingActions { get; init; }
+    // 面向目标阻断是否来自机制层以外的显式来源（如宿主 FaceAwayController/外部背对）；为 true 时机制快照安全也不解除。
+    internal bool ExternalSuppressTargetFacingActions { get; init; }
+    // 本帧有效方向约束快照（多眼/反向/薄冰/强制移动/显式锁向/格挡/全局禁向），供候选预检与正式提交门同源使用。
+    internal FacingConstraintSnapshot? FacingGate { get; init; }
 }
 
 // 目标锁定/验证后的提交单元（错误码 + 实际动作 id + 已解析目标）。
@@ -93,6 +104,36 @@ public interface IActionExecutionHost
             ? ValidateLive(candidate.Intent, candidate.Frozen.ActualId, target)
             : ContractErrorCode.InvalidTarget;
     bool Request(ActionIntent intent, uint actualId, ResolvedActionTarget target);
+    // 候选正式解析前的可选只读射程/视线预览；实现不得写拒绝记忆、射程反馈、计数或任何游戏状态。
+    // 未覆写或无法证明时返回 Unknown，交唯一正式校验判定。
+    CandidateRangePreview PreviewCandidateRange(uint actualId, ResolvedActionTarget target) => CandidateRangePreview.Unknown;
+    // 整批候选均被环境预检跳过且无备选可提交时，宿主可在批次结束后一次性发布只读接敌需求。
+    // 仅用于走位/射程反馈，不得伪造失败请求、创建 attempt 或写拒绝记忆；默认忽略。
+    void PublishCandidateEngageNeed(ulong targetObjectId, CandidateEngageNeedKind kind, long atMs) { }
+}
+
+// 候选只读预览的射程/视线结果；未知不得当拒绝理由消耗低优先级资源。
+public enum CandidateRangePreview : byte
+{
+    // 未知或未提供预览信息。
+    Unknown = 0,
+    // 当前证据表明可达且视线正常。
+    InRange = 1,
+    // 当前证据明确超出射程。
+    OutOfRange = 2,
+    // 当前证据明确被视线阻挡。
+    LineOfSightBlocked = 3
+}
+
+// 整批候选环境预检耗尽后宿主可一次性发布的只读接敌需求类型。
+public enum CandidateEngageNeedKind : byte
+{
+    // 无接敌需求。
+    None = 0,
+    // 当前目标明确超距，需要只读接敌/走位。
+    OutOfRange = 1,
+    // 当前目标明确被视线阻挡。
+    LineOfSightBlocked = 2
 }
 
 // 只供调度器为需保持技能身份的自动 GCD 提交和记录拒绝。

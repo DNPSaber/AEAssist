@@ -40,8 +40,9 @@ internal sealed class ViperJobClient : IJobClient
         if (gauge.Kind != JobGaugeKind.Viper || gauge.Viper is not { } reading)
             return false;
 
-        foreach (var metadata in SnapshotFields)
+        for (var index = 0; index < SnapshotFields.Count; index++)
         {
+            var metadata = SnapshotFields[index];
             if (!string.Equals(field, metadata.Name, StringComparison.Ordinal))
                 continue;
             value = Read(reading, metadata.Slot);

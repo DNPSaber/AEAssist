@@ -759,39 +759,18 @@
     try {
       await syncEncounterHashIfNeeded();
       const srv = S.state.serverState || {};
-      let deployRepo;
-      if (mode === 'deploy') {
-        deployRepo = 'local';
-      }
       const savePayload = {
         mode, encounterJson: sendEnc ? JSON.stringify(S.state.encounterDoc, null, 2) : null,
         jobJson: sendJob ? JSON.stringify(S.state.jobDoc, null, 2) : null,
         encounterPath: srv.encounter ? srv.encounter.path : null, jobPath: sendJob && srv.job ? srv.job.path : null,
         scripts: sendJob ? S.state.scripts.map(s => ({ relativePath: s.relativePath, content: s.content })) : [], backup: true,
-        repository: deployRepo
+        // Deploy writes to the user pack `<packsDir>/<packId>/timeline/...`; default user pack is `local`.
+        packId: mode === 'deploy' ? 'local' : null
       };
-      let res;
-      try {
-        res = await apiJson('/api/save', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(savePayload)
-        });
-      } catch (saveErr) {
-        if (mode === 'inplace' && saveErr && saveErr.errorCode === 'STUDIO-MANAGED-REPO-INPLACE') {
-          const repoId = (saveErr.errorArgs && saveErr.errorArgs.repoId) || '';
-          const msg = S.t('confirm.managedRepoOverwrite', repoId);
-          if (window.confirm(msg)) {
-            res = await apiJson('/api/save', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(Object.assign({}, savePayload, { allowManagedRepoInPlace: true }))
-            });
-          } else {
-            return;
-          }
-        } else {
-          throw saveErr;
-        }
-      }
+      const res = await apiJson('/api/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(savePayload)
+      });
       if (sendEnc) S.state.encounterDirty = false;
       if (sendJob) S.state.jobDirty = false;
       if (res.validation) { S.state.lastReport = res.validation; }

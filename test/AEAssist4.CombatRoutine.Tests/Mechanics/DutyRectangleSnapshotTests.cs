@@ -153,7 +153,7 @@ public sealed class DutyRectangleSnapshotTests
         if (directory is null)
             throw new DirectoryNotFoundException("Unable to locate repository root (AEAssist4.sln).");
 
-        var script = Path.Combine(directory.FullName, "data", "duties", "scripts", dutyDirectory, fileName);
+        var script = Path.Combine(directory.FullName, "data", "packs", "_official", "duties", "scripts", dutyDirectory, fileName);
         return new EncounterScriptCompiler().CompileFromFiles([script], cacheDirectory);
     }
 

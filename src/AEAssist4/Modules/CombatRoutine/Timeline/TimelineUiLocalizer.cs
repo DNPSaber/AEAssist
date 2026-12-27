@@ -1,4 +1,4 @@
-namespace AEAssist4.CombatRoutine;
+﻿namespace AEAssist4.CombatRoutine;
 
 /// <summary>
 /// 时间轴界面状态枚举、加载诊断与外部仓库错误文案的本地化映射工具。
@@ -71,55 +71,6 @@ internal static class TimelineUiLocalizer
                 var encounterId = detail[..endQuote];
                 var rest = detail[(endQuote + 1)..].TrimStart(':', ' ');
                 return localize("combat.timeline_diag_encounter_hash_mismatch", [encounterId, rest]);
-            }
-        }
-
-        return text;
-    }
-
-    /// <summary>将外部时间轴仓库地址解析与探测/安装错误原文映射为当前界面语言，未匹配已知模板时原样返回。</summary>
-    public static string LocalizeRepositoryError(string? rawError, Func<string, object?[], string> localize)
-    {
-        if (string.IsNullOrWhiteSpace(rawError))
-            return string.Empty;
-
-        var text = rawError.Trim();
-        switch (text)
-        {
-            case "Repository URL cannot be empty.":
-                return localize("combat.timeline_repo_err_empty_url", []);
-            case "Invalid URL format.":
-                return localize("combat.timeline_repo_err_invalid_url", []);
-            case "Only HTTPS URLs are supported (HTTP is allowed only for localhost/127.0.0.1).":
-                return localize("combat.timeline_repo_err_https_only", []);
-            case "Expected GitHub repository URL: https://github.com/<owner>/<repo>[/tree/<branch>]":
-                return localize("combat.timeline_repo_err_github_format", []);
-            case "Expected Gitee repository URL: https://gitee.com/<owner>/<repo>[/tree/<branch>]":
-                return localize("combat.timeline_repo_err_gitee_format", []);
-            case "Repository URL is already configured.":
-                return localize("combat.timeline_repo_err_duplicate_url", []);
-            case "Failed to locate timeline-repo.json.":
-                return localize("combat.timeline_repo_err_manifest_not_found", []);
-            case "Direct timeline-repo.json URLs cannot be installed; use a GitHub or Gitee repository URL.":
-                return localize("combat.timeline_repo_err_direct_install_unsupported", []);
-            case "Failed to download timeline repository archive.":
-                return localize("combat.timeline_repo_err_archive_download_failed", []);
-            case "official baseline repository already exists":
-                return localize("combat.timeline_repo_err_official_exists", []);
-            case "directory exists without 'timeline-repo.json'":
-                return localize("combat.timeline_repo_err_missing_manifest", []);
-        }
-
-        const string idPrefix = "repository id '";
-        const string idMid = "' is already used by '";
-        if (text.StartsWith(idPrefix, StringComparison.Ordinal) && text.EndsWith('\''))
-        {
-            var midIndex = text.IndexOf(idMid, idPrefix.Length, StringComparison.Ordinal);
-            if (midIndex > idPrefix.Length)
-            {
-                var repoId = text[idPrefix.Length..midIndex];
-                var conflict = text[(midIndex + idMid.Length)..^1];
-                return localize("combat.timeline_repo_err_id_conflict", [repoId, conflict]);
             }
         }
 

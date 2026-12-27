@@ -11,7 +11,7 @@ namespace AEAssist4.CombatRoutine;
 /// </summary>
 internal sealed class BossModRebornReflectionFallback
 {
-    private const BindingFlags StaticPublicFlags = BindingFlags.Public | BindingFlags.Static;
+    private const BindingFlags StaticAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
     private const BindingFlags InstanceAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
     private const int DamageTypeTankbuster = 1;
     private const long UnreadyRetryIntervalMs = 2_000L;
@@ -281,8 +281,8 @@ internal sealed class BossModRebornReflectionFallback
             if (type is null)
                 continue;
 
-            var instanceMember = (MemberInfo?)type.GetField("Instance", StaticPublicFlags)
-                ?? type.GetProperty("Instance", StaticPublicFlags);
+            var instanceMember = (MemberInfo?)type.GetField("Instance", StaticAnyFlags)
+                ?? type.GetProperty("Instance", StaticAnyFlags);
             if (instanceMember is null)
                 continue;
 
@@ -301,10 +301,9 @@ internal sealed class BossModRebornReflectionFallback
 
     private static bool TryCreateAiManagerReader(Type aiManagerType, out Func<bool?>? reader)
     {
-        const BindingFlags staticAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         reader = null;
-        var instanceMember = (MemberInfo?)aiManagerType.GetField("Instance", staticAnyFlags)
-            ?? aiManagerType.GetProperty("Instance", staticAnyFlags);
+        var instanceMember = (MemberInfo?)aiManagerType.GetField("Instance", StaticAnyFlags)
+            ?? aiManagerType.GetProperty("Instance", StaticAnyFlags);
         if (instanceMember is null)
             return false;
 
@@ -335,10 +334,9 @@ internal sealed class BossModRebornReflectionFallback
 
     private static bool TryCreateLegacyAiConfigReader(Type serviceType, Type aiConfigType, out Func<bool?>? reader)
     {
-        const BindingFlags staticAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         reader = null;
-        var configMember = (MemberInfo?)serviceType.GetField("Config", staticAnyFlags)
-            ?? serviceType.GetProperty("Config", staticAnyFlags);
+        var configMember = (MemberInfo?)serviceType.GetField("Config", StaticAnyFlags)
+            ?? serviceType.GetProperty("Config", StaticAnyFlags);
         var configType = configMember switch
         {
             FieldInfo fi => fi.FieldType,

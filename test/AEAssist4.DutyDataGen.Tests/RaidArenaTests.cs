@@ -240,7 +240,7 @@ public sealed class RaidArenaTests
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (!File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
                 root = root.Parent ?? throw new DirectoryNotFoundException();
-            var dir = Path.Combine(root.FullName, "data", "duties", "scripts", key);
+        var dir = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", key);
             var sources = Directory.GetFiles(dir, "*.cs").Order().Select(p => new ScriptSource(Path.GetFileName(p), p, File.ReadAllText(p))).ToArray();
             var mechanics = typeof(EncounterModule).Assembly;
             _result = new RoslynScriptCompiler().CompileOrLoadFromCache(sources, Path.Combine(root.FullName, "artifacts", "script-validate-cache"),

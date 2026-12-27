@@ -18,7 +18,7 @@ public sealed class UnifiedAcrControlSurfaceTests
 
     [Theory]
     [InlineData("BardAI", "BardAI.dll", JobId.Bard, new[] { "mit.party.troubadour", "mit.party.natures_minne", "util.cleanse.wardens_paean", "util.anti_kb" }, new[] { "dot", "hold_apex" })]
-    [InlineData("MachinistAI", "MachinistAI.dll", JobId.Machinist, new[] { "mit.party.tactician", "mit.party.dismantle", "util.anti_kb" }, new string[0])]
+    [InlineData("MachinistAI", "MachinistAI.dll", JobId.Machinist, new[] { "mit.party.tactician", "mit.party.dismantle", "util.anti_kb" }, new[] { "no-splash" })]
     [InlineData("WarriorAI", "WarriorAI.dll", JobId.Warrior, new[] { "mit.party.reprisal", "mit.party.shake_it_off", "mit.self.rampart", "mit.self.vengeance", "mit.self.bloodwhetting", "mit.self.thrill", "mit.self.holmgang", "mit.ally.nascent_flash", "util.anti_kb", "util.provoke" }, new[] { "auto-pull", "reserve-dash" })]
     [InlineData("WhiteMageAI", "WhiteMageAI.dll", JobId.WhiteMage, new[] { "mit.party.temperance", "mit.party.liturgy", "mit.party.plenary", "mit.ally.benison", "mit.ally.aquaveil", "util.anti_kb" }, new[] { "heal" })]
     [InlineData("PictomancerAI", "PictomancerAI.dll", JobId.Pictomancer, new[] { "mit.party.addle", "mit.party.tempera_grassa", "mit.self.tempera_coat", "util.anti_kb" }, new string[0])]
@@ -91,10 +91,12 @@ public sealed class UnifiedAcrControlSurfaceTests
 
             var controlsPane = Assert.Single(ui.Panes, pane => pane.Kind == OverlayPaneKind.Controls);
             Assert.Equal(expectedOverlayControls, controlsPane.ItemKeys);
-            // 正统四奶保留「自动治疗」默认可见；其余职业特定战术开关一律默认隐藏于浮层（可由玩家在面板管理中点亮显示）。
+            // 正统四奶保留「自动治疗」默认可见；机工士「禁止溅射」(#252) 为默认可见开关；其余职业特定战术开关一律默认隐藏于浮层（可由玩家在面板管理中点亮显示）。
             var expectedDefaultHidden = job is JobId.WhiteMage or JobId.Scholar or JobId.Astrologian or JobId.Sage
                 ? expectedOverlayControls.Where(key => key != "heal").ToArray()
-                : expectedOverlayControls;
+                : job is JobId.Machinist
+                    ? expectedOverlayControls.Where(key => key != "no-splash").ToArray()
+                    : expectedOverlayControls;
             Assert.Equal(expectedDefaultHidden, controlsPane.DefaultHiddenKeys);
             if (job is JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker)
                 Assert.False(Assert.Single(ui.Controls, c => c.Key == "reserve-dash").DefaultValue.Bool);

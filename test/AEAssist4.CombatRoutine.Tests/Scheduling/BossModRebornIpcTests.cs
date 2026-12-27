@@ -732,39 +732,40 @@ public sealed class BossModRebornIpcTests
     {
         var expectedChannels = new Dictionary<string, Type[]>(StringComparer.Ordinal)
         {
-            ["BossMod.Movement.IsMoving"] = [typeof(bool)],
-            ["BossMod.Timeline.NextRaidwideIn"] = [typeof(float)],
-            ["BossMod.Hints.NextRaidwideDamageIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextTankbusterIn"] = [typeof(float)],
-            ["BossMod.Hints.NextTankbusterDamageIn"] = [typeof(float)],
-            ["BossMod.Hints.MaxCastTime"] = [typeof(float)],
-            ["BossMod.Hints.ForceCancelCastMechanic"] = [typeof(bool)],
-            ["BossMod.Hints.ForceCancelCastMechanicAI"] = [typeof(bool)],
-            ["BossMod.Hints.SpecialModeType"] = [typeof(int)],
-            ["BossMod.Hints.SpecialModeIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextKnockbackIn"] = [typeof(float)],
-            ["BossMod.Hints.NextKnockbackIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextDowntimeIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextDowntimeEndIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextVulnerableIn"] = [typeof(float)],
-            ["BossMod.Timeline.NextVulnerableEndIn"] = [typeof(float)],
-            ["BossMod.Hints.ShouldCleansePlayers"] = [typeof(ulong)],
-            ["BossMod.Hints.ForbiddenDirectionsCount"] = [typeof(int)],
-            ["BossMod.Hints.IsPositionSafe"] = [typeof(Vector3), typeof(bool)],
-            ["BossMod.Hints.IsDashSafe"] = [typeof(Vector3), typeof(Vector3), typeof(bool)],
-            ["BossMod.Hints.IsFixedDashSafe"] = [typeof(float), typeof(bool), typeof(bool)],
-            ["BossMod.Hints.IsBackdashSafe"] = [typeof(Vector3), typeof(float), typeof(bool)],
-            ["BossMod.Hints.NextDamageIn"] = [typeof(float)],
-            ["BossMod.Hints.NextDamageType"] = [typeof(int)],
-            ["BossMod.Hints.PredictedDamagePlayers"] = [typeof(ulong)],
-            ["BossMod.Hints.NextTankbusterDamagePlayers"] = [typeof(ulong)],
-            ["BossMod.Hints.ForbiddenZonesNextActivation"] = [typeof(float)],
-            ["BossMod.Hints.ForbiddenDirectionsNextActivation"] = [typeof(float)],
-            ["BossMod.HasActiveModule"] = [typeof(bool)],
-            ["BossMod.ActiveModuleName"] = [typeof(string)],
-            ["BossMod.ActiveModuleType"] = [typeof(string)],
-            ["BossMod.Presets.GetActive"] = [typeof(string)],
-            ["BossMod.Config.Get"] = [typeof(string), typeof(string)],
+            ["BossModReborn.ApiVersion"] = [typeof((int, int))],
+            ["BossModReborn.Movement.IsMoving"] = [typeof(bool)],
+            ["BossModReborn.Timeline.NextRaidwideIn"] = [typeof(float)],
+            ["BossModReborn.Hints.NextRaidwideDamageIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextTankbusterIn"] = [typeof(float)],
+            ["BossModReborn.Hints.NextTankbusterDamageIn"] = [typeof(float)],
+            ["BossModReborn.Hints.MaxCastTime"] = [typeof(float)],
+            ["BossModReborn.Hints.ForceCancelCastMechanic"] = [typeof(bool)],
+            ["BossModReborn.Hints.ForceCancelCastMechanicAI"] = [typeof(bool)],
+            ["BossModReborn.Hints.SpecialModeType"] = [typeof(int)],
+            ["BossModReborn.Hints.SpecialModeIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextKnockbackIn"] = [typeof(float)],
+            ["BossModReborn.Hints.NextKnockbackIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextDowntimeIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextDowntimeEndIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextVulnerableIn"] = [typeof(float)],
+            ["BossModReborn.Timeline.NextVulnerableEndIn"] = [typeof(float)],
+            ["BossModReborn.Hints.ShouldCleansePlayers"] = [typeof(ulong)],
+            ["BossModReborn.Hints.ForbiddenDirectionsCount"] = [typeof(int)],
+            ["BossModReborn.Hints.IsPositionSafe"] = [typeof(Vector3), typeof(bool)],
+            ["BossModReborn.Hints.IsDashSafe"] = [typeof(Vector3), typeof(Vector3), typeof(bool)],
+            ["BossModReborn.Hints.IsFixedDashSafe"] = [typeof(float), typeof(bool), typeof(bool)],
+            ["BossModReborn.Hints.IsBackdashSafe"] = [typeof(Vector3), typeof(float), typeof(bool)],
+            ["BossModReborn.Hints.NextDamageIn"] = [typeof(float)],
+            ["BossModReborn.Hints.NextDamageType"] = [typeof(int)],
+            ["BossModReborn.Hints.PredictedDamagePlayers"] = [typeof(ulong)],
+            ["BossModReborn.Hints.NextTankbusterDamagePlayers"] = [typeof(ulong)],
+            ["BossModReborn.Hints.ForbiddenZonesNextActivation"] = [typeof(float)],
+            ["BossModReborn.Hints.ForbiddenDirectionsNextActivation"] = [typeof(float)],
+            ["BossModReborn.HasActiveModule"] = [typeof(bool)],
+            ["BossModReborn.ActiveModuleName"] = [typeof(string)],
+            ["BossModReborn.ActiveModuleType"] = [typeof(string)],
+            ["BossModReborn.AI.IsEnabled"] = [typeof(bool)],
+            ["BossModReborn.AI.IsMovementPaused"] = [typeof(bool)],
         };
 
         var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
@@ -1427,21 +1428,28 @@ public sealed class BossModRebornIpcTests
 
     private static object CreateChannelSubscriberStub(string channel, Type[] typeArgs)
     {
-        object ReturnForInvoke() => channel switch
+        var suffix = channel.StartsWith("BossModReborn.", StringComparison.Ordinal)
+            ? channel["BossModReborn.".Length..]
+            : channel.StartsWith("BossMod.", StringComparison.Ordinal)
+                ? channel["BossMod.".Length..]
+                : channel;
+        object ReturnForInvoke() => suffix switch
         {
-            "BossMod.Hints.ForceCancelCastMechanic" => false,
-            "BossMod.Hints.IsPositionSafe" => false,
-            "BossMod.Hints.ForbiddenDirectionsCount" => 1,
-            "BossMod.Hints.ForbiddenDirectionsNextActivation" => 5.0f,
-            "BossMod.Timeline.NextTankbusterIn" => 1.0f,
-            "BossMod.Hints.NextTankbusterDamagePlayers" => 0UL,
-            "BossMod.Hints.NextDamageType" => 1,
-            "BossMod.Hints.NextDamageIn" => 1.0f,
-            "BossMod.HasActiveModule" => true,
-            "BossMod.ActiveModuleName" => "TestModule",
-            "BossMod.ActiveModuleType" => "BossMod.TestModule",
-            "BossMod.Presets.GetActive" => "Movement Only",
-            "BossMod.Config.Get" => "false",
+            "Hints.ForceCancelCastMechanic" => false,
+            "Hints.IsPositionSafe" => false,
+            "Hints.ForbiddenDirectionsCount" => 1,
+            "Hints.ForbiddenDirectionsNextActivation" => 5.0f,
+            "Timeline.NextTankbusterIn" => 1.0f,
+            "Hints.NextTankbusterDamagePlayers" => 0UL,
+            "Hints.NextDamageType" => 1,
+            "Hints.NextDamageIn" => 1.0f,
+            "HasActiveModule" => true,
+            "ActiveModuleName" => "TestModule",
+            "ActiveModuleType" => "BossMod.TestModule",
+            "Presets.GetActive" => "Movement Only",
+            "Config.Get" => "false",
+            "AI.IsEnabled" => true,
+            "AI.IsMovementPaused" => false,
             _ => DispatchProxyStub.Default(typeArgs[^1])!
         };
 
@@ -1652,6 +1660,244 @@ public sealed class BossModRebornIpcTests
             "InvokeFunc" => invoke((TArg)args![0]!),
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
+
+    [Fact]
+    public void ReadsRebornPrefixEndpointsIncludingCustomHintsAndNativeAiStatus()
+    {
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
+        {
+            "get_InstalledPlugins" => new[] { plugin },
+            "GetIpcSubscriber" => (string)args![0]! switch
+            {
+                "BossModReborn.ApiVersion" => Gate(() => (1, 0)),
+                "BossModReborn.Movement.IsMoving" => Gate(() => true),
+                "BossModReborn.Hints.ForceCancelCastMechanic" => Gate(() => false),
+                "BossModReborn.Hints.ForceCancelCastMechanicAI" => Gate(() => false),
+                "BossModReborn.Hints.SpecialModeType" => Gate(() => 0),
+                "BossModReborn.Hints.SpecialModeIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Hints.MaxCastTime" => Gate(() => 1.5f),
+                "BossModReborn.Timeline.NextDowntimeIn" => Gate(() => 12f),
+                "BossModReborn.Timeline.NextDowntimeEndIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Timeline.NextVulnerableIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Timeline.NextVulnerableEndIn" => Gate(() => float.MaxValue),
+                "BossModReborn.HasActiveModule" => Gate(() => true),
+                "BossModReborn.ActiveModuleName" => Gate<string?>(() => "M8S"),
+                "BossModReborn.ActiveModuleType" => Gate<string?>(() => "BossMod.Dawntrail.Savage.M08S"),
+                "BossModReborn.Hints.ShouldCleansePlayers" => Gate(() => 0UL),
+                "BossModReborn.Hints.ForbiddenDirectionsCount" => Gate(() => 1),
+                "BossModReborn.Hints.ForbiddenDirectionsNextActivation" => Gate(() => 1.2f),
+                "BossModReborn.Timeline.NextRaidwideIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Timeline.NextTankbusterIn" => Gate(() => 2.0f),
+                "BossModReborn.Timeline.NextKnockbackIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Hints.NextDamageIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Hints.NextDamageType" => Gate(() => 0),
+                "BossModReborn.Hints.NextRaidwideDamageIn" => Gate(() => float.MaxValue),
+                "BossModReborn.Hints.NextTankbusterDamageIn" => Gate(() => 2.0f),
+                "BossModReborn.Hints.NextKnockbackIn" => Gate(() => 1.8f),
+                "BossModReborn.Hints.NextTankbusterDamagePlayers" => Gate(() => 0b101UL),
+                "BossModReborn.AI.IsEnabled" => Gate(() => true),
+                "BossModReborn.AI.IsMovementPaused" => Gate(() => false),
+                _ => throw new InvalidOperationException($"Unexpected IPC channel: {args[0]}"),
+            },
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+
+        using var ipc = new BossModRebornIpc(plugins);
+        var hints = ipc.Read(DutyFrame());
+        Assert.True(hints.HoldCasts);
+        Assert.Equal(450L, hints.MaxCastTimeMs); // 受凝视 1.2s - 0.75s = 0.45s 约束。
+        Assert.Equal(1_200L, hints.ForbiddenDirectionsNextInMs);
+        Assert.Equal(3_000L, hints.TankBusterAtMs);
+        Assert.Equal(2_800L, hints.KnockbackAtMs);
+        Assert.Equal(0b101UL, hints.TankBusterPlayersMask);
+        Assert.True(hints.HasActiveModule);
+        Assert.Equal(12_000L, hints.WorldHints.NextDowntimeInMs);
+
+        var status = ipc.ReadStatusSnapshot(integrationEnabled: true, nowMs: 1_000);
+        Assert.True(status.AiEnabled);
+        Assert.False(status.AiMovementPaused);
+        Assert.True(status.UsesConfigPositionalBridge);
+        Assert.Null(status.ActivePresetName);
+        Assert.Equal("M8S", status.ActiveModuleName);
+        Assert.Equal("BossMod.Dawntrail.Savage.M08S", status.ActiveModuleType);
+    }
+
+    [Fact]
+    public void AsyncLoadResolvesRebornPrefixAfterProbeWindowWithoutLockingUnavailable()
+    {
+        var ready = false;
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
+        {
+            "get_InstalledPlugins" => new[] { plugin },
+            "GetIpcSubscriber" => (string)args![0]! switch
+            {
+                "BossModReborn.Movement.IsMoving" => DispatchProxyStub.Create<ICallGateSubscriber<bool>>((m, _) => m.Name switch
+                {
+                    "get_HasFunction" => ready,
+                    "InvokeFunc" => true,
+                    _ => DispatchProxyStub.Default(m.ReturnType),
+                }),
+                "BossModReborn.Hints.ForceCancelCastMechanic"
+                    or "BossModReborn.Hints.ForceCancelCastMechanicAI"
+                    => DispatchProxyStub.Create<ICallGateSubscriber<bool>>((m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => ready,
+                        "InvokeFunc" => false,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossModReborn.Hints.SpecialModeType"
+                    or "BossModReborn.Hints.ForbiddenDirectionsCount"
+                    or "BossModReborn.Hints.NextDamageType"
+                    => DispatchProxyStub.Create<ICallGateSubscriber<int>>((m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => ready,
+                        "InvokeFunc" => 0,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossModReborn.Hints.ShouldCleansePlayers"
+                    => DispatchProxyStub.Create<ICallGateSubscriber<ulong>>((m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => ready,
+                        "InvokeFunc" => 0UL,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossModReborn.HasActiveModule"
+                    => DispatchProxyStub.Create<ICallGateSubscriber<bool>>((m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => ready,
+                        "InvokeFunc" => false,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                _ when ((string)args[0]!).StartsWith("BossModReborn.", StringComparison.Ordinal)
+                    && (string)args[0]! is not "BossModReborn.ApiVersion"
+                    => DispatchProxyStub.Create<ICallGateSubscriber<float>>((m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => ready,
+                        "InvokeFunc" => float.MaxValue,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                _ => DispatchProxyStub.Create<ICallGateSubscriber<bool>>((m, _) => m.Name switch
+                {
+                    "get_HasFunction" => false,
+                    _ => DispatchProxyStub.Default(m.ReturnType),
+                }),
+            },
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+
+        using var ipc = new BossModRebornIpc(plugins);
+        var frame1 = DutyFrame() with { Header = new(1_000, 1, 1) };
+        Assert.False(ipc.Read(frame1).HoldCasts);
+
+        ready = true;
+        var frame2 = DutyFrame() with { Header = new(1_600, 2, 2) };
+        Assert.True(ipc.Read(frame2).HoldCasts);
+    }
+
+    [Fact]
+    public void SyncOriginalBmrCompatibilityUsesRebornPrefixAndClearsOnStop()
+    {
+        var setCalls = new List<(string Owner, string Path, string Value)>();
+        var clearCalls = new List<string>();
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
+        {
+            "get_InstalledPlugins" => new[] { plugin },
+            "GetIpcSubscriber" => (string)args![0]! switch
+            {
+                "BossModReborn.ApiVersion" => Gate(() => (1, 0)),
+                "BossModReborn.Config.SetTemporary" => DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, bool>>((m, a) => m.Name switch
+                {
+                    "get_HasFunction" => true,
+                    "InvokeFunc" => RecordSet(setCalls, (string)a![0]!, (string)a[1]!, (string)a[2]!),
+                    _ => DispatchProxyStub.Default(m.ReturnType),
+                }),
+                "BossModReborn.Config.ClearTemporary" => DispatchProxyStub.Create<ICallGateSubscriber<string, int>>((m, a) => m.Name switch
+                {
+                    "get_HasFunction" => true,
+                    "InvokeFunc" => RecordClear(clearCalls, (string)a![0]!),
+                    _ => DispatchProxyStub.Default(m.ReturnType),
+                }),
+                _ => throw new InvalidOperationException($"Missing IPC channel: {args[0]}"),
+            },
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+
+        using var ipc = new BossModRebornIpc(plugins);
+        ipc.SyncOriginalBmrCompatibility(loopActive: true, integrationEnabled: true, nowMs: 1_000);
+        Assert.Equal(
+        [
+            ("AEAssist4.Compatibility", "actions.tweaks.SmartTargeting", "false"),
+            ("AEAssist4.Compatibility", "actions.tweaks.PreventMovingWhileCasting", "false"),
+        ], setCalls);
+
+        ipc.SyncOriginalBmrCompatibility(loopActive: false, integrationEnabled: true, nowMs: 2_000);
+        Assert.Equal(["AEAssist4.Compatibility"], clearCalls);
+
+        static bool RecordSet(List<(string, string, string)> list, string owner, string path, string value)
+        {
+            list.Add((owner, path, value));
+            return true;
+        }
+
+        static int RecordClear(List<string> list, string owner)
+        {
+            list.Add(owner);
+            return 1;
+        }
+    }
+
+    [Fact]
+    public void ReflectionFallbackReadsPrivateStaticActionManagerExInstance()
+    {
+        var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+        var fakeWs = new FakeWorldState { CurrentTime = now };
+        var fakeHints = new FakeAIHints();
+        fakeHints.ForbiddenDirections.Add((0f, 0.78f, now.AddSeconds(0.65)));
+        FakePrivateInstanceActionManagerEx.SetInstance(new FakePrivateInstanceActionManagerEx(fakeHints, fakeWs));
+
+        try
+        {
+            var fallback = new BossModRebornReflectionFallback(
+                assemblyProvider: () => [typeof(FakePrivateInstanceActionManagerEx).Assembly],
+                actionManagerExTypeName: typeof(FakePrivateInstanceActionManagerEx).FullName!,
+                filterByBossModAssemblyName: false);
+
+            var sec = fallback.TryReadForbiddenDirectionsNextActivation(1_000L);
+            Assert.NotNull(sec);
+            Assert.InRange(sec!.Value, 0.64f, 0.66f);
+        }
+        finally
+        {
+            FakePrivateInstanceActionManagerEx.SetInstance(null);
+        }
+    }
+
+    private sealed class FakePrivateInstanceActionManagerEx(FakeAIHints hints, FakeWorldState ws)
+    {
+        private static FakePrivateInstanceActionManagerEx? Instance;
+        private readonly FakeAIHints _hints = hints;
+        private readonly FakeWorldState _ws = ws;
+
+        public static void SetInstance(FakePrivateInstanceActionManagerEx? value) => Instance = value;
+    }
 
     private static ICallGateSubscriber<TArg1, TArg2, T> Gate<TArg1, TArg2, T>(Func<TArg1, TArg2, T> invoke) =>
         DispatchProxyStub.Create<ICallGateSubscriber<TArg1, TArg2, T>>((method, args) => method.Name switch

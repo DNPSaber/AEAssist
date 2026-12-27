@@ -126,13 +126,13 @@ public sealed class BmrWave1To4IntegrationTests
         while (dir is not null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln"))
-                && Directory.Exists(Path.Combine(dir.FullName, "data", "duties", "overworld")))
+                && Directory.Exists(Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "overworld")))
             {
                 return dir.FullName;
             }
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Could not locate repository root containing data/duties/overworld.");
+        throw new DirectoryNotFoundException("Could not locate repository root containing data/packs/_official/duties/overworld.");
     }
 
     // 1. ThinIce + Misdirection (incl. Spinning 2973u) + CombatHintsComponent TargetPartyMask + DirectionalParry multi-side
@@ -576,7 +576,7 @@ public sealed class BmrWave1To4IntegrationTests
     public void DutyDataCatalogLoadsRealOverworldRegistryWith194Entries()
     {
         var repoRoot = FindRepoRoot();
-        var dutiesDir = Path.Combine(repoRoot, "data", "duties");
+        var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
         var catalog = new DutyDataCatalog();
         var report = catalog.LoadFromDirectory(dutiesDir);
 
@@ -682,5 +682,174 @@ public sealed class BmrWave1To4IntegrationTests
         Assert.True(ForayPrepTargetHelper.TryPickBestPrepTarget(entities, Vector3.Zero, prepIds, id => nameIds[id], out var bestId));
         Assert.Equal(3UL, bestId);
         Assert.True(ForayPrepTargetHelper.ScorePrepTarget(in entities[0], 100u, Vector3.Zero, prepIds) < 0f);
+    }
+
+    // 8. B09–B10：自动传感 → 接收槽 → 构弧（同观测按实际时窗去重）→ 候选预检/正式提交共用的有效方向门控。
+    [Fact]
+    public void AutoGazeFlowsThroughSinkIntoArcUnionAndSharedFormalFacingGate()
+    {
+        const uint autoGazeActionId = 12345u;
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.MobilityPolicy = MobilityExecutionPolicy.Conservative;
+
+        var clock = new FixedComputeClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var coordinator = new MechanicsCoordinator(
+            config,
+            host,
+            new AutoHazardSensor(new AutoGazeGeometryData(autoGazeActionId)),
+            dispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker());
+
+        var boss = MakeEntity(
+            BossId,
+            position: new Vector3(0f, 0f, 8f),
+            facing: 0f,
+            isHostile: true,
+            isCasting: true,
+            castActionId: autoGazeActionId,
+            castRemainingMs: 2500L);
+        var player = new PlayerSnapshot(
+            LocalPlayerId, JobId.Warrior, 100, Vector3.Zero, 0f, 100_000u, 100_000u, 10_000u, 10_000u,
+            IsMoving: false, IsCasting: false, IsDead: false, InCombat: true)
+        {
+            Role = JobRole.Tank
+        };
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 100u, 1UL),
+            Player = player,
+            CurrentTarget = new CurrentTargetSnapshot(BossId),
+            Encounter = new EncounterSnapshot
+            {
+                TerritoryId = 100u,
+                DutyState = DutyState.InProgress,
+                InCombat = true,
+                CombatElapsedMs = 5_000L,
+                IsHighEndDuty = true,
+                IsPvp = false,
+            },
+            Entities = new[] { boss },
+        };
+
+        // 自动传感 → 接收槽：45° 自动弧（提前 0.35s 生效到判定+0.25s）与 72° 凝视构弧（判定到判定+0.25s）同时进入接收槽。
+        coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+        var rawArcs = coordinator.LastForbiddenArcs;
+        Assert.Equal(2, rawArcs.Length);
+        var wideArc = rawArcs[0];
+        var narrowArc = rawArcs[1];
+        Assert.Equal(MathF.PI * 0.40f, wideArc.HalfAngleRad, precision: 3);
+        Assert.Equal(12.5f, wideArc.ActivateAtSec, precision: 3);
+        Assert.Equal(12.75f, wideArc.ExpireAtSec, precision: 3);
+        Assert.Equal(MathF.PI * 0.25f, narrowArc.HalfAngleRad, precision: 3);
+        Assert.Equal(12.15f, narrowArc.ActivateAtSec, precision: 3);
+        Assert.Equal(12.75f, narrowArc.ExpireAtSec, precision: 3);
+
+        // 同观测宽窄弧按实际生效窗去重：先 45°（11.85–12.20），再并集 72°（12.20–12.75）；每片只计一次该观测。
+        var gate = coordinator.LastFacingGate;
+        Assert.True(gate.IsAvailable);
+        var effective = gate.EffectiveArcs.ToArray();
+        Assert.Equal(2, effective.Length);
+        Assert.All(effective, arc => Assert.Equal(1, arc.ObservationCount));
+        Assert.All(effective, arc => Assert.Equal(FacingConstraintReasonMask.Gaze, arc.Reasons));
+        Assert.Equal(MathF.PI * 0.25f, effective[0].HalfAngleRad, precision: 3);
+        Assert.Equal(11.85f, effective[0].StartSec, precision: 3);
+        Assert.Equal(12.20f, effective[0].EndSec, precision: 3);
+        Assert.Equal(MathF.PI * 0.40f, effective[1].HalfAngleRad, precision: 3);
+        Assert.Equal(12.20f, effective[1].StartSec, precision: 3);
+        Assert.Equal(12.75f, effective[1].EndSec, precision: 3);
+
+        // 目标位于中心 +60°（3y 处横移 0.6y 同量级），由 B08 正式提交门与 B09 候选预检共用的 FacingGateEvaluator 判定。
+        var targetPos = new Vector3(4.33f, 0f, 2.5f);
+        var targetEntity = MakeEntity(BossId + 10, position: targetPos, isHostile: true);
+        CombatFrame FrameAt(long sampledAtMs) => frame with
+        {
+            Header = frame.Header with { SampledAtMs = sampledAtMs },
+            Entities = new[] { boss, targetEntity },
+            CurrentTarget = new CurrentTargetSnapshot(BossId + 10)
+        };
+        ExecutionHostState HostAt(CombatFrame f, FacingConstraintSnapshot? snapshot) =>
+            new(f.Header.SampledAtMs, LocalPlayerId, 0f, 2_500f, 0f, IsCasting: false)
+            {
+                SuppressTargetFacingActions = true,
+                FacingGate = snapshot
+            };
+
+        // 12.1s：仅 45° 窄弧生效，60° 目标已被证明在安全区（旧 blanket 抑制不放行，但同源有效弧证明安全后放行）。
+        var atNarrow = FrameAt(12_100L);
+        var narrowHost = HostAt(atNarrow, gate);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in atNarrow, in narrowHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
+
+        // 12.4s：72° 宽弧生效，60° 落入禁弧 → 明确阻断并保留凝视原因。
+        var atWide = FrameAt(12_400L);
+        var wideHost = HostAt(atWide, gate);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in atWide, in wideHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
+        var wideEval = gate.Evaluate(new FacingActionPreview
+        {
+            TurnKind = FacingActionTurnKind.TargetFacing,
+            TargetBearingRad = MathF.PI / 3f,
+            AngularHalfWidthRad = 0f,
+            StartSec = 12.4f,
+            EndSec = 12.4f,
+            DirectionKnown = true
+        });
+        Assert.Equal(FacingGateVerdict.Forbidden, wideEval.Verdict);
+        Assert.Equal(FacingConstraintReasonMask.Gaze, wideEval.BlockingReasons);
+
+        // 12.8s：宽弧失效后不再继续使用 72°（不延展），60° 恢复安全；旧 blanket 抑制不再单独作为放行依据。
+        var atExpired = FrameAt(12_800L);
+        var expiredHost = HostAt(atExpired, gate);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in atExpired, in expiredHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
+
+        // 失败回退：快照不可用时必须恢复旧禁向（旧 blanket 抑制仍阻断目标面向动作）。
+        var unavailable = new FacingConstraintSnapshot();
+        unavailable.Begin(10f, available: false);
+        var fallbackHost = HostAt(atExpired, unavailable);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in atExpired, in fallbackHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
+        var noSnapshotHost = HostAt(atExpired, null);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in atExpired, in noSnapshotHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
+    }
+
+    private sealed class FixedComputeClock : IComputeClock
+    {
+        public long ElapsedMicroseconds => 0L;
+    }
+
+    private sealed class AutoGazeGeometryData : IMemApiData
+    {
+        private readonly uint _autoGazeActionId;
+
+        public AutoGazeGeometryData(uint autoGazeActionId) => _autoGazeActionId = autoGazeActionId;
+
+        public string? GetActionName(uint id) => null;
+
+        public bool TryGetActionText(uint id, out string name, out string description, out string macro)
+        {
+            name = string.Empty;
+            description = string.Empty;
+            macro = string.Empty;
+            return false;
+        }
+
+        public string? GetItemName(uint id) => null;
+
+        public IReadOnlyList<PotionItemInfo> GetPotionItems() => [];
+
+        public bool TryGetActionGeometry(uint id, out ActionGeometryInfo info)
+        {
+            if (id == _autoGazeActionId)
+            {
+                info = new ActionGeometryInfo(CastType: 1, EffectRange: 50, XAxisModifier: 0, VfxId: 25u, IsAutoGaze: true);
+                return true;
+            }
+            info = default;
+            return false;
+        }
     }
 }

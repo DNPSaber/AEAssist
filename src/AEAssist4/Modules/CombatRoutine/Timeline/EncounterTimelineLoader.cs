@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -61,17 +62,18 @@ public sealed record EncounterTimelineLoadResult(
 /// <summary>
 /// 某个场景下的一份候选时间轴：文件路径 + 它自己声明的 <c>acrId</c> + 显示名（文件名去扩展名）。
 /// 显示名同时是用户临时选择用的稳定键；若文档声明了 <c>title</c> / <c>titleI18n</c>，界面通过 <see cref="GetDisplayName"/> 动态按语言展示。
+/// 候选只来自官方内容包（<c>Packs/_official/timeline</c>）；<see cref="RepositoryId"/> 固定为兼容身份 <c>_baseline</c>。
 /// </summary>
 public sealed record TimelineCandidate(
     // 时间轴 JSON 的完整路径。
     string FilePath,
     // 该文件声明的适用 ACR（rotation id）。
     string AcrId,
-    // 稳定选择键（文件名去扩展名）；第三方仓库的文件追加 `@仓库id` 以保证跨仓库唯一。
+    // 稳定选择键（文件名去扩展名，如 `m9s`）；官方包内 jobAxis 以 (encounterId, acrId) 唯一，故同名不冲突。
     string Name,
-    // 来源仓库 id（官方为 `_baseline`）。
-    string RepositoryId = TimelineRepositoryLayout.BaselineRepositoryId,
-    // 来源仓库显示名。
+    // 来源身份（官方固定 `_baseline`，保留给测试/UI/状态兼容；不再有第三方仓库）。
+    string RepositoryId = "_baseline",
+    // 来源显示名（官方固定 "AEAssist4"，保留给状态/UI 兼容）。
     string RepositoryDisplayName = "AEAssist4",
     // 文档声明的默认标题（来自 `.job.json` 或关联的 `.encounter.json`）。
     string? Title = null,
@@ -79,53 +81,31 @@ public sealed record TimelineCandidate(
     IReadOnlyDictionary<string, string>? TitleI18n = null,
     // 文档声明的副本 TerritoryId。
     uint? TerritoryId = null,
-    // 来源仓库的多语言显示名映射（`displayNameI18n`）。
+    // 来源显示名的多语言映射（保留给状态/UI 兼容；官方包不填充）。
     IReadOnlyDictionary<string, string>? RepositoryDisplayNameI18n = null)
 {
-    /// <summary>按指定界面语言解析展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="Name"/>，第三方仓库附带来源后缀）。</summary>
+    /// <summary>按指定界面语言解析展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="Name"/>；官方来源不加仓库后缀）。</summary>
     public string GetDisplayName(string? lang)
     {
         var resolved = TimelineLocale.Resolve(TitleI18n, Title, lang);
-        if (string.IsNullOrWhiteSpace(resolved))
-            return Name;
-
-        if (TimelineRepositoryLayout.IsBaselineRepositoryId(RepositoryId))
-            return resolved;
-
-        var repoLabel = TimelineLocale.Resolve(RepositoryDisplayNameI18n, RepositoryDisplayName, lang);
-        var suffix = string.IsNullOrWhiteSpace(repoLabel) ? RepositoryId : repoLabel;
-        return $"{resolved} (@{suffix})";
+        return string.IsNullOrWhiteSpace(resolved) ? Name : resolved;
     }
 }
 
-/// <summary>一次候选扫描使用的仓库作用域（一个 <c>Timelines/</c> 子目录，或旧式扁平布局的根目录）。</summary>
-/// <param name="Id">仓库 id；旧式扁平布局与官方仓库都是 <c>_baseline</c>。</param>
-/// <param name="DisplayName">界面显示名。</param>
-/// <param name="DirectoryPath">仓库目录；旧式扁平布局时为 <c>Timelines/</c> 根目录。</param>
-/// <param name="Official">是否官方仓库。</param>
-/// <param name="DisplayNameI18n">可选的多语言仓库显示名映射。</param>
-internal sealed record TimelineRepositoryScope(
-    string Id,
-    string DisplayName,
-    string DirectoryPath,
-    bool Official,
-    IReadOnlyDictionary<string, string>? DisplayNameI18n = null,
-    string? RootDirectory = null);
-
 /// <summary>
-/// 从宿主配置目录下的 <c>Timelines/</c> 加载外部 timeline（schema v4），支持以下布局：
+/// 从官方内容包加载时间轴（schema v4，bundle-only）：只读 <c>Packs/_official/timeline</c>（源码 <c>data/packs/_official/timeline</c>）：
 /// <list type="bullet">
-/// <item><c>Timelines/encounters/{territoryId|default|category}/*.encounter.json</c></item>
-/// <item><c>Timelines/jobs/{territoryId|default|category}/{acrId}/*.job.json</c>（按 <c>encounterId</c> 关联副本轴并校验 <c>encounterHash</c>）</item>
-/// <item>单文件职业清单 <c>Timelines/{territoryId|default}/*.json</c></item>
+/// <item><c>timeline/encounters/{tier}/&lt;id&gt;.encounter.json</c>（encounterAxis 条目）</item>
+/// <item><c>timeline/jobs/{tier}/{acrId}/&lt;encounterId&gt;.job.json</c>（jobAxis 条目，按 <c>encounterId</c> 关联副本轴并校验 <c>encounterHash</c>）</item>
 /// </list>
+/// 旧 <c>Timelines/</c> 根、第三方仓库与旧根回退均已退役，仅保留“旧根已退役”的明确语义：不扫描、不回退。
 /// 读盘只发生在 rotation 或 territory 变化这些边界上，不在每帧热路径里。
 /// </summary>
 [Service]
 public sealed class EncounterTimelineLoader
 {
-    /// <summary>时间轴数据在插件配置目录下的子目录名。</summary>
-    public const string TimelinesFolderName = "Timelines";
+    // 官方候选的兼容来源身份（测试/UI/状态沿用 `_baseline`）。
+    private const string OfficialRepositoryId = "_baseline";
 
     // 时间轴 JSON 与脚本源码读取上限，防止损坏或恶意的超大文件导致 OOM。
     private const int MaxTimelineJsonBytes = 8 * 1024 * 1024;
@@ -133,23 +113,10 @@ public sealed class EncounterTimelineLoader
     private static readonly StringComparison PathComparison = OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase
-        : StringComparer.Ordinal;
     private static readonly System.Buffers.SearchValues<char> InvalidEncounterIdChars = System.Buffers.SearchValues.Create(Path.GetInvalidFileNameChars());
-
-    private readonly record struct CachedEncounterIdentity(
-        bool Ok,
-        string? EncounterId,
-        uint? TerritoryId,
-        string? Title,
-        IReadOnlyDictionary<string, string>? TitleI18n,
-        string Diagnostic);
 
     private readonly IDalamudPluginInterface? _pluginInterface;
     private readonly RuntimePathLayout? _pathLayout;
-    // 仅在框架线程（候选扫描与重载）读写，非线程安全。
-    private readonly HashSet<string> _identityWarnings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>无参构造（供离线校验器与单元测试直接使用）。</summary>
     public EncounterTimelineLoader()
@@ -165,24 +132,23 @@ public sealed class EncounterTimelineLoader
         _pathLayout = pathLayout;
     }
 
-    /// <summary>清空候选扫描期间去重过的身份解析警告，供用户点击重载时间轴后重新暴露文件错误。</summary>
-    public void ClearIdentityWarnings() => _identityWarnings.Clear();
-
     /// <summary>
-    /// 从配置根目录下的 <c>Timelines/</c> 子目录列出属于该 rotation 的候选时间轴。
+    /// 列出属于该 rotation/场景的官方候选时间轴：只读取官方内容包 <c>Packs/_official</c> 的
+    /// <c>timeline/jobs/.../*.job.json</c>（全部为 bundle 条目）；候选只来自该官方包，不扫描任何旧目录。
+    /// <paramref name="configDirectory"/> 可为 Packs 根、包目录或运行时根；缺省时使用注入的运行时布局。
     /// </summary>
     public IReadOnlyList<TimelineCandidate> FindCandidates(string configDirectory, uint territoryId, string rotationId)
-        => FindCandidatesInTimelinesRoot(Path.Combine(configDirectory, TimelinesFolderName), territoryId, rotationId);
+        => FindCandidatesInTimelinesRoots(configDirectory, _pathLayout?.OfficialTimelineDirectory, territoryId, rotationId);
 
-    /// <summary>
-    /// 列出某个场景下属于该 rotation 的候选时间轴（直接以 <paramref name="timelinesRoot"/> 为 <c>Timelines/</c> 根目录）。
-    /// </summary>
+    /// <summary>以任意可解析到官方包的路径（Packs 根/包目录/包内 timeline 目录）列出官方候选时间轴。</summary>
     public IReadOnlyList<TimelineCandidate> FindCandidatesInTimelinesRoot(string timelinesRoot, uint territoryId, string rotationId)
-        => FindCandidatesInTimelinesRoots(timelinesRoot, bundledTimelinesRoot: null, territoryId, rotationId);
+        => FindCandidatesInTimelinesRoots(timelinesRoot, _pathLayout?.OfficialTimelineDirectory, territoryId, rotationId);
 
     /// <summary>
-    /// 跨用户可写目录与插件内置只读目录列出候选时间轴：同名仓库 ID 以用户目录为准，
-    /// 内置 <c>_baseline</c> 作为官方只读基线参与扫描并在跨仓解析 <c>encounterId</c> 时作为兜底。
+    /// 从官方内容包索引列出候选：按 <c>acrId</c> 与 <c>territoryId</c> 过滤 <c>jobAxis</c> 条目，
+    /// 返回 bundle 内的 <c>timeline/jobs/...</c> 绝对路径；候选显示键为文件 stem、标题取自文件、来源身份 <c>_baseline</c>。
+    /// 无对应职业轴时，未被覆盖的 <c>encounterAxis</c> 条目按 territory 作为独立副本轴候选返回。
+    /// 不再有旧 <c>Timelines/</c> 根、第三方仓库或旧根回退。
     /// </summary>
     public IReadOnlyList<TimelineCandidate> FindCandidatesInTimelinesRoots(
         string timelinesRoot,
@@ -190,371 +156,126 @@ public sealed class EncounterTimelineLoader
         uint territoryId,
         string rotationId)
     {
-        var distinctBundled = NormalizeDistinctRoot(bundledTimelinesRoot, timelinesRoot);
         var candidates = new List<TimelineCandidate>();
-        var encounterIdentityCache = new Dictionary<string, CachedEncounterIdentity>(PathComparer);
-        foreach (var scope in EnumerateRepositoryScopes(timelinesRoot, distinctBundled))
-        {
-            var scopeRoot = scope.RootDirectory ?? timelinesRoot;
-            var fallbackRoot = string.Equals(scopeRoot, timelinesRoot, PathComparison)
-                ? distinctBundled
-                : timelinesRoot;
-            ScanRepositoryScope(scopeRoot, scope, territoryId, rotationId, candidates, fallbackRoot, encounterIdentityCache);
-        }
+        if (string.IsNullOrWhiteSpace(rotationId))
+            return candidates;
 
-        return candidates;
-    }
+        string? packDirectory = null;
+        if (ContentPackLocator.TryResolvePackDirectory(timelinesRoot, out var resolvedPack)
+            || ContentPackLocator.TryResolvePackDirectory(bundledTimelinesRoot, out resolvedPack)
+            || (_pathLayout is not null
+                && File.Exists(Path.Combine(_pathLayout.OfficialPackDirectory, "pack.json"))
+                && (resolvedPack = _pathLayout.OfficialPackDirectory) is not null))
+            packDirectory = resolvedPack;
+        if (packDirectory is null)
+            return candidates;
 
-    /// <summary>
-    /// 枚举 <c>Timelines/</c> 下的仓库作用域：官方 <c>_baseline</c> 优先，其次旧式扁平布局（隐含 <c>_baseline</c>），
-    /// 最后其它第三方仓库按 id 排序；跨双根目录时同名仓库以用户可写目录为准。
-    /// </summary>
-    private List<TimelineRepositoryScope> EnumerateRepositoryScopes(string timelinesRoot, string? bundledTimelinesRoot)
-    {
-        var scopesById = new Dictionary<string, TimelineRepositoryScope>(StringComparer.OrdinalIgnoreCase);
-
-        void CollectFromRoot(string root, bool overwriteExisting)
-        {
-            foreach (var repository in TimelineRepositoryLayout.EnumerateRepositories(root))
-            {
-                if (!repository.IsValid)
-                {
-                    WarnIdentityOnce(repository.DirectoryPath, $"timeline repository rejected: {repository.Error}");
-                    continue;
-                }
-
-                if (!overwriteExisting && scopesById.ContainsKey(repository.Id))
-                    continue;
-
-                scopesById[repository.Id] = new TimelineRepositoryScope(
-                    repository.Id,
-                    repository.DisplayName,
-                    repository.DirectoryPath,
-                    repository.Official,
-                    repository.DisplayNameI18n,
-                    root);
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot))
-            CollectFromRoot(bundledTimelinesRoot, overwriteExisting: true);
-
-        CollectFromRoot(timelinesRoot, overwriteExisting: true);
-
-        var scopes = scopesById.Values.ToList();
-        scopes.Sort(static (left, right) =>
-        {
-            var leftBaseline = TimelineRepositoryLayout.IsBaselineRepositoryId(left.Id) ? 0 : 1;
-            var rightBaseline = TimelineRepositoryLayout.IsBaselineRepositoryId(right.Id) ? 0 : 1;
-            return leftBaseline != rightBaseline
-                ? leftBaseline.CompareTo(rightBaseline)
-                : string.CompareOrdinal(left.Id, right.Id);
-        });
-
-        // 旧式扁平布局（Timelines/encounters|jobs 直接挂在根下）：
-        // 若内置基线已提供 _baseline，但用户可写根目录自身不含 _baseline 且直接放了扁平目录，仍挂载为 "local" 仓库避免静默忽略。
-        var hasExplicitBaseline = scopes.Exists(static scope => TimelineRepositoryLayout.IsBaselineRepositoryId(scope.Id));
-        var userHasExplicitBaseline = TimelineRepositoryLayout.EnumerateRepositories(timelinesRoot)
-            .Any(static r => r.IsValid && TimelineRepositoryLayout.IsBaselineRepositoryId(r.Id));
-        if (!hasExplicitBaseline)
-        {
-            if (HasLegacyFlatLayout(timelinesRoot))
-            {
-                scopes.Add(new TimelineRepositoryScope(
-                    TimelineRepositoryLayout.BaselineRepositoryId,
-                    "AEAssist4",
-                    timelinesRoot,
-                    Official: true,
-                    RootDirectory: timelinesRoot));
-            }
-            else if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot) && HasLegacyFlatLayout(bundledTimelinesRoot))
-            {
-                scopes.Add(new TimelineRepositoryScope(
-                    TimelineRepositoryLayout.BaselineRepositoryId,
-                    "AEAssist4",
-                    bundledTimelinesRoot,
-                    Official: true,
-                    RootDirectory: bundledTimelinesRoot));
-            }
-            else if (scopes.Count == 0)
-            {
-                scopes.Add(new TimelineRepositoryScope(
-                    TimelineRepositoryLayout.BaselineRepositoryId,
-                    "AEAssist4",
-                    timelinesRoot,
-                    Official: true,
-                    RootDirectory: timelinesRoot));
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot)
-            && !userHasExplicitBaseline
-            && HasLegacyFlatLayout(timelinesRoot))
-        {
-            var flatId = scopesById.ContainsKey("local") ? "local-flat" : "local";
-            var flatDisplayName = scopesById.ContainsKey("local") ? "Local (Flat)" : "Local";
-            scopes.Add(new TimelineRepositoryScope(
-                flatId,
-                flatDisplayName,
-                timelinesRoot,
-                Official: false,
-                RootDirectory: timelinesRoot));
-        }
-
-        return scopes;
-    }
-
-    private static string? NormalizeDistinctRoot(string? candidate, string primary)
-    {
-        if (string.IsNullOrWhiteSpace(candidate))
-            return null;
-
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
-        var primaryFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(primary));
-        return string.Equals(full, primaryFull, StringComparison.OrdinalIgnoreCase) ? null : full;
-    }
-
-    private static bool HasLegacyFlatLayout(string timelinesRoot)
-        => Directory.Exists(Path.Combine(timelinesRoot, TimelineRepositoryLayout.EncountersFolderName))
-            || Directory.Exists(Path.Combine(timelinesRoot, TimelineRepositoryLayout.JobsFolderName))
-            || Directory.Exists(Path.Combine(timelinesRoot, "default"));
-
-    /// <summary>
-    /// 扫描单个仓库作用域，按「职业轴 → 单文件清单 → 独立副本轴」收集候选；
-    /// 同时支持 <c>encounters/</c> 与 <c>jobs/</c> 下的分类子目录（如 <c>savage</c>/<c>extreme</c>/<c>ultimate</c>），按文档 <c>territoryId</c> 匹配。
-    /// </summary>
-    private void ScanRepositoryScope(
-        string timelinesRoot,
-        TimelineRepositoryScope scope,
-        uint territoryId,
-        string rotationId,
-        List<TimelineCandidate> candidates,
-        string? fallbackTimelinesRoot,
-        Dictionary<string, CachedEncounterIdentity> encounterIdentityCache)
-    {
-        var territoryText = territoryId.ToString(CultureInfo.InvariantCulture);
-        var coveredEncounters = new HashSet<string>(StringComparer.Ordinal);
-        var seenFiles = new HashSet<string>(PathComparer);
-        var repository = scope.DirectoryPath;
-
-        // 1. 双文件职业轴：jobs/{territoryId}/{acrId} -> 回退 jobs/default/{acrId}，外加 jobs/{category}/{acrId}
+        var resolver = ContentPackResolver.Load([new ContentPackSource(packDirectory)]);
         var jobCandidates = new List<TimelineCandidate>();
-        var jobsRoot = Path.Combine(repository, TimelineRepositoryLayout.JobsFolderName);
-        var directJobDir = Path.Combine(jobsRoot, territoryText, rotationId);
-        if (Directory.Exists(directJobDir))
-            ScanJobDirectory(directJobDir, scope, rotationId, requireTerritoryMatch: false, territoryId, timelinesRoot, fallbackTimelinesRoot, repository, seenFiles, coveredEncounters, jobCandidates, encounterIdentityCache);
-        else
+        var coveredEncounters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in resolver.Entries
+                     .Where(e => e.Role == ContentPackRoles.JobAxis
+                         && string.Equals(e.AcrId, rotationId, StringComparison.OrdinalIgnoreCase)
+                         && (territoryId == 0u || e.TerritoryId is null or 0u || e.TerritoryId == territoryId)))
         {
-            var defaultJobDir = Path.Combine(jobsRoot, "default", rotationId);
-            if (Directory.Exists(defaultJobDir))
-                ScanJobDirectory(defaultJobDir, scope, rotationId, requireTerritoryMatch: false, territoryId, timelinesRoot, fallbackTimelinesRoot, repository, seenFiles, coveredEncounters, jobCandidates, encounterIdentityCache);
+            if (string.IsNullOrWhiteSpace(entry.EncounterId)
+                || !resolver.TryResolveJobAxis(entry.EncounterId, entry.AcrId!, out var resolution)
+                || resolution.Kind != ContentPackResolutionKind.Pack
+                || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                continue;
+
+            var fileName = Path.GetFileName(resolution.AbsolutePath);
+            var stem = fileName.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^".job.json".Length]
+                : Path.GetFileNameWithoutExtension(fileName);
+            TryReadPackJobMetadata(resolution.AbsolutePath, out var title, out var titleI18n);
+            jobCandidates.Add(new TimelineCandidate(
+                resolution.AbsolutePath,
+                entry.AcrId!,
+                stem,
+                OfficialRepositoryId,
+                Title: title,
+                TitleI18n: titleI18n,
+                TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null)));
+            coveredEncounters.Add(entry.EncounterId);
         }
 
-        if (Directory.Exists(jobsRoot))
+        jobCandidates.Sort(static (left, right) =>
         {
-            try
-            {
-                foreach (var zoneDir in Directory.EnumerateDirectories(jobsRoot))
-                {
-                    var zoneName = Path.GetFileName(zoneDir);
-                    if (!IsCategorySubdirectory(zoneName))
-                        continue;
-
-                    var categoryJobDir = Path.Combine(zoneDir, rotationId);
-                    if (Directory.Exists(categoryJobDir))
-                        ScanJobDirectory(categoryJobDir, scope, rotationId, requireTerritoryMatch: true, territoryId, timelinesRoot, fallbackTimelinesRoot, repository, seenFiles, coveredEncounters, jobCandidates, encounterIdentityCache);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                WarnIdentityOnce(jobsRoot, $"directory scan failed: {ex.Message}");
-            }
-        }
-
-        jobCandidates.Sort(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            var byName = string.CompareOrdinal(left.Name, right.Name);
+            return byName != 0 ? byName : string.CompareOrdinal(left.FilePath, right.FilePath);
+        });
         candidates.AddRange(jobCandidates);
 
-        // 2. 单文件职业清单：<repo>/{territoryId}/*.json -> 回退 default/
-        var singleDir = Path.Combine(repository, territoryText);
-        if (!Directory.Exists(singleDir))
-            singleDir = Path.Combine(repository, "default");
-        if (Directory.Exists(singleDir))
-        {
-            var singleCandidates = new List<TimelineCandidate>();
-            try
-            {
-                foreach (var file in Directory.EnumerateFiles(singleDir, "*.json"))
-                {
-                    if (file.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
-                        || file.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    if (!TryReadIdentity(file, out var acrId, out _, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
-                    {
-                        WarnIdentityOnce(file, diagnostic);
-                        continue;
-                    }
-                    if (!string.Equals(acrId, rotationId, StringComparison.Ordinal))
-                        continue;
-                    if (seenFiles.Add(Path.GetFullPath(file)))
-                        singleCandidates.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, docTerritoryId, scope.DisplayNameI18n));
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                WarnIdentityOnce(singleDir, $"directory scan failed: {ex.Message}");
-            }
-            singleCandidates.Sort(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
-            candidates.AddRange(singleCandidates);
-        }
-
-        // 3. 独立副本轴：encounters/{territoryId} -> 回退 encounters/default，外加 encounters/{category}/*.encounter.json
+        // 独立副本轴（无对应职业轴）：按 territory 匹配 encounterAxis 条目；已被职业轴覆盖的 encounterId 不重复列出。
         var encounterCandidates = new List<TimelineCandidate>();
-        var encountersRoot = Path.Combine(repository, TimelineRepositoryLayout.EncountersFolderName);
-        var directEncounterDir = Path.Combine(encountersRoot, territoryText);
-        if (Directory.Exists(directEncounterDir))
-            ScanEncounterDirectory(directEncounterDir, scope, rotationId, requireTerritoryMatch: false, territoryId, seenFiles, coveredEncounters, encounterCandidates, encounterIdentityCache);
-        else
+        foreach (var entry in resolver.Entries
+                     .Where(e => e.Role == ContentPackRoles.EncounterAxis
+                         && (territoryId == 0u || e.TerritoryId is null or 0u || e.TerritoryId == territoryId)))
         {
-            var defaultEncounterDir = Path.Combine(encountersRoot, "default");
-            if (Directory.Exists(defaultEncounterDir))
-                ScanEncounterDirectory(defaultEncounterDir, scope, rotationId, requireTerritoryMatch: false, territoryId, seenFiles, coveredEncounters, encounterCandidates, encounterIdentityCache);
+            var encounterId = entry.EncounterId ?? entry.Variant;
+            if (string.IsNullOrWhiteSpace(encounterId) || coveredEncounters.Contains(encounterId))
+                continue;
+            if (!resolver.TryResolveEncounterAxis(encounterId, out var resolution)
+                || resolution.Kind != ContentPackResolutionKind.Pack
+                || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                continue;
+            var fileName = Path.GetFileName(resolution.AbsolutePath);
+            var stem = fileName.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^".encounter.json".Length]
+                : Path.GetFileNameWithoutExtension(fileName);
+            TryReadPackJobMetadata(resolution.AbsolutePath, out var title, out var titleI18n);
+            encounterCandidates.Add(new TimelineCandidate(
+                resolution.AbsolutePath,
+                rotationId,
+                stem,
+                OfficialRepositoryId,
+                Title: title,
+                TitleI18n: titleI18n,
+                TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null)));
         }
-
-        if (Directory.Exists(encountersRoot))
+        encounterCandidates.Sort(static (left, right) =>
         {
-            try
-            {
-                foreach (var zoneDir in Directory.EnumerateDirectories(encountersRoot))
-                {
-                    var zoneName = Path.GetFileName(zoneDir);
-                    if (!IsCategorySubdirectory(zoneName))
-                        continue;
-
-                    ScanEncounterDirectory(zoneDir, scope, rotationId, requireTerritoryMatch: true, territoryId, seenFiles, coveredEncounters, encounterCandidates, encounterIdentityCache);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                WarnIdentityOnce(encountersRoot, $"directory scan failed: {ex.Message}");
-            }
-        }
-
-        encounterCandidates.Sort(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            var byName = string.CompareOrdinal(left.Name, right.Name);
+            return byName != 0 ? byName : string.CompareOrdinal(left.FilePath, right.FilePath);
+        });
         candidates.AddRange(encounterCandidates);
+        return candidates
+            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .ThenBy(c => c.FilePath, StringComparer.Ordinal)
+            .ToList();
     }
 
-    private void ScanJobDirectory(
-        string jobDir,
-        TimelineRepositoryScope scope,
-        string rotationId,
-        bool requireTerritoryMatch,
-        uint expectedTerritoryId,
-        string timelinesRoot,
-        string? fallbackTimelinesRoot,
-        string repositoryDirectory,
-        HashSet<string> seenFiles,
-        HashSet<string> coveredEncounters,
-        List<TimelineCandidate> output,
-        Dictionary<string, CachedEncounterIdentity> encounterIdentityCache)
+    private static void TryReadPackJobMetadata(string filePath, out string? title, out IReadOnlyDictionary<string, string>? titleI18n)
     {
+        title = null;
+        titleI18n = null;
         try
         {
-            foreach (var file in Directory.EnumerateFiles(jobDir, "*.job.json"))
+            using var document = JsonDocument.Parse(ReadTextBounded(filePath, MaxTimelineJsonBytes));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return;
+            if (root.TryGetProperty("title", out var titleElement) && titleElement.ValueKind == JsonValueKind.String)
+                title = titleElement.GetString();
+            if (root.TryGetProperty("titleI18n", out var i18nElement) && i18nElement.ValueKind == JsonValueKind.Object)
             {
-                if (!TryReadIdentity(file, out var acrId, out var encounterId, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var property in i18nElement.EnumerateObject())
                 {
-                    WarnIdentityOnce(file, diagnostic);
-                    continue;
-                }
-                if (!string.Equals(acrId, rotationId, StringComparison.Ordinal))
-                    continue;
-
-                var matchedTerritory = docTerritoryId;
-                var needEncounterLookup = (requireTerritoryMatch && matchedTerritory is null)
-                    || (titleI18n is null && string.IsNullOrWhiteSpace(title));
-                if (needEncounterLookup && !string.IsNullOrWhiteSpace(encounterId))
-                {
-                    var encPath = FindEncounterFileInScopes(
-                        timelinesRoot,
-                        repositoryDirectory,
-                        expectedTerritoryId.ToString(CultureInfo.InvariantCulture),
-                        encounterId,
-                        fallbackTimelinesRoot,
-                        encounterIdentityCache);
-                    if (encPath is not null
-                        && TryReadEncounterIdentityCached(encPath, encounterIdentityCache, out _, out var encTerritoryId, out var encTitle, out var encTitleI18n, out _))
-                    {
-                        matchedTerritory ??= encTerritoryId;
-                        if (string.IsNullOrWhiteSpace(title))
-                            title = encTitle;
-                        titleI18n ??= encTitleI18n;
-                    }
+                    if (property.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                        map[property.Name] = property.Value.GetString()!;
                 }
 
-                if (requireTerritoryMatch && matchedTerritory != expectedTerritoryId)
-                    continue;
-
-                if (!seenFiles.Add(Path.GetFullPath(file)))
-                    continue;
-
-                if (!string.IsNullOrWhiteSpace(encounterId))
-                    coveredEncounters.Add(encounterId);
-
-                output.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, matchedTerritory, scope.DisplayNameI18n));
+                if (map.Count > 0)
+                    titleI18n = map;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            WarnIdentityOnce(jobDir, $"directory scan failed: {ex.Message}");
+            // 元数据读取失败不阻断候选发现；标题回退文件名。
         }
     }
-
-    private void ScanEncounterDirectory(
-        string encounterDir,
-        TimelineRepositoryScope scope,
-        string rotationId,
-        bool requireTerritoryMatch,
-        uint expectedTerritoryId,
-        HashSet<string> seenFiles,
-        HashSet<string> coveredEncounters,
-        List<TimelineCandidate> output,
-        Dictionary<string, CachedEncounterIdentity> encounterIdentityCache)
-    {
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(encounterDir, "*.encounter.json"))
-            {
-                if (!TryReadEncounterIdentityCached(file, encounterIdentityCache, out var encounterId, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
-                {
-                    WarnIdentityOnce(file, diagnostic);
-                    continue;
-                }
-
-                if (requireTerritoryMatch && docTerritoryId != expectedTerritoryId)
-                    continue;
-
-                if (encounterId is not null && coveredEncounters.Contains(encounterId))
-                    continue;
-
-                if (!seenFiles.Add(Path.GetFullPath(file)))
-                    continue;
-
-                output.Add(new(file, rotationId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, docTerritoryId, scope.DisplayNameI18n));
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            WarnIdentityOnce(encounterDir, $"directory scan failed: {ex.Message}");
-        }
-    }
-
-    private static bool IsCategorySubdirectory(string? name)
-        => !string.IsNullOrWhiteSpace(name)
-            && !string.Equals(name, "default", StringComparison.OrdinalIgnoreCase)
-            && !uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out _);
-
-    private static string QualifyCandidateName(TimelineRepositoryScope scope, string fileNameStem)
-        => TimelineRepositoryLayout.IsBaselineRepositoryId(scope.Id) ? fileNameStem : $"{fileNameStem}@{scope.Id}";
 
     /// <summary>
     /// 加载一份指定的时间轴文件（副本轴 <c>.encounter.json</c> 或职业清单 <c>.job.json</c>/<c>.json</c>），
@@ -585,6 +306,26 @@ public sealed class EncounterTimelineLoader
         IReadOnlySet<string> factNames,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
         => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: false);
+
+    /// <summary>
+    /// 把副本轴哈希与可选 forecast 伴随的内容版本混合为稳定的预报内容版本（> 0）；
+    /// 轴或伴随内容变化时版本随之变化，用于预报投影缓存失效；不改变 <c>TimelineScheduleHash</c> 与加载结果。
+    /// </summary>
+    private static long MixForecastRevision(TimelineSchedule schedule, EncounterForecastAnnotation? annotation)
+    {
+        const ulong offsetBasis = 14695981039346656037UL;
+        const ulong prime = 1099511628211UL;
+        var hash = offsetBasis;
+        foreach (var ch in TimelineScheduleHash.Of(schedule))
+        {
+            hash ^= ch;
+            hash *= prime;
+        }
+
+        hash ^= (ulong)(annotation?.ContentRevision ?? 0L);
+        hash *= prime;
+        return (long)(hash & 0x7FFFFFFFFFFFFFFFUL) | 1L;
+    }
 
     private EncounterTimelineLoadResult LoadCore(
         string filePath,
@@ -718,6 +459,31 @@ public sealed class EncounterTimelineLoader
             }
         }
 
+        // 可选同目录同名 `<slug>.forecast.json`：只读加载并绑定当前副本轴；错误/失配/歧义整份隔离，
+        // 不进入 TimelineScheduleHash，也不影响 v4 轴与脚本装载结果。
+        EncounterForecastAnnotation? forecastAnnotation = null;
+        string? forecastSourcePath = null;
+        string? forecastIsolationReason = null;
+        long forecastContentRevision = 0;
+        if (schedule is not null)
+        {
+            forecastContentRevision = MixForecastRevision(schedule, annotation: null);
+            if (encounterFilePath is not null && !string.IsNullOrEmpty(encounterId))
+            {
+                var forecastResult = new EncounterForecastLoader().LoadCompanion(
+                    encounterFilePath,
+                    schedule,
+                    encounterId,
+                    expectedDutyKey: encounterId);
+                forecastAnnotation = forecastResult.Annotation;
+                forecastSourcePath = forecastResult.SourcePath;
+                forecastIsolationReason = forecastResult.IsolationReason;
+                forecastContentRevision = MixForecastRevision(schedule, forecastAnnotation);
+                if (forecastResult.Isolated)
+                    CoreLogger.Warning($"Timeline forecast annotation isolated: {forecastResult.IsolationReason}");
+            }
+        }
+
         var hasJobScripts = !isEncounterOnly && scriptPaths is { Length: > 0 };
         var hasEncounterScripts = encounterScriptPaths is { Length: > 0 };
 
@@ -725,7 +491,15 @@ public sealed class EncounterTimelineLoader
         {
             return new(
                 EncounterTimelineLoadOutcome.Loaded,
-                new TimelinePublication(sessionKey, schedule, scriptPaths, EncounterScriptPaths: encounterScriptPaths),
+                new TimelinePublication(
+                    sessionKey,
+                    schedule,
+                    scriptPaths,
+                    EncounterScriptPaths: encounterScriptPaths,
+                    ForecastAnnotation: forecastAnnotation,
+                    ForecastSourcePath: forecastSourcePath,
+                    ForecastIsolationReason: forecastIsolationReason,
+                    ForecastContentRevision: forecastContentRevision),
                 filePath,
                 "Loaded.",
                 EncounterFilePath: encounterFilePath,
@@ -769,7 +543,11 @@ public sealed class EncounterTimelineLoader
                 sessionKey,
                 schedule,
                 scriptPaths,
-                EncounterScriptPaths: encounterScriptPaths);
+                EncounterScriptPaths: encounterScriptPaths,
+                ForecastAnnotation: forecastAnnotation,
+                ForecastSourcePath: forecastSourcePath,
+                ForecastIsolationReason: forecastIsolationReason,
+                ForecastContentRevision: forecastContentRevision);
             return new(
                 EncounterTimelineLoadOutcome.Loaded,
                 provisional,
@@ -882,7 +660,11 @@ public sealed class EncounterTimelineLoader
             compiledScript,
             encounterScriptPaths,
             encounterPlan,
-            compiledEncounterScript);
+            compiledEncounterScript,
+            forecastAnnotation,
+            forecastSourcePath,
+            forecastIsolationReason,
+            forecastContentRevision);
         return new(
             EncounterTimelineLoadOutcome.Loaded,
             publication,
@@ -961,14 +743,23 @@ public sealed class EncounterTimelineLoader
                 return false;
             }
 
-            if (!File.Exists(candidatePath))
+            // S1 收尾：jobScript 枚举优先经内容包索引解析（包命中→复核路径/哈希）；缺失/未命中回退旧相对路径。
+            var effectivePath = candidatePath;
+            string? packScriptPath = null;
+            var packResolved = kind == TimelineScriptKind.Job
+                && TryResolvePackJobScriptPath(timelineFilePath, normalizedRel, out packScriptPath)
+                && !string.IsNullOrWhiteSpace(packScriptPath);
+            if (packResolved)
+                effectivePath = packScriptPath!;
+
+            if (!packResolved && !File.Exists(candidatePath))
             {
                 failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
                 failureDiagnostic = $"Referenced timeline script not found: '{normalizedRel}'.";
                 return false;
             }
 
-            if (EscapesDirectoryViaLink(candidatePath, timelineDirWithSep))
+            if (!packResolved && EscapesDirectoryViaLink(candidatePath, timelineDirWithSep))
             {
                 failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
                 failureDiagnostic = $"Script path '{relPath}' escapes timeline directory via link.";
@@ -977,8 +768,8 @@ public sealed class EncounterTimelineLoader
 
             try
             {
-                var sourceText = ReadTextBounded(candidatePath, MaxTimelineScriptBytes);
-                sources.Add(new TimelineScriptSource(normalizedRel, candidatePath, sourceText));
+                var sourceText = ReadTextBounded(effectivePath, MaxTimelineScriptBytes);
+                sources.Add(new TimelineScriptSource(normalizedRel, effectivePath, sourceText));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -991,14 +782,10 @@ public sealed class EncounterTimelineLoader
         string cacheDir;
         if (TryLocateTimelinesRootAndTerritory(fullTimelinePath, out var timelinesRoot, out _, out _))
         {
-            // 插件内置只读时间轴目录的脚本编译缓存写到用户可写 Timelines/.cache，保持插件安装目录只读。
-            var cacheRoot = !string.IsNullOrWhiteSpace(_pathLayout?.BundledTimelinesDirectory)
-                && !string.IsNullOrWhiteSpace(_pathLayout?.TimelinesDirectory)
-                && string.Equals(
-                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(timelinesRoot)),
-                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(_pathLayout.BundledTimelinesDirectory)),
-                    StringComparison.OrdinalIgnoreCase)
-                ? _pathLayout.TimelinesDirectory
+            // jobAxis 位于只读包根（Packs/_official/timeline/...）；编译缓存写用户可写 Packs 根下 .cache
+            // （无 RuntimePathLayout 的临时/解压运行根写 bundle timeline 下 .cache）。
+            var cacheRoot = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
+                ? _pathLayout.PacksDirectory
                 : timelinesRoot;
             cacheDir = Path.Combine(cacheRoot, ".cache");
         }
@@ -1009,6 +796,39 @@ public sealed class EncounterTimelineLoader
 
         var coreDir = ResolveCoreAssemblyDirectory();
         compileRequest = new TimelineScriptCompileRequest(timelineFilePath, sources, cacheDir, coreDir, kind);
+        return true;
+    }
+
+    /// <summary>按 job JSON 内相对路径（scripts/...）在官方内容包中定位 jobScript 条目并返回复核后的绝对路径。</summary>
+    private static bool TryResolvePackJobScriptPath(string timelineFilePath, string normalizedRel, out string? resolvedPath)
+    {
+        resolvedPath = null;
+        var timelineDir = Path.GetDirectoryName(Path.GetFullPath(timelineFilePath));
+        if (string.IsNullOrEmpty(timelineDir))
+            return false;
+        if (!ContentPackLocator.TryCreate(timelineDir, out var resolver))
+            return false;
+        var combined = Path.GetFullPath(Path.Combine(timelineDir, normalizedRel)).Replace('\\', '/');
+        const string marker = "/jobs/";
+        var index = combined.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+            return false;
+        var rootRelative = combined[(index + 1)..];
+        var matches = resolver.Entries
+            .Where(e => e.Role == ContentPackRoles.JobScript
+                && (string.Equals(e.Path, rootRelative, StringComparison.OrdinalIgnoreCase)
+                    || e.Path.EndsWith("/" + rootRelative, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(e => e.SourceId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e => e.PackId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (matches.Count != 1)
+            return false;
+        var entry = matches[0];
+        if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.JobScript, entry.Variant, sourceId: entry.SourceId, out var resolution)
+            || resolution.Kind != ContentPackResolutionKind.Pack
+            || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+            return false;
+        resolvedPath = resolution.AbsolutePath;
         return true;
     }
 
@@ -1438,19 +1258,27 @@ public sealed class EncounterTimelineLoader
         outcome = EncounterTimelineLoadOutcome.None;
         diagnostic = string.Empty;
 
-        if (!TryLocateTimelinesRootAndTerritory(jobFilePath, out var timelinesRoot, out var territoryFolder, out var repositoryDirectory))
+        if (!TryLocateTimelinesRootAndTerritory(jobFilePath, out var timelinesRoot, out _, out _))
         {
             outcome = EncounterTimelineLoadOutcome.InvalidReference;
-            diagnostic = $"Referenced encounter '{encounterId}' cannot be resolved outside a Timelines directory.";
+            diagnostic = $"Referenced encounter '{encounterId}' is not inside the official content pack timeline layout.";
             return false;
         }
 
-        var fallbackRoot = ResolveFallbackTimelinesRoot(timelinesRoot);
-        var encounterPath = FindEncounterFileInScopes(timelinesRoot, repositoryDirectory, territoryFolder, encounterId, fallbackRoot);
+        // encounterAxis 只从同一官方内容包解析（bundle-only，无旧根回退）。
+        string? encounterPath = null;
+        if (ContentPackLocator.TryCreate(timelinesRoot, out var contentPackResolver)
+            && contentPackResolver.TryResolveEncounterAxis(encounterId, out var packEncounterResolution)
+            && packEncounterResolution.Kind == ContentPackResolutionKind.Pack
+            && !string.IsNullOrWhiteSpace(packEncounterResolution.AbsolutePath))
+        {
+            encounterPath = packEncounterResolution.AbsolutePath;
+        }
+
         if (encounterPath is null)
         {
             outcome = EncounterTimelineLoadOutcome.InvalidReference;
-            diagnostic = $"Referenced encounter '{encounterId}' was not found under '{Path.Combine(repositoryDirectory, TimelineRepositoryLayout.EncountersFolderName)}' or the official baseline repository.";
+            diagnostic = $"Referenced encounter '{encounterId}' is not present in the official content pack.";
             return false;
         }
 
@@ -1478,141 +1306,30 @@ public sealed class EncounterTimelineLoader
         }
     }
 
-    private string? ResolveFallbackTimelinesRoot(string timelinesRoot)
-    {
-        if (_pathLayout is null)
-            return null;
-
-        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(timelinesRoot));
-        if (!string.IsNullOrWhiteSpace(_pathLayout.BundledTimelinesDirectory))
-        {
-            var bundled = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_pathLayout.BundledTimelinesDirectory));
-            if (!string.Equals(normalized, bundled, StringComparison.OrdinalIgnoreCase))
-                return bundled;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_pathLayout.TimelinesDirectory))
-        {
-            var primary = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_pathLayout.TimelinesDirectory));
-            if (!string.Equals(normalized, primary, StringComparison.OrdinalIgnoreCase))
-                return primary;
-        }
-
-        return null;
-    }
-
-    private static string? FindEncounterFileInScopes(
-        string timelinesRoot,
-        string repositoryDirectory,
-        string territoryFolder,
-        string encounterId,
-        string? fallbackTimelinesRoot = null,
-        Dictionary<string, CachedEncounterIdentity>? encounterIdentityCache = null)
-    {
-        if (!IsSafeEncounterId(encounterId))
-            return null;
-
-        // 解析顺序：本仓库 → 同根官方 _baseline 仓库 → 同根旧式扁平布局 → 另一根目录（内置只读基线）的 _baseline 与扁平布局；
-        // 每个仓库均先查指定区/default，再查分类子目录（savage/extreme/ultimate 等）。
-        var searchDirectories = new List<string>(16);
-        void AddSearch(string directory)
-        {
-            if (!searchDirectories.Contains(directory, PathComparer))
-                searchDirectories.Add(directory);
-        }
-
-        void AddRepositorySearches(string repoDir)
-        {
-            var encountersRoot = Path.Combine(repoDir, TimelineRepositoryLayout.EncountersFolderName);
-            AddSearch(Path.Combine(encountersRoot, territoryFolder));
-            AddSearch(Path.Combine(encountersRoot, "default"));
-            if (!Directory.Exists(encountersRoot))
-                return;
-
-            try
-            {
-                foreach (var subDir in Directory.EnumerateDirectories(encountersRoot))
-                {
-                    if (IsCategorySubdirectory(Path.GetFileName(subDir)))
-                        AddSearch(subDir);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
-        }
-
-        AddRepositorySearches(repositoryDirectory);
-        if (!string.Equals(repositoryDirectory, timelinesRoot, PathComparison))
-        {
-            AddRepositorySearches(Path.Combine(timelinesRoot, TimelineRepositoryLayout.BaselineRepositoryId));
-            AddRepositorySearches(timelinesRoot);
-        }
-
-        if (!string.IsNullOrWhiteSpace(fallbackTimelinesRoot)
-            && !string.Equals(fallbackTimelinesRoot, timelinesRoot, PathComparison))
-        {
-            AddRepositorySearches(Path.Combine(fallbackTimelinesRoot, TimelineRepositoryLayout.BaselineRepositoryId));
-            AddRepositorySearches(fallbackTimelinesRoot);
-        }
-
-        foreach (var directory in searchDirectories)
-        {
-            var encounterPath = FindEncounterFile(directory, encounterId, encounterIdentityCache);
-            if (encounterPath is not null)
-                return encounterPath;
-        }
-
-        return null;
-    }
-
     private static bool TryLocateTimelinesRootAndTerritory(
         string jobFilePath,
         out string timelinesRoot,
         out string territoryFolder,
         out string repositoryDirectory)
     {
-        // 布局：<Timelines>/<repo>/jobs/{territory|category}/{acrId}/{name}.job.json；旧式扁平布局没有仓库层。
+        // 官方 bundle 布局：<pack>/timeline/jobs/{tier}/{acrId}/{name}.job.json，
+        // 其中 <pack> 为运行时 Packs/_official 或源码 data/packs/_official（IsBundleTimelineRoot 判定）。
         var acrDir = Path.GetDirectoryName(Path.GetFullPath(jobFilePath));
-        var territoryDir = acrDir is null ? null : Path.GetDirectoryName(acrDir);
-        var jobsDir = territoryDir is null ? null : Path.GetDirectoryName(territoryDir);
-        var scopeDir = jobsDir is null ? null : Path.GetDirectoryName(jobsDir);
+        var tierDir = acrDir is null ? null : Path.GetDirectoryName(acrDir);
+        var jobsDir = tierDir is null ? null : Path.GetDirectoryName(tierDir);
+        var timelineDir = jobsDir is null ? null : Path.GetDirectoryName(jobsDir);
 
         if (acrDir is not null
-            && territoryDir is not null
+            && tierDir is not null
             && jobsDir is not null
-            && scopeDir is not null
-            && string.Equals(Path.GetFileName(jobsDir), "jobs", StringComparison.OrdinalIgnoreCase))
+            && timelineDir is not null
+            && string.Equals(Path.GetFileName(jobsDir), "jobs", StringComparison.OrdinalIgnoreCase)
+            && IsBundleTimelineRoot(timelineDir))
         {
-            territoryFolder = Path.GetFileName(territoryDir)!;
-            if (string.Equals(Path.GetFileName(scopeDir), TimelinesFolderName, StringComparison.OrdinalIgnoreCase))
-            {
-                timelinesRoot = scopeDir;
-                repositoryDirectory = scopeDir;
-                return true;
-            }
-
-            var parent = Path.GetDirectoryName(scopeDir);
-            if (parent is not null && string.Equals(Path.GetFileName(parent), TimelinesFolderName, StringComparison.OrdinalIgnoreCase))
-            {
-                timelinesRoot = parent;
-                repositoryDirectory = scopeDir;
-                return true;
-            }
-        }
-
-        // 回退：向上查找名为 Timelines 的祖先目录，按旧式扁平布局处理。
-        var cursor = acrDir;
-        while (!string.IsNullOrEmpty(cursor))
-        {
-            if (string.Equals(Path.GetFileName(cursor), TimelinesFolderName, StringComparison.OrdinalIgnoreCase))
-            {
-                timelinesRoot = cursor;
-                repositoryDirectory = cursor;
-                territoryFolder = "default";
-                return true;
-            }
-            cursor = Path.GetDirectoryName(cursor);
+            timelinesRoot = timelineDir;
+            territoryFolder = Path.GetFileName(tierDir)!;
+            repositoryDirectory = timelineDir;
+            return true;
         }
 
         timelinesRoot = string.Empty;
@@ -1621,36 +1338,28 @@ public sealed class EncounterTimelineLoader
         return false;
     }
 
-    private static string? FindEncounterFile(
-        string directory,
-        string encounterId,
-        Dictionary<string, CachedEncounterIdentity>? encounterIdentityCache = null)
+    /// <summary>判断目录是否为内容包 bundle 物理布局的 timeline 根：<c>.../Packs/_official/timeline</c> 或 <c>.../data/packs/_official/timeline</c>。</summary>
+    private static bool IsBundleTimelineRoot(string? path)
     {
-        if (!IsSafeEncounterId(encounterId) || !Directory.Exists(directory))
-            return null;
-
-        var dirFull = Path.GetFullPath(directory);
-        var dirWithSep = dirFull.EndsWith(Path.DirectorySeparatorChar)
-            ? dirFull
-            : dirFull + Path.DirectorySeparatorChar;
-        var direct = Path.GetFullPath(Path.Combine(dirFull, encounterId + ".encounter.json"));
-        if (IsPathWithinDirectory(direct, dirWithSep)
-            && File.Exists(direct)
-            && !EscapesDirectoryViaLink(direct, dirWithSep))
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+        string normalized;
+        try
         {
-            return direct;
+            normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
         }
 
-        foreach (var file in Directory.EnumerateFiles(dirFull, "*.encounter.json"))
-        {
-            if (TryReadEncounterIdentityCached(file, encounterIdentityCache, out var id, out _, out _, out _, out _)
-                && string.Equals(id, encounterId, StringComparison.Ordinal))
-            {
-                return file;
-            }
-        }
-
-        return null;
+        if (!string.Equals(Path.GetFileName(normalized), "timeline", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var packDir = Path.GetDirectoryName(normalized);
+        if (packDir is null || !string.Equals(Path.GetFileName(packDir), "_official", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var packsDir = Path.GetDirectoryName(packDir);
+        return packsDir is not null && string.Equals(Path.GetFileName(packsDir), "packs", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsSafeEncounterId(string? encounterId)
@@ -1715,185 +1424,10 @@ public sealed class EncounterTimelineLoader
         return reader.ReadToEnd();
     }
 
-    private static bool TryReadEncounterIdentityCached(
-        string filePath,
-        Dictionary<string, CachedEncounterIdentity>? cache,
-        out string? encounterId,
-        out uint? territoryId,
-        out string? title,
-        out IReadOnlyDictionary<string, string>? titleI18n,
-        out string diagnostic)
-    {
-        if (cache is null)
-            return TryReadEncounterIdentity(filePath, out encounterId, out territoryId, out title, out titleI18n, out diagnostic);
 
-        var key = Path.GetFullPath(filePath);
-        if (!cache.TryGetValue(key, out var entry))
-        {
-            var ok = TryReadEncounterIdentity(key, out var id, out var terr, out var t, out var tI18n, out var diag);
-            entry = new CachedEncounterIdentity(ok, id, terr, t, tI18n, diag);
-            cache[key] = entry;
-        }
-
-        encounterId = entry.EncounterId;
-        territoryId = entry.TerritoryId;
-        title = entry.Title;
-        titleI18n = entry.TitleI18n;
-        diagnostic = entry.Diagnostic;
-        return entry.Ok;
-    }
-
-    private static bool TryReadIdentity(
-        string filePath,
-        out string acrId,
-        out string? encounterId,
-        out uint? territoryId,
-        out string? title,
-        out IReadOnlyDictionary<string, string>? titleI18n,
-        out string diagnostic)
-    {
-        acrId = string.Empty;
-        encounterId = null;
-        territoryId = null;
-        title = null;
-        titleI18n = null;
-        diagnostic = string.Empty;
-        try
-        {
-            using var document = JsonDocument.Parse(ReadTextBounded(filePath, MaxTimelineJsonBytes));
-            var root = document.RootElement;
-            if (!root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number)
-            {
-                diagnostic = "top-level schemaVersion is missing";
-                return false;
-            }
-            if (version.GetInt32() != TimelineDocumentValidator.SupportedSchemaVersion)
-            {
-                diagnostic = $"unsupported schemaVersion (expected {TimelineDocumentValidator.SupportedSchemaVersion})";
-                return false;
-            }
-            if (!root.TryGetProperty("acrId", out var identity) || identity.ValueKind != JsonValueKind.String)
-            {
-                diagnostic = "top-level acrId is missing or not a string";
-                return false;
-            }
-            acrId = identity.GetString() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(acrId))
-            {
-                diagnostic = "top-level acrId is blank";
-                return false;
-            }
-            if (root.TryGetProperty("encounterId", out var encEl) && encEl.ValueKind == JsonValueKind.String)
-                encounterId = encEl.GetString();
-            if (root.TryGetProperty("territoryId", out var terrEl) && terrEl.ValueKind == JsonValueKind.Number && terrEl.TryGetUInt32(out var tid) && tid > 0)
-                territoryId = tid;
-            ReadOptionalTitleFields(root, out title, out titleI18n);
-            return true;
-        }
-        catch (Exception ex) when (IsShapeError(ex)) { diagnostic = $"JSON parse failed: {ex.Message}"; return false; }
-        catch (IOException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
-        catch (UnauthorizedAccessException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
-    }
-
-    private static bool TryReadEncounterIdentity(
-        string filePath,
-        out string? encounterId,
-        out uint? territoryId,
-        out string? title,
-        out IReadOnlyDictionary<string, string>? titleI18n,
-        out string diagnostic)
-    {
-        encounterId = null;
-        territoryId = null;
-        title = null;
-        titleI18n = null;
-        diagnostic = string.Empty;
-        try
-        {
-            using var document = JsonDocument.Parse(ReadTextBounded(filePath, MaxTimelineJsonBytes));
-            var root = document.RootElement;
-            if (!root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number)
-            {
-                diagnostic = "top-level schemaVersion is missing";
-                return false;
-            }
-            if (version.GetInt32() != TimelineDocumentValidator.SupportedSchemaVersion)
-            {
-                diagnostic = $"unsupported schemaVersion (expected {TimelineDocumentValidator.SupportedSchemaVersion})";
-                return false;
-            }
-            if (root.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
-                encounterId = idEl.GetString();
-            else
-                encounterId = Path.GetFileNameWithoutExtension(filePath);
-            if (root.TryGetProperty("territoryId", out var terrEl) && terrEl.ValueKind == JsonValueKind.Number && terrEl.TryGetUInt32(out var tid) && tid > 0)
-                territoryId = tid;
-            ReadOptionalTitleFields(root, out title, out titleI18n);
-            return true;
-        }
-        catch (Exception ex) when (IsShapeError(ex)) { diagnostic = $"JSON parse failed: {ex.Message}"; return false; }
-        catch (IOException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
-        catch (UnauthorizedAccessException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
-    }
-
-    private static void ReadOptionalTitleFields(
-        JsonElement root,
-        out string? title,
-        out IReadOnlyDictionary<string, string>? titleI18n)
-    {
-        title = null;
-        titleI18n = null;
-        if (root.ValueKind != JsonValueKind.Object)
-            return;
-
-        if (root.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.String)
-        {
-            var text = titleEl.GetString();
-            if (!string.IsNullOrWhiteSpace(text))
-                title = text.Trim();
-        }
-
-        if (root.TryGetProperty("titleI18n", out var mapEl) && mapEl.ValueKind == JsonValueKind.Object)
-        {
-            Dictionary<string, string>? map = null;
-            foreach (var entry in mapEl.EnumerateObject())
-            {
-                if (string.IsNullOrWhiteSpace(entry.Name) || entry.Value.ValueKind != JsonValueKind.String)
-                    continue;
-                var value = entry.Value.GetString();
-                if (string.IsNullOrWhiteSpace(value))
-                    continue;
-                map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                map[entry.Name.Trim()] = value.Trim();
-            }
-
-            if (map is { Count: > 0 })
-                titleI18n = map;
-        }
-    }
 
     private static bool IsShapeError(Exception exception) => exception
         is JsonException or FormatException or ArgumentException or InvalidOperationException
         or KeyNotFoundException or OverflowException or NotSupportedException;
 
-    private void WarnIdentityOnce(string filePath, string diagnostic)
-    {
-        if (_identityWarnings.Add(filePath))
-        {
-            CoreLogger.Warning($"Timeline '{Path.GetFileName(filePath)}' was skipped while listing candidates: {diagnostic} [{filePath}]");
-            if (CombatLog.IsActive && filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            {
-                var isEnc = filePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase);
-                CombatLog.Warning(
-                    isEnc ? CombatLogCategory.Enc : CombatLogCategory.Job,
-                    isEnc ? "enc.load" : "job.load",
-                    nameof(EncounterTimelineLoader),
-                    diagnostic,
-                    CombatLog.Field("name", Path.GetFileNameWithoutExtension(filePath)),
-                    CombatLog.Field("filePath", filePath),
-                    CombatLog.Field("outcome", "Skipped"),
-                    CombatLog.Field("diagnostic", diagnostic));
-            }
-        }
-    }
 }

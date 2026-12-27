@@ -32,7 +32,13 @@ public enum PackageCallbackKind
     /// <summary>自定义 UI 页签绘制。</summary>
     CustomUiTab,
     /// <summary>ACR 独立工具面板绘制。</summary>
-    StandalonePanel
+    StandalonePanel,
+    /// <summary>v3 候选构建（附加到普通 Gcd/Ogcd resolver 键）。</summary>
+    CandidateBuild,
+    /// <summary>v3 候选受理通知（请求受理且记账后一次）。</summary>
+    CandidateAccepted,
+    /// <summary>v3 纯前瞻（每次有效决策至多一次）。</summary>
+    Outlook
 }
 
 // 全局唯一的回调单元 id。
@@ -84,6 +90,9 @@ public sealed class PackageInvocationRegistry
     public int SessionCount => _sessions.Count;
     public IReadOnlyList<string> Diagnostics => _diagnostics;
     public PackageRegistryRootCount RootCount => new(_sessions.Count, _callbacks.Count, _sessions.Values.Sum(session => session.Active));
+
+    /// <summary>记录一条宿主侧诊断（如候选批次整批拒绝原因）；与回调失败诊断共用同一有界缓冲。</summary>
+    public void RecordDiagnostic(string value) => Record(value);
 
     /// <summary>查询指定目录是否仍有尚未完成关闭的会话（含正在排空中的关闭会话）。</summary>
     public bool HasActiveSessionForFolder(string folderName)

@@ -31,24 +31,10 @@ public sealed class DutyFlowStudioLauncher
         _studioTools = studioTools;
     }
 
-    /// <summary>探测可执行入口或复用运行中的 Studio 并打开目标副本流程（兼容单目录调用）。</summary>
+    /// <summary>探测可执行入口或复用运行中的 Studio 并以 Packs 布局（用户可写 + 可选内置只读）打开目标副本流程。</summary>
     public DutyFlowStudioLaunchResult Launch(
-        string? dutiesDir,
-        string? logsDir,
-        string? uiLanguage,
-        string? openDutyKeyOrTerritoryId)
-        => Launch(
-            bundledDutiesDir: null,
-            userDutiesDir: dutiesDir,
-            logsDir: logsDir,
-            acrDir: null,
-            uiLanguage: uiLanguage,
-            openDutyKeyOrTerritoryId: openDutyKeyOrTerritoryId);
-
-    /// <summary>探测可执行入口或复用运行中的 Studio 并以双目录模式打开目标副本流程。</summary>
-    public DutyFlowStudioLaunchResult Launch(
-        string? bundledDutiesDir,
-        string? userDutiesDir,
+        string? packsDir,
+        string? bundledPacksDir,
         string? logsDir,
         string? acrDir,
         string? uiLanguage,
@@ -103,8 +89,8 @@ public sealed class DutyFlowStudioLauncher
 
             AppendStudioArguments(
                 startInfo.ArgumentList,
-                bundledDutiesDir,
-                userDutiesDir,
+                packsDir,
+                bundledPacksDir,
                 logsDir,
                 acrDir,
                 uiLanguage,
@@ -129,42 +115,30 @@ public sealed class DutyFlowStudioLauncher
         return $"http://127.0.0.1:{port}/#tab=flow&duty={Uri.EscapeDataString(openDuty.Trim())}";
     }
 
-    /// <summary>按约定拼装 Studio CLI 参数（兼容单目录调用）。</summary>
+    /// <summary>按约定拼装 Studio CLI 的 Packs 布局参数（用户可写 Packs 根 + 可选只读内置 Packs 根 + 写入 packId=local）。</summary>
     internal static void AppendStudioArguments(
         IList<string> args,
-        string? dutiesDir,
-        string? logsDir,
-        string? uiLanguage,
-        string? openDuty)
-        => AppendStudioArguments(args, bundledDutiesDir: null, userDutiesDir: dutiesDir, logsDir, acrDir: null, uiLanguage, openDuty);
-
-    /// <summary>按约定拼装 Studio CLI 双目录参数。</summary>
-    internal static void AppendStudioArguments(
-        IList<string> args,
-        string? bundledDutiesDir,
-        string? userDutiesDir,
+        string? packsDir,
+        string? bundledPacksDir,
         string? logsDir,
         string? acrDir,
         string? uiLanguage,
         string? openDuty,
         string? userAcrDir = null)
     {
-        var effectiveDutiesDir = !string.IsNullOrWhiteSpace(bundledDutiesDir) ? bundledDutiesDir : userDutiesDir;
-        if (!string.IsNullOrWhiteSpace(effectiveDutiesDir))
+        if (!string.IsNullOrWhiteSpace(packsDir))
         {
-            args.Add("--duties-dir");
-            args.Add(effectiveDutiesDir);
+            args.Add("--packs-dir");
+            args.Add(packsDir);
+            // Studio 保存/覆写落到用户可写 local 包；官方 _official 只读，不能作为写入目标。
+            args.Add("--pack-id");
+            args.Add("local");
         }
 
-        if (!string.IsNullOrWhiteSpace(bundledDutiesDir)
-            && !string.IsNullOrWhiteSpace(userDutiesDir)
-            && !string.Equals(
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundledDutiesDir)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDutiesDir)),
-                StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(bundledPacksDir))
         {
-            args.Add("--user-duties-dir");
-            args.Add(userDutiesDir);
+            args.Add("--bundled-packs-dir");
+            args.Add(bundledPacksDir);
         }
 
         if (!string.IsNullOrWhiteSpace(logsDir))

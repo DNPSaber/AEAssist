@@ -47,7 +47,7 @@ public sealed class Ex73EncounterScriptRegressionTests
     {
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_ex73_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
-        var scriptPath = Path.Combine(FindRepoRoot(), "data", "duties", "scripts", "ex73", "Ex73EncounterScript.cs");
+        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "ex73", "Ex73EncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"Ex73 script compile failed: {loaded.ErrorSummary}");

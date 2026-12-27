@@ -21,7 +21,7 @@ internal static class BmrOverworldImporter
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr-overworld --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--force-overwrite]");
+        Console.WriteLine("  import-bmr-overworld --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--force-overwrite]");
     }
 
     internal static int Run(string[] args)

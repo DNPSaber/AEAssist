@@ -1,6 +1,6 @@
 # 基础职业 ACR（1–30 级）
 
-独立 `BaseClassAI` 包在一个包内提供九个基础职业的 1–30 级纯优先级循环。该包**不依赖任何特职 ACR 包**，不复制特职 DLL，不生成时间轴 API 文档（`GenerateTimelineApiDocs=false`），也不透传特职 100 级 `Facts`；各特职包保持原样。
+独立 `BaseClassAI` 包在一个包内提供九个基础职业的 1–30 级纯优先级循环。该包**不依赖任何特职 ACR 包**，不复制特职 DLL，不生成时间轴 API 文档（`GenerateTimelineApiDocs=false`），也不透传特职 100 级 `Facts`；各特职包保持原样。离线 `export-api --acr-dir ...` 导出 `timeline-api*` 时跳过 `BaseClassAI` 文件夹（`export-capabilities` 不变），避免在输出目录生成与包声明不符的文档；`PackageOutputHygieneTests` 守卫该口径。
 
 | 基础职业 | RotationId | 显示名 | 控件与热键 |
 | --- | --- | --- | --- |

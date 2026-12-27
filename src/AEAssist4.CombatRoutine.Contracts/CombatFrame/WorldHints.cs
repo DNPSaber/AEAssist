@@ -115,6 +115,12 @@ public readonly record struct WorldHints
     /// <summary>当前安全读条上限毫秒；无限制或来源不可用时为 null。</summary>
     public long? MaxCastTimeMs { get; init; }
 
+    /// <summary>
+    /// 当前同源纯驻留上限毫秒（已扣可行行程、必要等待与一次退出余量）；无硬截止且安全时长未知时为 null。
+    /// 仅作为读条/定身的静止预算，不含滑步信用；滑步信用只对确认可滑步的实际动作单独计算。
+    /// </summary>
+    public long? MaxStationaryMs { get; init; }
+
     /// <summary>距离下次停手/上天机制的剩余毫秒；未知或不可用时为 null。</summary>
     public long? NextDowntimeInMs { get; init; }
 

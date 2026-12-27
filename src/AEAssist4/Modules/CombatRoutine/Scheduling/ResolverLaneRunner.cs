@@ -6,6 +6,9 @@ namespace AEAssist4.CombatRoutine;
 //
 // 帧视图由调用方（CombatScheduler）持有并每帧刷新一次，这里只借它传给回调——每帧构造一次、
 // 每次按值传一个八百多字节的帧是调度器早先特意消掉的成本，别在这里退回去。
+//
+// v3 候选键只在普通战斗循环内走候选路径：每个键只调用一次 BuildCandidates，绝不并行调用旧 Resolve；
+// 0 项按 NoDecision 继续，非法批次整批拒绝且不执行部分结果；全部候选被环境预检跳过则结束本帧新动作。
 internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnostics diagnostics)
 {
     private readonly ResolverDirectory _resolvers = new();
@@ -22,18 +25,22 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
     }
 
     // 脱战优先运行 Pull 准备队列，授权后按原顺序追加常规队列。倒计时由常规队列产出显式标记的预拉意图。
-    public (ActionIntent? Intent, bool StopFrame) Resolve(
+    public ResolverResolution Resolve(
         IRotationCallbackHost rotation,
         FrameView callbackFrame,
         long epoch,
         in ExecutionWindow window,
+        in CombatFrame candidateFrame,
+        in ExecutionHostState hostState,
+        IActionExecutionHost? host,
+        bool allowCandidatePath,
         bool outOfCombat = false,
         bool allowProactiveAttack = false,
         bool prePullOnly = false,
         CastSubmissionGate castGate = default)
     {
         if (outOfCombat && !window.CanSubmitGcd && !window.CanSubmitOgcd && !window.CanSubmitIdleOgcd)
-            return (null, false);
+            return ResolverResolution.None;
 
         _resolvers.Ensure(rotation);
         Span<ResolverLane> lanes = stackalloc ResolverLane[4];
@@ -57,6 +64,32 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                 var registration = laneRegistrations[index];
 
                 diagnostics.NoteRuleEvaluated();
+
+                // 候选键只对普通 Gcd/Ogcd 键、普通战斗循环且无激活 Plan 时生效；其余情况保持旧 Resolve 路径。
+                if (allowCandidatePath && !outOfCombat && !prePullOnly
+                    && registration.Lane is ResolverLane.Gcd or ResolverLane.Ogcd)
+                {
+                    var supportsCandidates = false;
+                    try
+                    {
+                        supportsCandidates = rotation.SupportsCandidates(registration.Key);
+                    }
+                    catch (Exception exception)
+                    {
+                        diagnostics.RecordResolverError(registration.Key, exception.GetType().Name);
+                        diagnostics.EmitResolverFault(registration.Key, exception, callbackFrame.Header.SampledAtMs);
+                    }
+
+                    if (supportsCandidates)
+                    {
+                        var candidateResolution = ResolveCandidates(
+                            rotation, registration, callbackFrame, epoch, in candidateFrame, in hostState, host, in castGate);
+                        if (candidateResolution is { } resolved)
+                            return resolved;
+                        // v3 候选已启用：NoDecision / 整批拒绝都只继续扫描下一条规则，不回退调用该键旧 handler。
+                        continue;
+                    }
+                }
 
                 ResolverResult result;
                 try
@@ -105,7 +138,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                 }
 
                 if (result.Outcome == ResolverOutcome.StopForFrame)
-                    return (null, true);
+                    return new ResolverResolution(null, true);
                 if (result.Outcome == ResolverOutcome.StopLane)
                     break;
                 if (result.Outcome == ResolverOutcome.PlanRequest)
@@ -117,7 +150,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                     if (planResult == PlanRequestResult.Accepted)
                     {
                         diagnostics.NoteRuleDecided();
-                        return (null, true);
+                        return new ResolverResolution(null, true);
                     }
                     continue;
                 }
@@ -126,12 +159,107 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                     // 倒计时里只放行作者显式声明的预拉动作（窗口由宿主封顶，见 `ExecutionWindow.PrePullOpenMs`）。
                     if (prePullOnly && !result.Intent.PrePull)
                         continue;
-                    return (result.Intent, false);
+                    return new ResolverResolution(result.Intent, false);
                 }
             }
         }
 
-        return (null, false);
+        return ResolverResolution.None;
+    }
+
+    // 候选键的一次构建与只读预检：返回 null 表示按 NoDecision 继续扫描下一条规则；
+    // 返回选定候选或“全部环境跳过”的停帧结果。整个过程不调用旧 Resolve。
+    private ResolverResolution? ResolveCandidates(
+        IRotationCallbackHost rotation,
+        ResolverRegistration registration,
+        FrameView callbackFrame,
+        long epoch,
+        in CombatFrame candidateFrame,
+        in ExecutionHostState hostState,
+        IActionExecutionHost? host,
+        in CastSubmissionGate castGate)
+    {
+        CandidateBuildResult build;
+        try
+        {
+            build = rotation.BuildCandidates(callbackFrame, registration.Key, epoch);
+        }
+        catch (Exception exception)
+        {
+            diagnostics.RecordResolverError(registration.Key, exception.GetType().Name);
+            diagnostics.EmitResolverFault(registration.Key, exception, callbackFrame.Header.SampledAtMs);
+            return null;
+        }
+
+        switch (build.Outcome)
+        {
+            case CandidateBuildOutcome.Unsupported:
+                diagnostics.RecordResolverError(registration.Key, "CandidateBuildUnsupported");
+                return null;
+            case CandidateBuildOutcome.NoCandidates:
+                return null;
+            case CandidateBuildOutcome.Invalid:
+                diagnostics.RecordCandidateBatchRejected(registration.Key, "InvalidBatch");
+                return null;
+            case CandidateBuildOutcome.Rejected:
+                diagnostics.RecordResolverError(registration.Key, "CandidateBuildRejected");
+                return null;
+            case CandidateBuildOutcome.Faulted:
+                diagnostics.RecordResolverError(registration.Key, "CandidateBuildFaulted");
+                diagnostics.RecordCandidateBatchRejected(registration.Key, "Faulted");
+                return null;
+            case CandidateBuildOutcome.Candidates:
+                break;
+            default:
+                diagnostics.RecordResolverError(registration.Key, "CandidateBuildUnknown");
+                return null;
+        }
+
+        var batch = build.Batch;
+        if (batch.Count <= 0)
+            return null;
+        var batchError = ResolverCandidateGate.ValidateBatch(in batch, registration.Lane, rotation.ActionCatalog);
+        if (batchError != CandidateWriteError.None)
+        {
+            diagnostics.RecordResolverError(registration.Key, "CandidateBatchInvalid");
+            diagnostics.RecordCandidateBatchRejected(registration.Key, batchError);
+            return null;
+        }
+
+        var firstReason = CandidateSkipReason.None;
+        var firstTargetObjectId = 0UL;
+        var outOfRangeEvidenceCount = 0;
+        for (var candidateIndex = 0; candidateIndex < batch.Count; candidateIndex++)
+        {
+            var candidate = batch[candidateIndex];
+            var skipReason = ResolverCandidateGate.Evaluate(
+                in candidateFrame, in hostState, in castGate, host, in candidate, out var targetObjectId);
+            if (skipReason == CandidateSkipReason.None)
+            {
+                diagnostics.NoteRuleDecided();
+                diagnostics.RecordCandidateSelected(registration.Key, candidate.LocalId);
+                return new ResolverResolution(
+                    candidate.Intent,
+                    false,
+                    new ResolverCandidateSelection(registration.Key, candidate.LocalId, candidate.Plan));
+            }
+
+            diagnostics.RecordCandidateSkipped(registration.Key, candidate.LocalId, skipReason);
+            if (candidateIndex == 0)
+            {
+                firstReason = skipReason;
+                firstTargetObjectId = targetObjectId;
+            }
+            if (skipReason == CandidateSkipReason.TargetOutOfRange)
+                outOfRangeEvidenceCount++;
+        }
+
+        // 合法非空批次全部被环境预检排除：本帧结束新动作选择，不回退旧 handler 或低优先规则。
+        diagnostics.NoteRuleDecided();
+        var evidence = firstReason == CandidateSkipReason.TargetOutOfRange && outOfRangeEvidenceCount == 1
+            ? new CandidateEngageEvidence(CandidateEngageNeedKind.OutOfRange, firstTargetObjectId)
+            : default;
+        return new ResolverResolution(null, true, null, evidence);
     }
 
     private static bool CanEngage(FrameView frame) =>

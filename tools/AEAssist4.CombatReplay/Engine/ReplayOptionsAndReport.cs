@@ -50,10 +50,10 @@ public sealed class CombatReplayOptions
     /// <summary>直接传入的机制模块实例（优先于 <see cref="ModuleKey"/> 按包加载）。</summary>
     public EncounterModule? ModuleInstance { get; init; }
 
-    /// <summary>目标机制模块键名（从 <c>data/duties/</c> 加载，如 <c>ucob</c>）。</summary>
+    /// <summary>目标机制模块键名（从 <c>data/packs/_official/duties/</c> 加载，如 <c>ucob</c>）。</summary>
     public string? ModuleKey { get; init; }
 
-    /// <summary>副本纯数据目录（默认自动探测 <c>data/duties</c>）。</summary>
+    /// <summary>副本纯数据目录（默认自动探测 <c>data/packs/_official/duties</c>）。</summary>
     public string? DutiesDirectory { get; init; }
 
     /// <summary>可选用户覆写脚本文件或目录（注入离线 overlay 供 <see cref="EncounterHost"/> 编译执行）。</summary>

@@ -73,7 +73,7 @@ public sealed class DutyFlowScriptReferenceTests
         {
             var dataDirectory = Path.Combine(rootPath, dataName);
             var layout = RuntimePathLayout.Resolve(assemblyDirectory, dataDirectory, dataDirectory);
-            var scriptsDirectory = Directory.CreateDirectory(Path.Combine(layout.DutiesDirectory, "flow-scripts")).FullName;
+            var scriptsDirectory = Directory.CreateDirectory(Path.Combine(layout.OfficialDutiesDirectory, "flow-scripts")).FullName;
             File.WriteAllText(Path.Combine(scriptsDirectory, "reference_probe.cs"), """
                 public sealed class ReferenceProbe : IDutyFlowScript
                 {

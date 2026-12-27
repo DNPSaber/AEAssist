@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
@@ -217,10 +217,10 @@ function Invoke-CliBundleSmoke {
     )
 
     $CliDll = Join-Path $CliDir "AEAssist4.Timeline.Validator.dll"
-    $UwuEnc = Join-Path $RepoRoot "acr\config\timelines\_baseline\encounters\ultimate\uwu.encounter.json"
-    $UwuJob = Join-Path $RepoRoot "acr\config\timelines\_baseline\jobs\ultimate\ai.bard\uwu.job.json"
-    $M10sEnc = Join-Path $RepoRoot "acr\config\timelines\_baseline\encounters\savage\m10s.encounter.json"
-    $M10sJob = Join-Path $RepoRoot "acr\config\timelines\_baseline\jobs\savage\ai.mch\m10s.job.json"
+    $UwuEnc = Join-Path $RepoRoot "data\packs\_official\timeline\encounters\ultimate\uwu.encounter.json"
+    $UwuJob = Join-Path $RepoRoot "data\packs\_official\timeline\jobs\ultimate\ai.bard\uwu.job.json"
+    $M10sEnc = Join-Path $RepoRoot "data\packs\_official\timeline\encounters\savage\m10s.encounter.json"
+    $M10sJob = Join-Path $RepoRoot "data\packs\_official\timeline\jobs\savage\ai.mch\m10s.job.json"
 
     $Encounter = $null
     $Job = $null
@@ -244,21 +244,32 @@ function Invoke-CliBundleSmoke {
     }
 
     try {
+        # 基准文件缺失必须硬失败：旧 v4 作者产物（encounter/job 轴）是打包 smoke 的回读样本，
+        # 缺失时不能仅告警跳过而让打包误判通过。
         if ($null -eq $Encounter -or $null -eq $Job) {
-            Write-Warning "SKIP CLI smoke: baseline encounter/job not found under acr\config\timelines\_baseline."
-        } else {
-            & dotnet $CliDll parse-job --encounter $Encounter --job $Job --capabilities $CapabilitiesDir --acr-dir $AcrDir | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                throw "CLI smoke failed: parse-job exited with $LASTEXITCODE"
-            }
+            throw "CLI smoke failed: baseline encounter/job not found under data\packs\_official\timeline (expected uwu or m10s encounter/job axis). Packaging smoke cannot pass unverified."
+        }
+        & dotnet $CliDll parse-job --encounter $Encounter --job $Job --capabilities $CapabilitiesDir --acr-dir $AcrDir | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "CLI smoke failed: parse-job exited with $LASTEXITCODE"
+        }
 
-            # L1-L5 with --acr-dir: only this path activates the ACR and the L5 simulation, which is what
-            # implicitly pulls Dalamud/FFXIVClientStructs. Without --acr-dir L5 silently skips and a broken
-            # bundle would still pass.
-            & dotnet $CliDll validate --level=all --encounter $Encounter --job $Job --capabilities $CapabilitiesDir --acr-dir $AcrDir
-            if ($LASTEXITCODE -ne 0) {
-                throw "CLI smoke failed: validate L1-L5 exited with $LASTEXITCODE"
-            }
+        # L1-L5 with --acr-dir: only this path activates the ACR and the L5 simulation, which is what
+        # implicitly pulls Dalamud/FFXIVClientStructs. Without --acr-dir L5 silently skips and a broken
+        # bundle would still pass.
+        & dotnet $CliDll validate --level=all --encounter $Encounter --job $Job --capabilities $CapabilitiesDir --acr-dir $AcrDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "CLI smoke failed: validate L1-L5 exited with $LASTEXITCODE"
+        }
+
+        # 内容包索引 smoke（只读）：校验 pack.json 的 bundle 索引/预报/轴分层绑定；索引缺失必须硬失败。
+        $PackDir = Join-Path $RepoRoot "data\packs\_official"
+        if (-not (Test-Path -LiteralPath (Join-Path $PackDir "pack.json"))) {
+            throw "CLI smoke failed: content pack index not found at '$PackDir\pack.json'. Index/forecast/old-axis binding smoke cannot be skipped."
+        }
+        & dotnet $CliDll validate --level=all --pack $PackDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "CLI smoke failed: validate --level=all --pack exited with $LASTEXITCODE"
         }
 
         $AcrPackage = Get-ChildItem -Path $AcrDir -Directory |
@@ -272,10 +283,14 @@ function Invoke-CliBundleSmoke {
         }
 
         # Studio is the GUI entry users launch from the plugin; if its dependencies are missing the
-        # HTTP listener never comes up.
+        # HTTP listener never comes up. Full migration: Timeline Studio discovers/saves packs via
+        # --packs-dir (user writable Packs root) + --bundled-packs-dir (bundled/read-only Packs root).
         $Port = Get-Random -Minimum 53100 -Maximum 53900
+        $SmokePacksRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("ae4-skills-packs-" + [System.Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Force -Path $SmokePacksRoot | Out-Null
+        $BundledPacksRoot = Join-Path $RepoRoot "data\packs"
         $StudioProcess = Start-Process -FilePath "dotnet" `
-            -ArgumentList @("`"$CliDll`"", "studio", "--no-open", "--port", "$Port") `
+            -ArgumentList @("`"$CliDll`"", "studio", "--no-open", "--port", "$Port", "--packs-dir", "`"$SmokePacksRoot`"", "--bundled-packs-dir", "`"$BundledPacksRoot`"") `
             -PassThru -WindowStyle Hidden
         try {
             $Ready = $false
@@ -298,9 +313,12 @@ function Invoke-CliBundleSmoke {
             if (-not $StudioProcess.HasExited) {
                 Stop-Process -Id $StudioProcess.Id -Force -ErrorAction SilentlyContinue
             }
+            if (Test-Path -LiteralPath $SmokePacksRoot) {
+                Remove-Item -LiteralPath $SmokePacksRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
 
-        Write-Host "OK   CLI smoke: parse-job + L1-L5 + verify-acr + studio"
+        Write-Host "OK   CLI smoke: parse-job + L1-L5 (pack timeline baseline) + validate --pack (bundle index/forecast/axes) + verify-acr + studio"
     } finally {
         if ($null -ne $TempSmokeDir -and (Test-Path $TempSmokeDir)) {
             Remove-Item -Recurse -Force $TempSmokeDir -ErrorAction SilentlyContinue

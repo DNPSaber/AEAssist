@@ -5,9 +5,11 @@ using System.Text.Json.Serialization;
 namespace AEAssist4.CombatRoutine.Contracts;
 
 /// <summary>
-/// 时间轴仓库布局与命名契约：运行时 <c>Timelines/</c> 下每个直接子目录是一个仓库，
-/// 官方发布包固定写入 <c>_baseline</c>，第三方仓库不得占用该名。
-/// 仅依赖 BCL，供宿主加载器、离线校验器与部署器共享同一套判定。
+/// v1 时间轴仓库契约（已退役）：运行时不再读取 <c>Timelines/&lt;repo&gt;/timeline-repo.json</c>，
+/// 也不再扫描用户/第三方时间轴仓库。现行内容统一走 ContentPacks 的 bundle 包根
+/// （<c>Packs/_official</c>，源码 <c>data/packs/_official</c>，正文在包内 <c>duties/</c> 与 <c>timeline/</c>）。
+/// 本类型及其公开成员仅作为兼容公开表面保留（Contracts ABI / 旧 v2 子集门禁），
+/// 不参与宿主扫描、状态展示或校验流程。
 /// </summary>
 public static class TimelineRepositoryLayout
 {

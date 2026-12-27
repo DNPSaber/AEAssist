@@ -1,0 +1,59 @@
+// B04 旧 v1 二进制夹具源码：只用 2025-11-20 冻结的旧 v1 Contracts 公开面（无 ContractVersion 命名参数、无 WorldHints）。
+// 由 build-legacy-fixtures.ps1 以旧 Contracts DLL 为引用预编译一次后嵌入测试资源，测试运行期不得重编。
+using System;
+using System.Collections.Generic;
+using AEAssist4.CombatRoutine.Contracts;
+
+[assembly: CombatRoutinePackage("test.legacy.v1")]
+
+namespace LegacyV1Package;
+
+public sealed class Entry : IRoutinePackage
+{
+    public PackageId PackageId => new PackageId("test.legacy.v1");
+
+    public IReadOnlyList<RotationInfo> GetRotations() => new RotationInfo[]
+    {
+        new RotationInfo(new RotationId("main"), "Legacy V1", "B04 Fixture", new[] { JobId.Bard }, 1, 100),
+    };
+
+    public Rotation CreateRotation(RotationId rotationId)
+    {
+        if (rotationId.Value != "main")
+            throw new ArgumentOutOfRangeException(nameof(rotationId));
+        return Rotation.Create()
+            .Resolver(ResolverLane.Gcd, "legacy-gcd", LegacyGcd)
+            .Command(LegacyCommand)
+            .OnEnter(LegacyEnter)
+            .OnExit(LegacyExit)
+            .OnUpdate(LegacyUpdate);
+    }
+
+    private static ResolverResult LegacyGcd(ICombatFrame frame, IResolverContext context)
+    {
+        Probe.Trace("v1.gcd");
+        Probe.Trace("v1.gcd.job=" + (frame.Player.JobId.HasValue ? frame.Player.JobId.Value.ToString() : "null"));
+        return ResolverResult.Execute(new ActionIntent(
+            new ActionCatalogKey("legacy-gcd"),
+            ActionKind.Gcd,
+            ActionLane.Gcd,
+            ActionTarget.Self,
+            Source: "legacy-v1"));
+    }
+
+    private static NamedCommandResult LegacyCommand(ICombatFrame frame, INamedCommandContext context)
+    {
+        Probe.Trace("v1.command");
+        return NamedCommandResult.Completed;
+    }
+
+    private static void LegacyEnter(ILifecycleContext context)
+    {
+        Probe.RegisterSelf();
+        Probe.Trace("v1.enter");
+    }
+
+    private static void LegacyExit(ILifecycleContext context) => Probe.Trace("v1.exit");
+
+    private static void LegacyUpdate(ICombatFrame frame, ILifecycleContext context) => Probe.Trace("v1.update");
+}

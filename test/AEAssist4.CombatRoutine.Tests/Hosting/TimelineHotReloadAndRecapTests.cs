@@ -50,7 +50,7 @@ public sealed class TimelineHotReloadAndRecapTests
     {
         using var dir = new TemporaryDirectory();
         var (encounterPath, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -86,7 +86,7 @@ public sealed class TimelineHotReloadAndRecapTests
 
         // 首帧加载有效时间轴并派发 cmd1。
         harness.StepFrame(inCombat: true, combatElapsedMs: 100);
-        Assert.Equal("m2s.job", harness.Service.TimelineStatus.ActiveName);
+        Assert.Equal("m2s", harness.Service.TimelineStatus.ActiveName);
         Assert.Equal(jobPath, harness.Service.TimelineStatus.ActiveFilePath);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, harness.Service.TimelineStatus.LoadOutcome);
         Assert.Null(harness.Service.TimelineStatus.LastDiagnostic);
@@ -105,6 +105,7 @@ public sealed class TimelineHotReloadAndRecapTests
               "scripts": [ "scripts/Cmd1.cs" ]
             }
             """);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
         harness.Dispatcher.Dispatched.Clear();
         harness.StepFrame(inCombat: true, combatElapsedMs: 200);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, harness.Service.TimelineStatus.LoadOutcome);
@@ -145,7 +146,7 @@ public sealed class TimelineHotReloadAndRecapTests
 
         harness.Service.ReloadTimeline();
         harness.StepFrame(inCombat: true, combatElapsedMs: 400);
-        Assert.Equal("m2s.job", harness.Service.TimelineStatus.ActiveName);
+        Assert.Equal("m2s", harness.Service.TimelineStatus.ActiveName);
         Assert.Equal(jobPath, harness.Service.TimelineStatus.ActiveFilePath);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, harness.Service.TimelineStatus.LoadOutcome);
         Assert.Null(harness.Service.TimelineStatus.LastDiagnostic);
@@ -157,7 +158,7 @@ public sealed class TimelineHotReloadAndRecapTests
     {
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "BrokenRef.cs"), """
@@ -202,7 +203,7 @@ public sealed class TimelineHotReloadAndRecapTests
     public void FightRecapTrackerPreservesChronologicalOrderWithinCapacityAndBuildsMarkdown()
     {
         var tracker = new TimelineFightRecapTracker(capacity: 3);
-        tracker.Reset("m2s.job", "bard", TestTerritoryId);
+        tracker.Reset("m2s", "bard", TestTerritoryId);
 
         tracker.RecordPhaseTransition(0, null, "p1");
         tracker.RecordActionDispatched(100, "p1", "mutation", "burst.on");
@@ -212,7 +213,7 @@ public sealed class TimelineHotReloadAndRecapTests
         // 容量 3 挤掉最早的 PhaseTransition(0)，保留后 3 条按时间顺序排列。
         Assert.Equal(3, tracker.Count);
         var status = new TimelineRuntimeStatus(
-            "m2s.job",
+            "m2s",
             "C:\\Timelines\\m2s.job.json",
             EncounterTimelineLoadOutcome.Loaded,
             null,
@@ -225,7 +226,7 @@ public sealed class TimelineHotReloadAndRecapTests
 
         var markdown = tracker.BuildMarkdownSummary(status);
         Assert.Contains("# Timeline Fight Recap", markdown, StringComparison.Ordinal);
-        Assert.Contains("- Timeline: m2s.job", markdown, StringComparison.Ordinal);
+        Assert.Contains("- Timeline: m2s", markdown, StringComparison.Ordinal);
         Assert.Contains("- ACR: bard", markdown, StringComparison.Ordinal);
         Assert.Contains("- Territory: 1228", markdown, StringComparison.Ordinal);
         Assert.Contains("- ScriptState: Tripped (consecutive exceptions (3))", markdown, StringComparison.Ordinal);
@@ -235,7 +236,7 @@ public sealed class TimelineHotReloadAndRecapTests
         var i3 = markdown.IndexOf("300 | ScriptTripped | p2 | script | consecutive exceptions (3)", StringComparison.Ordinal);
         Assert.True(i1 >= 0 && i2 > i1 && i3 > i2, markdown);
 
-        tracker.Reset("m2s.job", "bard", TestTerritoryId);
+        tracker.Reset("m2s", "bard", TestTerritoryId);
         Assert.Equal(0, tracker.Count);
         Assert.Contains("_No events recorded._", tracker.BuildMarkdownSummary(status with { RecapEventCount = 0 }), StringComparison.Ordinal);
     }
@@ -246,7 +247,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", "1228", "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", "1228", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Faulty.cs"), ThrowingScriptSource);
@@ -329,7 +330,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -377,7 +378,7 @@ public sealed class TimelineHotReloadAndRecapTests
 
         // 首帧副本时间轴快照立即可用，不阻塞等待冷 Roslyn 编译；脚本此时尚未挂载。
         harness.StepFrame(inCombat: true, combatElapsedMs: 50);
-        Assert.Equal("m2s.job", harness.Service.TimelineStatus.ActiveName);
+        Assert.Equal("m2s", harness.Service.TimelineStatus.ActiveName);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, harness.Service.TimelineStatus.LoadOutcome);
         Assert.Equal(TimelineScriptRuntimeState.None, harness.Service.TimelineStatus.ScriptState);
         Assert.NotNull(harness.TimelineSnapshot.Current);
@@ -406,7 +407,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -468,7 +469,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -604,10 +605,11 @@ public sealed class TimelineHotReloadAndRecapTests
             }
             """;
 
-        var encDir = Path.Combine(configRoot, "Timelines", "encounters", "default");
+        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configRoot), "encounters", "default");
         Directory.CreateDirectory(encDir);
         var encPath = Path.Combine(encDir, id + ".encounter.json");
         File.WriteAllText(encPath, encounterJson);
+        TimelinePackTestFixture.EnsureIndex(configRoot);
 
         using var doc = JsonDocument.Parse(encounterJson);
         var schedule = TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encPath);
@@ -616,10 +618,11 @@ public sealed class TimelineHotReloadAndRecapTests
 
     private static string WriteJobFile(string configRoot, string fileName, string content)
     {
-        var jobDir = Path.Combine(configRoot, "Timelines", "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configRoot), "jobs", TestTerritoryId.ToString(), "bard");
         Directory.CreateDirectory(jobDir);
         var path = Path.Combine(jobDir, fileName);
         File.WriteAllText(path, content);
+        TimelinePackTestFixture.EnsureIndex(configRoot);
         return path;
     }
 

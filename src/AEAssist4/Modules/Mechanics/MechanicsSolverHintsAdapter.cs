@@ -91,6 +91,9 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Whether to suppress actions that force facing the target (gaze).</summary>
     public bool SuppressTargetFacingActions { get; init; }
 
+    /// <summary>本帧有效方向约束快照（多眼/反向/薄冰/强制移动/显式锁向/格挡/全局禁向）；无来源时为 null。</summary>
+    public FacingConstraintSnapshot? FacingGate { get; init; }
+
     /// <summary>Imminent special mode (pyretic, no-movement, freezing).</summary>
     public WorldSpecialMode ImminentSpecialMode { get; init; }
 
@@ -156,6 +159,12 @@ public readonly struct MechanicsSolverHintsContext
 
     /// <summary>External prior mean instant GCD demand.</summary>
     public float ExpectedInstantDemandMeanGcds { get; init; }
+
+    /// <summary>
+    /// External prior 共同可证视界（毫秒；0 表示未知/未声明，不得当作零覆盖或无限覆盖）。
+    /// 与求解器分支视界同时存在时按共同覆盖取较早者；任一方未知则合并结果为 0。
+    /// </summary>
+    public int StochasticWindowHorizonMs { get; init; }
 
     /// <summary>Milliseconds until the next untargetable/downtime window (-1 if unknown/none).</summary>
     public int NextUntargetableInMs { get; init; } = -1;
@@ -252,6 +261,26 @@ public static class MechanicsSolverHintsAdapter
                 || forceCancelCast)
             : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired);
 
+        // 同源当前运动约束：纯驻留、安全停留、逃生与旧保守上限统一由 MotionConstraintBudget 计算；
+        // 求解器净 slack 已是扣除行程/必等/退出余量的结果，直接作为净余量输入，绝不重复扣除。
+        var netDeadlineMs = ResolveMotionConstraintDeadlineMs(in result, in context);
+        var constraintContext = new MotionConstraintContext
+        {
+            SampledAtMs = context.SampledAtMs,
+            DeadlineAtMs = netDeadlineMs,
+            DeadlineIsNetSlack = netDeadlineMs.HasValue,
+            SafeDwellHereMs = context.ExpectedSafeDwellAtCurrentMs,
+            TriggeredEscape = result.MustInterruptCast || result.Regime == CasterMovementRegime.EmergencyBreak,
+            NoSolution = result.Tier == SolveTier.Unavoidable,
+            Unreachable = result.Tier == SolveTier.Unavoidable,
+            IsIndefiniteSoftPreference = !float.IsFinite(result.TimeUntilMandatoryMoveSec),
+            ActionLocked = context.SuppressActions,
+            HoldCasts = holdCasts,
+            LegacyMaxCastTimeMs = maxCastTimeMs
+        };
+        var motionConstraints = MotionConstraintBudget.Compute(in constraintContext);
+        var maxStationaryMs = motionConstraints.MaxStationaryMs;
+
         long? knockbackAtMs = null;
         if (context.AntiKnockbackPlan != AntiKnockbackPlanMode.PlanBIntentionalPosition)
         {
@@ -311,6 +340,7 @@ public static class MechanicsSolverHintsAdapter
         var stochCvarGcds = 0f;
         var stochDwellProb = 0f;
         var stochMeanGcds = 0f;
+        var stochHorizonMs = 0;
         if (hasStochastic)
         {
             mobilityFlags |= CasterMobilityFlags.HasStochasticPrior;
@@ -322,6 +352,10 @@ public static class MechanicsSolverHintsAdapter
                 stochCvarGcds = MathF.Max(result.StochasticMoveDemandCvarGcds, context.StochasticMoveDemandCvarGcds);
                 stochDwellProb = MathF.Min(result.StochasticStationDwellProb, context.StochasticStationDwellProb);
                 stochMeanGcds = MathF.Max(result.ExpectedInstantDemandMeanGcds, context.ExpectedInstantDemandMeanGcds);
+                // 共同覆盖取交集：只有双方都声明了真实窗口才取较早者；任一方未知（0/负）则结果未知。
+                stochHorizonMs = result.StochasticWindowHorizonMs > 0 && context.StochasticWindowHorizonMs > 0
+                    ? Math.Min(result.StochasticWindowHorizonMs, context.StochasticWindowHorizonMs)
+                    : 0;
             }
             else if (result.HasStochasticPrior)
             {
@@ -330,6 +364,7 @@ public static class MechanicsSolverHintsAdapter
                 stochCvarGcds = result.StochasticMoveDemandCvarGcds;
                 stochDwellProb = result.StochasticStationDwellProb;
                 stochMeanGcds = result.ExpectedInstantDemandMeanGcds;
+                stochHorizonMs = result.StochasticWindowHorizonMs > 0 ? result.StochasticWindowHorizonMs : 0;
             }
             else
             {
@@ -338,6 +373,7 @@ public static class MechanicsSolverHintsAdapter
                 stochCvarGcds = context.StochasticMoveDemandCvarGcds;
                 stochDwellProb = context.StochasticStationDwellProb;
                 stochMeanGcds = context.ExpectedInstantDemandMeanGcds;
+                stochHorizonMs = context.StochasticWindowHorizonMs > 0 ? context.StochasticWindowHorizonMs : 0;
             }
         }
 
@@ -361,6 +397,7 @@ public static class MechanicsSolverHintsAdapter
             StochasticStationDwellProb = stochDwellProb,
             ExpectedInstantDemandMeanGcds = stochMeanGcds,
             StochasticMoveDistanceP95Yalms = stochDistP95,
+            StochasticWindowHorizonMs = stochHorizonMs,
             TimeUntilMandatoryMoveMs = mandatoryMoveMs,
             RequiredMoveDurationMs = moveDurationMs,
             ExpectedSafeDwellAtCurrentMs = context.ExpectedSafeDwellAtCurrentMs,
@@ -387,6 +424,7 @@ public static class MechanicsSolverHintsAdapter
         {
             IsAvailable = true,
             MaxCastTimeMs = maxCastTimeMs,
+            MaxStationaryMs = maxStationaryMs,
             NextDowntimeInMs = context.NextUntargetableInMs >= 0 ? context.NextUntargetableInMs : null,
             NextDowntimeEndInMs = context.NextUntargetableInMs >= 0 && context.NextUntargetableDurationMs > 0
                 ? (long)context.NextUntargetableInMs + context.NextUntargetableDurationMs
@@ -428,7 +466,8 @@ public static class MechanicsSolverHintsAdapter
             ShouldCleanseMask: context.ShouldCleanseMask,
             TankBusterPlayersMask: context.TankBusterPlayersMask,
             HasActiveModule: context.HasActiveModule,
-            IsExclusive: true);
+            IsExclusive: true,
+            FacingGate: context.FacingGate);
     }
 
     private static MovementPlanIntent BuildMovementPlan(
@@ -798,6 +837,22 @@ public static class MechanicsSolverHintsAdapter
             return null;
 
         return (long)MathF.Floor(sec * 1000f);
+    }
+
+    // 求解器净 slack 已扣除行程、必等与退出余量；优先把净余量折算为绝对时刻并标记 DeadlineIsNetSlack，
+    // 避免适配层再扣一次路径/退出预算。缺少 net slack 时退回旧 TimeUntilMandatoryMoveSec 保守时刻。
+    private static long? ResolveMotionConstraintDeadlineMs(in SolverResult result, in MechanicsSolverHintsContext context)
+    {
+        if (!float.IsFinite(result.TimeUntilMandatoryMoveSec))
+            return null;
+
+        if (float.IsFinite(result.SlackToDeadlineSec))
+            return context.SampledAtMs + (long)MathF.Floor(result.SlackToDeadlineSec * 1000f);
+
+        var relativeMs = result.TimeUntilMandatoryMoveSec <= 0f
+            ? 0L
+            : (long)MathF.Floor(result.TimeUntilMandatoryMoveSec * 1000f);
+        return context.SampledAtMs + relativeMs;
     }
 
     private static long? MinNullable(long? left, long? right) => (left, right) switch

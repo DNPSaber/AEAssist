@@ -197,6 +197,58 @@ internal sealed class SchedulerDiagnostics(bool enabled)
     public void RecordResolverError(string key, string exceptionType)
         => RecordEntry(new DiagnosticEntry(DiagnosticKind.ResolverError, 0, 0, 0, key, exceptionType));
 
+    // v3 纯前瞻边沿诊断：每次有效决策至多一条调用结果；旧 v1/v2/无 WithOutlook 不写。
+    public void RecordOutlook(string detail)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Outlook, 0, 0, 0, detail, string.Empty));
+
+    // 以下三个结构化 Outlook 记录点在热路径上（预告发布/撤销、缺预告原因），不提前拼接字符串：
+    // 文本仍由 Format() 按原格式延迟生成，避免每帧堆分配。
+    public void RecordOutlookPreview(in OutlookCastPreview preview)
+        => RecordEntry(new DiagnosticEntry(
+            DiagnosticKind.Outlook,
+            1,
+            preview.CastTimeMs,
+            preview.StartOffsetMs,
+            preview.ActionKey.Value,
+            string.Empty,
+            preview.HorizonMs,
+            (long)preview.TargetObjectId));
+
+    public void RecordOutlookRevoked(string reason)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Outlook, 2, 0, 0, reason, string.Empty));
+
+    public void RecordOutlookNoPreview(string reason)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Outlook, 3, 0, 0, reason, string.Empty));
+
+    // v3 候选路径边沿诊断：获选、环境预检跳过、整批拒绝、受理通知与只读接敌需求。
+    public void RecordCandidateSelected(string key, int localId)
+        => RecordCandidate(0, key, localId, "Selected");
+
+    public void RecordCandidateSkipped(string key, int localId, CandidateSkipReason reason)
+        => RecordCandidate(1, key, localId, CandidateSkipReasonName(reason));
+
+    public void RecordCandidateBatchRejected(string key, string reason)
+        => RecordCandidate(2, key, 0, reason);
+
+    // 整批拒绝的热路径枚举重载：用静态名表，不在调用点 ToString() 分配。
+    public void RecordCandidateBatchRejected(string key, CandidateWriteError error)
+        => RecordCandidate(2, key, 0, CandidateWriteErrorName(error));
+
+    public void RecordCandidateAccepted(string key, int localId, AttemptId attemptId)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Candidate, 3, localId, attemptId.Epoch, key, string.Empty, attemptId.Sequence));
+
+    public void RecordCandidateAcceptNotificationFailed(string key, int localId, string detail)
+        => RecordCandidate(4, key, localId, detail);
+
+    public void RecordCandidateEngageNeed(CandidateEngageNeedKind kind, ulong targetObjectId)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Candidate, 5, (long)kind, (long)targetObjectId, string.Empty, string.Empty));
+
+    public void RecordCandidateEngageNeedFailed(string detail)
+        => RecordCandidate(6, string.Empty, 0, detail);
+
+    private void RecordCandidate(int code, string key, int localId, string detail)
+        => RecordEntry(new DiagnosticEntry(DiagnosticKind.Candidate, code, localId, 0, key, detail));
+
     public void RecordPlanRequest(string planKey, PlanRequestResult result)
         => RecordEntry(new DiagnosticEntry(DiagnosticKind.PlanRequest, (int)result, 0, 0, planKey, string.Empty));
 
@@ -498,6 +550,28 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         _ => "Unknown",
     };
 
+    // 候选预检跳过原因静态名表（与枚举 ToString() 文本一致，避免热路径每候选分配一个字符串）。
+    private static string CandidateSkipReasonName(CandidateSkipReason reason) => reason switch
+    {
+        CandidateSkipReason.CastDoesNotFit => "CastDoesNotFit",
+        CandidateSkipReason.TargetOutOfRange => "TargetOutOfRange",
+        CandidateSkipReason.LineOfSightBlocked => "LineOfSightBlocked",
+        CandidateSkipReason.ForbiddenFacingArc => "ForbiddenFacingArc",
+        CandidateSkipReason.UnsafeMovementPath => "UnsafeMovementPath",
+        _ => "None",
+    };
+
+    // 候选整批拒绝原因静态名表（与 CandidateWriteError.ToString() 文本一致）。
+    private static string CandidateWriteErrorName(CandidateWriteError error) => error switch
+    {
+        CandidateWriteError.CapacityExceeded => "CapacityExceeded",
+        CandidateWriteError.DuplicateLocalId => "DuplicateLocalId",
+        CandidateWriteError.LaneMismatch => "LaneMismatch",
+        CandidateWriteError.InvalidActionKey => "InvalidActionKey",
+        CandidateWriteError.InvalidPlan => "InvalidPlan",
+        _ => "None",
+    };
+
     private static string RequestOutcomeName(PriorityRequestSubmitOutcome outcome) => outcome switch
     {
         PriorityRequestSubmitOutcome.Accepted => "Accepted",
@@ -526,6 +600,8 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         SubmitError,
         ExternalAction,
         CastCancelled,
+        Candidate,
+        Outlook,
     }
 
     private readonly struct DiagnosticEntry(
@@ -534,7 +610,9 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         long value1,
         long value2,
         string key1,
-        string key2)
+        string key2,
+        long value3 = 0,
+        long value4 = 0)
     {
         public readonly DiagnosticKind Kind = kind;
         public readonly int Code = code;
@@ -542,8 +620,10 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         public readonly long Value2 = value2;
         public readonly string Key1 = key1;
         public readonly string Key2 = key2;
+        public readonly long Value3 = value3;
+        public readonly long Value4 = value4;
 
-        public int ComputeHash() => HashCode.Combine((int)Kind, Code, Value1, Value2, Key1, Key2);
+        public int ComputeHash() => HashCode.Combine((int)Kind, Code, Value1, Value2, Key1, Key2, Value3, Value4);
 
         public string Format() => Kind switch
         {
@@ -561,6 +641,24 @@ internal sealed class SchedulerDiagnostics(bool enabled)
             DiagnosticKind.SubmitError => $"Error:{(ContractErrorCode)Code}:{Key1}:{Key2}",
             DiagnosticKind.ExternalAction => $"External:{(uint)Value1}",
             DiagnosticKind.CastCancelled => $"CastCancelled:{(CastCancelReason)Code}:{Value1}:{(ulong)Value2}",
+            DiagnosticKind.Candidate => Code switch
+            {
+                0 => $"Candidate:Selected:{Key1}:{Value1}",
+                1 => $"Candidate:Skipped:{Key1}:{Value1}:{Key2}",
+                2 => $"Candidate:BatchRejected:{Key1}:{Key2}",
+                3 => $"Candidate:Accepted:{Key1}:{Value1}:{Value2}:{Value3}",
+                4 => $"Candidate:AcceptNotificationFailed:{Key1}:{Value1}:{Key2}",
+                5 => $"Candidate:EngageNeed:{(CandidateEngageNeedKind)Value1}:{(ulong)Value2}",
+                6 => $"Candidate:EngageNeedFailed:{Key2}",
+                _ => $"Candidate:Unknown:{Key1}:{Value1}:{Key2}",
+            },
+            DiagnosticKind.Outlook => Code switch
+            {
+                1 => $"Outlook:Preview:{Key1}:{Value1}:{Value2}:{Value3}:target={(ulong)Value4}",
+                2 => $"Outlook:Revoked:{Key1}",
+                3 => $"Outlook:NoPreview:{Key1}",
+                _ => $"Outlook:{Key1}",
+            },
             _ => string.Empty,
         };
     }

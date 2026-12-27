@@ -2,7 +2,7 @@ import json, sys
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-BASELINE_DIR = TOOLS_DIR.parent / '_baseline'
+AUTHOR_DIR = TOOLS_DIR.parent
 REPO_ROOT = TOOLS_DIR.parents[3]
 GEN_DIR = REPO_ROOT / 'artifacts' / 'timeline-gen'
 
@@ -16,7 +16,7 @@ def load_json(p):
 
 
 def main():
-    fights_path = BASELINE_DIR / 'fights.json'
+    fights_path = AUTHOR_DIR / 'fights.json'
     if not fights_path.exists():
         fights_path = GEN_DIR / 'fights.json'
     fights = {f['slug']: f for f in load_json(fights_path)['fights']}

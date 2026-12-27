@@ -1,6 +1,6 @@
 # 外部时间轴格式与受控阶段脚本（schemaVersion 4）
 
-外部时间轴归宿主管理，由 `RuntimePathLayout.ResolveTimelinesDirectory` 定位：主目录为 `{RuntimeRoot}/Timelines/`（开发布局为 `Output/<Config>/Timelines/`），若主目录与开发同级目录均不存在且旧式 `{pluginConfigDir}/Timelines/` 已存在，则兼容读取该旧目录；新建时间轴默认落入 `{RuntimeRoot}/Timelines/`。`Timelines/` 下按仓库分子目录，官方仓库固定为 `_baseline`，第三方仓库用自己的 id，规范见 [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md)。
+外部时间轴（副本轴 + 职业对策轴）归宿主管理，只从官方内容包 `Packs/_official/timeline/` 读取：`RuntimePathLayout.OfficialTimelineDirectory`（开发 `Output/<Config>/Packs/_official/timeline/`，生产 `<installDir>/Packs/_official/timeline/` 或数据根 `Packs/_official/timeline/`）；`EncounterTimelineLoader` 的 `EffectiveTimelinesDirectory = OfficialTimelineDirectory`、`EffectiveBundledTimelinesDirectory` 恒 `null`。旧 `Timelines/` 根（`_baseline` 与第三方仓库）、`timeline-repo.json` 安装语义与 `ResolveTimelinesDirectory` 已退役；无用户/第三方仓库扫描、无旧根回退（历史契约见 [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md)）。作者编辑/部署用 Studio 与内容包布局（`--packs-dir <packsDir> --pack-id <id>`，默认用户包 `local`，`_official` 只读），见 [content-packs.md](content-packs.md)。
 
 结构与字段由共享校验器 `TimelineDocumentValidator`（`src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineDocumentValidator.cs`）定义，副本轴 `schedule` 解析器为 `TimelineScheduleReader`，受控脚本编译与静态计划提取归 `AEAssist4.Scripting`，宿主运行时由 `EncounterTimelineLoader`、`TimelineSessionCoordinator`、`EncounterSensorHost`、`TimelineScriptHost`、`TimelineInterpreter` 与 `EncounterPhaseTracker` 驱动，行为契约见 `openspec/specs/combat-routine-trigger-timeline/spec.md` 与 `combat-routine-encounter-timeline/spec.md`。
 
@@ -8,11 +8,12 @@
 
 ## 目录与选中
 
-- 仓库层：`{TimelinesRoot}/<repo>/`，`_baseline` 为官方仓库，第三方仓库用各自 id；目录与清单规则见 [timeline-repository-v1.md](contracts/timeline-repository-v1.md)。
-- 副本轴：`{TimelinesRoot}/<repo>/encounters/{territoryId|default|category}/*.encounter.json`。分类子目录（如 `savage`、`extreme`、`ultimate`）按文件顶层 `territoryId` 自动匹配。
-- 职业对策轴：`{TimelinesRoot}/<repo>/jobs/{territoryId|default|category}/{acrId}/*.job.json`，按 `encounterId` 关联**同仓库**的 `encounters/`，找不到再回退官方 `_baseline/` 与旧式扁平布局，并校验 `encounterHash`（16 位小写 SHA-256）。分类子目录下通过 `.job.json` 或配套 `.encounter.json` 的 `territoryId` 匹配副本区域。
-- 归属由顶层 `acrId` 决定，不依赖文件名；候选展示名官方用文件名、第三方用 `<文件名>@<仓库id>`。同场景多份候选在面板下拉临时选择（不落盘），官方候选排最前。
+- 包层：唯一运行时时间轴根为官方内容包 `data/packs/_official/timeline/`（运行时 `Packs/_official/timeline/`）；第三方/用户时间轴仓库已退役，不再有 `<repo>/` 与 `@<仓库id>` 候选。
+- 副本轴：`{PacksRoot}/_official/timeline/encounters/{territoryId|default|category}/*.encounter.json`，由索引 `encounterAxis` 条目登记（`root=bundle`、`path=timeline/encounters/...`）。分类子目录（如 `savage`、`extreme`、`ultimate`）按文件顶层 `territoryId` 自动匹配。
+- 职业对策轴：`{PacksRoot}/_official/timeline/jobs/{territoryId|default|category}/{acrId}/*.job.json`，按 `encounterId` 经 `TryResolveEncounterAxis` 引用**同包**的 `encounters/`，并校验 `encounterHash`（16 位小写 SHA-256）；阶段脚本位于 `jobs/.../scripts/<slug>/P*.cs`（`jobScript` 条目）。分类子目录下通过 `.job.json` 或配套 `.encounter.json` 的 `territoryId` 匹配副本区域。
+- 归属由顶层 `acrId` 决定，不依赖文件名；候选来自官方包：`jobAxis` 条目（按 `acrId`/`territoryId`）与未被职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，按 `territoryId`）；候选名=文件 stem、标题取自文件，内部来源标识 `_baseline`。同场景多份候选在面板下拉临时选择（不落盘）。
 - 加载仅发生在换 rotation、换场景或用户切换候选时。副本轴 `schedule`（含脚本投影出的 `ProjectedBurstWindows`）发布为 `ICombatTimeline.Current`，阶段状态机快照发布为 `ICombatTimeline.PhaseState`，ACR 下一帧读取生效。
+- 内容包索引与解析（无旧根回退）：官方 `data/packs/_official/pack.json`（运行时 `Packs/_official/pack.json`）为 2446 条只读逻辑索引，**全部 `root=bundle`、`path=duties|timeline/...`**；`bundle` 是唯一根别名（包自身物理根），`duties`/`timeline` 仅物理子目录。旧 `data/duties/`、`acr/config/timelines/_baseline/` 已删除；无 `LegacyFallback`/旧根回退。`EncounterTimelineLoader` 只从官方包 `timeline/jobs/...` 的 jobAxis 条目列候选并解析 encounterAxis/jobScript；保留候选 `Name`/`Title`/`TitleI18n`/`TerritoryId`/内部 `RepositoryId=_baseline`，文件路径写入 `Packs/_official/timeline/...`；`NotFound` 原因含 `not-found`、`pack-entry-invalid:*`、`ambiguous-sources`、`overworld-legacy-only`；缓存写用户 `Packs/.cache`。`DutyFlow*`/`EncounterHost` 的消费点、bundle 解析与边界见 [content-packs.md](content-packs.md)；`overworld` 不经条目激活（`NotFound("overworld-legacy-only")`），`DutyDataCatalog` 从官方 duties 根读取可选 `overworld/overworld.json`，激活未验证。
 
 ## 顶层字段
 
@@ -22,7 +23,7 @@
 |---|---|---|
 | `schemaVersion` | 是 | 必须为 `4` |
 | `kind` | 否 | `"encounter"` |
-| `schedule` | 是 | 副本环境轴（含可选 `phaseGraph` 与 `events`），格式见 [contracts/fight-schedule.md](contracts/fight-schedule.md) |
+| `schedule` | 是 | 副本环境轴（含可选 `phaseGraph`、`events` 与 `earlyPolicies`），格式见 [contracts/fight-schedule.md](contracts/fight-schedule.md) |
 | `scripts` | 否 | 可选非空相对路径 `.cs` 副本感知脚本数组（须位于时间轴目录内，禁止 `..` 穿越与重复） |
 | `id` / `title` / `territoryId` / `contentId` / `encounter` / `zone` / `patch` / `layout` / `evidence` / `unresolved` | 否 | 副本元数据与区号匹配字段 |
 
@@ -39,6 +40,24 @@
 | `id` / `title` / `territoryId` / `evidence` / `unresolved` | 否 | 文档元数据与可选正整数 `territoryId` |
 
 > **说明**：旧式 JSON 行为树（`root` / `variables` / `rules` / `mitigationPlan` / `burstPlan`）与自由脚本接口已移除，出现未知顶层字段将在加载期被拒绝。
+
+### 早期静态阶段策略（`schedule.earlyPolicies`）
+
+副本轴 `schedule.earlyPolicies[]` 为可选静态声明（`TimelineEarlyPolicyDeclaration`）：仅在选敌前按阶段、阶段时间窗、队内槽位与感知对象，产出目标偏好、暂缓自动选敌与可撤销预站位；**仅声明、不含任何脚本回调**。JSON 语法、允许的输入/输出、上限与完整拒绝原因见 [contracts/fight-schedule.md](contracts/fight-schedule.md#earlypolicies)。要点：
+
+- 宿主在装载期（`TimelineInterpreter.Publish`）静态校验；非法声明只停用该策略并记 `TimelineEarlyPolicyDiagnostic`（`EarlyPolicyDiagnostics`），不拒绝整份时间轴，旧 `.cs` 监听与旧调度保持原样。运行期应用/撤销异常会停用该策略（`RuntimeFailure`）并撤销其输出，回退旧调度。
+- 旧 `.cs` 监听仍在选后时点派发；早期策略不产生动作、命令、热键或设置写入，也不执行任意运行期回调。
+- `earlyPolicies` 不参与 `TimelineScheduleHash`：新增或修改它不改变副本轴指纹与 `.job.json` 的 `encounterHash`。
+
+### 可选预报伴随文件（`<slug>.forecast.json` v1）
+
+副本轴可带同目录同名伴随文件 `<slug>.forecast.json`（`slug` 为 `.encounter.json` 去掉该后缀）：只读预报注解，不携带脚本/回调，不是时间轴候选，不参与 `TimelineScheduleHash`（不改变 `.job.json` 的 `encounterHash`）；缺失按旧轴运行。完整 schema、字段约束与 L1 错误码见 [contracts/fight-schedule.md](contracts/fight-schedule.md) 的「可选预报伴随文件」；内容包 `role=forecast` 条目/伴随注解/实际 `TimelineScheduleHash` 的三方绑定由 `validate --level=all --pack data/packs/_official` 校验，当前基线无真实 `.forecast.json`（索引 `forecast=0`，仅合成夹具验证）。
+
+- **Schema v1**：顶层仅 `schemaVersion: 1`、`dutyKey`、`encounterId`、`encounterHash`、`coverage[]`、`windows[]` 与可选 `strategyId`；未知顶层/嵌套字段、未知版本、类型/范围/重复 ID 错误均拒绝整份。`coverage`/`windows` 的 `Ms` 字段相对所在阶段入口、左闭右开；`slots` 为 `MT`/`ST`/`H1`/`H2`/`D1`–`D4` 或 `"*"`。
+- **窗口类型**：`move`（`deadlineMs`、`distanceYalms`、`continuous`）、`disengage`（`minRangeYalms`、`maxRangeYalms`、`targetKey`）、`station`（`anchorKey`）；`coverage` 的 `kind` 同三类，声明计划需求已标注但**不代表几何安全**。
+- **绑定与隔离**：`dutyKey`/`encounterId`/`encounterHash` 须匹配所选副本轴，`phaseId` 须存在于 `phaseGraph`；解析/读取/哈希/阶段失配或歧义 → 整份隔离（`Annotation = null`，记录来源与原因，宿主 Warning），v4 轴、脚本与旧调度/现场提示照常加载；`strategyId` 不匹配为不适用（非错误、非隔离）。运行时尚未传入所选 `strategyId`（带该字段的注解暂不适用，未验证）；`targetKey`/`anchorKey` 的宿主映射亦未接线，解析不到的 `disengage`/`station` 窗口不产生证据（未验证）。时间轴仓库清单的 `role=forecast` 候选未接入；内容包索引的 `role=forecast` 条目由 `--pack` 校验（见 [content-packs.md](content-packs.md)）。
+- **L1**：`TimelineL1Validator` 自动发现同目录伴随文件，读取失败 `L1-FORECAST-READ`，解析/绑定错误为 `L1-FORECAST-*`（如 `-SCHEMA`、`-UNKNOWN-FIELD`、`-INVALID-SLOT`、`-DUPLICATE-ID`、`-HASH-MISMATCH`、`-UNKNOWN-PHASE`），`L1-FORECAST-STRATEGY-MISMATCH` 为 Warning；缺失伴随不产生 finding。
+- **投影与读取**：`EncounterForecastRuntime` 在 `PublishObservation` 后按标量缓存键投影 `EncounterForecastView`/`ActionConstraintView` 并注入 `DecisionView.Forecast`/`Constraints`；支持按对象/代次/来源查询，未知不得当允许。31→30s 等移动预算边界在 `NextWakeAtMs` 唤醒重算（无新事件也重算）；换轴/团灭/run 变化/时钟回退清缓存。投影只读，不提交动作或减伤；`Damage` 归属仅只读信息，`Knockback` 才映射为 `Move`。预报窗口与 `MovementPlan` 等只表示**未来停步意图**/计划需求，不是当前运动约束，也不授权提交；当前可站/可读条另由 B08 当前运动约束（`WorldHints.MaxStationaryMs`/旧保守 `MaxCastTimeMs`、实测移动、800ms 起步锁存与提交门）裁决。
 
 ## 受控阶段脚本契约（`ITimelineJobScript`）
 
@@ -146,4 +165,9 @@ public interface ITimelineEncounterScript
 
 ```powershell
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --encounter <fight.encounter.json> --job <fight.job.json>
+
+# 内容包逻辑索引（只读；L1–L3 微索引/forecast + encounter L1–L2 + jobAxis L1，不编译 1576 份职业脚本）
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official
 ```
+
+`--pack` 与 `--encounter/--job/--file` 互斥；`--json <report>` 写 `ValidationReport`。完整 L1–L5（含 job L2/L3 脚本能力与 L4/L5）仍用逐轴命令（路径为 `data/packs/_official/timeline/...`）；宿主侧索引完整性用 `DutyDataGen validate-pack --pack data/packs/_official`。四个时间轴技能的 `SKILL.md` 已补充只读 `--pack` 入口与 `data/packs/_official/timeline/...` 路径（`index` 为仓库专用工具，standalone 技能包只带 Validator）。详见 [content-packs.md](content-packs.md)。

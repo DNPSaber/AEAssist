@@ -13,7 +13,7 @@ def category(slug):
 
 def main():
     src_dir = 'artifacts/timeline-gen/final'
-    dst_root = 'acr/config/timelines/_baseline/encounters'
+    dst_root = 'data/packs/_official/timeline/encounters'
     for name in sorted(os.listdir(src_dir)):
         if not name.endswith('.encounter.json'):
             continue

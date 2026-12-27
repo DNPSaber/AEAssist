@@ -44,6 +44,8 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private string FlowsDir => Path.Combine(_rootDir, "flows");
 
+    private string TimelinesDir => TimelinePackTestFixture.TimelineRoot(_rootDir);
+
     public MovementClosedLoopPipelineTests()
     {
         Directory.CreateDirectory(FlowsDir);
@@ -786,6 +788,654 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         Assert.NotEqual(MovementOwner.MicroSolver, arbiter.Owner);
     }
 
+    // ─────────────────────────── B03 反例：持续解释器 ───────────────────────────
+
+    // ─────────────────────────── B05：更新边界、发布与单次运动裁决 ───────────────────────────
+
+    /// <summary>
+    /// P10 新接敌锚点在同一 Update 内即对 P11 可见：P5 决策/发布 → P10 更新战斗锚点 → P11 单次统一运动仲裁，
+    /// 不先按旧锚点发出一次移动。测试用同一边界（<see cref="FrameworkUpdateScope.EnterPipeline"/>）驱动真实 DI 装配。
+    /// </summary>
+    [Fact]
+    public void B05_P10NewCombatAnchorVisibleInSameUpdateMovementArbitration()
+    {
+        WriteFlow("""
+            { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 }, "clearRadiusYalms": 40 }
+            """);
+
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config);
+        config.CombatRoutine.IsEnabled = true;
+        config.DutyFlow.EnableNonBossCombatMovement = true;
+        config.Mechanics.Enabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        var positioning = provider.GetRequiredService<CombatPositioningController>();
+        var mockMovement = Assert.IsType<MockMemApiMovement>(provider.GetRequiredService<IMemApiMovement>());
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        mockNav.IsAvailable = false;
+
+        SetupInDuty(world, JobId.Summoner, JobRole.MagicDps, inCombat: false, started: true, pos: new Vector3(0f, 1f, 0f));
+        world.SetParty([MakePartyTank(NpcTankId, new Vector3(26f, 1f, 0f), inCombat: true)]);
+        world.SetEntities([
+            new SimEntity(MakeHostile(MobId, new Vector3(28f, 1f, 0f), inCombat: true, targetId: NpcTankId), "PulledMob")
+        ]);
+        world.SetCurrentTarget(null);
+        world.Declare(SimulatedActionSpec.Gcd(HardcastSpellId, castMs: 2_000, rangeYalms: 40f));
+        duty.StartCycle();
+
+        long anchorUpdateSeq = 0;
+        var ownerAtFirstAnchor = MovementOwner.None;
+        var positioningActiveAtFirstAnchor = false;
+        var movedAtFirstAnchor = false;
+        var sawAnchor = false;
+        for (var i = 0; i < 40 && !sawAnchor; i++)
+        {
+            world.Advance(50);
+            using var update = FrameworkUpdateScope.EnterPipeline();
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            duty.OnFrameworkUpdate();
+            var anchorNow = duty.LatestCombatAnchor.IsActive;
+            var updateSeq = update.Sequence;
+            movement.OnFrameworkUpdate();
+            if (!anchorNow)
+                continue;
+
+            // P10 本次更新了锚点：同一次 Update 的 P11 已经按新锚点取得战斗走位控制（不是旧锚点/无移动）。
+            sawAnchor = true;
+            anchorUpdateSeq = updateSeq;
+            ownerAtFirstAnchor = arbiter.Owner;
+            positioningActiveAtFirstAnchor = positioning.LatestCombatPositioningRequest.IsActive;
+            movedAtFirstAnchor = mockMovement.IsOverrideActive;
+            Assert.Equal(updateSeq, movement.LastArbitrationUpdateSeq);
+            Assert.True(update.Scope!.MovementArbitrated);
+            Assert.True(update.Scope.TryGetDutyMovement(out _));
+        }
+
+        Assert.True(sawAnchor, "DutyFlow never published a combat anchor.");
+        Assert.True(anchorUpdateSeq > 0);
+        Assert.Equal(MovementOwner.CombatPositioning, ownerAtFirstAnchor);
+        Assert.True(positioningActiveAtFirstAnchor);
+        Assert.True(movedAtFirstAnchor, "P11 did not drive the new combat anchor in the same update.");
+    }
+
+    /// <summary>
+    /// P5 采样/帧发布失败（跳帧）：机制微运动在上帧有效，但本次 Update 的战斗运动发布槽必须无效，
+    /// P11 不得沿用上帧旧微运动；下一次成功采样按实测恢复微运动驱动。
+    /// </summary>
+    [Fact]
+    public void B05_P5FrameUnavailable_InvalidatesCombatPublication_OldMicroNotReused_NextUpdateRecovers()
+    {
+        WriteDeclarativeGazeDuty(Territory, GazeActionId, durationSec: 1.5f);
+
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config);
+        config.CombatRoutine.IsEnabled = true;
+        config.CombatRoutine.BossModIntegrationEnabled = false;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.DutyFlow.Enabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var mechanics = provider.GetRequiredService<MechanicsCoordinator>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        SetupInDuty(world, JobId.Machinist, JobRole.RangedDps, inCombat: true, started: true, pos: Vector3.Zero);
+        provider.GetRequiredService<EncounterHost>().PrewarmTerritoryForReplay(Territory, TimeSpan.FromSeconds(30));
+        world.SetPlayer(world.Player with { FacingRadians = 0f });
+        world.Advance(500);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 500L });
+        world.SetEntities([
+            new SimEntity(MakeHostile(BossObjectId, new Vector3(0f, 0f, 4f), inCombat: true, dataId: BossDataId, isBoss: true), "GazeBoss")
+        ]);
+        world.SetCurrentTarget(BossObjectId);
+        world.Declare(SimulatedActionSpec.Gcd(InstantGcdId, rangeYalms: 25f));
+        StepCombatFrame(provider, world, routine, advanceMs: 0);
+
+        world.Advance(500);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 1_000L });
+        world.SetEntities([
+            new SimEntity(
+                MakeHostile(BossObjectId, new Vector3(0f, 0f, 4f), inCombat: true, dataId: BossDataId, isBoss: true) with
+                {
+                    IsCasting = true,
+                    CastActionId = GazeActionId,
+                    CastRemainingMs = 1_500L
+                },
+                "GazeBoss")
+        ]);
+        StepCombatFrame(provider, world, routine, advanceMs: 0);
+        // 等待机制脚本完成异步编译（生产后台编译；测试用同帧泵推进并限时）。
+        var encounterHost = provider.GetRequiredService<EncounterHost>();
+        var scriptLoadSw = System.Diagnostics.Stopwatch.StartNew();
+        while (!encounterHost.IsCustomScriptActive && scriptLoadSw.ElapsedMilliseconds < 10_000)
+        {
+            Thread.Sleep(25);
+            StepCombatFrame(provider, world, routine, advanceMs: 0);
+        }
+        Assert.True(encounterHost.IsCustomScriptActive, $"Gaze script did not load: {encounterHost.GetDebugInfo().ScriptErrorSummary}");
+        InstallHostileRotation(routine, new ActionCatalogKey("b05.gaze"), InstantGcdId, ContractActionKind.Gcd, JobId.Machinist);
+        world.Advance(1_350);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 2_350L });
+        world.SetEntities([
+            new SimEntity(
+                MakeHostile(BossObjectId, new Vector3(0f, 0f, 4f), inCombat: true, dataId: BossDataId, isBoss: true) with
+                {
+                    IsCasting = true,
+                    CastActionId = GazeActionId,
+                    CastRemainingMs = 150L
+                },
+                "GazeBoss")
+        ]);
+        // 凝视进入预锁向窗：机制微请求锁定面向，P11 本次以 MicroSolver 执行。
+        using (var update = FrameworkUpdateScope.EnterPipeline())
+        {
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            movement.OnFrameworkUpdate();
+        }
+        Assert.True(mechanics.LatestMicroRequest.LockedFacingRad.HasValue, "Mechanics never produced a micro facing request.");
+        Assert.Equal(MovementOwner.MicroSolver, arbiter.Owner);
+
+        // 下一帧：采样失败/跳帧。本次发布槽必须不可见，P11 不得沿用上帧旧微运动。
+        world.SetSourceLoss(true);
+        world.Advance(50);
+        using (var failed = FrameworkUpdateScope.EnterPipeline())
+        {
+            world.SetEncounter(world.Encounter with { CombatElapsedMs = 2_400L });
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            Assert.False(failed.Scope!.TryGetCombatMovement(out _));
+
+            movement.OnFrameworkUpdate();
+            Assert.NotEqual(MovementOwner.MicroSolver, arbiter.Owner);
+        }
+
+        // 下一次成功采样：发布槽重新有效，P11 按实测恢复微运动驱动。
+        world.SetSourceLoss(false);
+        world.Advance(50);
+        using (var recovered = FrameworkUpdateScope.EnterPipeline())
+        {
+            world.SetEncounter(world.Encounter with { CombatElapsedMs = 2_450L });
+            world.SetEntities([
+                new SimEntity(
+                    MakeHostile(BossObjectId, new Vector3(0f, 0f, 4f), inCombat: true, dataId: BossDataId, isBoss: true) with
+                    {
+                        IsCasting = true,
+                        CastActionId = GazeActionId,
+                        CastRemainingMs = 50L
+                    },
+                    "GazeBoss")
+            ]);
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            Assert.True(recovered.Scope!.TryGetCombatMovement(out _));
+            movement.OnFrameworkUpdate();
+            Assert.Equal(MovementOwner.MicroSolver, arbiter.Owner);
+        }
+    }
+
+    /// <summary>
+    /// P5 服务抛错不阻塞独立流程：DutyFlow 仍更新战斗锚点并发布，P11 仍按新锚点执行唯一一次运动裁决；
+    /// 本次战斗运动发布槽不可见，不用旧战斗请求。
+    /// </summary>
+    [Fact]
+    public void B05_P5FailureDoesNotBlockP10AnchorOrP11Arbitration()
+    {
+        WriteFlow("""
+            { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 }, "clearRadiusYalms": 40 }
+            """);
+
+        var world = new SimulatedCombatWorld();
+        // P5 在帧消费者之后抛错：DutyFlow 已取得本帧世界状态、战斗走位已捕获当帧，但 P5 发布未完成。
+        var actionProxy = DispatchProxyStub.Create<IMemApiAction>((method, args) =>
+        {
+            if (method.Name == nameof(IMemApiAction.ReadCurrentCast)
+                && FrameworkUpdateScope.Current is { IsPipelineUpdate: true } scope
+                && !scope.MovementArbitrated)
+                throw new InvalidOperationException("injected P5 sample fault");
+            return method.Invoke(world, args);
+        });
+        var provider = BuildProvider(world, out var config, services => services.AddSingleton<IMemApiAction>(actionProxy));
+        config.CombatRoutine.IsEnabled = true;
+        config.DutyFlow.EnableNonBossCombatMovement = true;
+        config.Mechanics.Enabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        mockNav.IsAvailable = false;
+
+        SetupInDuty(world, JobId.Summoner, JobRole.MagicDps, inCombat: false, started: true, pos: new Vector3(0f, 1f, 0f));
+        world.SetParty([MakePartyTank(NpcTankId, new Vector3(26f, 1f, 0f), inCombat: true)]);
+        world.SetEntities([
+            new SimEntity(MakeHostile(MobId, new Vector3(28f, 1f, 0f), inCombat: true, targetId: NpcTankId), "PulledMob")
+        ]);
+        world.SetCurrentTarget(null);
+        world.Declare(SimulatedActionSpec.Gcd(HardcastSpellId, castMs: 2_000, rangeYalms: 40f));
+        duty.StartCycle();
+
+        var sawAnchor = false;
+        for (var i = 0; i < 40; i++)
+        {
+            world.Advance(50);
+            using var update = FrameworkUpdateScope.EnterPipeline();
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            Assert.False(update.Scope!.TryGetCombatMovement(out _));
+
+            duty.OnFrameworkUpdate();
+            var arbitrationsBefore = movement.ArbitrationCount;
+            movement.OnFrameworkUpdate();
+            Assert.True(update.Scope.MovementArbitrated);
+            Assert.Equal(arbitrationsBefore + 1, movement.ArbitrationCount);
+            if (!duty.LatestCombatAnchor.IsActive)
+                continue;
+
+            sawAnchor = true;
+            Assert.True(update.Scope.TryGetDutyMovement(out _));
+            break;
+        }
+
+        // P10 锚点仍可见且 P11 每帧仍执行唯一一次裁决；P5 失败不阻塞独立流程。
+        Assert.True(sawAnchor, "P10 anchor did not update when P5 failed.");
+    }
+
+    /// <summary>
+    /// 同一次 Update 只允许一次最终运动裁决：重复调用 P11 直接返回，不通过第二次仲裁覆盖用户手操接管或旧锚点。
+    /// </summary>
+    [Fact]
+    public void B05_ManualTakeoverAndQueuedProtection_SingleFinalMovementArbitrationPerUpdate()
+    {
+        WriteFlow("""
+            { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 30, "y": 0, "z": 0 } }
+            """);
+
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config);
+        config.CombatRoutine.IsEnabled = true;
+        config.DutyFlow.Enabled = true;
+        config.Mechanics.Enabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        var mockMovement = Assert.IsType<MockMemApiMovement>(provider.GetRequiredService<IMemApiMovement>());
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        mockNav.IsAvailable = false;
+
+        SetupInDuty(world, JobId.Machinist, JobRole.RangedDps, inCombat: false, started: true, pos: Vector3.Zero);
+        duty.StartCycle();
+        for (var i = 0; i < 5 && !duty.LatestMacroRequest.IsActive; i++)
+        {
+            world.Advance(50);
+            using var update = FrameworkUpdateScope.EnterPipeline();
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            duty.OnFrameworkUpdate();
+            movement.OnFrameworkUpdate();
+        }
+        Assert.True(duty.LatestMacroRequest.IsActive);
+        Assert.True(mockMovement.IsOverrideActive);
+
+        // 用户手操接管：同一次 Update 内即使 P11 被重复调用，也不得再仲裁一次反向纠正用户。
+        mockMovement.SimulatedUserManualOverride = true;
+        world.SetPlayer(world.Player with { PositionYalms = new Vector3(4f, 0f, 0f) });
+        world.Advance(50);
+        using (var update = FrameworkUpdateScope.EnterPipeline())
+        {
+            routine.ProcessFrame(
+                provider.GetRequiredService<CombatRoutineHotkeys>(),
+                new TimelineInterpreter(),
+                provider.GetRequiredService<IBindingDispatcher>());
+            duty.OnFrameworkUpdate();
+
+            var arbitrationsBefore = movement.ArbitrationCount;
+            movement.OnFrameworkUpdate();
+            Assert.Equal(arbitrationsBefore + 1, movement.ArbitrationCount);
+            Assert.Equal(update.Sequence, movement.LastArbitrationUpdateSeq);
+            Assert.True(update.Scope!.MovementArbitrated);
+            Assert.Equal(MovementOwner.UserManualOverride, arbiter.Owner);
+            Assert.False(mockMovement.IsOverrideActive);
+
+            // 第二次调用（模拟重复派发/重入）直接返回，不触发第二次运动裁决或反向纠正。
+            movement.OnFrameworkUpdate();
+            Assert.Equal(arbitrationsBefore + 1, movement.ArbitrationCount);
+            Assert.Equal(update.Sequence, movement.LastArbitrationUpdateSeq);
+            Assert.Equal(MovementOwner.UserManualOverride, arbiter.Owner);
+            Assert.Equal(new Vector3(4f, 0f, 0f), world.Player.PositionYalms);
+            Assert.False(mockMovement.IsOverrideActive);
+        }
+    }
+
+    /// <summary>
+    /// B06 目标行为（原 B03 反例已修复）：同一个持久 <see cref="TimelineInterpreter"/> 经真实宿主逐帧注入血量，
+    /// 血量提前跌破 HP 阈值转入 p2 的当帧，选前消费者、选后消费者与 resolver 都看到同一次观测发布的
+    /// “新阶段 p2 + 显式未知预报（不沿用上一阶段的剩余 250ms）”；同帧结束快照也是 p2 + 未知。
+    /// </summary>
+    [Fact]
+    public void B06_PersistentInterpreterTransitionFrameConsumersSeeNewPhaseWithUnknownForecast()
+    {
+        Directory.CreateDirectory(Path.Combine(TimelinesDir, "encounters", "default"));
+        File.WriteAllText(Path.Combine(TimelinesDir, "encounters", "default", "b03_persistent_interpreter.encounter.json"), $$"""
+            {
+              "schemaVersion": 4,
+              "kind": "encounter",
+              "id": "b03_persistent_interpreter",
+              "territoryId": {{Territory}},
+              "title": "B03 persistent interpreter counterexample",
+              "schedule": {
+                "lengthMs": 120000,
+                "phaseGraph": {
+                  "initialPhaseId": "p1",
+                  "phases": [
+                    {
+                      "id": "p1",
+                      "transitions": [
+                        {
+                          "targetPhaseId": "p2",
+                          "priority": 10,
+                          "trigger": { "kind": "hp-below", "hpPercent": 2.0, "entityDataId": {{BossDataId}} }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "p2",
+                      "windows": [
+                        { "offsetMs": 0, "durationMs": 3000, "window": "untargetable" }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+            """);
+        TimelinePackTestFixture.EnsureIndex(_rootDir);
+
+        var world = new SimulatedCombatWorld();
+        CombatTimelineService? timelineSnapshot = null;
+        var preObservations = new List<B03ForecastObservation>();
+        var postObservations = new List<B03ForecastObservation>();
+        var resolverObservations = new List<B03ForecastObservation>();
+        var endOfFrameObservations = new List<B03ForecastObservation>();
+
+        B03ForecastObservation Observe(in CombatFrame frame) => new(
+            frame.Header.SampledAtMs,
+            timelineSnapshot!.PhaseState.PhaseId ?? string.Empty,
+            timelineSnapshot.PhaseState.TransitionCount,
+            timelineSnapshot.DowntimeForecast.IsValid,
+            timelineSnapshot.DowntimeForecast.IsValid ? timelineSnapshot.DowntimeForecast.DowntimeAtMs : 0L,
+            frame.WorldHints.NextDowntimeInMs,
+            frame.CurrentTarget.ObjectId ?? 0UL);
+
+        var preConsumer = new B03RecordingFrameConsumer(frame => preObservations.Add(Observe(frame)));
+        var postConsumer = new B03RecordingFrameConsumer(frame => postObservations.Add(Observe(frame)));
+
+        var provider = BuildProvider(world, out var config, services =>
+        {
+            services.AddSingleton<IPreTargetFrameConsumer>(preConsumer);
+            services.AddSingleton<ICombatFrameConsumer>(postConsumer);
+        });
+        // RuntimePathLayout 在首次解析服务时读取该根目录；把真实时间轴放到 _rootDir/Timelines 供持久解释器加载。
+        config.DataRootOverride = _rootDir;
+        config.CombatRoutine.IsEnabled = true;
+        config.CombatRoutine.BossModIntegrationEnabled = false;
+        config.Mechanics.Enabled = false;
+
+        timelineSnapshot = provider.GetRequiredService<CombatTimelineService>();
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        // 生产经 DI 持有同一个 TimelineInterpreter 单例；逐帧复用同一个解释器才能验证“持续解释器”逐帧推进。
+        var timelineInterpreter = new TimelineInterpreter();
+
+        SetupInDuty(world, JobId.BlackMage, JobRole.MagicDps, inCombat: true, started: true, pos: Vector3.Zero);
+        world.SetEntities([
+            new SimEntity(MakeHostile(BossObjectId, new Vector3(12f, 0f, 0f), inCombat: true, dataId: BossDataId, isBoss: true), "Boss")
+        ]);
+        world.SetCurrentTarget(BossObjectId);
+
+        // 不提交动作的观察用 resolver：确保 GCD 窗口每帧打开、resolver 每帧能看到本帧传给职业的 WorldHints。
+        InstallHostileRotation(routine, new ActionCatalogKey("b03.observe"), InstantGcdId, ContractActionKind.Gcd, JobId.BlackMage,
+            onResolve: frame => resolverObservations.Add(new(
+                frame.Header.SampledAtMs,
+                timelineSnapshot!.PhaseState.PhaseId ?? string.Empty,
+                timelineSnapshot.PhaseState.TransitionCount,
+                timelineSnapshot.DowntimeForecast.IsValid,
+                timelineSnapshot.DowntimeForecast.IsValid ? timelineSnapshot.DowntimeForecast.DowntimeAtMs : 0L,
+                frame.WorldHints.NextDowntimeInMs,
+                frame.CurrentTarget.ObjectId ?? 0UL)),
+            returnNoDecision: true);
+
+        B03ForecastObservation SnapshotObservation(long sampledAtMs) => new(
+            sampledAtMs,
+            timelineSnapshot!.PhaseState.PhaseId ?? string.Empty,
+            timelineSnapshot.PhaseState.TransitionCount,
+            timelineSnapshot.DowntimeForecast.IsValid,
+            timelineSnapshot.DowntimeForecast.IsValid ? timelineSnapshot.DowntimeForecast.DowntimeAtMs : 0L,
+            null,
+            0UL);
+
+        const float maxHp = 1_000_000f;
+        void SetBossHpPercent(float hpPercent)
+        {
+            var hp = (uint)(maxHp * hpPercent / 100f);
+            Assert.True(world.TryUpdateEntity(BossObjectId, entity => entity with
+            {
+                Snapshot = entity.Snapshot with { MaxHp = (uint)maxHp, CurrentHp = hp }
+            }));
+        }
+
+        // t ∈ [250, 7500]：血量 1%/s 线性下降；斜率预测稳定给出 DowntimeAtMs = 8000（阈值 2%）。
+        for (var t = 250L; t <= 7_500L; t += 250L)
+        {
+            world.Advance(250);
+            world.SetEncounter(world.Encounter with { CombatElapsedMs = t });
+            SetBossHpPercent(10f - t / 1_000f);
+            StepCombatFrame(provider, world, routine, advanceMs: 0, timeline: timelineInterpreter);
+            endOfFrameObservations.Add(SnapshotObservation(t));
+        }
+
+        // t=7750：血量提前跌破 2% → 同一持久解释器从 p1 转入 p2（停手窗 offset=0、3s）。
+        world.Advance(250);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 7_750L });
+        SetBossHpPercent(1.9f);
+        StepCombatFrame(provider, world, routine, advanceMs: 0, timeline: timelineInterpreter);
+        endOfFrameObservations.Add(SnapshotObservation(7_750L));
+
+        // t=8000：p2 持续；上一帧 Tick 已清空旧预报。
+        world.Advance(250);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 8_000L });
+        SetBossHpPercent(1.9f);
+        StepCombatFrame(provider, world, routine, advanceMs: 0, timeline: timelineInterpreter);
+        endOfFrameObservations.Add(SnapshotObservation(8_000L));
+
+        // 前置：时间轴由真实宿主加载，同一解释器逐帧算出 8000ms 预报；转阶段前一帧消费者剩余 500ms。
+        Assert.NotNull(timelineSnapshot.Current);
+        var lastP1Pre = Assert.Single(preObservations, o => o.SampledAtMs == 7_500L);
+        Assert.Equal("p1", lastP1Pre.PhaseId);
+        Assert.True(lastP1Pre.ForecastValid);
+        Assert.Equal(8_000L, lastP1Pre.ForecastDowntimeAtMs);
+        Assert.Equal(500L, lastP1Pre.NextDowntimeInMs);
+        Assert.Equal(BossObjectId, lastP1Pre.TargetId);
+
+        // 目标行为（转阶段当帧）：选前/选后消费者与 resolver 看到同一次观测发布的新阶段 p2 + 显式未知预报，
+        // 绝不沿用 p1 的旧预报（剩余 250ms），也不把上一阶段的预测解释为当前立即停手。
+        var transitionPre = Assert.Single(preObservations, o => o.SampledAtMs == 7_750L);
+        var transitionPost = Assert.Single(postObservations, o => o.SampledAtMs == 7_750L);
+        var transitionResolver = Assert.Single(resolverObservations, o => o.SampledAtMs == 7_750L);
+        Assert.Equal("p2", transitionPre.PhaseId);
+        Assert.Equal(1, transitionPre.TransitionCount);
+        Assert.False(transitionPre.ForecastValid);
+        Assert.Equal(0L, transitionPre.ForecastDowntimeAtMs);
+        Assert.Null(transitionPre.NextDowntimeInMs);
+        Assert.Equal(BossObjectId, transitionPre.TargetId);
+        Assert.Equal("p2", transitionPost.PhaseId);
+        Assert.Equal(1, transitionPost.TransitionCount);
+        Assert.False(transitionPost.ForecastValid);
+        Assert.Null(transitionPost.NextDowntimeInMs);
+        Assert.Equal("p2", transitionResolver.PhaseId);
+        Assert.Equal(1, transitionResolver.TransitionCount);
+        Assert.False(transitionResolver.ForecastValid);
+        Assert.Null(transitionResolver.NextDowntimeInMs);
+        Assert.Equal(BossObjectId, transitionResolver.TargetId);
+
+        // 同帧 ProcessFrame 结束后：快照仍是同一份 p2 + 未知预报（同一观测，无二次覆盖）。
+        var endTransition = Assert.Single(endOfFrameObservations, o => o.SampledAtMs == 7_750L);
+        Assert.Equal("p2", endTransition.PhaseId);
+        Assert.False(endTransition.ForecastValid);
+
+        // 下一帧消费者继续看到 p2 且预报保持未知。
+        var nextPre = Assert.Single(preObservations, o => o.SampledAtMs == 8_000L);
+        Assert.Equal("p2", nextPre.PhaseId);
+        Assert.False(nextPre.ForecastValid);
+        Assert.Null(nextPre.NextDowntimeInMs);
+    }
+
+    // ─────────────────────────── B08 起步锁存 / StopFlush ───────────────────────────
+
+    [Fact]
+    public void B08_MovementStartLatch_OneShotNotRefreshed_ArrivalReleasesEarlyWithoutCancellingCast()
+    {
+        WriteFlow("""
+            { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 }, "clearRadiusYalms": 45 }
+            """);
+
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config);
+        config.CombatRoutine.IsEnabled = true;
+        config.DutyFlow.EnableNonBossCombatMovement = true;
+        config.Mechanics.Enabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        mockNav.IsAvailable = false;
+
+        SetupInDuty(world, JobId.Summoner, JobRole.MagicDps, inCombat: true, started: true, pos: new Vector3(0f, 1f, 0f));
+        world.SetParty([MakePartyTank(NpcTankId, new Vector3(23f, 1f, 0f), inCombat: true)]);
+        world.SetEntities([
+            new SimEntity(MakeHostile(MobId, new Vector3(24f, 1f, 0f), inCombat: true, targetId: NpcTankId), "PulledMob")
+        ]);
+        world.SetCurrentTarget(MobId);
+        world.Declare(SimulatedActionSpec.Gcd(HardcastSpellId, castMs: 5_000, rangeYalms: 25f));
+        var spellKey = new ActionCatalogKey("b08.latch.hardcast");
+        InstallHostileRotation(routine, spellKey, HardcastSpellId, ContractActionKind.Gcd, JobId.Summoner);
+        duty.StartCycle();
+
+        var sawArmed = false;
+        long armedAt = 0;
+        long deadline = 0;
+        var deadlineRefreshed = false;
+        var sawExpired = false;
+        var wasActive = false;
+        var submittedWhileMoving = false;
+        var lastSampledMs = 0L;
+
+        for (var i = 0; i < 200; i++)
+        {
+            var movingBefore = world.Player.IsMoving;
+            var attemptsBefore = routine.Snapshot.Attempts.Count;
+            StepAll(provider, world, routine, duty, movement, advanceMs: 100);
+            lastSampledMs = world.MonotonicTimeMs;
+            if (routine.Snapshot.Attempts.Count > attemptsBefore && movingBefore)
+                submittedWhileMoving = true;
+
+            if (routine.IsMovementStartLatchActive)
+            {
+                if (!sawArmed)
+                {
+                    sawArmed = true;
+                    armedAt = routine.MovementStartLatchArmedAtMs;
+                    deadline = routine.MovementStartLatchDeadlineMs;
+                    Assert.Equal(armedAt + MovementStartLatch.DefaultHoldMs, deadline);
+                }
+                else if (routine.MovementStartLatchDeadlineMs != deadline)
+                {
+                    deadlineRefreshed = true;
+                }
+            }
+            else if (wasActive && lastSampledMs >= deadline)
+            {
+                // 到期即解除；同一持续饥饿信号不得把期限顺延到 1599ms。
+                sawExpired = true;
+                Assert.Equal(1, routine.MovementStartLatchArmCount);
+            }
+
+            wasActive = routine.IsMovementStartLatchActive;
+            if (sawExpired && world.Player.PositionYalms.X >= 3.0f)
+                break;
+        }
+
+        Assert.True(sawArmed, $"Starvation should arm the one-shot 800ms movement start latch. arms={routine.MovementStartLatchArmCount} release={routine.MovementStartLatchLastRelease} x={world.Player.PositionYalms.X:F2}");
+        Assert.False(deadlineRefreshed, "Repeated sampling of the same request must not refresh the 800ms deadline.");
+        Assert.True(sawExpired, "The 800ms latch must expire at its original deadline rather than extend on the same signal.");
+        Assert.True(routine.MovementStartLatchArmCount <= 1, $"Same persistent request must not re-arm the latch (arms={routine.MovementStartLatchArmCount}).");
+        Assert.False(submittedWhileMoving, "Latch expiry must not allow a hardcast while the player is actually moving.");
+        Assert.True(world.Player.PositionYalms.X >= 3.0f, $"Caster stayed pinned at X={world.Player.PositionYalms.X:F2}");
+        Assert.NotEqual(CastCancelReason.Movement, routine.Snapshot.Verdicts.LastCastCancel?.Reason);
+    }
+
+    [Fact]
+    public void B08_StopFlushTimeoutAndCooldown_StayIndependentFromMovementStartLatch800ms()
+    {
+        var world = new SimulatedCombatWorld();
+        var movement = new MockMemApiMovement(world);
+        var nav = new MockMemApiNavigation(world) { IsAvailable = false };
+        var arbiter = new MovementArbiter(movement, nav);
+        var request = new CombatPositioningRequest(
+            IsActive: true,
+            Destination3D: new Vector3(5f, 0f, 0f),
+            ArrivalToleranceYalms: 0.3f,
+            PreferNavex: false,
+            RequireCastProtection: true,
+            Reason: "engage",
+            SuppressMacroFallback: false);
+
+        MovementArbiterDecision Step(float nowSec) => arbiter.Update(
+            Vector3.Zero,
+            MicroMovementRequest.None,
+            request,
+            MacroMovementRequest.None,
+            nowSec,
+            isCastingOutsideSlidecast: false,
+            gcdRemainingMs: 0f,
+            needStopBeforeNextCast: true,
+            stopFlushMarginMs: 60,
+            plannedNextCastMs: 2_000);
+
+        // StopFlush 先按既有 150ms 超时破锁：0/149ms 仍刹停，150ms 起解除。
+        Assert.True(Step(0f).StopFlushActive);
+        Assert.True(Step(0.149f).StopFlushActive);
+        Assert.False(Step(0.150f).StopFlushActive);
+        Assert.False(arbiter.IsStopFlushActive);
+
+        // 随后进入独立的 600ms 冷却：期间即使条件仍满足也不重新刹停。
+        Assert.False(Step(0.300f).StopFlushActive);
+        Assert.False(Step(0.749f).StopFlushActive);
+        // 冷却结束（0.150+0.600=0.750s）后重新恢复刹停；全程与 800ms 起步锁存无关、不相加。
+        Assert.True(Step(0.751f).StopFlushActive);
+    }
+
     public void Dispose()
     {
         for (var i = 0; i < _providers.Count; i++)
@@ -1015,13 +1665,14 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         ServiceProvider provider,
         SimulatedCombatWorld world,
         CombatRoutineService routine,
-        long advanceMs = 50)
+        long advanceMs = 50,
+        TimelineInterpreter? timeline = null)
     {
         if (advanceMs > 0)
             world.Advance(advanceMs);
         routine.ProcessFrame(
             provider.GetRequiredService<CombatRoutineHotkeys>(),
-            new TimelineInterpreter(),
+            timeline ?? new TimelineInterpreter(),
             provider.GetRequiredService<IBindingDispatcher>());
     }
 
@@ -1031,6 +1682,16 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         uint actionId,
         ContractActionKind kind,
         JobId job)
+        => InstallHostileRotation(service, key, actionId, kind, job, onResolve: null, returnNoDecision: false);
+
+    private static void InstallHostileRotation(
+        CombatRoutineService service,
+        ActionCatalogKey key,
+        uint actionId,
+        ContractActionKind kind,
+        JobId job,
+        Action<ICombatFrame>? onResolve,
+        bool returnNoDecision)
     {
         var sessionKey = PackageSessionKey.Create($"m1m10-{key.Value}");
         var registry = new PackageInvocationRegistry();
@@ -1039,9 +1700,14 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
             new(key, kind, actionId, ActionTargetCompatibility.Hostile, false)
         ]);
         ResolverCallback resolve = (frame, _) =>
-            frame.CurrentTarget.ObjectId is > 0
+        {
+            onResolve?.Invoke(frame);
+            if (returnNoDecision)
+                return ResolverResult.NoDecision;
+            return frame.CurrentTarget.ObjectId is > 0
                 ? (kind == ContractActionKind.Gcd ? IntentBuild.Gcd(key) : IntentBuild.Ogcd(key))
                 : ResolverResult.NoDecision;
+        };
         var lane = kind == ContractActionKind.Gcd ? ResolverLane.Gcd : ResolverLane.Ogcd;
         var frozen = AEAssist4.CombatRoutine.Contracts.Rotation.Create()
             .ActionCatalog(catalog)
@@ -1070,6 +1736,23 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var ui = DispatchProxyStub.Create<IRotationUiSession>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         ((ICombatRoutineHost)service).SetCurrentRotation(
             new LoadedRotation("m1m10", "m1m10.dll", proxy, ui, metadata.Identity, sessionKey));
+    }
+
+    private readonly record struct B03ForecastObservation(
+        long SampledAtMs,
+        string PhaseId,
+        int TransitionCount,
+        bool ForecastValid,
+        long ForecastDowntimeAtMs,
+        long? NextDowntimeInMs,
+        ulong TargetId);
+
+    private sealed class B03RecordingFrameConsumer(Action<CombatFrame> onFrame) : IPreTargetFrameConsumer, ICombatFrameConsumer
+    {
+        public bool RequiresFullFrameSampling => true;
+        public void OnPreTargetFrame(in CombatFrame frame, bool isCombatPaused, bool isCombatStopped) => onFrame(frame);
+        public void OnCombatFrame(in CombatFrame frame, bool isCombatPaused, bool isCombatStopped) => onFrame(frame);
+        public void OnFrameUnavailable() { }
     }
 
     private sealed class MutableConditionStub : ICondition

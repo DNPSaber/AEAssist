@@ -193,6 +193,27 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <summary>最近一帧向战斗调度器提交的主动离散位移预约请求（无预约时为 null）。</summary>
     public MobilityScheduleRequest? LastMobilityRequest => _actuationBridge.LastMobilityRequest;
 
+    /// <summary>最近一次位移归属观测结果（仅匹配落点且安全时允许重锚）。</summary>
+    public DisplacementAttributionOutcome LastDisplacementOutcome => _actuationBridge.LastDisplacementOutcome;
+
+    /// <summary>当前是否允许按实测位置重锚。</summary>
+    public bool LastDisplacementReanchorAllowed => _actuationBridge.LastDisplacementReanchorAllowed;
+
+    /// <summary>允许重锚时使用的实测位置 XZ。</summary>
+    public Vector2 LastDisplacementReanchorPositionXZ => _actuationBridge.LastDisplacementReanchorPositionXZ;
+
+    /// <summary>当前位移归属阶段。</summary>
+    public DisplacementAttributionPhase DisplacementPhase => _actuationBridge.DisplacementPhase;
+
+    /// <summary>是否仍跟踪在途位移预期。</summary>
+    public bool HasDisplacementExpectation => _actuationBridge.HasDisplacementExpectation;
+
+    /// <summary>最近一帧构造的活跃凝视与禁止朝向弧段切片。</summary>
+    public ReadOnlySpan<ForbiddenFacingArc> LastForbiddenArcs => _objectiveBuilder.ForbiddenArcs;
+
+    /// <summary>最近一帧有效方向约束快照（多眼/反向/薄冰/强制移动/显式锁向/格挡/全局禁向）。</summary>
+    public FacingConstraintSnapshot LastFacingGate => _objectiveBuilder.LastFacingGate;
+
     /// <summary>最近一帧求得的有效目标规约。</summary>
     public GoalSpec LastEffectiveGoal => _objectiveBuilder.LastEffectiveGoal;
 

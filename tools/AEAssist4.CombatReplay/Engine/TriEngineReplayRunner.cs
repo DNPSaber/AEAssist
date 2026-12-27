@@ -133,7 +133,7 @@ public sealed class TriEngineReplayRunner
             ? options.ModuleKey!.Trim()
             : (!string.IsNullOrWhiteSpace(tape.EncounterKey) ? tape.EncounterKey : "auto");
 
-        // 2. 加载纯 JSON data/duties/ 目录并填充真实动作几何（绝不使用 EmptyActionGeometryData）。
+        // 2. 加载纯 JSON data/packs/_official/duties/ 目录并填充真实动作几何（绝不使用 EmptyActionGeometryData）。
         var dutiesDir = ReplayActionGeometryFactory.ResolveDutiesDirectory(options.DutiesDirectory);
         var tempConfigDir = Path.Combine(Path.GetTempPath(), "ae-combat-replay-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfigDir);
@@ -271,7 +271,7 @@ public sealed class TriEngineReplayRunner
                 overrides.AddSingleton<AEAssist4.Mechanics.IComputeClock>(clock);
                 overrides.AddSingleton<IMemApiCombatEventCapture>(eventCapture);
                 overrides.AddSingleton<ICombatHotkeyInput>(new TriReplayHotkeyInput());
-                // 隔离 Roslyn 副本脚本编译缓存至临时目录，避免污染只读 data/duties/scripts/.cache。
+                // 隔离 Roslyn 副本脚本编译缓存至临时目录，避免污染只读 data/packs/_official/duties/scripts/.cache。
                 overrides.Replace(ServiceDescriptor.Singleton<EncounterHost>(sp => new EncounterHost(
                     sp.GetRequiredService<Configuration>(),
                     sp.GetRequiredService<PartyPositionResolver>(),
@@ -1915,9 +1915,13 @@ public sealed class TriEngineReplayRunner
             var cursor = new DirectoryInfo(start);
             for (var depth = 0; depth < 8 && cursor is not null; depth++, cursor = cursor.Parent)
             {
-                var acrBaseline = Path.Combine(cursor.FullName, "acr", "config", "timelines", "_baseline", "encounters");
-                if (visitedRoots.Add(acrBaseline) && TryFindEncounterFileByTerritory(acrBaseline, territoryId, out var matched))
+                var packEncounters = Path.Combine(cursor.FullName, "Packs", "_official", "timeline", "encounters");
+                if (visitedRoots.Add(packEncounters) && TryFindEncounterFileByTerritory(packEncounters, territoryId, out var matched))
                     return matched;
+
+                var repoEncounters = Path.Combine(cursor.FullName, "data", "packs", "_official", "timeline", "encounters");
+                if (visitedRoots.Add(repoEncounters) && TryFindEncounterFileByTerritory(repoEncounters, territoryId, out var repoMatched))
+                    return repoMatched;
 
                 var outputDir = Path.Combine(cursor.FullName, "Output");
                 if (Directory.Exists(outputDir))
@@ -1926,7 +1930,7 @@ public sealed class TriEngineReplayRunner
                     {
                         foreach (var cfgDir in Directory.EnumerateDirectories(outputDir))
                         {
-                            var stagedBaseline = Path.Combine(cfgDir, "Timelines", "_baseline", "encounters");
+                            var stagedBaseline = Path.Combine(cfgDir, "Packs", "_official", "timeline", "encounters");
                             if (visitedRoots.Add(stagedBaseline) && TryFindEncounterFileByTerritory(stagedBaseline, territoryId, out var stagedMatched))
                                 return stagedMatched;
                         }
@@ -2041,8 +2045,11 @@ public sealed class TriEngineReplayRunner
                 File.WriteAllText(Path.Combine(jobDir, "replay.job.json"), jobText);
             }
 
+            // 官方候选仅来自内容包 Packs/_official/timeline；自定义 encounter/job 文本的临时 staging 不再作为候选来源。
+            var officialDuties = ReplayActionGeometryFactory.ResolveDutiesDirectory();
+            var officialPack = string.IsNullOrWhiteSpace(officialDuties) ? null : Path.GetDirectoryName(officialDuties);
             var candidates = timelineLoader.FindCandidatesInTimelinesRoots(
-                timelinesRoot,
+                officialPack ?? timelinesRoot,
                 bundledTimelinesRoot: null,
                 territoryId,
                 safeAcrId);

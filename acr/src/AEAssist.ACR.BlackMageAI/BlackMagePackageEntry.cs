@@ -21,6 +21,10 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
     public const string FactAstralSoul = "blm.astral_soul";
     public const string FactInFire = "blm.in_fire";
     public const string FactCastRemainingMs = "blm.cast_remaining_ms";
+    public const string FactDoubleLeyLinesStrategy = "blm.experiment.double_ley_lines_strategy";
+    public const string FactDoubleLeyLinesTriggers = "blm.experiment.double_ley_lines_triggers";
+    public const string FactDoubleLeyLinesHastedGcds = "blm.experiment.double_ley_lines_hasted_gcds";
+    public const string FactDoubleLeyLinesSavedMs = "blm.experiment.double_ley_lines_saved_ms";
 
     private ICombatRoutineHostAbilities? _host;
 
@@ -114,6 +118,22 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
                 new RotationFactDeclaration(FactCastRemainingMs, RotationFactKind.Int64)
                 {
                     Summary = "Remaining hardcast duration in milliseconds (0 when not casting).",
+                },
+                new RotationFactDeclaration(FactDoubleLeyLinesStrategy, RotationFactKind.Text)
+                {
+                    Summary = "Enabled B15b double-anchor Ley Lines strategy name (off when disabled).",
+                },
+                new RotationFactDeclaration(FactDoubleLeyLinesTriggers, RotationFactKind.Int64)
+                {
+                    Summary = "Second-anchor Ley Lines placements actually triggered by the experiment.",
+                },
+                new RotationFactDeclaration(FactDoubleLeyLinesHastedGcds, RotationFactKind.Int64)
+                {
+                    Summary = "Estimated hasted GCDs in the last proven second anchor interval.",
+                },
+                new RotationFactDeclaration(FactDoubleLeyLinesSavedMs, RotationFactKind.Int64)
+                {
+                    Summary = "Estimated time saved by haste in the last proven second anchor interval.",
                 })
             .OnEnter(_ =>
             {
@@ -141,6 +161,12 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
                 debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "blm-idle-ogcd", in result);
                 return result;
             })
+            // v3 受限窗口接管：候选与纯前瞻只覆盖受限移动/读条窗口（移动、窄读条上限、停手迫近）；
+            // 非受限帧不产出候选/空预告，继续由既有 blackmage-gcd 与旧路径处理；此键旧 handler 在
+            // v1/v2/Plan/脱战等非候选路径保持 NoDecision，不改变原优先链。
+            .Resolver(ResolverLane.Gcd, BlackMagePolicy.WindowGcdResolverName, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, BlackMagePolicy.WindowGcdResolverName, policy.BuildWindowGcdCandidates, policy.OnWindowGcdCandidateAccepted)
+            .WithOutlook(policy.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "blackmage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);
@@ -207,5 +233,13 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
         lifecycle.TrySetFact(FactAstralSoul, SettingValue.FromInt64(gauge.AstralSoulStacks));
         lifecycle.TrySetFact(FactInFire, SettingValue.FromBool(gauge.InAstralFire));
         lifecycle.TrySetFact(FactCastRemainingMs, SettingValue.FromInt64(castRemainingMs));
+        var experimentOn = BlackMagePolicy.ReadBoolSetting(lifecycle, BlackMageSettings.ExperimentDoubleLeyLines, false);
+        var experiments = policy.Experiments;
+        lifecycle.TrySetFact(
+            FactDoubleLeyLinesStrategy,
+            SettingValue.FromText(experimentOn ? BlackMageExperimentState.StrategyDoubleLeyLines : BlackMageExperimentState.StrategyOff));
+        lifecycle.TrySetFact(FactDoubleLeyLinesTriggers, SettingValue.FromInt64(experiments.DoubleLeyLinesTriggers));
+        lifecycle.TrySetFact(FactDoubleLeyLinesHastedGcds, SettingValue.FromInt64(experiments.LastUsefulHastedGcds));
+        lifecycle.TrySetFact(FactDoubleLeyLinesSavedMs, SettingValue.FromInt64(experiments.LastEstimatedSavedMs));
     }
 }

@@ -852,7 +852,7 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
         string? dutiesDir = null;
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "scripts", "top", "TopEncounterScript.cs")))
             {
                 dutiesDir = candidate;

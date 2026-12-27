@@ -45,7 +45,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
     {
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_duty_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
-        var scriptPath = Path.Combine(FindRepoRoot(), "data", "duties", "scripts", relativeDir, fileName);
+        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", relativeDir, fileName);
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"Script compile failed ({fileName}): {loaded.ErrorSummary}");

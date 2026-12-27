@@ -458,7 +458,8 @@ internal static class BlackMageOgcdRules
         if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
             return SelfOgcd(Swiftcast, allowIdle: false);
 
-        if (!IsLiveMechanicsConservative(in ctx) && CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
+        if (!ctx.TrackerSnapshot.TurretLease.ReserveConservative
+            && CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
             return SelfOgcd(Triplecast, allowIdle: false);
 
         return ResolverResult.NoDecision;
@@ -593,7 +594,7 @@ internal static class BlackMageOgcdRules
             || ctx.ShouldWaitForManafont
             || ManafontLikelyAfterDespair(in ctx)
             || !ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            || IsLiveMechanicsConservative(in ctx)
+            || ctx.TrackerSnapshot.TurretLease.ReserveConservative
             || !CanSpendGreedyTriple(in ctx)
             || !IsTriplecastReady(in ctx)
             || BlackMageMicroRollout.IsEndgameSearchActive(ctx.MiniState))
@@ -849,6 +850,18 @@ internal static class BlackMageOgcdRules
                 || spareChargeForNextBurst;
         }
 
+        // B15b 实验（默认关闭）：仅在 30s 窗口内两处锚点的有效区间、实际位移/落点与按段收益均可证实时，
+        // 允许第二层充能在第二锚点延迟开启；任一证据缺失保持原 llOpen（回退原规则）。
+        if (!llOpen
+            && ctx.AutoLeyLinesEnabled
+            && !ctx.IsDungeonTrash
+            && ctx.ExperimentDoubleLeyLinesEnabled
+            && ctx.Policy.Experiments.TryProveSecondAnchor(in ctx, out var doubleProof))
+        {
+            llOpen = true;
+            ctx.Policy.Experiments.NoteDoubleLeyLinesTrigger(in ctx, in doubleProof);
+        }
+
         return llOpen ? SelfOgcd(LeyLines) : ResolverResult.NoDecision;
     }
 
@@ -947,7 +960,7 @@ internal static class BlackMageOgcdRules
             var hasSpareCharge = (tripleAction?.CurrentCharges ?? 0) >= 2;
             var willCap = tripleWillCap;
             var blockGreedyTriple = !CanSpendGreedyTriple(in ctx);
-            var liveMechConservative = IsLiveMechanicsConservative(in ctx);
+            var liveMechConservative = ctx.TrackerSnapshot.TurretLease.ReserveConservative;
 
             // 灵极冰 I 下发为 3.5s 冰三且即刻冷却时，交三连咏唱加速冰三 + 冰四（实战保守机动期或 CVaR 预留缺口期暂缓非防溢出加速）。
             var ui1BlizzardSpeedup = !blockGreedyTriple
@@ -1148,45 +1161,27 @@ internal static class BlackMageOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static bool IsLiveMechanicsConservative(in BlackMageContext ctx)
-    {
-        var lease = ctx.TrackerSnapshot.TurretLease;
-        return ctx.Frame.WorldHints.CasterMobility.IsAvailable
-            && lease.TurretMode == BlmTurretMode.Conservative
-            && !lease.PlanAllDowntime
-            && ctx.Target.IsDummy != true
-            && !ctx.OgcdDowntimeImminent
-            && ctx.FightRemainingMs > 20_000;
-    }
-
     private static bool CanSpendGreedySwift(in BlackMageContext ctx)
     {
-        if (ctx.OgcdDowntimeImminent || ctx.FightRemainingMs <= 12_000)
+        var lease = ctx.TrackerSnapshot.TurretLease;
+        // 终战收尾/停手迫近只放宽自动储备；显式脚本/人工保留下限（ReserveMinInstants）仍须遵守。
+        if (lease.ReserveMinInstants <= 0 && (ctx.OgcdDowntimeImminent || ctx.FightRemainingMs <= 12_000))
             return true;
 
-        var lease = ctx.TrackerSnapshot.TurretLease;
-        if (lease.ReserveBlocksGreedySwift)
-            return false;
-
-        return !(ctx.Frame.WorldHints.CasterMobility.IsAvailable
-            && lease.TurretMode == BlmTurretMode.Conservative
-            && !lease.PlanAllDowntime
-            && ctx.Target.IsDummy != true);
+        return !lease.ReserveBlocksGreedySwift;
     }
 
     private static bool CanSpendGreedyTriple(in BlackMageContext ctx)
     {
-        if (ctx.OgcdDowntimeImminent || ctx.FightRemainingMs <= 20_000)
-            return true;
-
         var lease = ctx.TrackerSnapshot.TurretLease;
-        var liveMechConservative = ctx.Frame.WorldHints.CasterMobility.IsAvailable
-            && lease.TurretMode == BlmTurretMode.Conservative
-            && !lease.PlanAllDowntime
-            && ctx.Target.IsDummy != true;
-        if (!lease.ReserveBlocksGreedyTriple && !liveMechConservative)
+        // 终战收尾/停手迫近只放宽自动储备；显式脚本/人工保留下限（ReserveMinInstants）仍须遵守。
+        if (lease.ReserveMinInstants <= 0 && (ctx.OgcdDowntimeImminent || ctx.FightRemainingMs <= 20_000))
             return true;
 
+        if (!lease.ReserveBlocksGreedyTriple)
+            return true;
+
+        // 保留三连防溢出逃生阀：即使保守/预留缺口，即将溢出时仍可放出；三连本身不会减少可用瞬发总数，不突破显式下限。
         var capGuardMs = Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds));
         return WillCap(ctx.Frame, Triplecast, capGuardMs);
     }
@@ -1524,7 +1519,7 @@ internal static class BlackMageOgcdRules
 
         var hasReadyInstant = HasReadyInstantForMovement(in ctx);
         EvaluateStationaryNextGcd(in ctx, hasReadyInstant, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime, out _, out var nextGcdKey);
-        if (IsLiveMechanicsConservative(in ctx)
+        if (ctx.TrackerSnapshot.TurretLease.ReserveConservative
             && !nextGcdBlockedByMaxCastTime
             && nextGcdKey != FireIV.Key
             && nextGcdKey != FlareStar.Key

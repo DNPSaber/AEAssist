@@ -1,0 +1,22 @@
+// B04 旧包夹具的共享观测探针：经 AppDomain 数据（进程级、跨 ALC 共享）向测试追加回调轨迹与程序集弱引用。
+// 只使用 BCL 类型（List<string>/List<WeakReference>），不引用测试程序集，保证夹具只依赖旧 Contracts。
+using System;
+using System.Collections.Generic;
+
+internal static class Probe
+{
+    public const string TraceKey = "AEASSIST.B04.TRACE";
+    public const string WeakKey = "AEASSIST.B04.WEAK";
+
+    public static void Trace(string line)
+    {
+        if (AppDomain.CurrentDomain.GetData(TraceKey) is List<string> lines)
+            lines.Add(line);
+    }
+
+    public static void RegisterSelf()
+    {
+        if (AppDomain.CurrentDomain.GetData(WeakKey) is List<WeakReference> weak)
+            weak.Add(new WeakReference(typeof(Probe).Assembly));
+    }
+}

@@ -107,4 +107,23 @@ public sealed class IntegrationsModuleTests
             BmrPositionalNoticeState.Ready,
             IntegrationsModule.EvaluatePositionalNotice(true, true, false, in readyUnknownPause));
     }
+
+    [Fact]
+    public void ConfigPositionalBridgeSkipsNoPresetRequirementWhileKeepingAiWarnings()
+    {
+        var aiOff = Snapshot(aiEnabled: false, aiMovementPaused: false, activePresetName: null) with { UsesConfigPositionalBridge = true };
+        Assert.Equal(
+            BmrPositionalNoticeState.AiOff,
+            IntegrationsModule.EvaluatePositionalNotice(true, true, false, in aiOff));
+
+        var paused = Snapshot(aiEnabled: true, aiMovementPaused: true, activePresetName: null) with { UsesConfigPositionalBridge = true };
+        Assert.Equal(
+            BmrPositionalNoticeState.MovementPaused,
+            IntegrationsModule.EvaluatePositionalNotice(true, true, false, in paused));
+
+        var ready = Snapshot(aiEnabled: true, aiMovementPaused: false, activePresetName: null) with { UsesConfigPositionalBridge = true };
+        Assert.Equal(
+            BmrPositionalNoticeState.Ready,
+            IntegrationsModule.EvaluatePositionalNotice(true, true, false, in ready));
+    }
 }

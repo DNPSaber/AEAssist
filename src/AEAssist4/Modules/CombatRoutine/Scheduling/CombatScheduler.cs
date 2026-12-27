@@ -4,6 +4,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Log;
 using AEAssist4.Jobs;
+using System.Runtime.CompilerServices;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 using ContractExecutionResult = AEAssist4.CombatRoutine.Contracts.ActionExecutionResult;
 // 逐类型别名而非整个命名空间 using：后者会把 MemApi 的 ActionKind 引进来，与契约侧同名枚举冲突。
@@ -60,7 +61,8 @@ public sealed class CombatScheduler
     private uint _inFlightMobilityActionId;
     private long _inFlightMobilityLockUntilMs = long.MinValue;
     private long _epoch = 1;
-    private long _executingFrame = long.MinValue;
+    // 本次执行所属的 Update 序号（由唯一框架派发入口分配）：同毫秒的两次 Update 也互不共享提交配额。
+    private long _executingUpdateSeq = long.MinValue;
     // 最后一次已知的帧时间戳（供帧外暂停/停止/卸载/换 scope 使用）；首帧前为 0。
     private long _lastFrameMs;
     private uint _lastGcdActionId;
@@ -87,6 +89,14 @@ public sealed class CombatScheduler
     private long _pendingQueuedCastTotalMs;
     private long _pendingQueuedCastStartsAtMs;
     private long _pendingQueuedCastExpiresAtMs = long.MinValue;
+    // v3 纯前瞻只读“下一发读条”预告：调度器持有发布/撤销权；它不是受理承诺、不建立冻结、不证明停稳。
+    private readonly IOutlookCastPreviewChannel? _outlookPreview;
+    private bool _outlookInvokedThisFrame;
+    private bool _outlookPreviewPublished;
+    private ulong _outlookPreviewTargetId;
+    private long _outlookPreviewPhaseToken;
+    private long _outlookPreviewEpoch;
+    private long _outlookPreviewExpiresAtMs = long.MinValue;
     private long _lastAnyMobilitySubmittedAtMs = long.MinValue;
     private long _lastChannelActionSubmittedAtMs = long.MinValue;
     // 结算上下文：逐帧更新后由 OnAttemptTransition 读取；detach 场景下 _settleFrame 为 null。
@@ -107,16 +117,19 @@ public sealed class CombatScheduler
     private bool _stopFlushAwaitingArbiterStop;
 
 
-    public CombatScheduler(bool diagnosticsEnabled = true) : this(diagnosticsEnabled, null) { }
+    public CombatScheduler(bool diagnosticsEnabled = true, IOutlookCastPreviewChannel? outlookPreview = null)
+        : this(diagnosticsEnabled, null, outlookPreview: outlookPreview) { }
 
     internal CombatScheduler(
         bool diagnosticsEnabled,
         IMemApiAction? actions,
         Action<ulong, long>? onLineOfSightBlocked = null,
         bool serverActionEffectAvailable = true,
-        Func<bool>? isServerActionEffectAvailable = null)
+        Func<bool>? isServerActionEffectAvailable = null,
+        IOutlookCastPreviewChannel? outlookPreview = null)
     {
         _actions = actions;
+        _outlookPreview = outlookPreview;
         _callbackFrame = new(actions, onLineOfSightBlocked, _rangeChecks);
         _diagnostics = new(diagnosticsEnabled);
         _plan = new(_diagnostics);
@@ -139,8 +152,9 @@ public sealed class CombatScheduler
         Action<CommittedActionNotice>? onActionCommitted = null,
         IncomingDamageForecastTracker? damageForecast = null,
         Func<string?, string, bool>? timelineMitigationCoverage = null,
-        Action<uint, long>? onMechanicActionSubmitted = null)
-        : this(diagnosticsEnabled, actions, onLineOfSightBlocked, isServerActionEffectAvailable: isServerActionEffectAvailable)
+        Action<uint, long>? onMechanicActionSubmitted = null,
+        IOutlookCastPreviewChannel? outlookPreview = null)
+        : this(diagnosticsEnabled, actions, onLineOfSightBlocked, isServerActionEffectAvailable: isServerActionEffectAvailable, outlookPreview: outlookPreview)
     {
         _settings = settings;
         _timelineEvents = timelineEvents;
@@ -207,6 +221,9 @@ public sealed class CombatScheduler
         return remainingCastMs > 0L;
     }
 
+    /// <summary>当前是否存在已受理且记账、等待起条的排队硬读条（冻结只在请求受理后建立）。</summary>
+    public bool IsPendingQueuedCastActive => TryGetPendingQueuedHardcast(_lastFrameMs, out _, out _);
+
     /// <summary>查询调度器近期是否提交过任意主动位移技（含 ACR 发起的以太步/魔纹步，用于滑行期间抑制非生存疾跑）。</summary>
     internal bool HasRecentMobilitySubmission(long nowMs, long windowMs = 900L) =>
         _lastAnyMobilitySubmittedAtMs != long.MinValue
@@ -265,6 +282,7 @@ public sealed class CombatScheduler
     public void UnloadPublication()
     {
         _manualActions.Reset();
+        RevokeOutlookPreview("Unload");
         // 先使所有未确认 attempt 终止，再删除全部旧包 callback 可达的调度状态。
         BeginDetachedSettlement();
         _attempts.CancelSubmitted(_onAttemptTransition, _settleAtMs);
@@ -543,6 +561,8 @@ public sealed class CombatScheduler
         {
             _manualActions.Reset();
             _pausedAt ??= nowMs;
+            RevokeOutlookPreview("Paused");
+            ClearPendingQueuedCast();
         }
         else if (_pausedAt is { } started)
         {
@@ -556,6 +576,7 @@ public sealed class CombatScheduler
     {
         if (_stopped) return;
         _stopped = true;
+        RevokeOutlookPreview("Stopped");
         _observedInCombat = false;
         _lastGcdActionId = 0;
         _lastGcdCycle = -1;
@@ -605,6 +626,7 @@ public sealed class CombatScheduler
     {
         if (_stopped) return;
         _stopped = true;
+        RevokeOutlookPreview("Stopped");
         _observedInCombat = false;
         _lastGcdActionId = 0;
         _lastGcdCycle = -1;
@@ -636,6 +658,7 @@ public sealed class CombatScheduler
     {
         if (!_stopped) return;
         _stopped = false;
+        RevokeOutlookPreview("Restart");
         _pausedAt = null;
         _observedInCombat = false;
         ClearPendingAnimationLock();
@@ -827,6 +850,9 @@ public sealed class CombatScheduler
     //      窗口未开放是正常等待（静默跳过）；提交失败按错误码终止本帧，不 fallback。
     public ContractExecutionResult ExecuteFrame(in CombatFrame inputFrame, ExecutionHostState hostState, IActionExecutionHost host, IRotationCallbackHost? rotation, bool enabled, bool paused)
     {
+        // 直接调用（无外层派发作用域）时自成一次 Update；处于 P5/P10/P11 管线时复用同一次派发的作用域。
+        using var updateLease = FrameworkUpdateScope.Enter();
+        var updateScope = updateLease.Scope!;
         var burstDisabled = inputFrame.BurstDisabled || _settings?.BurstEnabled == false;
         var aoeDisabled = inputFrame.AoeDisabled || _settings?.AoeEnabled == false;
         var dungeonSaveBurstDisabled = inputFrame.DungeonSaveBurstDisabled || _settings?.DungeonSaveBurst == false;
@@ -857,8 +883,9 @@ public sealed class CombatScheduler
             _lastGcdCycle = hostState.GcdCycle;
         }
         LastResult = default;
-        _executingFrame = frame.Header.SampledAtMs;
+        _executingUpdateSeq = updateScope.Sequence;
         _submittedThisFrame = false;
+        _outlookInvokedThisFrame = false;
         _diagnostics.NoteFrameStart();
         ObserveScope(in frame);
         _resolvers.GcdRejections.ObserveFrame(in frame, hostState.GcdRemainingMs > 0);
@@ -909,12 +936,31 @@ public sealed class CombatScheduler
         if (_diagnostics.Enabled)
             _diagnostics.EmitPlanTransition(_plan.ActivePlan, packageFrame.Header.SampledAtMs);
         if (!enabled || paused || _stopped)
+        {
+            // 暂停/停止/禁用不消费预告：撤销旧预告，排队冻结同样不跨暂停/停止保留。
+            RevokeOutlookPreview(!enabled ? "Disabled" : paused ? "Paused" : "Stopped");
+            ClearPendingQueuedCast();
             return LastResult;
+        }
 
         var stopFlushHoldCasts = IsStopFlushDeferringCast(in frame, in effectiveHostState);
         float? slackToDeadlineSec = hostState.MaxCastTimeMs is { } maxMs && maxMs >= 0L ? maxMs / 1000f : null;
-        var castGate = new CastSubmissionGate(hostState.HoldCasts || stopFlushHoldCasts, hostState.MaxCastTimeMs, _diagnostics, hostState.NowMs, hostState.ForceCancelCast, slackToDeadlineSec);
+        var measuredMoving = IsPlayerMeasuredMoving(in frame);
+        var castGate = new CastSubmissionGate(
+            hostState.HoldCasts || stopFlushHoldCasts,
+            hostState.MaxCastTimeMs,
+            _diagnostics,
+            hostState.NowMs,
+            hostState.ForceCancelCast,
+            slackToDeadlineSec,
+            hostState.MaxStationaryMs,
+            hostState.StartDelayMs,
+            hostState.ExternalMaxCastTimeMs,
+            measuredMoving);
         var decision = SelectIntent(in frame, in packageFrame, effectiveHostState, host, rotation, castGate);
+        if (!_outlookInvokedThisFrame)
+            // 本帧未到达普通 Resolver 决策点（上限抢占/Plan/手操/脱战/Pull 等）：撤销旧纯预告，不消费陈旧计划。
+            RevokeOutlookPreview("NotDecisionPoint");
         if (decision.StopFrame || decision.Intent is not { } intent)
         {
             if (_diagnostics.Enabled)
@@ -940,7 +986,8 @@ public sealed class CombatScheduler
         IncomingMitigation? Mitigation = null,
         FrozenSubmission? FrozenAction = null,
         bool MitigationPreparation = false,
-        bool ClipGcd = false);
+        bool ClipGcd = false,
+        ResolverCandidateSelection? Candidate = null);
 
     // 本帧意图的决策来源：决定提交后的反馈路径。
     private enum DecisionSource : byte
@@ -1109,18 +1156,30 @@ public sealed class CombatScheduler
                 ? afterRotationWithoutAcr : default;
         if (outOfCombat && _plan.State == PlanState.Active)
             return default;
-        var (intent, stopFrame) = _resolvers.Resolve(
+        var prePullOnly = !playable && countdownRunning;
+        var candidatePathAllowed = !outOfCombat && !prePullOnly && _plan.State != PlanState.Active;
+        if (candidatePathAllowed)
+            ObserveOutlook(in frame, in packageFrame, rotation);
+        var resolution = _resolvers.Resolve(
             rotation,
             _callbackFrame,
             _epoch,
             LastWindow,
+            in packageFrame,
+            in hostState,
+            host,
+            allowCandidatePath: candidatePathAllowed,
             outOfCombat: outOfCombat,
             allowProactiveAttack: _settings?.ProactiveAttackEnabled == true,
-            prePullOnly: !playable && countdownRunning,
+            prePullOnly: prePullOnly,
             castGate: castGate);
-        if (stopFrame)
+        if (resolution.StopFrame)
+        {
+            if (resolution.EngageEvidence is { IsValid: true } engageEvidence)
+                PublishCandidateEngageNeed(in packageFrame, host, engageEvidence);
             return new(null, DecisionSource.None, null, true);
-        if (intent is { } resolvedIntent)
+        }
+        if (resolution.Intent is { } resolvedIntent)
         {
             if (deferredPlanIntent is { } deferredPlan && resolvedIntent.Lane != ActionLane.Gcd)
                 return new(deferredPlan, DecisionSource.Plan, null, false);
@@ -1133,7 +1192,8 @@ public sealed class CombatScheduler
                 && resolvedIntent.Lane == ActionLane.Ogcd
                 && TryPlannerDirectedTrueNorthBeforeOgcd(in packageFrame, in hostState, rotation, in resolvedIntent, out var plannerTrueNorth))
                 return plannerTrueNorth;
-            return new(resolvedIntent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false);
+            return new(resolvedIntent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false,
+                Candidate: resolution.Candidate);
         }
         // resolver 链没给出动作：把刚才给 GCD 让位的那一步交出去。这一帧它只是排在 GCD 后面，没有被丢掉。
         if (deferredPlanIntent is { } deferred)
@@ -1149,6 +1209,276 @@ public sealed class CombatScheduler
             return afterRotation;
 
         return default;
+    }
+
+    // v3 纯前瞻：只在普通战斗决策点、进入候选 build/旧 Resolve 之前调用一次 InvokeOutlook。
+    // 只读纯计划；不产生动作、不写职业状态、不占配额、不影响候选构建与正式选择；异常/拒绝/非法整份隔离并撤销旧预告。
+    private void ObserveOutlook(in CombatFrame frame, in CombatFrame packageFrame, IRotationCallbackHost rotation)
+    {
+        _outlookInvokedThisFrame = true;
+        var nowMs = frame.Header.SampledAtMs;
+        var targetId = frame.CurrentTarget.ObjectId ?? 0UL;
+        var phaseToken = ComputeOutlookPhaseToken(in frame);
+
+        // 旧预告只在同一代/同一目标/同一阶段且未过期时可续用；否则先撤销再决定本次是否发布。
+        if (_outlookPreviewPublished
+            && (targetId == 0UL
+                || targetId != _outlookPreviewTargetId
+                || phaseToken != _outlookPreviewPhaseToken
+                || _epoch != _outlookPreviewEpoch
+                || nowMs > _outlookPreviewExpiresAtMs))
+        {
+            var reason = targetId == 0UL || targetId != _outlookPreviewTargetId
+                ? "TargetChanged"
+                : phaseToken != _outlookPreviewPhaseToken
+                    ? "PhaseChanged"
+                    : _epoch != _outlookPreviewEpoch ? "GenerationChanged" : "Expired";
+            RevokeOutlookPreview(reason);
+        }
+
+        bool supportsOutlook;
+        try
+        {
+            supportsOutlook = rotation.SupportsOutlook;
+        }
+        catch (Exception exception)
+        {
+            _diagnostics.RecordOutlook($"Faulted:{exception.GetType().Name}");
+            RevokeOutlookPreview("Faulted");
+            return;
+        }
+        if (!supportsOutlook)
+        {
+            // v1/v2/未声明 WithOutlook：保持 Unsupported，零行为变化（无诊断、无预告）。
+            RevokeOutlookPreview("Unsupported");
+            return;
+        }
+        if (_manualActions.HasPending)
+        {
+            // 手动锁/手操热栏请求待选：不调用前瞻，撤销旧预告，让手操优先。
+            RevokeOutlookPreview("ManualLock");
+            return;
+        }
+
+        OutlookInvocationResult result;
+        try
+        {
+            result = rotation.InvokeOutlook(_callbackFrame, _epoch);
+        }
+        catch (Exception exception)
+        {
+            // 自定义宿主或代理边界外的异常一律隔离：不中断候选/旧 Resolve，不当作安全证明。
+            _diagnostics.RecordOutlook($"Faulted:{exception.GetType().Name}");
+            RevokeOutlookPreview("Faulted");
+            return;
+        }
+
+        switch (result.Outcome)
+        {
+            case OutlookInvocationOutcome.Plan:
+                var plan = result.Plan;
+                if (TryBuildOutlookPreview(in packageFrame, in plan, nowMs, out var preview, out var invalidReason))
+                {
+                    PublishOutlookPreview(in preview, phaseToken, nowMs);
+                    break;
+                }
+                _diagnostics.RecordOutlookNoPreview(invalidReason);
+                RevokeOutlookPreview("NoPreview");
+                break;
+            case OutlookInvocationOutcome.NoPlan:
+                _diagnostics.RecordOutlook("NoPlan");
+                RevokeOutlookPreview("NoPlan");
+                break;
+            case OutlookInvocationOutcome.Invalid:
+                _diagnostics.RecordOutlook("Invalid");
+                RevokeOutlookPreview("Invalid");
+                break;
+            case OutlookInvocationOutcome.Rejected:
+                _diagnostics.RecordOutlook("Rejected");
+                RevokeOutlookPreview("Rejected");
+                break;
+            case OutlookInvocationOutcome.Faulted:
+                _diagnostics.RecordOutlook("Faulted");
+                RevokeOutlookPreview("Faulted");
+                break;
+            default:
+                RevokeOutlookPreview("Unsupported");
+                break;
+        }
+    }
+
+    // 仅当首步为可证明的“下一发硬读条”时才形成只读预告：CastTimeMs>0、起手在视界内、目标/动作/资源与当帧匹配。
+    private static bool TryBuildOutlookPreview(
+        in CombatFrame frame,
+        in OutlookPlan plan,
+        long nowMs,
+        out OutlookCastPreview preview,
+        out string invalidReason)
+    {
+        preview = default;
+        invalidReason = string.Empty;
+        if (plan.HorizonMs is <= 0 or > OutlookPlan.MaxHorizonMs)
+        {
+            invalidReason = "Horizon";
+            return false;
+        }
+        if (!plan.Gcd.TryGetStep(0, out var step))
+        {
+            invalidReason = "NoStep";
+            return false;
+        }
+        if (step.CastTimeMs <= 0)
+        {
+            invalidReason = "Instant";
+            return false;
+        }
+        if (step.StartOffsetMs < 0 || step.StartOffsetMs > plan.HorizonMs)
+        {
+            invalidReason = "StartOffset";
+            return false;
+        }
+        var targetId = frame.CurrentTarget.ObjectId ?? 0UL;
+        if (targetId == 0UL)
+        {
+            invalidReason = "NoTarget";
+            return false;
+        }
+        var targetMatches = step.Target.Kind switch
+        {
+            ActionTargetKind.CurrentTarget => true,
+            ActionTargetKind.ObjectId => step.Target.Value == targetId,
+            _ => false
+        };
+        if (!targetMatches)
+        {
+            invalidReason = "Target";
+            return false;
+        }
+        if (!TryValidateOutlookAction(in frame, step.ActionKey, out var actionReason))
+        {
+            invalidReason = actionReason;
+            return false;
+        }
+
+        preview = new OutlookCastPreview
+        {
+            SampledAtMs = nowMs,
+            ExpiresAtMs = nowMs + plan.HorizonMs,
+            TargetObjectId = targetId,
+            ActionKey = step.ActionKey,
+            CastTimeMs = step.CastTimeMs,
+            StartOffsetMs = step.StartOffsetMs,
+            PositionLockMs = Math.Max(0, step.PositionLockMs),
+            HorizonMs = plan.HorizonMs,
+            StopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs,
+        };
+        return true;
+    }
+
+    // 只凭当帧已采样动作事实证明“下一发读条的资源/解锁匹配”：不要求 IsUsable/IsOffCooldown（滚动 GCD 期间可为 false）。
+    private static bool TryValidateOutlookAction(in CombatFrame frame, ActionCatalogKey key, out string reason)
+    {
+        reason = "ActionMissing";
+        var states = frame.ActionStates.Span;
+        for (var index = 0; index < states.Length; index++)
+        {
+            var state = states[index];
+            if (!string.Equals(state.ActionKey.Value, key.Value, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (state.Availability != Availability.Available)
+            {
+                reason = "ActionUnavailable";
+                return false;
+            }
+            if (state.IsUnlocked == false)
+            {
+                reason = "ActionLocked";
+                return false;
+            }
+            if (state.IsResourceSufficient == false)
+            {
+                reason = "Resource";
+                return false;
+            }
+            if (state.ResolvedId is not > 0u && state.CanonicalId == 0u)
+            {
+                reason = "ActionUnresolved";
+                return false;
+            }
+            if (state.CastTimeMs is { } knownCast && knownCast <= 0)
+            {
+                reason = "ActionInstant";
+                return false;
+            }
+            reason = string.Empty;
+            return true;
+        }
+        return false;
+    }
+
+    private void PublishOutlookPreview(in OutlookCastPreview preview, long phaseToken, long nowMs)
+    {
+        _outlookPreviewPublished = true;
+        _outlookPreviewTargetId = preview.TargetObjectId;
+        _outlookPreviewPhaseToken = phaseToken;
+        _outlookPreviewEpoch = _epoch;
+        _outlookPreviewExpiresAtMs = preview.ExpiresAtMs;
+        _outlookPreview?.Publish(in preview, nowMs);
+        _diagnostics.RecordOutlookPreview(in preview);
+    }
+
+    private void RevokeOutlookPreview(string reason)
+    {
+        if (!_outlookPreviewPublished)
+            return;
+        _outlookPreviewPublished = false;
+        _outlookPreviewTargetId = 0UL;
+        _outlookPreviewPhaseToken = 0;
+        _outlookPreviewEpoch = 0;
+        _outlookPreviewExpiresAtMs = long.MinValue;
+        _outlookPreview?.Clear();
+        _diagnostics.RecordOutlookRevoked(reason);
+    }
+
+    // 阶段/会话身份：时间轴阶段（阶段 ID + 切换次数 + 轴实例）、运行时与区域；变化即撤销旧预告（同 ID 重入也换代）。
+    private long ComputeOutlookPhaseToken(in CombatFrame frame)
+    {
+        var hash = new HashCode();
+        hash.Add(frame.Header.RuntimeSessionId);
+        hash.Add(frame.Header.TerritoryId);
+        if (_timelineContext is not null)
+        {
+            try
+            {
+                var (schedule, phaseState) = _timelineContext();
+                hash.Add(schedule is null ? 0 : RuntimeHelpers.GetHashCode(schedule));
+                hash.Add(phaseState.PhaseId, StringComparer.Ordinal);
+                hash.Add(phaseState.TransitionCount);
+            }
+            catch
+            {
+                // 时间轴上下文不可用：仅按运行时/区域判定阶段身份，未知不伪造阶段匹配。
+            }
+        }
+        return hash.ToHashCode();
+    }
+
+    // 整批候选被环境预检耗尽且首选是唯一超距证据时，在批次结束后一次性发布只读接敌需求。
+    // 只走宿主可选走位反馈口，不伪造失败请求、不创建 attempt、不写拒绝记忆。
+    private void PublishCandidateEngageNeed(in CombatFrame frame, IActionExecutionHost host, CandidateEngageEvidence evidence)
+    {
+        if (evidence.TargetObjectId != frame.CurrentTarget.ObjectId)
+            return;
+        try
+        {
+            host.PublishCandidateEngageNeed(evidence.TargetObjectId, evidence.Kind, frame.Header.SampledAtMs);
+        }
+        catch (Exception exception)
+        {
+            _diagnostics.RecordCandidateEngageNeedFailed(exception.GetType().Name);
+            return;
+        }
+        _diagnostics.RecordCandidateEngageNeed(evidence.Kind, evidence.TargetObjectId);
     }
 
     private bool TryPlannerDirectedTrueNorthBeforeOgcd(in CombatFrame packageFrame, in ExecutionHostState hostState,
@@ -1954,6 +2284,9 @@ public sealed class CombatScheduler
         if (decision.PrioritySource is { } priority)
             _priority.Queue.RecordSelected(priority, hostState.NowMs);
         LastResult = Submit(intent, in packageFrame, hostState, host, rotation, decision, castGate, out var castDeferred, out var submittedActionId);
+        if (!castDeferred)
+            // 请求受理（排队冻结建立）或提交失败（拒绝/不可用）后，旧纯预告不再代表下一发读条；下一有效决策重新前瞻。
+            RevokeOutlookPreview(LastResult.Succeeded ? "Accepted" : "Rejected");
         if (castDeferred)
             return LastResult;
         if (LastResult.Succeeded)
@@ -2004,7 +2337,7 @@ public sealed class CombatScheduler
                 _pendingMobility = null;
                 _inFlightMobilityActionId = submittedActionId;
                 _inFlightMobilityLockUntilMs = checked(hostState.NowMs + dedupLockMs);
-                _mobilitySource?.ConfirmMobilityActionSubmitted(submittedActionId, hostState.NowMs);
+                _mobilitySource?.ConfirmMobilityActionSubmitted(submittedActionId, hostState.NowMs, LastResult.AttemptId ?? default);
             }
             else if (LastResult.ErrorCode == ContractErrorCode.DeadlineExpired)
             {
@@ -2176,8 +2509,9 @@ public sealed class CombatScheduler
     {
         castDeferred = false;
         submittedActionId = 0;
-        // 请求门在调用前关闭，因此 host 重入也不能在同一 frame 发起第二次游戏请求。
-        if (_executingFrame != frame.Header.SampledAtMs || _submittedThisFrame)
+        // 请求门在调用前关闭，因此 host 重入也不能在同一 Update 发起第二次游戏请求。
+        // 注意按 Update 序号而非采样毫秒判定：同毫秒的两次独立 Update 各自拥有独立配额。
+        if (_executingUpdateSeq != (FrameworkUpdateScope.Current?.Sequence ?? 0) || _submittedThisFrame)
             return Fail(ContractErrorCode.WindowUnavailable, intent);
         var manual = decision.Source == DecisionSource.ManualAction || decision.PrioritySource?.IsCustomHotkey == true;
         var allowExplicitBurst = decision.Source == DecisionSource.ForcedRequest
@@ -2293,6 +2627,9 @@ public sealed class CombatScheduler
             observedId = liveId;
         if (liveError != ContractErrorCode.None && !observedId.HasValue)
             return Fail(liveError, intent);
+        // 共享请求配额在真正调用游戏请求前占用：返回 false 或抛错都不返还；同一 Update 的其他来源（暂停直发、P10 流程）不得再发。
+        if (!FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.Combat))
+            return Fail(ContractErrorCode.WindowUnavailable, intent);
         _submittedThisFrame = true;
         bool accepted;
         if (observedId is { } changedId)
@@ -2372,17 +2709,6 @@ public sealed class CombatScheduler
                 ?? FrameQuery.Action(_callbackFrame, intent.ActionKey)?.CastTimeMs
                 ?? 0L;
         }
-        if (intent.Lane == ActionLane.Gcd && queuedHardcastMs > 0L)
-        {
-            _pendingQueuedCastAttemptId = id;
-            _pendingQueuedCastTotalMs = queuedHardcastMs;
-            _pendingQueuedCastStartsAtMs = state.NowMs + Math.Max(0L, (long)MathF.Ceiling(state.GcdRemainingMs));
-            _pendingQueuedCastExpiresAtMs = _pendingQueuedCastStartsAtMs + 250L;
-        }
-        else if (intent.Lane == ActionLane.Gcd)
-        {
-            ClearPendingQueuedCast();
-        }
         if (JobMobilityProfile.TryGetAbility(frozen.ActualId, out _))
             _lastAnyMobilitySubmittedAtMs = state.NowMs;
         if (SprintJobGuardrails.IsMovementCancellingChannelActionId(frozen.ActualId))
@@ -2402,6 +2728,22 @@ public sealed class CombatScheduler
         _attempts.Add(attempt, boundaries with { IsHostileTarget = isHostileTarget, IsResolverAttempt = fromResolver });
         // 执行历史记录 Submitted 起点状态。
         _attempts.RecordSubmitted(attempt, state.NowMs);
+        // 受理后冻结：仅在 host.Request 成功且 attempt 已写入账本之后，才建立排队硬读条待发/冻结；
+        // 未获选、仅 Outlook 预告、请求拒绝都不经过这里。瞬发 GCD 受理则清掉旧待发，避免残留。
+        if (intent.Lane == ActionLane.Gcd && queuedHardcastMs > 0L)
+        {
+            _pendingQueuedCastAttemptId = id;
+            _pendingQueuedCastTotalMs = queuedHardcastMs;
+            _pendingQueuedCastStartsAtMs = state.NowMs + Math.Max(0L, (long)MathF.Ceiling(state.GcdRemainingMs));
+            _pendingQueuedCastExpiresAtMs = _pendingQueuedCastStartsAtMs + 250L;
+        }
+        else if (intent.Lane == ActionLane.Gcd)
+        {
+            ClearPendingQueuedCast();
+        }
+        // 受理事务：仅在请求成功且 attempt 已记账后，对获选候选通知恰好一次；随后才投递原 Submitted。
+        if (decision.Candidate is { } acceptedCandidate && rotation is not null)
+            NotifyCandidateAccepted(rotation, acceptedCandidate, in frozen, id, state.NowMs);
         // 完整的动作序列是复盘旋转的唯一依据，因此这一行不限流：它的出现频率等于动作频率（GCD 2.5 秒上下）。
         if (_diagnostics.Enabled)
         {
@@ -2435,6 +2777,44 @@ public sealed class CombatScheduler
         Deliver(rotation, in frame, attempt, true);
         submittedActionId = frozen.ActualId;
         return ContractExecutionResult.Submitted(id);
+    }
+
+    // 受理通知事务：异常或回调失败不回滚已发请求、不改账本终态、不重试、不重发；附带计划只随本次受理传递一次。
+    private void NotifyCandidateAccepted(
+        IRotationCallbackHost rotation,
+        ResolverCandidateSelection candidate,
+        in FrozenSubmission frozen,
+        AttemptId attemptId,
+        long submittedAtMs)
+    {
+        if (frozen.Target is not { } target)
+        {
+            _diagnostics.RecordCandidateAcceptNotificationFailed(candidate.ResolverKey, candidate.LocalId, "MissingTarget");
+            return;
+        }
+        var frozenTarget = target.Kind == ResolvedActionTargetKind.ObjectId
+            ? new FrozenTarget(target.ObjectId, null)
+            : new FrozenTarget(0UL, target.Location);
+        var accepted = new AcceptedCandidate(candidate.LocalId, attemptId, frozen.ActualId, frozenTarget, submittedAtMs)
+        {
+            Plan = candidate.Plan,
+        };
+        bool notified;
+        try
+        {
+            notified = rotation.NotifyCandidateAccepted(candidate.ResolverKey, in accepted);
+        }
+        catch (Exception exception)
+        {
+            _diagnostics.RecordCandidateAcceptNotificationFailed(candidate.ResolverKey, candidate.LocalId, exception.GetType().Name);
+            return;
+        }
+        if (!notified)
+        {
+            _diagnostics.RecordCandidateAcceptNotificationFailed(candidate.ResolverKey, candidate.LocalId, "Rejected");
+            return;
+        }
+        _diagnostics.RecordCandidateAccepted(candidate.ResolverKey, candidate.LocalId, attemptId);
     }
 
     // 目标的日志表示：对象目标报 id，位置目标报坐标（两位小数，免得刷出一串浮点噪声）。
@@ -2525,7 +2905,12 @@ public sealed class CombatScheduler
     {
         var attempt = _attempts.Attempts[index];
         if (attempt.Id == _pendingQueuedCastAttemptId)
+        {
             ClearPendingQueuedCast();
+            if (state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled)
+                // 已受理的排队硬读条被拒/超时/取消：待发与纯预告一并撤销，不残留到下一帧 P11。
+                RevokeOutlookPreview("Attempt" + state);
+        }
         if (attempt.Id == _pendingLockAttemptId)
         {
             if (state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled)
@@ -2628,6 +3013,7 @@ public sealed class CombatScheduler
             _pullWindow.Reset();
             _observedInCombat = false;
             ClearPendingAnimationLock();
+            RevokeOutlookPreview("ScopeChanged");
             _diagnostics.ResetGates();
             // 换 scope 会取消 plan、清空优先级请求、终止在途 attempt，记一条 Info 留痕。
             if (_diagnostics.Enabled)
@@ -2831,6 +3217,19 @@ public sealed class CombatScheduler
     {
         var pending = PendingAnimationLockRemainingMs(state.NowMs);
         return pending > state.AnimationLockMs ? pending : state.AnimationLockMs;
+    }
+
+    // 实测移动判定：来源明确报告移动中，或速度向量超过 0.5y/s；未知时不据此误拦。
+    private static bool IsPlayerMeasuredMoving(in CombatFrame frame)
+    {
+        if (frame.Player.IsMoving == true)
+            return true;
+        if (frame.Player.VelocityYalmsPerSecond is { } velocity)
+        {
+            var speedSq = (velocity.X * velocity.X) + (velocity.Z * velocity.Z);
+            return speedSq >= 0.25f;
+        }
+        return false;
     }
 
     private ExecutionHostState WithEffectiveAnimationLock(in ExecutionHostState state)

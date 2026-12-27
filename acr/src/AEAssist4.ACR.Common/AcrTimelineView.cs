@@ -143,6 +143,14 @@ public sealed class AcrTimelineView
     public bool IsDowntimeAt(long timelineNowMs) =>
         IsInside(timelineNowMs, DowntimeWindowMask);
 
+    /// <summary>查询当前时刻是否处于不可选中/无敌窗口（不含行动锁定与自身死亡）。</summary>
+    public bool IsUntargetableAt(long timelineNowMs) =>
+        IsInside(timelineNowMs, UntargetableWindowMask);
+
+    /// <summary>查询当前时刻是否处于行动锁定/自身死亡窗口（全局停手，不等于单目标退场）。</summary>
+    public bool IsActionLockedAt(long timelineNowMs) =>
+        IsInside(timelineNowMs, TimelineWindowFlags.ActionLocked | TimelineWindowFlags.PlayerDead);
+
     private IReadOnlyList<TimelinePhaseScript> CurrentWindows()
     {
         if (_timeline.PhaseGraph is { } graph && _phaseState.PhaseId is { } id)
@@ -319,6 +327,46 @@ public sealed class AcrTimelineView
         return end > atMs ? end : null;
     }
 
+    /// <summary>判断宿主停手预测是否已撤回或属于不同阶段（已进入目标阶段、目标阶段不可由当前阶段到达）。</summary>
+    private bool IsForecastForDifferentPhase()
+    {
+        var forecast = _downtimeForecast;
+        if (!forecast.IsValid)
+            return true;
+
+        var targetPhaseId = forecast.TargetPhaseId;
+        var currentPhaseId = _phaseState.PhaseId;
+        if (string.IsNullOrEmpty(targetPhaseId) || string.IsNullOrEmpty(currentPhaseId))
+            return false;
+
+        // 已进入预测目标阶段：该预测属于上一阶段，视为已撤回/不同阶段。
+        if (string.Equals(currentPhaseId, targetPhaseId, StringComparison.Ordinal))
+            return true;
+
+        if (_timeline.PhaseGraph is not { } graph)
+            return false;
+
+        var phases = graph.Phases;
+        for (var i = 0; i < phases.Count; i++)
+        {
+            var phase = phases[i];
+            if (!string.Equals(phase.Id, currentPhaseId, StringComparison.Ordinal))
+                continue;
+
+            var transitions = phase.Transitions;
+            for (var j = 0; j < transitions.Count; j++)
+            {
+                if (string.Equals(transitions[j].TargetPhaseId, targetPhaseId, StringComparison.Ordinal))
+                    return false;
+            }
+
+            // 当前阶段无法到达预测目标阶段：提示来自不同阶段。
+            return true;
+        }
+
+        return false;
+    }
+
     private long? NextWindowStartMs(long timelineNowMs, TimelineWindowFlags mask, long? afterMs = null)
     {
         var fromMs = afterMs ?? timelineNowMs;
@@ -352,7 +400,10 @@ public sealed class AcrTimelineView
         }
 
         // 宿主时间轴层发布的停手预测（如血量阈值退场）：只作为候选时刻合并，不修改阶段或显式窗口。
-        if (_downtimeForecast.IsValid && (_downtimeForecast.WindowFlags & mask) != 0)
+        // 已进入预测目标阶段（或目标阶段与当前阶段不一致/为空）时视为已撤回/不同阶段提示，不再沿用。
+        if (_downtimeForecast.IsValid
+            && (_downtimeForecast.WindowFlags & mask) != 0
+            && !IsForecastForDifferentPhase())
         {
             var predicted = _downtimeForecast.DowntimeAtMs > timelineNowMs
                 ? _downtimeForecast.DowntimeAtMs

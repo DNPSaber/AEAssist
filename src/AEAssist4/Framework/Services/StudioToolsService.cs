@@ -179,7 +179,7 @@ public sealed class StudioToolsService : IDisposable
         }
     }
 
-    /// <summary>当持久化工具目录存在时，写入当前插件版本的只读基线与用户数据路径指针。</summary>
+    /// <summary>当持久化工具目录存在时，写入当前插件版本的只读内置与用户数据 Packs 路径指针。</summary>
     internal void WriteRuntimePathsPointerIfToolsExist()
     {
         if (string.IsNullOrWhiteSpace(_layout.ToolsDirectory) || !Directory.Exists(_layout.ToolsDirectory))
@@ -189,15 +189,13 @@ public sealed class StudioToolsService : IDisposable
         {
             var pointer = new StudioRuntimePathsPointer
             {
-                SchemaVersion = 1,
+                SchemaVersion = 2,
                 InstallDir = _layout.RuntimeRoot,
                 DataRootDir = _layout.EffectiveDataRootDirectory,
-                BundledTimelinesDir = _layout.BundledTimelinesDirectory,
+                PacksDir = _layout.PacksDirectory,
+                BundledPacksDir = _layout.BundledPacksDirectory,
                 BundledAcrDir = _layout.BundledAcrRootDirectory,
-                BundledDutiesDir = _layout.BundledDutiesDirectory,
-                TimelinesDir = _layout.TimelinesDirectory,
                 AcrDir = _layout.AcrRootDirectory,
-                DutiesDir = _layout.DutiesDirectory,
                 LogDir = _layout.LogDirectory,
             };
 

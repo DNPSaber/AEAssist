@@ -237,7 +237,7 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
     [Fact]
     public void DutyDataCatalog_ResolvesEx75AndEveryCustomScriptManifestEntryByTerritoryId()
     {
-        var dutiesDir = Path.Combine(FindRepoRoot(), "data", "duties");
+        var dutiesDir = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties");
         var catalog = new DutyDataCatalog();
         var report = catalog.LoadFromDirectory(dutiesDir);
         Assert.True(report.IsSuccess, $"DutyDataCatalog load errors: {string.Join("; ", report.Errors)}");

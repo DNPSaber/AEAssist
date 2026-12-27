@@ -22,8 +22,9 @@ public sealed class SummonerJobClient : IJobClient
         if (gauge.Kind != JobGaugeKind.Summoner || gauge.Summoner is not { } reading)
             return false;
 
-        foreach (var metadata in Fields)
+        for (var index = 0; index < Fields.Count; index++)
         {
+            var metadata = Fields[index];
             if (!string.Equals(field, metadata.Name, StringComparison.Ordinal))
                 continue;
             value = Read(reading, metadata.Slot);

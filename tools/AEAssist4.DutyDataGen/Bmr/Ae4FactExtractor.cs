@@ -45,7 +45,7 @@ internal static class Ae4FactExtractor
         }
     }
 
-    /// <summary>从 <c>data/duties/scripts/&lt;dutyKey&gt;/</c> 目录提取全部 Boss 阶段事实。</summary>
+    /// <summary>从 <c>data/packs/_official/duties/scripts/&lt;dutyKey&gt;/</c> 目录提取全部 Boss 阶段事实。</summary>
     public static List<Ae4StageFact> ExtractFromDirectory(string dutyDir, string dutyKey, uint territoryId)
     {
         if (!Directory.Exists(dutyDir))

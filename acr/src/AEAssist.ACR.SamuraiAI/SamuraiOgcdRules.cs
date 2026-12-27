@@ -32,6 +32,7 @@ internal static class SamuraiOgcdRules
         new("sam.ogcd.hagakure", HagakureConvert),
         new("sam.ogcd.third-eye-kenki", OffensiveThirdEyeKenki),
         new("sam.ogcd.shinten-kyuten", ShintenOrKyuten),
+        new("sam.ogcd.yaten-experiment", YatenExperiment),
         new("sam.ogcd.gyoten", GyotenGapClose),
     ];
 
@@ -79,8 +80,9 @@ internal static class SamuraiOgcdRules
         ctx.HasTargetOrUptime;
 
     // 0a. 默想通道引导锁：引导中或刚起手尚未落地期间挂起当前 lane，防止打断默想。
+    // 自动实验默想已请求退出时释放（手动默想始终保留原有 ChannelGuard 保护）。
     private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
-        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) ?? ResolverResult.NoDecision;
+        ctx.Policy.Experiments.ShouldHoldMeditateChannel(ctx.Frame) ? ResolverResult.StopLane : ResolverResult.NoDecision;
 
     // 0b. 个人生存自保（心眼与天眼通，无目标或脱离近战时仍可开启）。
     private static ResolverResult PersonalDefense(in SamuraiContext ctx)
@@ -195,7 +197,7 @@ internal static class SamuraiOgcdRules
             && FrameQuery.HpPercent(ikiTarget) is <= 4;
         var minFightRemaining = ctx.Level >= ZanshinLevel || ctx.EffectiveKenki < ShintenCost ? 1_500L : 2L * ctx.GcdMs;
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !dyingNonHighEndBoss && (ctx.HasUptime || openerApproachUptime) && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
-            && ctx.FightRemainingMs > minFightRemaining && ctx.DowntimeInMs > 5_000
+            && ctx.FightRemainingMs > minFightRemaining && ctx.GlobalDowntimeInMs > 5_000
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
             && !timelineForbidsIkishoten)
@@ -218,7 +220,7 @@ internal static class SamuraiOgcdRules
             && ctx.HasFugetsu
             && (ctx.InOwnBurst || burst.RemainingMs > ProcMarginMs)
             && burst.IsWithinBurstWindow(postStartMs: 22_000)
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.GlobalDowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -273,7 +275,7 @@ internal static class SamuraiOgcdRules
             && ctx.HasFugetsu
             && (ctx.Level < ShifuLevel || HasStatus(ctx.Frame, FukaStatus))
             && NeedsHiganbana(ctx.Frame, enemyTarget, ctx.Level, ctx.Timeline, ctx.TimelineNowMs,
-                ctx.FightRemainingMs, ctx.DowntimeInMs, ctx.GcdMs, ctx.BurstClock.RemainingMs, !ctx.Frame.AoeDisabled && ctx.GokenHits >= 3);
+                ctx.FightRemainingMs, ctx.GlobalDowntimeInMs, ctx.GcdMs, ctx.BurstClock.RemainingMs, !ctx.Frame.AoeDisabled && ctx.GokenHits >= 3);
         var endgameTendo = SamuraiMicroRollout.ShouldPopMeikyoForEndgameTendo(in mini, ctx.Level);
         var meikyoWindowReady = SamuraiMicroRollout.ShouldOpenMeikyoWindow(
             in mini,
@@ -302,7 +304,7 @@ internal static class SamuraiOgcdRules
         if (!ctx.Frame.BurstDisabled && (ctx.HasUptime || openerApproachUptime) && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
             && (!comboBlocksMeikyo || endgameTendo)
             && !(ctx.IsDyingNonBossTarget && !nearMeikyoCap)
-            && senAllowed && ctx.FightRemainingMs > (endgameTendo ? 1_300L : 2 * ctx.GcdMs) && ctx.DowntimeInMs > 4_000
+            && senAllowed && ctx.FightRemainingMs > (endgameTendo ? 1_300L : 2 * ctx.GcdMs) && ctx.GlobalDowntimeInMs > 4_000
             && !waitForHiganbana
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, MeikyoShisui.Key, MeikyoGraceMs)
             && Ready(ctx.Frame, MeikyoShisui)
@@ -546,7 +548,7 @@ internal static class SamuraiOgcdRules
             in target,
             in plan,
             in feedback,
-            downtimeInMs: ctx.DowntimeInMs,
+            downtimeInMs: ctx.GlobalDowntimeInMs,
             lateWeaveWindowMs: lateWeaveWindowMs,
             debounceMs: TrueNorthDebounceMs))
         {
@@ -629,6 +631,16 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
+    // 9.5. B15b 实验：5y 内安全自动夜天（默认关闭；有效目标、显式后跳安全、10 剑气、双动作/两插槽、强化燕飞时序）。
+    private static ResolverResult YatenExperiment(in SamuraiContext ctx)
+    {
+        ctx.Policy.Experiments.NoteYatenEdge(in ctx);
+        if (!ctx.Policy.Experiments.ShouldUseYaten(in ctx))
+            return ResolverResult.NoDecision;
+
+        return IntentBuild.Ogcd(Yaten.Key, target: ctx.Hostile);
+    }
+
     // 10. 必杀剑·晓天：移动中按 HoldGyotenWhileMoving 禁突进；静止时用于爆发尾窗倾泻、或非团辅/溢出/爆发期间远离追击（高难非爆发留剑气进团辅震天）。
     private static ResolverResult GyotenGapClose(in SamuraiContext ctx)
     {
@@ -683,6 +695,7 @@ internal static class SamuraiOgcdRules
             && ctx.AutoDamageDashEnabled
             && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
+            && ctx.Frame.WorldHints.IsBackdashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Gyoten.Key, 500)

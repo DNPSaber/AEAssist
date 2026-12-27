@@ -38,6 +38,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
             7490 or 7491 or 7496 or 16481 => kenki >= ShintenCost, // Shinten / Kyuten / Guren / Senei
             7492 or 7493 => kenki >= GyotenCost, // Gyoten / Yaten
             7495 => senCount > 0, // Hagakure
+            7497 => !world.HasPlayerStatus(MeditateStatus), // Meditate (cannot re-channel while active)
             16487 => meditation >= MeditationCap, // Shoha
             36964 => world.PlayerLevel >= ZanshinLevel
                 && kenki >= ZanshinCost && world.HasPlayerStatus(ZanshinReadyStatus),
@@ -65,6 +66,10 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
 
     public void ApplyAfterAction(uint id, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
+        // 默想引导会被任意其他动作主动打断（真机：使用其他动作立即解除默想）；提前结束本次引导，不补发剩余跳点。
+        if (id != Meditate.CanonicalId && world.HasPlayerStatus(MeditateStatus))
+            mutator.RemovePlayerStatus(MeditateStatus);
+
         var hasMeikyo = world.HasPlayerStatus(MeikyoShisuiStatus);
         var kenkiEnabled = world.PlayerLevel >= KenkiMasteryLevel;
 

@@ -22,6 +22,9 @@ public static class RepositoryRoots
         throw new InvalidOperationException("AEAssist.ACR.sln not found above " + AppContext.BaseDirectory);
     }
 
+    /// <summary>官方内容包的时间轴根：<c>&lt;repo&gt;/data/packs/_official/timeline</c>（S2 全量迁移后旧 <c>acr/config/timelines/_baseline</c> 已删除）。</summary>
+    public static string PackTimelineRoot => Path.Combine(Path.GetDirectoryName(Find())!, "data", "packs", "_official", "timeline");
+
     /// <summary>
     /// 找一个含 `Output/&lt;配置&gt;/ACR` 的目录：本仓开发时 ACR 包落在宿主仓根的
     /// `Output/Debug|Release/ACR/`，独立成仓后就在 ACR 仓自己根下，两种布局都要认。

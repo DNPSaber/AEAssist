@@ -1,10 +1,59 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
 
 namespace AEAssist4.CombatRoutine;
 
 // CombatRoutineService 的外部时间轴门面分段：将候选发现、加载、切换、选项与复盘委托给 TimelineSessionCoordinator。
 public sealed partial class CombatRoutineService
 {
+    private EncounterForecastRuntime? _forecastRuntime;
+
+    /// <summary>B07 预报投影运行时（标量缓存 + 唤醒重算）；供测试读取重建/命中次数。</summary>
+    internal EncounterForecastRuntime ForecastRuntime => _forecastRuntime ??= new();
+
+    void IEncounterForecastSource.ResolveDecisionForecast(ICombatFrame frame, long epoch, out EncounterForecastView forecast, out ActionConstraintView constraints)
+    {
+        var snapshot = _timelineSnapshot;
+        if (snapshot is null)
+        {
+            _forecastRuntime?.Reset();
+            forecast = default;
+            constraints = MergeCurrentMotionConstraints(default);
+            return;
+        }
+
+        ForecastRuntime.Resolve(
+            frame,
+            snapshot.Current,
+            snapshot.PhaseState,
+            snapshot.RunGeneration,
+            snapshot.DowntimeForecast,
+            snapshot.ForecastAnnotation,
+            snapshot.ForecastContentRevision,
+            out forecast,
+            out constraints);
+        constraints = MergeCurrentMotionConstraints(constraints);
+    }
+
+    // 把同源当前运动约束（纯驻留/旧保守上限/停手/硬阻塞）合并进 v3 只读约束视图，供职业决策与提交门同源判断；
+    // 只收紧不放宽：与预报约束取较小上限并合并停手标记，未知预算不伪造可用值。
+    private ActionConstraintView MergeCurrentMotionConstraints(ActionConstraintView forecastConstraints)
+    {
+        var motion = _lastMotionConstraintSnapshot;
+        var hasMotion = motion.IsKnown || motion.IsHardBlocked || motion.HoldCasts
+            || motion.MaxStationaryMs.HasValue || motion.MaxCastTimeMs.HasValue;
+        if (!hasMotion)
+            return forecastConstraints;
+
+        return forecastConstraints with
+        {
+            IsAvailable = true,
+            MaxStationaryMs = MinNullable(forecastConstraints.MaxStationaryMs, motion.MaxStationaryMs),
+            MaxCastTimeMs = MinNullable(forecastConstraints.MaxCastTimeMs, motion.MaxCastTimeMs),
+            HoldCasts = forecastConstraints.HoldCasts || motion.HoldCasts || motion.IsHardBlocked
+        };
+    }
+
     public IReadOnlyList<string> TimelineCandidates => _timelineCoordinator?.CandidateNames ?? [];
 
     public IReadOnlyList<TimelineCandidate> TimelineCandidateEntries => _timelineCoordinator?.Candidates ?? [];

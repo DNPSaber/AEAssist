@@ -376,13 +376,13 @@ public sealed class UiAutomationTests
             return returnNullProcess ? null : new Process();
         });
         var pathLayout = new RuntimePathLayout(
-            runtimeRoot,
-            coreDir,
-            Path.Combine(coreDir, "Resources"),
-            Path.Combine(runtimeRoot, "ACR"),
-            Path.Combine(runtimeRoot, "TimelineSkills"),
-            Path.Combine(runtimeRoot, "Timelines"),
-            logDir);
+            RuntimeRoot: runtimeRoot,
+            CoreDirectory: coreDir,
+            ResourcesDirectory: Path.Combine(coreDir, "Resources"),
+            AcrRootDirectory: Path.Combine(runtimeRoot, "ACR"),
+            TimelineSkillsDirectory: Path.Combine(runtimeRoot, "TimelineSkills"),
+            LogDirectory: logDir,
+            PacksDirectory: Path.Combine(runtimeRoot, "Packs"));
 
         var world = new SimulatedCombatWorld();
         using var host = new MockDalamudHost(world, dir.Path);

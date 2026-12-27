@@ -1,0 +1,178 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.CombatRoutine;
+
+/// <summary>
+/// 候选只读预检与正式提交门共享的方向判定：同源读取 <see cref="ExecutionHostState.FacingGate"/> 有效弧/必保持锁向，
+/// 按动作实际可能朝向判断；信息不足或快照不可用时回退旧 <see cref="ExecutionHostState.SuppressTargetFacingActions"/> 与实时护栏。
+/// </summary>
+internal static class FacingGateEvaluator
+{
+    // 读条/起手到判定之间目标可能横移的几何不确定量（设计算例：3y 处横移 0.6y 约 11.3°）。
+    private const float CastTargetUncertaintyYalms = 0.6f;
+    // 瞬发动作朝向视为当前帧确定；超过该读条时长才计入位置不确定范围。
+    private const long CastUncertaintyThresholdMs = 50L;
+
+    /// <summary>判断目标面向动作是否应被方向门控阻断（候选预检与正式提交门共用）。</summary>
+    internal static bool BlocksTargetFacing(
+        in CombatFrame frame,
+        in ExecutionHostState hostState,
+        ActionTarget declaredTarget,
+        ResolvedActionTarget? resolvedTarget,
+        long? castTimeMs)
+    {
+        // 热路径快路径：无同源快照且无外部背对时只回退旧禁向（与下方完整判定同义，省去重复分支/读取）。
+        if (hostState.FacingGate is null && !hostState.ExternalSuppressTargetFacingActions)
+            return hostState.SuppressTargetFacingActions && WouldFaceTarget(in frame, declaredTarget, resolvedTarget);
+
+        if (!WouldFaceTarget(in frame, declaredTarget, resolvedTarget))
+            return false;
+
+        // 手动锁向/外部背对（FaceAwayController 等）始终阻断，不因机制快照安全而解除。
+        if (hostState.ExternalSuppressTargetFacingActions)
+            return true;
+
+        var snapshot = hostState.FacingGate;
+        if (snapshot is null || !snapshot.IsAvailable || snapshot.HasUnresolvedInput)
+            return hostState.SuppressTargetFacingActions;
+        // 快照未携带任何禁向/必保持约束却仍被旧禁向拦截：属于未解释的约束，回退旧保守门控。
+        if (!snapshot.HasAnyConstraint)
+            return hostState.SuppressTargetFacingActions;
+
+        var preview = BuildPreview(in frame, declaredTarget, resolvedTarget, castTimeMs);
+        var result = snapshot.Evaluate(in preview);
+        return result.Verdict switch
+        {
+            FacingGateVerdict.Safe => false,
+            FacingGateVerdict.Forbidden or FacingGateVerdict.NoSafeArc => true,
+            // 无法证明安全（关联/几何未知）：回退旧保守禁向，不新增放行。
+            _ => hostState.SuppressTargetFacingActions
+        };
+    }
+
+    /// <summary>动作是否可能强制转向非自身目标（自身/玩家自身动作不受禁向弧约束）。</summary>
+    internal static bool WouldFaceTarget(in CombatFrame frame, ActionTarget declaredTarget, ResolvedActionTarget? resolvedTarget)
+    {
+        if (resolvedTarget is { } target)
+        {
+            return target.Kind == ResolvedActionTargetKind.Location
+                || (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId != frame.Player.ObjectId);
+        }
+        if (declaredTarget.Kind == ActionTargetKind.Self)
+            return false;
+        return !(declaredTarget.Kind == ActionTargetKind.ObjectId && declaredTarget.Value == frame.Player.ObjectId);
+    }
+
+    private static FacingActionPreview BuildPreview(
+        in CombatFrame frame,
+        ActionTarget declaredTarget,
+        ResolvedActionTarget? resolvedTarget,
+        long? castTimeMs)
+    {
+        var nowMs = frame.Header.SampledAtMs;
+        var nowSec = nowMs * 0.001f;
+        if (castTimeMs is not { } knownCastMs)
+        {
+            // 读条时长未知：无法证明从起手到判定之间的朝向范围。
+            return new FacingActionPreview { TurnKind = FacingActionTurnKind.TargetFacing, DirectionKnown = false };
+        }
+        var castSec = knownCastMs > 0L && float.IsFinite(knownCastMs) ? knownCastMs * 0.001f : 0f;
+        var endSec = nowSec + castSec;
+
+        var hasTargetPosition = false;
+        var targetPos = Vector3.Zero;
+        var targetIsEntity = false;
+        var targetMoving = false;
+        if (resolvedTarget is { } resolved)
+        {
+            if (resolved.Kind == ResolvedActionTargetKind.Location)
+            {
+                targetPos = resolved.Location;
+                hasTargetPosition = true;
+            }
+            else if (resolved.ObjectId != 0UL && resolved.ObjectId != frame.Player.ObjectId
+                && FrameQuery.TryFindEntity(in frame, resolved.ObjectId, out var entity)
+                && entity.PositionYalms is { } entityPos)
+            {
+                targetPos = entityPos;
+                hasTargetPosition = true;
+                targetIsEntity = true;
+                targetMoving = entity.IsMoving == true;
+            }
+        }
+        else if (declaredTarget.Kind == ActionTargetKind.Location)
+        {
+            targetPos = declaredTarget.Location;
+            hasTargetPosition = true;
+        }
+        else if (declaredTarget.Kind == ActionTargetKind.ObjectId
+            && declaredTarget.Value != 0UL
+            && declaredTarget.Value != frame.Player.ObjectId
+            && FrameQuery.TryFindEntity(in frame, declaredTarget.Value, out var declaredEntity)
+            && declaredEntity.PositionYalms is { } declaredPos)
+        {
+            targetPos = declaredPos;
+            hasTargetPosition = true;
+            targetIsEntity = true;
+            targetMoving = declaredEntity.IsMoving == true;
+        }
+
+        var playerPos = Vector3.Zero;
+        var hasPlayerPosition = false;
+        if (frame.Player.PositionYalms is { } playerPosition)
+        {
+            playerPos = playerPosition;
+            hasPlayerPosition = true;
+        }
+        var directionKnown = hasTargetPosition
+            && hasPlayerPosition
+            && float.IsFinite(playerPos.X) && float.IsFinite(playerPos.Z)
+            && float.IsFinite(targetPos.X) && float.IsFinite(targetPos.Z);
+
+        var bearing = 0f;
+        var halfWidth = 0f;
+        if (directionKnown)
+        {
+            var playerXZ = new Vector2(playerPos.X, playerPos.Z);
+            var targetXZ = new Vector2(targetPos.X, targetPos.Z);
+            var delta = targetXZ - playerXZ;
+            var dist = delta.Length();
+            if (dist <= 1e-4f)
+            {
+                // 与目标重合时无法确定自动面向方向，不新增放行。
+                directionKnown = false;
+            }
+            else
+            {
+                bearing = MathF.Atan2(delta.X, delta.Y);
+                if (targetIsEntity && castSec > CastUncertaintyThresholdMs * 0.001f)
+                {
+                    // 目标可能横移：按保守横向位移换算角度不确定范围，要求整段可能朝向都合法。
+                    if (targetMoving)
+                        directionKnown = false;
+                    else
+                        halfWidth = MathF.Atan2(CastTargetUncertaintyYalms, MathF.Max(dist, 0.25f));
+                }
+                else if (castSec > CastUncertaintyThresholdMs * 0.001f && frame.Player.IsMoving == true)
+                {
+                    // 起手到判定之间玩家可能移动，方位范围不可证明。
+                    directionKnown = false;
+                }
+            }
+        }
+
+        return new FacingActionPreview
+        {
+            TurnKind = FacingActionTurnKind.TargetFacing,
+            TargetBearingRad = bearing,
+            AngularHalfWidthRad = halfWidth,
+            StartSec = nowSec,
+            EndSec = endSec,
+            DirectionKnown = directionKnown,
+            IsGroundTarget = resolvedTarget is { Kind: ResolvedActionTargetKind.Location }
+        };
+    }
+}

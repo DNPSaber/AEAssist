@@ -7,45 +7,43 @@
 ## Requirements
 
 ### Requirement: 外部时间轴数据加载
-宿主 SHALL 从 `Timelines/` 加载 schema v4 外部时间轴数据。`Timelines/` SHALL 按仓库分目录（`Timelines/<repo>/`，官方仓库固定 `_baseline`，规范见 `docs/contracts/timeline-repository-v1.md`），每个仓库内支持双布局：
-1. 双文件职业轴：`<repo>/jobs/{territoryId|分类}/{acrId}/*.job.json`（回退 `<repo>/jobs/default/{acrId}/`）及其 `scripts[]` 引用的相对 `.cs` 脚本，按 `encounterId` 关联**同仓库**的 `<repo>/encounters/{territoryId|分类}/*.encounter.json`（回退 `encounters/default/`），找不到再回退官方 `_baseline/` 与旧式扁平布局，并校验 `encounterHash`；
-2. 独立副本轴：`<repo>/encounters/{territoryId|分类}/*.encounter.json`（回退 `encounters/default/`），除必填 `schedule` 外 MAY 可选声明 `scripts[]` 指向受控副本机制感知 `.cs` 脚本。
+宿主 SHALL 只从官方内容包 `Packs/_official/timeline/`（仓库源码 `data/packs/_official/timeline/`，索引 `data/packs/_official/pack.json`）加载 schema v4 外部时间轴数据；`Packs/_official` 是唯一运行时内容根，`bundle` 是唯一根别名，旧 `Timelines/`（含 `_baseline` 与第三方仓库）、`timeline-repo.json` 安装清单与旧根回退已退役且不再扫描。内容条目 SHALL 由 `pack.json` 登记并按包内 `path`（`timeline/encounters/...`、`timeline/jobs/...`）解析，包内支持两类时间轴：
+1. 双文件职业轴：`timeline/jobs/{territoryId|分类}/{acrId}/*.job.json` 及其 `scripts[]` 引用的相对 `.cs` 脚本，按 `encounterId` 从同一官方包的 `encounterAxis` 条目解析 `timeline/encounters/{territoryId|分类}/*.encounter.json` 并校验 `encounterHash`；没有跨仓库、`_baseline` 旧目录、`timelines/default/` 或旧式扁平布局回退；
+2. 独立副本轴：`timeline/encounters/{territoryId|分类}/*.encounter.json`，除必填 `schedule` 外 MAY 可选声明 `scripts[]` 指向受控副本机制感知 `.cs` 脚本；未被职业轴覆盖的独立副本轴 SHALL 作为 encounter-only 候选按 `territoryId` 列出。
 
-宿主 SHALL 只加载带合法 `timeline-repo.json` 的仓库；`_baseline` 目录名 SHALL 仅限 `official: true` 且清单 `id == "_baseline"` 的官方仓库，第三方声明该 id 或占用该目录名 SHALL 整仓拒绝。候选显示名 SHALL 在跨仓库时唯一（第三方为 `<文件名>@<仓库id>`），官方候选 SHALL 排在最前。
+时间轴数据 SHALL 归主工程所有，SHALL NOT 位于 ACR 包目录内，也 SHALL NOT 随 ACR 包分发。官方包 `_official` SHALL 只读，不得被安装、卸载或覆写；用户可写内容包（`Packs/<packId>/`）与受管包/本地稿仅由 `ContentPackLifecycleService` 可测试核心提供，当前运行时只加载 `_official`（用户包授权/生命周期 UI 未接，未验证）。
 
-时间轴数据 SHALL 归主工程所有，SHALL NOT 位于 ACR 包目录内，也 SHALL NOT 随包分发。
+每份文档 SHALL 在顶层声明 `schemaVersion: 4`（拒绝 v3 及更早版本）；职业对策轴 `.job.json` SHALL 仅声明轻量元数据清单（`schemaVersion`、`kind`、`id`、`title`、`territoryId`、`acrId`、`encounterId`、`encounterHash` 与非空相对 `.cs` 路径列表 `scripts[]` 等受控顶层字段，并拒绝遗留节点树字段或未知顶层字段）；`schedule` 按 `docs/contracts/fight-schedule.md` 的 schema 4 校验。宿主 SHALL 从官方包索引列出候选：`jobAxis` 条目按 `acrId` 与 `territoryId` 过滤，另列出未被这些职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，按 `territoryId`）；候选 `Name` SHALL 为文件 stem，内部 `RepositoryId` SHALL 为 `_baseline`，候选按 `Name` 排序。候选为空则本场景没有时间轴，候选一份则用它，候选多份则用用户在本会话里的临时选择、没有临时选择就取排在最前的那份。**文件名 SHALL NOT 参与识别**（`acrId` 是归属依据；候选 `Name` 只是给用户看的标签与临时选择的键）。
 
-每份文档 SHALL 在顶层声明 `schemaVersion: 4`（拒绝 v3 及更早版本）；职业对策轴 `.job.json` SHALL 仅声明轻量元数据清单（`schemaVersion`、`kind`、`id`、`title`、`territoryId`、`acrId`、`encounterId`、`encounterHash` 与非空相对 `.cs` 路径列表 `scripts[]` 等受控顶层字段，并拒绝遗留节点树字段或未知顶层字段）；`schedule` 按 `docs/contracts/fight-schedule.md` 的 schema 4 校验。宿主 SHALL 按 **场景 → `acrId` → 用户选择** 的顺序挑一份：扫场景与分类目录、只读每份 JSON 的顶层身份字段、留下 `acrId` 匹配的作为候选并按显示名排序；候选为空则本场景没有职业对策轴，候选一份则用它，候选多份则用用户在本会话里的临时选择、没有临时选择就取排在最前的那份。**文件名 SHALL NOT 参与识别**（显示名只是给用户看的标签与临时选择的键）。
+若文档声明了 `scripts[]` 相对 `.cs` 路径，宿主 SHALL 在加载期校验路径位于当前时间轴目录/包根内（拒绝 `..` 路径穿越、绝对路径与重复项），经 `TimelineScriptCompiler`、`TimelineScriptEntryAnalyzer` 与 `TimelineScriptShapeAnalyzer` 编译（开放完整 BCL 与宿主/插件已加载程序集，允许 `unsafe`、`async`、反射、IO 等任意 C# 能力，无安全沙箱限制）并校验入口类与静态注册形状（禁用内联 Lambda 与 `Configure` 内条件/循环分支以支持静态提取），按源码/契约/Roslyn/规则与形状规则 SHA-256 哈希缓存在用户可写 `Packs/.cache/`（不改写只读官方包），并通过 `LoadFromStream` 装入可回收 `TimelineScriptLoadContext`。
 
-若文档声明了 `scripts[]` 相对 `.cs` 路径，宿主 SHALL 在加载期校验路径位于当前时间轴目录内（拒绝 `..` 路径穿越与绝对路径），经 `TimelineScriptCompiler`、`TimelineScriptEntryAnalyzer` 与 `TimelineScriptShapeAnalyzer` 编译（开放完整 BCL 与宿主/插件已加载程序集，允许 `unsafe`、`async`、反射、IO 等任意 C# 能力，无安全沙箱限制）并校验入口类与静态注册形状（禁用内联 Lambda 与 `Configure` 内条件/循环分支以支持静态提取），按源码/契约/Roslyn/规则与形状规则 SHA-256 哈希在 `Timelines/.cache/{hash}.dll` 与 `{hash}.meta.json`（附 `.meta.json.sha256`）缓存，并通过 `LoadFromStream` 装入可回收 `TimelineScriptLoadContext`。
+宿主 SHALL 通过 `TimelineScriptPlanExtractor` 确定性提取受控计划并校验全部静态与传递（`HandlerEffects`）引用均命中当前 Rotation 声明的名单：mutation 的 key 命中 `RotationUi` 的 `Mutations`（含框架内建 `burst.*`/`interrupt.*`）、command 名（及常量参数名）命中已声明的 `Command`、热键 key 命中 `RotationUi` 的 `Hotkeys`、动作键（如确认目标）命中该 Rotation 的 `ActionCatalog`、命名事实命中 `Rotation.Facts`；标志与整数读写 SHALL 命中本脚本 `DeclareFlag`/`DeclareInt` 声明的名字。**外部数据 SHALL NOT 命名 plan**——没有 plan 名的声明名单，也不存在按名字请求 plan 的动作。未命中 SHALL 在加载期拒绝该时间轴（不保留 `default/` 或旧根回退）。场景变化、rotation 变化、用户临时选择变化或卸载时 SHALL 重新加载并 `Dispose()` 旧脚本上下文。
 
-宿主 SHALL 通过 `TimelineScriptPlanExtractor` 确定性提取受控计划并校验全部静态与传递（`HandlerEffects`）引用均命中当前 Rotation 声明的名单：mutation 的 key 命中 `RotationUi` 的 `Mutations`（含框架内建 `burst.*`/`interrupt.*`）、command 名（及常量参数名）命中已声明的 `Command`、热键 key 命中 `RotationUi` 的 `Hotkeys`、动作键（如确认目标）命中该 Rotation 的 `ActionCatalog`、命名事实命中 `Rotation.Facts`；标志与整数读写 SHALL 命中本脚本 `DeclareFlag`/`DeclareInt` 声明的名字。**外部数据 SHALL NOT 命名 plan**——没有 plan 名的声明名单，也不存在按名字请求 plan 的动作。未命中 SHALL 在加载期拒绝该时间轴并回退。场景变化、rotation 变化、用户临时选择变化或卸载时 SHALL 重新加载并 `Dispose()` 旧脚本上下文。
-
-**加载失败 SHALL 留下可见的诊断**：宿主 SHALL 对非 `Loaded` 的结局记录一条含结局、诊断与文件路径的警告，并 SHALL NOT 丢弃运行时 `Publish` 的返回值。候选发现阶段对读不出身份字段的文件 MAY 静默跳过（那是每次扫目录都会发生的事，逐条告警会刷屏），但在真正加载该文件时 SHALL 给出具体诊断。
+**加载失败 SHALL 留下可见的诊断**：宿主 SHALL 对非 `Loaded` 的结局记录一条含结局、诊断与文件路径的警告，并 SHALL NOT 丢弃运行时 `Publish` 的返回值。候选发现阶段对读不出身份字段或索引/哈希失效的条目 MAY 跳过，但在真正加载该文件时 SHALL 给出具体诊断。
 
 #### Scenario: 进入特定 Boss 战
 - **WHEN** 玩家进入 territoryId=1122 且当前 rotation 为 `ai.bard`
-- **THEN** 宿主扫描 `Timelines/1122/`，留下顶层 `acrId == "ai.bard"` 的文件作为候选
+- **THEN** 宿主从官方包 `pack.json` 的 `jobAxis` 条目中按 `acrId=ai.bard` 与 `territoryId=1122` 列出候选，并使用其 `timeline/jobs/...` 路径
 
-#### Scenario: 没有匹配的时间轴时回退
-- **WHEN** territoryId=1122 没有对应目录且 `default/` 存在
-- **THEN** 宿主在 `Timelines/default/` 下找候选
+#### Scenario: 没有匹配的候选时
+- **WHEN** 官方包 `pack.json` 中没有当前 territoryId 与 rotation 对应的 `jobAxis` 或未被覆盖的 `encounterAxis` 条目
+- **THEN** 本场景没有候选（不回退 `timelines/default/`、旧根或第三方仓库），职业循环照常运行
 
 #### Scenario: 文件名与 rotation 不一致
-- **WHEN** 一份 JSON 的 `acrId` 是当前 rotation，但文件名与该 rotation id 毫无关系
-- **THEN** 它照常被列为候选并被加载——识别依据是 `acrId`，不是文件名
+- **WHEN** 一份官方包 `.job.json` 的 `acrId` 是当前 rotation，但文件名与该 rotation id 毫无关系
+- **THEN** 它照常被列为候选并被加载——识别依据是 `acrId`，不是文件名；候选 `Name` 取文件 stem
 
 #### Scenario: 同一个场景有多份候选
-- **WHEN** `Timelines/<repo>/1122/` 下有两份 `acrId` 都等于当前 rotation 的 JSON
-- **THEN** 两份都是候选，宿主默认取排序最前的那份，用户可以临时换成另一份
+- **WHEN** 官方包内同一 `territoryId` 与当前 rotation 有两个 `jobAxis` 候选（或一个 jobAxis 与一个未被覆盖的 encounterAxis）
+- **THEN** 全部列为候选，宿主默认取按 `Name` 排序最前的一份，用户可以临时换成另一份
 
-#### Scenario: 第三方仓库引用官方副本轴
-- **WHEN** `Timelines/my-repo/jobs/1122/ai.bard/m9s.job.json` 声明的 `encounterId` 只存在于 `Timelines/_baseline/encounters/1122/`
-- **THEN** 同仓库找不到时回退官方 `_baseline`，职业轴正常加载
+#### Scenario: 独立副本轴与职业轴并存
+- **WHEN** 当前 territoryId 的某副本只有独立 `encounterAxis` 条目、没有被职业轴覆盖
+- **THEN** 该独立副本轴作为 encounter-only 候选列出；加载后提供 `schedule`（与可选 `scripts[]`），职业循环照常运行
 
-#### Scenario: 第三方仓库冒用官方目录
-- **WHEN** `Timelines/_baseline/timeline-repo.json` 声明 `official: false`
-- **THEN** 该仓库不被加载，宿主记一条告警，官方位置保持不可被第三方覆盖
+#### Scenario: 残留旧根或第三方仓库不参与加载
+- **WHEN** 运行根或仓库中仍残留 `Timelines/<repo>/`、`_baseline/` 或第三方时间轴目录
+- **THEN** 宿主不扫描、不列出、不加载其中任何内容；仅官方包 `Packs/_official` 的索引条目生效，不保留旧根兼容
 
 #### Scenario: 用户的临时选择不落盘
 - **WHEN** 用户选了一份候选，之后重载 rotation 或换到别的 rotation
@@ -53,7 +51,7 @@
 
 #### Scenario: 时间轴引用未声明的 mutation
 - **WHEN** 职业脚本的注册链或处理函数引用 `ApplyMutation("unknown.key")` 但当前 Rotation 未声明该 mutation
-- **THEN** 宿主在加载期拒绝该时间轴，记录诊断，回退到 `default/` 或没有职业对策轴
+- **THEN** 宿主在加载期拒绝该时间轴并记录诊断，职业循环照常运行（不回退 `default/`）
 
 #### Scenario: 时间轴的动作或事实引用未声明
 - **WHEN** 职业脚本中的 `.Confirm` 动作键或 `TryGetFact` 命名事实不在当前 Rotation 的 catalog 或 facts 声明内（含辅助处理方法内的传递引用）
@@ -65,7 +63,7 @@
 
 #### Scenario: JSON 声明不支持的 schemaVersion
 - **WHEN** 外部 JSON 顶层 `schemaVersion` 为不受支持的取值
-- **THEN** 宿主以非法 JSON 拒绝该时间轴，回退到 `default/` 或没有时间轴
+- **THEN** 宿主以非法 JSON 拒绝该时间轴，本场景没有可用时间轴（不回退 `default/` 或旧根）
 
 #### Scenario: 独立副本轴只有 schedule 段
 - **WHEN** 外部 `.encounter.json` 含合法 `schedule`（无 `scripts[]`）
@@ -82,14 +80,14 @@
 
 #### Scenario: ACR 包里不再有时间轴数据
 - **WHEN** 检查任一个 ACR 包目录
-- **THEN** 其中没有 `Timelines/` 目录；时间轴数据只存在于运行根的 `Timelines/<repo>/` 下（旧安装兼容读取插件配置目录的 `Timelines/`）
+- **THEN** 其中没有 `Timelines/` 目录；时间轴数据只存在于官方内容包 `Packs/_official/timeline/`（源码 `data/packs/_official/timeline/`），不再读取旧根或 `timeline-repo.json`
 
 #### Scenario: 时间轴想直接触发 plan
 - **WHEN** 一份外部 JSON 试图声明"请求某个命名 plan"
 - **THEN** 它没有可用的动作形式：加载期无法解析而被拒绝，退出机制是写一个已声明的 mutation（偏好），由 ACR 自行决定是否请求 plan
 
 ### Requirement: 时间轴热键触发动作
-Contracts SHALL 提供 `HotkeyInvocationAction(string HotkeyKey)` 这一触发动作。加载期 SHALL 校验 `HotkeyKey` 命中 `RotationUi` 的 `Hotkeys` 已声明的热键 key 集合，未命中 SHALL 拒绝该时间轴并回退。执行时 SHALL 取该热键已声明的绑定，走与物理热键相同的派发路径（`BindingDispatcher`），SHALL NOT 检查热键的 `Conditions`、启用状态或 `CombatOnly`——时间轴触发视为强制执行。运行期查不到对应热键 key 时 SHALL 安全跳过该次派发，SHALL NOT 抛异常或中断本帧。
+Contracts SHALL 提供 `HotkeyInvocationAction(string HotkeyKey)` 这一触发动作。加载期 SHALL 校验 `HotkeyKey` 命中 `RotationUi` 的 `Hotkeys` 已声明的热键 key 集合，未命中 SHALL 拒绝该时间轴（不保留 `default/` 或旧根回退）。执行时 SHALL 取该热键已声明的绑定，走与物理热键相同的派发路径（`BindingDispatcher`），SHALL NOT 检查热键的 `Conditions`、启用状态或 `CombatOnly`——时间轴触发视为强制执行。运行期查不到对应热键 key 时 SHALL 安全跳过该次派发，SHALL NOT 抛异常或中断本帧。
 
 #### Scenario: 时间轴触发热键绑定
 - **WHEN** 时间轴走到携带 `HotkeyInvocationAction("hotkey.potion")` 的动作节点
@@ -97,7 +95,7 @@ Contracts SHALL 提供 `HotkeyInvocationAction(string HotkeyKey)` 这一触发�
 
 #### Scenario: 引用未声明的热键
 - **WHEN** 时间轴动作引用 `"hotkey.unknown"`，但 Rotation 未声明该热键
-- **THEN** 该时间轴在加载期被拒绝，回退到 `default/` 或没有时间轴
+- **THEN** 该时间轴在加载期被拒绝，本场景没有可用时间轴（不回退 `default/` 或旧根）
 
 #### Scenario: 运行期热键查找缺失
 - **WHEN** 时间轴的热键动作在运行期找不到对应的已声明热键 key
@@ -215,3 +213,40 @@ Contracts SHALL 提供 `HotkeyInvocationAction(string HotkeyKey)` 这一触发�
 #### Scenario: 副本感知脚本缺少合法入口类或存在编译错误
 - **WHEN** 副本感知脚本未声明合法的公共 `ITimelineEncounterScript` 入口类或存在编译错误
 - **THEN** 契约编译期或 `TimelineScriptEntryAnalyzer` 拒绝加载该脚本，副本机制轴其余部分与职业循环不受影响
+
+### Requirement: 官方内容包是时间轴候选与依赖绑定的唯一来源
+宿主 SHALL 只从官方内容包 `Packs/_official/timeline/`（源码布局 `data/packs/_official/timeline/`，索引 `pack.json`）提供时间轴内容。候选 SHALL 来自 `pack.json` 的 `jobAxis` 条目（按 `acrId` 与 `territoryId` 过滤）以及未被这些职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，按 `territoryId`）；候选 `Name` SHALL 为文件 stem，内部 `RepositoryId` SHALL 为 `_baseline`。职业轴声明的 `encounterId` SHALL 只从同一官方包的 `encounterAxis` 条目解析；不得回退到第三方仓库、`Timelines/` 旧根、`_baseline` 旧目录或 `timelines/default/` 扁平布局。`Timelines/<repo>/`、`timeline-repo.json` 安装清单与 v1 仓库安装器已退役；旧根不再扫描且不保留兼容。当前候选 SHALL 仅由本会话的临时选择改变，安装、更新或授权不得在当前战斗中途自动切换选择。
+
+#### Scenario: 官方包内同副本有多份职业轴候选
+- **WHEN** 官方包 `pack.json` 中同一 `territoryId` 与当前 `acrId` 有多个 `jobAxis` 条目
+- **THEN** 全部条目按候选 `Name`（文件 stem）列为候选，默认取排序最前的一份；临时选中另一份只在本会话内生效，重启或换 rotation 后不持久化
+
+#### Scenario: 职业轴引用的副本轴哈希不匹配
+- **WHEN** 一个职业轴条目引用的 `encounterId` 对应的官方包 `encounterAxis` 内容哈希与该 `.job.json` 的 `encounterHash` 不一致
+- **THEN** 拒绝该候选并记录来源与诊断，不用其他来源或旧根同名文件替换；其余合法候选不受影响
+
+#### Scenario: 残留旧根或第三方仓库不参与候选
+- **WHEN** 运行根或仓库中仍残留 `Timelines/<repo>/`、`_baseline/` 或第三方时间轴目录
+- **THEN** 宿主不扫描、不列出、不加载其中任何候选；仅官方包 `Packs/_official` 的索引条目生效，不保留旧根兼容
+
+### Requirement: 阶段与 HP 预报同步生效
+宿主 SHALL 在本次选敌与空间规划读取前提供同一次阶段访问和 HP 样本推导的预报。预推进与后续监听共享这次观测，不能重复消费事件。无可信斜率、目标或有效退场边时 SHALL 返回未知。
+
+#### Scenario: 进入新的停手预测区间
+- **WHEN** 持续运行的解释器在本次血量采样后首次满足可信退场预报条件
+- **THEN** 选敌、机制与后续职业决策本次即可看到相同的预测起点，不依赖手填预报或下一帧
+
+#### Scenario: 旧阶段有预测而新阶段没有
+- **WHEN** 当前事件使阶段转移，原阶段有预测而新阶段尚无有效样本
+- **THEN** 新阶段与未知预报一起可见，不把上一阶段的预测解释为当前立即停手
+
+### Requirement: 可选预报注解独立于 v4 阶段图
+宿主 SHALL 保持现有 v4 副本轴、职业轴和阶段图指纹语义。独立预报 v1 仅在副本身份、轴身份、内容哈希、阶段与适用对象匹配时提供计划需求；它不得作为独立轴候选或可执行脚本，不得静默重写原轴哈希。
+
+#### Scenario: 注解损坏或过期
+- **WHEN** 已有合法 v4 轴，其伴随预报引用已删除阶段或不匹配的哈希
+- **THEN** 诊断并隔离整份注解，原轴与职业确认仍可运行，不保留旧预报
+
+#### Scenario: 只改职业移动需求
+- **WHEN** 维护者仅更新了某槽位的合法规划窗口
+- **THEN** 仅相应预报内容变化，原 v4 轴哈希和其他职业绑定不变

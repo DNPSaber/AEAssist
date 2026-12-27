@@ -11,13 +11,13 @@ public sealed class QuestBattleAndDeepDungeonTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", subdir);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", subdir);
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException($"Unable to locate data/duties/{subdir}.");
+        throw new DirectoryNotFoundException($"Unable to locate data/packs/_official/duties/{subdir}.");
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class QuestBattleAndDeepDungeonTests
         Assert.Equal(8, catalog.RevealedTrapOids.Count);
         Assert.True(catalog.IsRevealedTrapOid(2007182u));
         Assert.False(catalog.IsRevealedTrapOid(0u));
-        // Real exported data/duties/deepdungeon/traps.json currently has 0 bronzeChestOids.
+        // Real exported data/packs/_official/duties/deepdungeon/traps.json currently has 0 bronzeChestOids.
         Assert.Empty(catalog.BronzeChestOids);
         Assert.Equal(6, catalog.BadTraps.Count);
         Assert.True(catalog.IsNearBadTrap(-374.9f, 302.2f, 0.5f));

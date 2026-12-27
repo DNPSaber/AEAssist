@@ -1,10 +1,11 @@
 namespace AEAssist4.Framework;
 
 /// <summary>
-/// 宿主运行时路径布局：统一解析插件安装目录（只读内置内容：Core、Resources、内置 ACR、基线 Timelines 与内置 Duties）
+/// 宿主运行时路径布局：统一解析插件安装目录（只读内置内容：Core、Resources、内置 ACR 与内置 Packs）
 /// 与持久化用户数据目录（生产布局默认位于 <c>pluginConfigs/AEAssist4/</c>，可通过 <c>Configuration.DataRootOverride</c> 覆盖：
-/// Log、用户/第三方 ACR、时间轴、流程/机制与外部编辑器 Tools），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
+/// Log、用户/第三方 ACR、Packs 与外部编辑器 Tools），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
 /// 开发布局（<c>Output/&lt;Debug|Release&gt;/AEAssist4</c> 且未设置覆盖根目录）保持原有兄弟目录布局。
+/// 官方内容包位于 <c>Packs/_official</c>（正文 <c>duties/</c>、<c>timeline/</c>）；不再存在旧 <c>Duties/</c>、<c>Timelines/</c> 根。
 /// </summary>
 public sealed record RuntimePathLayout(
     string RuntimeRoot,
@@ -12,14 +13,12 @@ public sealed record RuntimePathLayout(
     string ResourcesDirectory,
     string AcrRootDirectory,
     string TimelineSkillsDirectory,
-    string TimelinesDirectory,
     string LogDirectory,
-    string DutiesDirectory,
+    string PacksDirectory,
     string? BundledAcrRootDirectory = null,
-    string? BundledTimelinesDirectory = null,
-    string? BundledDutiesDirectory = null,
     string? ToolsDirectory = null,
-    string? DataRootDirectory = null)
+    string? DataRootDirectory = null,
+    string? BundledPacksDirectory = null)
 {
     /// <summary>当前生效的数据根目录（非空；用于展示、快捷打开及判断覆写目录是否变更）。</summary>
     public string EffectiveDataRootDirectory =>
@@ -27,25 +26,34 @@ public sealed record RuntimePathLayout(
             ? DataRootDirectory
             : Path.GetDirectoryName(LogDirectory) ?? RuntimeRoot;
 
-    /// <summary>兼容旧版 7 参数构造：自动按运行时根目录解析 <see cref="DutiesDirectory"/>。</summary>
-    public RuntimePathLayout(
-        string RuntimeRoot,
-        string CoreDirectory,
-        string ResourcesDirectory,
-        string AcrRootDirectory,
-        string TimelineSkillsDirectory,
-        string TimelinesDirectory,
-        string LogDirectory)
-        : this(
-            RuntimeRoot,
-            CoreDirectory,
-            ResourcesDirectory,
-            AcrRootDirectory,
-            TimelineSkillsDirectory,
-            TimelinesDirectory,
-            LogDirectory,
-            ResolveDutiesDirectory(RuntimeRoot))
+    /// <summary>内置只读 Packs 下的官方包目录；开发布局/无独立内置目录时为 null。</summary>
+    public string? BundledOfficialPackDirectory =>
+        string.IsNullOrWhiteSpace(BundledPacksDirectory)
+            ? null
+            : Path.Combine(BundledPacksDirectory, "_official");
+
+    /// <summary>用户可写 Packs 下的官方包目录（开发布局即真实官方包位置；生产通常由内置目录提供）。</summary>
+    public string UserOfficialPackDirectory => Path.Combine(PacksDirectory, "_official");
+
+    /// <summary>解析官方包目录：优先内置 <c>Packs/_official</c>（存在 pack.json），否则用户 <c>Packs/_official</c>；都无时返回内置（或用户）候选路径。</summary>
+    public string OfficialPackDirectory => ResolveOfficialPackDirectory();
+
+    /// <summary>官方内容包内的 duties 根（<c>Packs/_official/duties</c>）。</summary>
+    public string OfficialDutiesDirectory => Path.Combine(ResolveOfficialPackDirectory(), "duties");
+
+    /// <summary>官方内容包内的 timeline 根（<c>Packs/_official/timeline</c>）。</summary>
+    public string OfficialTimelineDirectory => Path.Combine(ResolveOfficialPackDirectory(), "timeline");
+
+    /// <summary>解析官方包目录（见 <see cref="OfficialPackDirectory"/>）。</summary>
+    public string ResolveOfficialPackDirectory()
     {
+        var bundled = BundledOfficialPackDirectory;
+        if (!string.IsNullOrWhiteSpace(bundled) && File.Exists(Path.Combine(bundled, "pack.json")))
+            return bundled;
+        var user = UserOfficialPackDirectory;
+        if (File.Exists(Path.Combine(user, "pack.json")))
+            return user;
+        return bundled ?? user;
     }
 
     /// <summary>按插件程序集所在目录、插件配置目录与可选自定义用户数据根解析统一路径布局。</summary>
@@ -68,27 +76,24 @@ public sealed record RuntimePathLayout(
 
         string acrRootDirectory;
         string? bundledAcrRootDirectory;
-        string timelinesDirectory;
-        string? bundledTimelinesDirectory;
-        string dutiesDirectory;
-        string? bundledDutiesDirectory;
         string timelineSkillsDirectory;
         string? toolsDirectory;
         string logDirectory;
         string dataRootDirectory;
+        string packsDirectory;
+        string? bundledPacksDirectory;
 
         if (isDevLayout && overrideRoot is null)
         {
             acrRootDirectory = ResolveAcrRootDirectory(runtimeRoot, pluginConfigDirectory: null);
             bundledAcrRootDirectory = null;
-            timelinesDirectory = ResolveTimelinesDirectory(runtimeRoot, pluginConfigDirectory: null);
-            bundledTimelinesDirectory = null;
-            dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
-            bundledDutiesDirectory = null;
             timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
             toolsDirectory = null;
             logDirectory = ResolveLogDirectory(runtimeRoot, pluginConfigDirectory: null);
             dataRootDirectory = configDir ?? Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot;
+            // 开发布局：Output/<Config>/Packs（stage 脚本铺官方包 _official 与 duties/timeline 正文）。
+            packsDirectory = Path.Combine(Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot, "Packs");
+            bundledPacksDirectory = null;
         }
         else if ((overrideRoot ?? configDir) is { } effectiveDataRoot)
         {
@@ -100,17 +105,11 @@ public sealed record RuntimePathLayout(
                 ? null
                 : bundledAcr;
 
-            timelinesDirectory = Path.Combine(effectiveDataRoot, "Timelines");
-            var bundledTimelines = ResolveBundledSiblingDirectory(runtimeRoot, "Timelines");
-            bundledTimelinesDirectory = string.Equals(bundledTimelines, timelinesDirectory, StringComparison.OrdinalIgnoreCase)
+            packsDirectory = Path.Combine(effectiveDataRoot, "Packs");
+            var bundledPacks = ResolveBundledSiblingDirectory(runtimeRoot, "Packs");
+            bundledPacksDirectory = string.Equals(bundledPacks, packsDirectory, StringComparison.OrdinalIgnoreCase)
                 ? null
-                : bundledTimelines;
-
-            dutiesDirectory = Path.Combine(effectiveDataRoot, "Duties");
-            var bundledDuties = ResolveDutiesDirectory(runtimeRoot);
-            bundledDutiesDirectory = string.Equals(bundledDuties, dutiesDirectory, StringComparison.OrdinalIgnoreCase)
-                ? null
-                : bundledDuties;
+                : bundledPacks;
 
             logDirectory = Path.Combine(effectiveDataRoot, "Log");
 
@@ -130,13 +129,11 @@ public sealed record RuntimePathLayout(
             dataRootDirectory = runtimeRoot;
             acrRootDirectory = Path.Combine(runtimeRoot, "ACR");
             bundledAcrRootDirectory = null;
-            timelinesDirectory = Path.Combine(runtimeRoot, "Timelines");
-            bundledTimelinesDirectory = null;
-            dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
-            bundledDutiesDirectory = null;
             timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
             toolsDirectory = null;
             logDirectory = Path.Combine(runtimeRoot, "Log");
+            packsDirectory = Path.Combine(runtimeRoot, "Packs");
+            bundledPacksDirectory = null;
         }
 
         return new RuntimePathLayout(
@@ -145,53 +142,12 @@ public sealed record RuntimePathLayout(
             resourcesDirectory,
             acrRootDirectory,
             timelineSkillsDirectory,
-            timelinesDirectory,
             logDirectory,
-            dutiesDirectory,
+            packsDirectory,
             bundledAcrRootDirectory,
-            bundledTimelinesDirectory,
-            bundledDutiesDirectory,
             toolsDirectory,
-            dataRootDirectory);
-    }
-
-    /// <summary>
-    /// 解析 Duties 数据目录：优先取运行时根目录下的 <c>Duties</c>，
-    /// 其次识别 <c>Output/&lt;Cfg&gt;/</c> 开发布局兄弟目录；若位于源码仓库开发输出目录且存在 <c>data/duties</c>，
-    /// 则回退到仓库内的 <c>data/duties</c>。
-    /// </summary>
-    public static string ResolveDutiesDirectory(string runtimeRoot)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeRoot);
-
-        var normalized = NormalizeDirectoryPath(Path.GetFullPath(runtimeRoot));
-        var direct = Path.Combine(normalized, "Duties");
-        if (Directory.Exists(direct))
-            return direct;
-
-        var parent = Directory.GetParent(normalized);
-        if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
-        {
-            var devSibling = Path.Combine(parent.FullName, "Duties");
-            if (Directory.Exists(devSibling))
-                return devSibling;
-
-            var outputDir = parent.Parent;
-            var repoRoot = outputDir?.Parent;
-            if (outputDir is not null
-                && string.Equals(outputDir.Name, "Output", StringComparison.OrdinalIgnoreCase)
-                && repoRoot is not null
-                && File.Exists(Path.Combine(repoRoot.FullName, "AEAssist4.sln")))
-            {
-                var repoDuties = Path.Combine(repoRoot.FullName, "data", "duties");
-                if (Directory.Exists(repoDuties))
-                    return repoDuties;
-            }
-
-            return devSibling;
-        }
-
-        return direct;
+            dataRootDirectory,
+            bundledPacksDirectory);
     }
 
     /// <summary>
@@ -212,31 +168,6 @@ public sealed record RuntimePathLayout(
             return Path.Combine(parent.FullName, "TimelineSkills");
 
         return direct;
-    }
-
-    /// <summary>
-    /// 解析可写时间轴根目录：开发布局取 <c>Output/&lt;Cfg&gt;/Timelines</c>（或直接子目录）；
-    /// 生产布局在插件配置目录可用时落 <c>{pluginConfigDirectory}/Timelines</c>，避免 Dalamud 升级清空第三方/自建时间轴。
-    /// </summary>
-    public static string ResolveTimelinesDirectory(string runtimeRoot, string? pluginConfigDirectory = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeRoot);
-
-        var normalized = NormalizeDirectoryPath(Path.GetFullPath(runtimeRoot));
-        var parent = Directory.GetParent(normalized);
-        if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
-        {
-            var devDirect = Path.Combine(normalized, "Timelines");
-            if (Directory.Exists(devDirect))
-                return devDirect;
-
-            return Path.Combine(parent.FullName, "Timelines");
-        }
-
-        if (!string.IsNullOrWhiteSpace(pluginConfigDirectory))
-            return Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "Timelines");
-
-        return Path.Combine(normalized, "Timelines");
     }
 
     /// <summary>

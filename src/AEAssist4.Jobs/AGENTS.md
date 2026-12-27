@@ -32,6 +32,7 @@
 - **事实哈希同步**：修改 `XxxJobFacts` 任意公开常量或动作表后必须同步更新 `FactsHash`（与 `JobFactsHasher.ComputeHash` 一致），由 `AcrTests` 哈希一致性测试校验。
 - **探针格式与文档同步**：`WORLD` 行首、分隔符与三态布尔走 `JobProbeLines`；`BardProbeLines` 定义诗人专属字段与来源标签，改动字段名须同步更新 `docs/world-probe.md`、`tools/probe-report.ps1` 与 `WorldProbeBardLinesTests`。
 - **局部职业特性**：`BardLockProfile` 按 `BardLockProfileKind`（`Default`/`Stress`）重写诗人动作动画锁；全部 22 个带量谱职业（含 `MachinistJobClient`）均声明 `GaugeBounds` 与时间轴/调试字段。
+- **量谱读取零分配**：`IJobClient.TryReadTimelineField` 对 `IReadOnlyList<CustomGaugeFieldMetadata>`（`Fields`；Scholar/Viper 为 `SnapshotFields`）必须按索引 `for` 遍历（`for (var index = 0; index < Fields.Count; index++)` 取 `Fields[index]`），禁止 `foreach`——接口枚举器会在 `CombatFramePublisher.NoteGaugeAnomalies` 的每帧发布路径经 `GaugeBounds` 装箱；`JobCatalog.TryReadCustomGaugeField` 同为零分配。14 个带自定义量谱字段的 JobClient 已按此修复（B14 Benchmark 40/40、24 个 `*decisions` 档全部 `0.00256 B/frame`；修复前后语义一致）。
 
 ## 验证
 

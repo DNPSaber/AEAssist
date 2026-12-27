@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using static AEAssist4.Jobs.Samurai.SamuraiActions;
 using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 
 namespace AEAssist4.Jobs.Samurai;
@@ -19,10 +20,22 @@ internal sealed class SamuraiGaugeModel : JobGaugeModel
         new(KaeshiSlot, "kaeshi", 0, 4)
     ];
 
+    /// <summary>默想引导开始信号（由动作表 GaugeEffects 发出；模拟器不改变通用动作表即可建模每跳/打断）。</summary>
+    internal static readonly SimulatedGaugeEffect MeditateChannelStartEffect =
+        new(SimulatedGaugeEffectKind.Set, SimulatedGaugeField.None, (int)Meditate.CanonicalId, 0, 0);
+
     private SamuraiGauge? _gauge = default(SamuraiGauge);
+    private bool _meditatePendingStart;
+    private bool _meditateActive;
+    private long _meditateStartedAtMs;
+    private long _meditateNextTickAtMs;
+    private int _meditateTicksDelivered;
 
     public override JobGaugeKind Kind => JobGaugeKind.Samurai;
     public override IReadOnlyList<CustomGaugeFieldMetadata> CustomGaugeFields => Fields;
+    public override GaugeTimeScope TimeScope => GaugeTimeScope.Timers;
+    public override bool TimersRequireCombat => true;
+    public override byte MinimumTimerLevel => MeditateLevel;
 
     public override void SetPayload(in JobGaugePayload payload) =>
         _gauge = payload.Kind == Kind && payload.Samurai is { } gauge
@@ -39,9 +52,74 @@ internal sealed class SamuraiGaugeModel : JobGaugeModel
     {
         if (_gauge.HasValue)
             _gauge = default(SamuraiGauge);
+        _meditatePendingStart = false;
+        _meditateActive = false;
+        _meditateTicksDelivered = 0;
     }
 
-    public override void Apply(in SimulatedGaugeEffect effect) { }
+    public override void Apply(in SimulatedGaugeEffect effect)
+    {
+        if (effect.Kind == SimulatedGaugeEffectKind.Set
+            && effect.Field.Id == SimulatedGaugeFieldId.None
+            && effect.Value == (int)Meditate.CanonicalId)
+        {
+            // 默想开始引导：下一段推进起按 3s 跳点结算；重复执行刷新引导起点。
+            _meditatePendingStart = true;
+            _meditateActive = false;
+            _meditateTicksDelivered = 0;
+        }
+    }
+
+    public override void OnPlayerStatusRemoved(uint statusId, byte level)
+    {
+        if (statusId == MeditateStatus)
+        {
+            // 动作打断、移动取消或 15s 到期：立即停止后续跳点（不补发）。
+            _meditatePendingStart = false;
+            _meditateActive = false;
+        }
+    }
+
+    public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript) =>
+        AdvanceTime(deltaMs, nowMs, procSeed, procScript, MaxLevel);
+
+    public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript, byte playerLevel)
+    {
+        if (!_meditateActive)
+        {
+            if (!_meditatePendingStart)
+                return;
+            _meditatePendingStart = false;
+            _meditateActive = true;
+            _meditateStartedAtMs = nowMs - deltaMs;
+            _meditateNextTickAtMs = _meditateStartedAtMs + MeditateTickIntervalMs;
+            _meditateTicksDelivered = 0;
+        }
+
+        if (_gauge is not { } gauge || playerLevel < MeditateLevel)
+        {
+            _meditateActive = false;
+            return;
+        }
+
+        while (_meditateActive
+            && _meditateTicksDelivered < MeditateMaxTicks
+            && nowMs >= _meditateNextTickAtMs)
+        {
+            var kenki = (byte)Math.Min(KenkiCap, gauge.Kenki + MeditateKenkiPerTick);
+            var meditation = (byte)Math.Min(MeditationCap, gauge.MeditationStacks + MeditateMeditationPerTick);
+            gauge = gauge with { Kenki = kenki, MeditationStacks = meditation };
+            _meditateTicksDelivered++;
+            _meditateNextTickAtMs += MeditateTickIntervalMs;
+            if (_meditateTicksDelivered >= MeditateMaxTicks)
+            {
+                _meditateActive = false;
+                break;
+            }
+        }
+
+        _gauge = gauge;
+    }
 
     public override bool TryReadField(SimulatedGaugeFieldId field, out int value) =>
         TryReadFieldOf(_gauge, field, out value);

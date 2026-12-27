@@ -595,6 +595,65 @@ public sealed class BlackMageCombatRunTests
         AssertNotAction(gcd, "blizzard-iv");
     }
 
+    /// <summary>
+    /// B11 D3（Transpose 切态宽限改为仅由受理证据建立）：resolver 返回 <c>Execute</c> 不再提前写切态宽限。
+    /// 未受理/被拒绝时下一帧照常决策；只有观测到 Transpose 冷却启动（受理证据）才进入待确认宽限；
+    /// 宽限到期仍未见量谱翻转则释放（超时回滚）。完整 v3 候选/受理 ABI 迁移仍未启用，见 B11 handoff。
+    /// </summary>
+    [Fact]
+    public void B03_UnacceptedTransposeExecuteDoesNotLeavePendingStateOrSuppressNextGcd()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(0, 0, 3, 0, 0, 15_000, false, false, true, true);
+
+        var tailFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 0, inCombat: true,
+            statuses: [new(1, 167, 1, 10_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: BlockManafont);
+        frozen.Update?.Invoke(tailFrame, lifecycleCtx);
+        var transpose = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](tailFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, transpose.Outcome);
+        Assert.Equal("transpose", transpose.Intent.ActionKey.Value);
+
+        // 模拟宿主未受理该 Execute：动作从未提交、冷却未启动、没有发生量谱/状态变化，下一帧仍是 AF3/0 MP。
+        var unacceptedNextFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 0, inCombat: true,
+            nowMs: 5_100, statuses: [new(1, 167, 1, 9_900, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: BlockManafont);
+        frozen.Update?.Invoke(unacceptedNextFrame, lifecycleCtx);
+        var afterUnaccepted = frozen.ResolverHandlers["Gcd:blackmage-gcd"](unacceptedNextFrame, resolverCtx);
+
+        // 目标行为：未受理不留下 TransposePending，AF3 的合法 GCD 照常选择 Blizzard III。
+        Assert.Equal(ResolverOutcome.Execute, afterUnaccepted.Outcome);
+        Assert.Equal("blizzard-iii", afterUnaccepted.Intent.ActionKey.Value);
+
+        // 受理证据：冷却已启动（5000ms 冷却、已过 100ms）→ 待确认宽限压制 AF3 的合法 GCD。
+        static ActionStateSnapshot AcceptedTranspose(ActionStateSnapshot state) => state.ActionKey.Value == "transpose"
+            ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 5_000, CooldownRemainingMs = 4_900 }
+            : BlockManafont(state);
+        var acceptedNextFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 0, inCombat: true,
+            nowMs: 5_100, statuses: [new(1, 167, 1, 9_900, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: AcceptedTranspose);
+        frozen.Update?.Invoke(acceptedNextFrame, lifecycleCtx);
+        var duringGrace = frozen.ResolverHandlers["Gcd:blackmage-gcd"](acceptedNextFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, duringGrace.Outcome);
+
+        // 超时回滚：冷却已过 1400ms（超过 1200ms 宽限）仍未观测到量谱翻转 → 释放宽限，恢复决策。
+        var timeoutNextFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 0, inCombat: true,
+            nowMs: 6_500, statuses: [new(1, 167, 1, 8_500, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: state => state.ActionKey.Value == "transpose"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 5_000, CooldownRemainingMs = 3_600 }
+                : BlockManafont(state));
+        frozen.Update?.Invoke(timeoutNextFrame, lifecycleCtx);
+        var afterTimeout = frozen.ResolverHandlers["Gcd:blackmage-gcd"](timeoutNextFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, afterTimeout.Outcome);
+        Assert.Equal("blizzard-iii", afterTimeout.Intent.ActionKey.Value);
+    }
+
     [Fact]
     public void StarSpiritEntryUsesTriplecastWhenSwiftcastIsUnavailable()
     {
@@ -778,7 +837,11 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("transpose", transpose.Intent.ActionKey.Value);
 
         var pendingFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 0, inCombat: true,
-            nowMs: 5_050, canSubmitGcd: false, canSubmitOgcd: true, level: 70, actionOverride: BlockManafont);
+            nowMs: 5_050, canSubmitGcd: false, canSubmitOgcd: true, level: 70,
+            actionOverride: state => state.ActionKey.Value == "transpose"
+                // 受理证据：上一帧 Transpose Execute 获受理后冷却启动；仅此证据建立切态宽限。
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 5_000, CooldownRemainingMs = 4_950 }
+                : BlockManafont(state));
         frozen.Update?.Invoke(pendingFrame, lifecycleCtx);
         var instant = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](pendingFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, instant.Outcome);
@@ -2126,7 +2189,10 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal(3, ui.Hotkeys.Count);
         Assert.Equal("4.3.0", ui.Changelog[0].Version);
         Assert.Equal(7, ui.Controls.Count);
-        Assert.Empty(ui.Settings);
+        // B15b 独立实验开关默认关闭：仅新增一个显式实验设置，不改变原预设与默认循环。
+        var experimentSetting = Assert.Single(ui.Settings);
+        Assert.Equal("experiment-double-ley-lines", experimentSetting.Key);
+        Assert.Equal(SettingValue.FromBool(false), experimentSetting.DefaultValue);
         Assert.Empty(ui.Presets);
 
         // 验证宿主关闭道中留爆发（DungeonSaveBurstDisabled = true）时，残血小怪不再扣留魔泉与高震雷。

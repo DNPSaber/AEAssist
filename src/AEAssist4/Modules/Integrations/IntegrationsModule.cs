@@ -159,7 +159,7 @@ internal sealed class IntegrationsModule : IModule
             return BmrPositionalNoticeState.AiOff;
         if (status.AiMovementPaused == true)
             return BmrPositionalNoticeState.MovementPaused;
-        if (string.IsNullOrWhiteSpace(status.ActivePresetName))
+        if (!status.UsesConfigPositionalBridge && string.IsNullOrWhiteSpace(status.ActivePresetName))
             return BmrPositionalNoticeState.NoPreset;
         return BmrPositionalNoticeState.Ready;
     }

@@ -20,7 +20,7 @@ public static class TimelineScheduleReader
             throw new FormatException($"Timeline schedule {origin} must be a JSON object.");
 
         EnsureOnlyProperties(schedule, origin,
-            "lengthMs", "segments", "dotBlacklist", "targets", "burstWindows", "events", "positionalLocks", "phaseGraph");
+            "lengthMs", "segments", "dotBlacklist", "targets", "burstWindows", "events", "positionalLocks", "phaseGraph", "earlyPolicies");
 
         if (!allowBurstWindows && schedule.TryGetProperty("burstWindows", out _))
             throw new FormatException(
@@ -95,6 +95,7 @@ public static class TimelineScheduleReader
             return new TimelineSchedule(lengthMs, segments, dotBlacklist, targets, burstWindows, events, phaseGraph)
             {
                 PositionalLocks = positionalLocks,
+                EarlyPolicies = ReadEarlyPolicies(schedule, origin),
             };
         }
         catch (ArgumentException exception)
@@ -1155,5 +1156,403 @@ public static class TimelineScheduleReader
         if (value.ValueKind != JsonValueKind.Number || !value.TryGetUInt32(out var result))
             throw new FormatException($"Timeline schedule {origin} field '{name}' must be a non-negative 32-bit integer or null.");
         return result;
+    }
+
+    // ── 可选静态阶段策略（earlyPolicies）：宽松解析，结构/引用问题保留给装载期静态校验拒绝并报告原因 ──
+
+    private const int MaxEarlyPolicies = 64;
+    private const int MaxEarlyConditionsPerPolicy = 16;
+    private const int MaxEarlyEffectsPerPolicy = 8;
+
+    private static TimelineEarlyPolicyDeclaration[] ReadEarlyPolicies(JsonElement schedule, string origin)
+    {
+        if (!schedule.TryGetProperty("earlyPolicies", out var element) || element.ValueKind == JsonValueKind.Null)
+            return [];
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            return
+            [
+                new TimelineEarlyPolicyDeclaration("", "", [], [])
+                {
+                    ParseError = $"Timeline schedule {origin} field 'earlyPolicies' must be an array.",
+                },
+            ];
+        }
+
+        var list = new List<TimelineEarlyPolicyDeclaration>();
+        foreach (var entry in element.EnumerateArray())
+        {
+            if (list.Count >= MaxEarlyPolicies)
+            {
+                list.Add(new TimelineEarlyPolicyDeclaration("", "", [], [])
+                {
+                    ParseError = $"Timeline schedule {origin} declares more than {MaxEarlyPolicies} earlyPolicies entries; extra entries are rejected.",
+                });
+                break;
+            }
+
+            list.Add(ReadEarlyPolicy(entry));
+        }
+
+        return list.ToArray();
+    }
+
+    private static TimelineEarlyPolicyDeclaration ReadEarlyPolicy(JsonElement entry)
+    {
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            return new TimelineEarlyPolicyDeclaration("", "", [], [])
+            {
+                ParseError = "earlyPolicies entry must be a JSON object.",
+            };
+        }
+
+        var errors = new List<string>();
+        var id = EarlyString(entry, "id") ?? string.Empty;
+        var phaseId = EarlyString(entry, "phaseId") ?? string.Empty;
+
+        var conditions = new List<TimelineEarlyPolicyCondition>();
+        if (entry.TryGetProperty("conditions", out var conditionsElement) && conditionsElement.ValueKind != JsonValueKind.Null)
+        {
+            if (conditionsElement.ValueKind != JsonValueKind.Array)
+            {
+                errors.Add("field 'conditions' must be an array.");
+            }
+            else
+            {
+                foreach (var conditionElement in conditionsElement.EnumerateArray())
+                {
+                    if (conditions.Count >= MaxEarlyConditionsPerPolicy)
+                    {
+                        errors.Add($"more than {MaxEarlyConditionsPerPolicy} conditions declared; extra conditions are rejected.");
+                        break;
+                    }
+
+                    conditions.Add(ReadEarlyCondition(conditionElement));
+                }
+            }
+        }
+
+        var effects = new List<TimelineEarlyPolicyEffect>();
+        if (entry.TryGetProperty("effects", out var effectsElement) && effectsElement.ValueKind != JsonValueKind.Null)
+        {
+            if (effectsElement.ValueKind != JsonValueKind.Array)
+            {
+                errors.Add("field 'effects' must be an array.");
+            }
+            else
+            {
+                foreach (var effectElement in effectsElement.EnumerateArray())
+                {
+                    if (effects.Count >= MaxEarlyEffectsPerPolicy)
+                    {
+                        errors.Add($"more than {MaxEarlyEffectsPerPolicy} effects declared; extra effects are rejected.");
+                        break;
+                    }
+
+                    effects.Add(ReadEarlyEffect(effectElement));
+                }
+            }
+        }
+
+        return new TimelineEarlyPolicyDeclaration(id, phaseId, conditions.ToArray(), effects.ToArray())
+        {
+            ParseError = errors.Count == 0 ? null : string.Join(" ", errors),
+        };
+    }
+
+    private static TimelineEarlyPolicyCondition ReadEarlyCondition(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return new TimelineEarlyPolicyCondition
+            {
+                Kind = TimelineEarlyPolicyInputKind.Unknown,
+                Reference = "<non-object>",
+                ParseError = "condition must be a JSON object.",
+            };
+        }
+
+        var rawKind = EarlyString(element, "kind") ?? EarlyString(element, "type") ?? string.Empty;
+        var reference = EarlyString(element, "reference") ?? EarlyString(element, "name") ?? rawKind;
+        var kind = ParseEarlyInputKind(rawKind);
+        var errors = new List<string>();
+
+        long offsetMs = 0;
+        long windowMs = 1;
+        if (element.TryGetProperty("offsetMs", out var offsetElement))
+        {
+            if (offsetElement.ValueKind == JsonValueKind.Number && offsetElement.TryGetInt64(out var parsed))
+                offsetMs = parsed;
+            else
+                errors.Add("'offsetMs' must be an integer.");
+        }
+        if (element.TryGetProperty("windowMs", out var windowElement))
+        {
+            if (windowElement.ValueKind == JsonValueKind.Number && windowElement.TryGetInt64(out var parsed))
+                windowMs = parsed;
+            else
+                errors.Add("'windowMs' must be an integer.");
+        }
+
+        var slots = PartyPositionMask.All;
+        if (element.TryGetProperty("slots", out var slotsElement) || element.TryGetProperty("partySlots", out slotsElement))
+        {
+            if (!TryReadEarlySlots(slotsElement, out slots, out var slotError))
+                errors.Add(slotError);
+        }
+
+        uint? dataId = null;
+        if (element.TryGetProperty("dataId", out var dataElement))
+        {
+            if (dataElement.ValueKind == JsonValueKind.Number && dataElement.TryGetUInt32(out var parsed))
+                dataId = parsed;
+            else
+                errors.Add("'dataId' must be a non-negative 32-bit integer.");
+        }
+
+        uint? bnpcNameId = null;
+        if (element.TryGetProperty("bnpcNameId", out var bnpcElement))
+        {
+            if (bnpcElement.ValueKind == JsonValueKind.Number && bnpcElement.TryGetUInt32(out var parsed))
+                bnpcNameId = parsed;
+            else
+                errors.Add("'bnpcNameId' must be a non-negative 32-bit integer.");
+        }
+
+        ulong? objectId = null;
+        if (element.TryGetProperty("objectId", out var objectElement))
+        {
+            if (objectElement.ValueKind == JsonValueKind.Number && objectElement.TryGetUInt64(out var parsed))
+                objectId = parsed;
+            else
+                errors.Add("'objectId' must be a non-negative 64-bit integer.");
+        }
+
+        bool? targetable = true;
+        if (element.TryGetProperty("targetable", out var targetableElement))
+        {
+            if (targetableElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                targetable = targetableElement.GetBoolean();
+            else
+                errors.Add("'targetable' must be a boolean.");
+        }
+
+        bool? isBoss = null;
+        if (element.TryGetProperty("isBoss", out var bossElement))
+        {
+            if (bossElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                isBoss = bossElement.GetBoolean();
+            else
+                errors.Add("'isBoss' must be a boolean.");
+        }
+
+        return new TimelineEarlyPolicyCondition
+        {
+            Kind = kind,
+            PhaseId = EarlyString(element, "phaseId"),
+            OffsetMs = offsetMs,
+            WindowMs = windowMs,
+            Slots = slots,
+            EntityDataId = dataId,
+            BattleNpcNameId = bnpcNameId,
+            EntityObjectId = objectId,
+            Targetable = targetable,
+            IsBoss = isBoss,
+            Reference = reference,
+            ParseError = errors.Count == 0 ? null : string.Join(" ", errors),
+        };
+    }
+
+    private static TimelineEarlyPolicyEffect ReadEarlyEffect(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return new TimelineEarlyPolicyEffect
+            {
+                Kind = TimelineEarlyPolicyEffectKind.Unknown,
+                Reference = "<non-object>",
+                ParseError = "effect must be a JSON object.",
+            };
+        }
+
+        var rawKind = EarlyString(element, "kind") ?? EarlyString(element, "type") ?? string.Empty;
+        var reference = EarlyString(element, "reference") ?? EarlyString(element, "name") ?? rawKind;
+        var kind = ParseEarlyEffectKind(rawKind);
+        var errors = new List<string>();
+
+        var preference = TimelineEarlyPolicyTargetPreference.None;
+        if (EarlyString(element, "preference") is { Length: > 0 } rawPreference)
+        {
+            if (!TryParseEarlyPreference(rawPreference, out preference))
+                errors.Add($"unknown target preference '{rawPreference}'.");
+        }
+
+        var suppress = true;
+        if (element.TryGetProperty("suppress", out var suppressElement) || element.TryGetProperty("suppressAutoTarget", out suppressElement))
+        {
+            if (suppressElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                suppress = suppressElement.GetBoolean();
+            else
+                errors.Add("'suppress' must be a boolean.");
+        }
+
+        float anchorX = 0f, anchorZ = 0f, tolerance = 1.5f, maxDetour = 0f;
+        long ttlMs = 10_000;
+        var phaseBound = true;
+        var anchorAtPerceivedObject = false;
+        ReadEarlyFloat(element, "x", ref anchorX, errors);
+        ReadEarlyFloat(element, "z", ref anchorZ, errors);
+        ReadEarlyFloat(element, "toleranceYalms", ref tolerance, errors);
+        ReadEarlyFloat(element, "maxDetourYalms", ref maxDetour, errors);
+        if (element.TryGetProperty("ttlMs", out var ttlElement))
+        {
+            if (ttlElement.ValueKind == JsonValueKind.Number && ttlElement.TryGetInt64(out var parsed))
+                ttlMs = parsed;
+            else
+                errors.Add("'ttlMs' must be an integer.");
+        }
+        if (element.TryGetProperty("phaseBound", out var boundElement))
+        {
+            if (boundElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                phaseBound = boundElement.GetBoolean();
+            else
+                errors.Add("'phaseBound' must be a boolean.");
+        }
+        if (element.TryGetProperty("anchorAtPerceivedObject", out var anchorElement))
+        {
+            if (anchorElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                anchorAtPerceivedObject = anchorElement.GetBoolean();
+            else
+                errors.Add("'anchorAtPerceivedObject' must be a boolean.");
+        }
+
+        return new TimelineEarlyPolicyEffect
+        {
+            Kind = kind,
+            Preference = preference,
+            SuppressAutoTarget = suppress,
+            AnchorX = anchorX,
+            AnchorZ = anchorZ,
+            AnchorAtPerceivedObject = anchorAtPerceivedObject,
+            ToleranceYalms = tolerance,
+            MaxDetourYalms = maxDetour,
+            TtlMs = ttlMs,
+            PhaseBound = phaseBound,
+            Reference = reference,
+            ParseError = errors.Count == 0 ? null : string.Join(" ", errors),
+        };
+    }
+
+    private static void ReadEarlyFloat(JsonElement element, string name, ref float value, List<string> errors)
+    {
+        if (!element.TryGetProperty(name, out var number))
+            return;
+        if (number.ValueKind == JsonValueKind.Number && number.TryGetSingle(out var parsed))
+            value = parsed;
+        else
+            errors.Add($"'{name}' must be a number.");
+    }
+
+    private static bool TryReadEarlySlots(JsonElement element, out PartyPositionMask mask, out string error)
+    {
+        mask = PartyPositionMask.All;
+        error = string.Empty;
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            return TryComposeEarlySlots(element.GetString()!, out mask, out error);
+        }
+
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            error = "'slots' must be an array of party position codes.";
+            return false;
+        }
+
+        var combined = PartyPositionMask.None;
+        foreach (var slot in element.EnumerateArray())
+        {
+            if (slot.ValueKind != JsonValueKind.String || !PartyPositionExtensions.TryParse(slot.GetString(), out var position))
+            {
+                error = "'slots' contains an unknown party position code.";
+                return false;
+            }
+
+            combined |= position.ToMask();
+        }
+
+        mask = combined;
+        return true;
+    }
+
+    private static bool TryComposeEarlySlots(string text, out PartyPositionMask mask, out string error)
+    {
+        mask = PartyPositionMask.None;
+        error = string.Empty;
+        var pieces = text.Split(['|', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (pieces.Length == 0)
+        {
+            error = "'slots' must not be empty.";
+            return false;
+        }
+
+        foreach (var piece in pieces)
+        {
+            if (piece.Equals("all", StringComparison.OrdinalIgnoreCase))
+                mask |= PartyPositionMask.All;
+            else if (PartyPositionExtensions.TryParse(piece, out var position))
+                mask |= position.ToMask();
+            else
+            {
+                error = $"'slots' contains unknown party position code '{piece}'.";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string? EarlyString(JsonElement entry, string name)
+        => entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static TimelineEarlyPolicyInputKind ParseEarlyInputKind(string text) => text switch
+    {
+        "phase" => TimelineEarlyPolicyInputKind.Phase,
+        "phaseTime" or "phaseTimeWindow" or "timeWindow" or "window" => TimelineEarlyPolicyInputKind.PhaseTimeWindow,
+        "partySlot" or "partySlots" or "slot" or "slots" => TimelineEarlyPolicyInputKind.PartySlot,
+        "perceivedObject" or "perceivedObjects" or "perceivedEnemy" or "object" => TimelineEarlyPolicyInputKind.PerceivedObject,
+        "selectedTarget" or "postSelectionTarget" or "targetAfterSelection" or "selected-target" => TimelineEarlyPolicyInputKind.SelectedTarget,
+        "jobFact" or "jobFacts" or "job-fact" => TimelineEarlyPolicyInputKind.JobFact,
+        "command" or "invokeCommand" => TimelineEarlyPolicyInputKind.Command,
+        "hotkey" or "useHotkey" => TimelineEarlyPolicyInputKind.Hotkey,
+        "settingWrite" or "settingsWrite" or "settingMutation" or "mutation" => TimelineEarlyPolicyInputKind.SettingWrite,
+        "runtimeCallback" or "callback" or "run" or "poll" => TimelineEarlyPolicyInputKind.RuntimeCallback,
+        _ => TimelineEarlyPolicyInputKind.Unknown,
+    };
+
+    private static TimelineEarlyPolicyEffectKind ParseEarlyEffectKind(string text) => text switch
+    {
+        "targetPreference" or "targetPriority" or "preferTarget" => TimelineEarlyPolicyEffectKind.TargetPreference,
+        "suppressAutoTarget" or "suspendAutoTarget" or "holdAutoTarget" => TimelineEarlyPolicyEffectKind.SuppressAutoTarget,
+        "prePosition" or "preposition" => TimelineEarlyPolicyEffectKind.PrePosition,
+        "command" or "invokeCommand" => TimelineEarlyPolicyEffectKind.Command,
+        "hotkey" or "useHotkey" => TimelineEarlyPolicyEffectKind.Hotkey,
+        "settingWrite" or "settingsWrite" or "settingMutation" or "mutation" => TimelineEarlyPolicyEffectKind.SettingWrite,
+        "runtimeCallback" or "callback" or "run" or "poll" => TimelineEarlyPolicyEffectKind.RuntimeCallback,
+        _ => TimelineEarlyPolicyEffectKind.Unknown,
+    };
+
+    private static bool TryParseEarlyPreference(string text, out TimelineEarlyPolicyTargetPreference preference)
+    {
+        switch (text)
+        {
+            case "nearest": preference = TimelineEarlyPolicyTargetPreference.Nearest; return true;
+            case "highestMaxHp": preference = TimelineEarlyPolicyTargetPreference.HighestMaxHp; return true;
+            case "lowestMaxHp": preference = TimelineEarlyPolicyTargetPreference.LowestMaxHp; return true;
+            case "highestCurrentHp": preference = TimelineEarlyPolicyTargetPreference.HighestCurrentHp; return true;
+            case "lowestCurrentHp": preference = TimelineEarlyPolicyTargetPreference.LowestCurrentHp; return true;
+            case "none" or "default": preference = TimelineEarlyPolicyTargetPreference.None; return true;
+            default: preference = TimelineEarlyPolicyTargetPreference.None; return false;
+        }
     }
 }

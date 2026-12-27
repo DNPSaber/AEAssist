@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Reflection;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Mechanics;
 using AEAssist4.Scripting;
@@ -223,12 +224,31 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                 return (userCandidate, userScriptsDir, userCacheDir);
         }
 
+        // 官方流脚本位于只读包根（Packs/_official/duties/flow-scripts）；缓存写到用户可写 Packs 根下的 .cache。
+        var packCacheDir = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
+            ? Path.Combine(_pathLayout.PacksDirectory, ".cache", "flow-scripts")
+            : userCacheDir;
+
+        // 自定义 duties 覆盖保持完全替代（不叠加官方包）；否则优先经官方内容包索引解析 flowScript
+        // （包命中→复核路径/哈希；包缺失/未命中/无效回退官方包 duties 物理目录）。
+        if (string.IsNullOrWhiteSpace(_configuration?.Mechanics.CustomDutiesDirectory)
+            && ContentPackLocator.TryCreate(userDutiesDir, bundledDutiesDir, out var contentPackResolver)
+            && contentPackResolver.TryResolveFlowScript(scriptKey, out var packResolution)
+            && packResolution.Kind == ContentPackResolutionKind.Pack
+            && !string.IsNullOrWhiteSpace(packResolution.AbsolutePath))
+        {
+            var packScriptsDir = !string.IsNullOrWhiteSpace(userDutiesDir)
+                ? Path.Combine(userDutiesDir, ScriptsSubDirectoryName)
+                : Path.GetDirectoryName(packResolution.AbsolutePath) ?? string.Empty;
+            return (packResolution.AbsolutePath, packScriptsDir, packCacheDir);
+        }
+
         if (!string.IsNullOrWhiteSpace(bundledDutiesDir))
         {
             var bundledScriptsDir = Path.Combine(bundledDutiesDir, ScriptsSubDirectoryName);
             var bundledCandidate = Path.Combine(bundledScriptsDir, fileName);
             if (File.Exists(bundledCandidate))
-                return (bundledCandidate, bundledScriptsDir, userCacheDir);
+                return (bundledCandidate, bundledScriptsDir, packCacheDir);
         }
 
         return (null, null, null);

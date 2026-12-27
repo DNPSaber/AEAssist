@@ -109,12 +109,17 @@ public sealed partial class TimelineInterpreter(
     private readonly EncounterPhaseTracker _phaseTracker = new();
     // 已由职业时间轴脚本以 mit.* 命令监听接管的机制事件（phaseId → eventId 集合），供宿主自动减伤避让。
     private Dictionary<string, HashSet<string>>? _mitigationCoveredEvents;
-    private bool _preAdvancedPhaseValid;
-    private long _preAdvancedPhaseAtMs;
-    private ulong _preAdvancedPhaseSessionId;
-    private TimelinePhaseState _preAdvancedPhaseState;
+    // 单次有效更新共用的一份阶段/HP/预报观测：预推进产出，后置 Tick 消费；同一次 Update 不重复推进或派发。
+    private bool _hasFrameObservation;
+    private FrameObservationToken _frameObservationToken;
+    private TimelinePhaseState _frameObservationPhaseState;
+    private TimelineDowntimeForecast _frameObservationForecast;
+    private bool _frameTicked;
+    private FrameObservationToken _frameTickedToken;
     private readonly TimelineDowntimeForecaster _downtimeForecaster = new();
     private TimelineSchedule? _schedule;
+    private TimelineEarlyPolicyDeclaration[] _earlyPolicies = [];
+    private TimelineEarlyPolicyDiagnostic[] _earlyPolicyDiagnostics = [];
 
     /// <summary>当前阶段状态机快照。</summary>
     public TimelinePhaseState PhaseState => _phaseTracker.CurrentState;
@@ -124,6 +129,47 @@ public sealed partial class TimelineInterpreter(
 
     /// <summary>本帧是否发生了真实的阶段切换（不含首次进战进入初始阶段）。</summary>
     public bool PhaseTransitionedThisTick { get; private set; }
+
+    /// <summary>通过装载期静态校验、当前启用的早期阶段策略（输入仅阶段/时间窗/槽位/感知对象）。</summary>
+    public IReadOnlyList<TimelineEarlyPolicyDeclaration> EarlyPolicies => _earlyPolicies;
+
+    /// <summary>早期阶段策略的装载期/运行期诊断；Reason 非 None 表示该声明被拒绝或已停用。</summary>
+    public IReadOnlyList<TimelineEarlyPolicyDiagnostic> EarlyPolicyDiagnostics => _earlyPolicyDiagnostics;
+
+    /// <summary>运行期停用某条早期策略：从启用列表移除并追加一条 <see cref="TimelineEarlyPolicyRejectionReason.RuntimeFailure"/> 诊断。</summary>
+    internal void DisableEarlyPolicy(string policyId, string message)
+    {
+        if (string.IsNullOrEmpty(policyId) || _earlyPolicies.Length == 0)
+            return;
+
+        var index = -1;
+        for (var i = 0; i < _earlyPolicies.Length; i++)
+        {
+            if (string.Equals(_earlyPolicies[i].Id, policyId, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0)
+            return;
+
+        var remaining = new TimelineEarlyPolicyDeclaration[_earlyPolicies.Length - 1];
+        for (var i = 0; i < index; i++)
+            remaining[i] = _earlyPolicies[i];
+        for (var i = index + 1; i < _earlyPolicies.Length; i++)
+            remaining[i - 1] = _earlyPolicies[i];
+        _earlyPolicies = remaining;
+
+        var previous = _earlyPolicyDiagnostics;
+        var diagnostics = new TimelineEarlyPolicyDiagnostic[previous.Length + 1];
+        Array.Copy(previous, diagnostics, previous.Length);
+        diagnostics[previous.Length] = new TimelineEarlyPolicyDiagnostic(
+            policyId,
+            TimelineEarlyPolicyRejectionReason.RuntimeFailure,
+            message ?? "Runtime failure; early policy disabled.");
+        _earlyPolicyDiagnostics = diagnostics;
+    }
 
     /// <summary>向内部阶段追踪器投递台词文本线索，供 <see cref="TimelinePhaseTriggerKind.VoiceLine"/> 匹配。</summary>
     public void NotifyVoiceLine(string text) => _phaseTracker.NotifyVoiceLine(text);
@@ -139,7 +185,7 @@ public sealed partial class TimelineInterpreter(
             return false;
 
         var phaseState = _phaseTracker.CurrentState;
-        _preAdvancedPhaseValid = false;
+        _hasFrameObservation = false;
         if (_hadCombatPhaseEntry && exitedPhaseId is not null)
             EmitPhaseExitWatchExpirations(exitedPhaseId);
         _downtimeForecaster.Reset();
@@ -213,6 +259,8 @@ public sealed partial class TimelineInterpreter(
         var hasPhaseGraph = schedule?.PhaseGraph is not null;
         var jobPlan = publication.JobPlan;
         var encounterPlan = publication.EncounterPlan;
+        // 可选静态阶段策略的装载期校验：非法声明只停用该策略并记录原因，不拒绝整份时间轴。
+        ValidateEarlyPolicies(schedule, out var earlyPolicies, out var earlyPolicyDiagnostics);
 
         TimelineCompiledEncounterSensor[] compiledSensors = [];
         Dictionary<string, int[]> phaseSensorBuckets;
@@ -295,6 +343,8 @@ public sealed partial class TimelineInterpreter(
             _dispatchedWatchIndices = new int[_actionCapacity];
             _ownerSessionKey = currentSessionKey;
             _schedule = schedule;
+            _earlyPolicies = earlyPolicies;
+            _earlyPolicyDiagnostics = earlyPolicyDiagnostics;
             _phaseTracker.SetGraph(schedule?.PhaseGraph);
             ResetRun("publish");
             return TimelineRejectionReason.None;
@@ -406,6 +456,8 @@ public sealed partial class TimelineInterpreter(
         _dispatchedWatchIndices = new int[_actionCapacity];
         _ownerSessionKey = currentSessionKey;
         _schedule = schedule;
+        _earlyPolicies = earlyPolicies;
+        _earlyPolicyDiagnostics = earlyPolicyDiagnostics;
         _phaseTracker.SetGraph(schedule?.PhaseGraph);
         ResetRun("publish");
         return TimelineRejectionReason.None;
@@ -454,6 +506,10 @@ public sealed partial class TimelineInterpreter(
         _dispatchedWatchIndices = [];
         _ownerSessionKey = default;
         _schedule = null;
+        _earlyPolicies = [];
+        _earlyPolicyDiagnostics = [];
+        _frameTicked = false;
+        _frameTickedToken = default;
         _phaseTracker.SetGraph(null);
         ResetRun("clear");
     }
@@ -462,68 +518,106 @@ public sealed partial class TimelineInterpreter(
     public void SetPaused(bool paused) => _paused = paused;
 
     /// <summary>
-    /// 在主帧消费者（如 Trust）之前预先推进只读阶段状态机，并缓存同帧结果供随后的 <see cref="Tick"/> 复用，
-    /// 避免重复推进与 1 帧阶段错位；不触发任何时间轴命令或开关派发。
+    /// 在主帧消费者（如 Trust、选敌、机制感知）之前推进本次有效更新唯一的一次阶段/HP 观测，
+    /// 产出同一份 <c>(run, transitionCount, phaseId, forecast)</c> 供选前读取；随后的 <see cref="Tick"/> 只消费该观测，
+    /// 不重复推进阶段状态机、不重复喂同批事件、不先清空共享预报，也不派发任何时间轴命令或开关。
     /// </summary>
     internal bool TryPreAdvancePhase(
         in CombatFrame frame,
         EncounterSensorHost? encounterSensorHost,
-        out TimelinePhaseState phaseState)
+        out TimelinePhaseState phaseState,
+        out TimelineDowntimeForecast forecast)
     {
-        phaseState = default;
+        phaseState = _phaseTracker.CurrentState;
+        forecast = DowntimeForecast;
         if (!_hasPublication || !_hasPhaseGraph)
             return false;
 
         if (frame.Encounter.InCombat != true)
         {
-            _preAdvancedPhaseValid = false;
+            _hasFrameObservation = false;
             phaseState = _phaseTracker.CurrentState;
+            forecast = DowntimeForecast;
             return true;
         }
 
-        if (_running && frame.Header.RuntimeSessionId != _lastRuntimeSessionId)
+        // 暂停（含用户暂停、死亡、过图、未启用）不推进、不采集 HP 样本；恢复时不重放错过的窗口。
+        if (_paused)
             return false;
 
-        var nowMs = frame.Header.SampledAtMs;
-        var sessionId = frame.Header.RuntimeSessionId;
-        if (_preAdvancedPhaseValid && _preAdvancedPhaseAtMs == nowMs && _preAdvancedPhaseSessionId == sessionId)
+        var token = MakeFrameObservationToken(in frame);
+        if (_hasFrameObservation && token == _frameObservationToken)
         {
-            phaseState = _preAdvancedPhaseState;
+            phaseState = _frameObservationPhaseState;
+            forecast = _frameObservationForecast;
             return true;
         }
 
+        PhaseTransitionedThisTick = false;
+        PrepareCombatObservation(in frame);
+        ObservePhaseAndForecast(in frame, encounterSensorHost, token, out phaseState, out forecast);
+        return true;
+    }
+
+    /// <summary>本次更新的观测标识：同一 Update 作用域共用；无作用域（直接单元调用）按采样时刻与会话去重。</summary>
+    private readonly record struct FrameObservationToken(long UpdateSeq, long SampledAtMs, ulong SessionId);
+
+    private static FrameObservationToken MakeFrameObservationToken(in CombatFrame frame)
+        => new(FrameworkUpdateScope.Current?.Sequence ?? 0L, frame.Header.SampledAtMs, frame.Header.RuntimeSessionId);
+
+    private void PrepareCombatObservation(in CombatFrame frame)
+    {
+        // 换运行时会话（换号 / 宿主重启）等于换一场：旧 run 的状态与标志/整数全部作废。
+        if (_running && frame.Header.RuntimeSessionId != _lastRuntimeSessionId)
+            ResetRun("session_changed");
+        _lastRuntimeSessionId = frame.Header.RuntimeSessionId;
+        _running = true;
+    }
+
+    /// <summary>
+    /// 一次有效更新的阶段与 HP 观测：先求值当前阶段感知器（非入段边沿），再推进阶段状态机并推导停手预报。
+    /// 同一帧观测结果同时用于选前快照与后置监听；不触发任何命令/热键/开关派发。
+    /// </summary>
+    private void ObservePhaseAndForecast(
+        in CombatFrame frame,
+        EncounterSensorHost? encounterSensorHost,
+        FrameObservationToken token,
+        out TimelinePhaseState phaseState,
+        out TimelineDowntimeForecast forecast)
+    {
         encounterSensorHost?.AttachBlackboard(_blackboard);
         encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
+        var prePhaseState = _phaseTracker.CurrentState;
+        encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
+        try
         {
-            var prePhaseState = _phaseTracker.CurrentState;
-            encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
-            try
+            if (_hadCombatPhaseEntry)
             {
-                if (_hadCombatPhaseEntry)
-                {
-                    var preEffectivePhaseId = prePhaseState.PhaseId ?? string.Empty;
-                    EvaluateEncounterSensors(
-                        preEffectivePhaseId,
-                        in frame,
-                        includeOnPhaseEnter: false,
-                        includeNonEnter: true,
-                        encounterSensorHost);
-                }
+                var preEffectivePhaseId = prePhaseState.PhaseId ?? string.Empty;
+                EvaluateEncounterSensors(
+                    preEffectivePhaseId,
+                    in frame,
+                    includeOnPhaseEnter: false,
+                    includeNonEnter: true,
+                    encounterSensorHost);
+            }
 
-                phaseState = _phaseTracker.Tick(in frame, _variableValues);
-            }
-            finally
-            {
-                // 立即闭合感知帧，避免 Tick 因暂停/脱战/跳帧提前返回而导致 _inFrame 悬挂。
-                encounterSensorHost?.EndFrame();
-            }
+            phaseState = _phaseTracker.Tick(in frame, _variableValues);
+        }
+        finally
+        {
+            // 立即闭合感知帧，避免暂停/脱战/跳帧提前返回而导致 _inFrame 悬挂。
+            encounterSensorHost?.EndFrame();
         }
 
-        _preAdvancedPhaseValid = true;
-        _preAdvancedPhaseAtMs = nowMs;
-        _preAdvancedPhaseSessionId = sessionId;
-        _preAdvancedPhaseState = phaseState;
-        return true;
+        forecast = _downtimeForecaster.Observe(in frame, _schedule, phaseState);
+        if (_hadCombatPhaseEntry && _hasPhaseGraph && phaseState.TransitionCount != _lastObservedTransitionCount)
+            PhaseTransitionedThisTick = true;
+
+        _hasFrameObservation = true;
+        _frameObservationToken = token;
+        _frameObservationPhaseState = phaseState;
+        _frameObservationForecast = forecast;
     }
 
     /// <summary>
@@ -535,14 +629,21 @@ public sealed partial class TimelineInterpreter(
         TimelineScriptHost? scriptHost = null,
         EncounterSensorHost? encounterSensorHost = null)
     {
-        PhaseTransitionedThisTick = false;
         _frameCastStartedBuilt = false;
-        DowntimeForecast = default;
         if (!_hasPublication)
+            return;
+
+        var token = MakeFrameObservationToken(in frame);
+        // 同一次 Update（或同帧直接调用）重复 Tick 幂等：不重复推进状态机、不继续轮询或重派零偏移监听。
+        if (_frameTicked && token == _frameTickedToken)
             return;
 
         if (!IsCombatRelevant(in frame))
         {
+            _frameTicked = true;
+            _frameTickedToken = token;
+            PhaseTransitionedThisTick = false;
+            _hasFrameObservation = false;
             if (_running)
             {
                 ResetRun("out_of_combat");
@@ -552,17 +653,19 @@ public sealed partial class TimelineInterpreter(
                 encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
             }
             _downtimeForecaster.Reset();
+            DowntimeForecast = default;
             return;
         }
 
+        // 暂停期间不推进阶段、不采集 HP 样本、不派发；恢复后不重放错过的窗口或事件。
         if (_paused)
             return;
 
+        _frameTicked = true;
+        _frameTickedToken = token;
+
         // 换运行时会话（换号 / 宿主重启）等于换一场：旧 run 的状态与标志/整数全部作废。
-        if (_running && frame.Header.RuntimeSessionId != _lastRuntimeSessionId)
-            ResetRun("session_changed");
-        _lastRuntimeSessionId = frame.Header.RuntimeSessionId;
-        _running = true;
+        PrepareCombatObservation(in frame);
 
         scriptHost?.AttachBlackboard(_blackboard);
         encounterSensorHost?.AttachBlackboard(_blackboard);
@@ -615,45 +718,45 @@ public sealed partial class TimelineInterpreter(
             BurstState = TimelineBurstState.Empty;
             ScopeHoldsBurst = _dynamicHoldActive;
             _downtimeForecaster.Reset();
+            DowntimeForecast = default;
             return;
         }
 
         _lastCountdownRemainingMs = null;
 
         TimelinePhaseState phaseState;
+        TimelineDowntimeForecast forecast;
         var sensorFrameOpen = false;
-        if (_preAdvancedPhaseValid
-            && _preAdvancedPhaseAtMs == nowMs
-            && _preAdvancedPhaseSessionId == frame.Header.RuntimeSessionId)
+        if (_hasFrameObservation && token == _frameObservationToken)
         {
-            _preAdvancedPhaseValid = false;
-            phaseState = _preAdvancedPhaseState;
+            // 预推进已产出本次更新唯一观测：这里只消费，不重复推进/喂事件，也不先清空共享预报。
+            _hasFrameObservation = false;
+            phaseState = _frameObservationPhaseState;
+            forecast = _frameObservationForecast;
         }
         else
         {
-            _preAdvancedPhaseValid = false;
-            var prePhaseState = _phaseTracker.CurrentState;
-            encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
-            sensorFrameOpen = true;
-
-            if (_hadCombatPhaseEntry)
+            _hasFrameObservation = false;
+            if (!_hasPhaseGraph)
             {
-                var preEffectivePhaseId = _hasPhaseGraph ? (prePhaseState.PhaseId ?? string.Empty) : "global";
-                EvaluateEncounterSensors(
-                    preEffectivePhaseId,
-                    in frame,
-                    includeOnPhaseEnter: false,
-                    includeNonEnter: true,
-                    encounterSensorHost);
+                // 无阶段图（global）沿用原路径：不推进阶段图，仅评估感知器与停手预报。
+                encounterSensorHost?.BeginFrame(in frame, _phaseTracker.CurrentState, _variableValues);
+                sensorFrameOpen = true;
+                PhaseTransitionedThisTick = false;
+                phaseState = _phaseTracker.Tick(in frame, _variableValues);
+                forecast = _downtimeForecaster.Observe(in frame, _schedule, phaseState);
             }
-
-            phaseState = _phaseTracker.Tick(in frame, _variableValues);
+            else
+            {
+                PhaseTransitionedThisTick = false;
+                ObservePhaseAndForecast(in frame, encounterSensorHost, token, out phaseState, out forecast);
+            }
         }
         var effectivePhaseId = _hasPhaseGraph ? (phaseState.PhaseId ?? string.Empty) : "global";
         var phaseElapsedMs = _hasPhaseGraph
             ? phaseState.PhaseElapsedMs
             : Math.Max(0L, nowMs - _combatStartMs);
-        DowntimeForecast = _downtimeForecaster.Observe(in frame, _schedule, phaseState);
+        DowntimeForecast = forecast;
 
         // 1. 阶段进入 / 重入切换时复位当前阶段监听项与感知器的单次访问状态，并触发 OnPhaseEnter 感知器。
         try
@@ -983,7 +1086,10 @@ public sealed partial class TimelineInterpreter(
         _currBossCasts.Clear();
         _frameCastStarted.Clear();
         _frameCastStartedBuilt = false;
-        _preAdvancedPhaseValid = false;
+        _hasFrameObservation = false;
+        _frameObservationToken = default;
+        _frameObservationPhaseState = default;
+        _frameObservationForecast = default;
         _phaseTracker.Reset();
 
         if (_watchCompletedThisVisit.Length > 0)

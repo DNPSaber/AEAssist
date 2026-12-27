@@ -972,11 +972,11 @@ public sealed class ProductionAcceptanceTests
             fixture.Advance();
 
         // 加载与挑选：候选被发现、被选中、被发布。
-        Assert.Contains("opener.job", fixture.Service.TimelineCandidates);
+        Assert.Contains("opener", fixture.Service.TimelineCandidates);
         var st = fixture.Service.TimelineStatus;
         Assert.True(
-            fixture.Service.ActiveTimelineName == "opener.job",
-            $"Expected ActiveTimelineName='opener.job', actual='{fixture.Service.ActiveTimelineName}', status={st}.");
+            fixture.Service.ActiveTimelineName == "opener",
+            $"Expected ActiveTimelineName='opener', actual='{fixture.Service.ActiveTimelineName}', status={st}.");
         Assert.Equal(burstEnabled, fixture.Service.IsBurstEnabled);
         Assert.True(fixture.Service.Snapshot.LastFrame.BurstDisabled);
         // 执行：轴里拉的热键真的把绑定派发到了设置上。AI 包没有 plan 热键，这里用它真实声明的 DoT 开关
@@ -1016,7 +1016,7 @@ public sealed class ProductionAcceptanceTests
             fixture.Advance();
 
         // 文件被列为候选，但引用校验没过 → 不发布，当前无时间轴；职业循环照常跑。
-        Assert.Contains("broken.job", fixture.Service.TimelineCandidates);
+        Assert.Contains("broken", fixture.Service.TimelineCandidates);
         Assert.Null(fixture.Service.ActiveTimelineName);
         Assert.NotEmpty(fixture.Service.Snapshot.Diagnostics);
     }
@@ -1136,7 +1136,7 @@ public sealed class ProductionAcceptanceTests
                 """;
             if (writeEncounter)
             {
-                var encDir = Path.Combine(_root, "config", "Timelines", "encounters", "default");
+                var encDir = Path.Combine(_root, "config", "Packs", "_official", "timeline", "encounters", "default");
                 Directory.CreateDirectory(encDir);
                 File.WriteAllText(Path.Combine(encDir, "opener-arena.encounter.json"), encounterJson);
             }
@@ -1144,7 +1144,7 @@ public sealed class ProductionAcceptanceTests
             using var encDoc = JsonDocument.Parse(encounterJson);
             var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), "opener-arena.encounter.json"));
 
-            var jobDir = Path.Combine(_root, "config", "Timelines", "jobs", "default", acrId);
+            var jobDir = Path.Combine(_root, "config", "Packs", "_official", "timeline", "jobs", "default", acrId);
             var scriptsDir = Path.Combine(jobDir, "scripts");
             Directory.CreateDirectory(scriptsDir);
             File.WriteAllText(Path.Combine(scriptsDir, "Opener.cs"), BuildOpenerScript(mutationKey));
@@ -1161,6 +1161,7 @@ public sealed class ProductionAcceptanceTests
                 }
                 """;
             File.WriteAllText(Path.Combine(jobDir, name + ".job.json"), jobJson);
+            TimelinePackTestFixture.EnsureIndex(Path.Combine(_root, "config"));
         }
 
         public Assembly GetCallbackAssembly(PackageSessionKey sessionKey)

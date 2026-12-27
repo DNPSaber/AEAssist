@@ -143,13 +143,13 @@ public sealed class DutyFlowAuditFixesTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Could not locate data/duties/flows directory.");
+        throw new DirectoryNotFoundException("Could not locate data/packs/_official/duties/flows directory.");
     }
 
     [Fact]
@@ -1303,7 +1303,7 @@ public sealed class DutyFlowAuditFixesTests
         string? flowsDir = null;
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
             if (Directory.Exists(candidate))
             {
                 flowsDir = candidate;

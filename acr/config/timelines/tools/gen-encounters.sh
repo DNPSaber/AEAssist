@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/../../../.." || exit 1
 CLI=Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll
 CACHE=artifacts/timeline-gen/cache
-FIGHTS=acr/config/timelines/_baseline/fights.tsv
+FIGHTS=acr/config/timelines/fights.tsv
 [ -f "$FIGHTS" ] || FIGHTS=artifacts/timeline-gen/fights.tsv
 LUMINA=artifacts/timeline-gen/lumina.json
 DRAFTS=artifacts/timeline-gen/drafts

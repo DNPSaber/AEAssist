@@ -66,7 +66,7 @@ public sealed class BaselineSyncTests
 
     private static EncounterPhaseTracker LoadTracker(string category, string encounter, string? initialPhaseId = null)
     {
-        var path = Path.Combine(RepositoryRoots.Find(), "config", "timelines", "_baseline", "encounters", category,
+        var path = Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters", category,
             $"{encounter}.encounter.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var schedule = TimelineScheduleReader.Read(document.RootElement.GetProperty("schedule"), path);

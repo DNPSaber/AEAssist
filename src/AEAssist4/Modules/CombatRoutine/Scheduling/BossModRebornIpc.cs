@@ -74,6 +74,13 @@ internal sealed class BossModRebornIpc : IDisposable
     private const int DamageTypeTankbuster = 1;
     private const int DamageTypeRaidwide = 2;
     private const int DamageTypeShared = 3;
+    // 双前缀探测：优先新版 BossModReborn.*（IPC V2），回退兼容旧版 BMR / 原版 BossMod.*。
+    private const string RebornIpcPrefix = "BossModReborn.";
+    private const string LegacyIpcPrefix = "BossMod.";
+    private const int PrefixUnknown = 0;
+    private const int PrefixReborn = 1;
+    private const int PrefixLegacy = 2;
+    private const long PrefixProbeIntervalMs = 500;
     // 通过 BMR 预设接口驱动自动身位：GoToPositional 预设模块与身位轨道。
     private const string PresetGoToPositionalModule = "BossMod.Autorotation.MiscAI.GoToPositional";
     private const string PresetPositionalTrack = "Positional";
@@ -81,6 +88,8 @@ internal sealed class BossModRebornIpc : IDisposable
     private const string PositionalBridgeConfigOwner = "AEAssist4.PositionalBridge";
     private const string CompatibilityConfigOwner = "AEAssist4.Compatibility";
     private const string FollowRsrDesiredPositionalConfigPath = "ai.FollowRSRDesiredPositional";
+    private const string DesiredPositionalConfigPath = "ai.DesiredPositional";
+    private const string AlwaysGoToPositionalConfigPath = "ai.AlwaysGoToPositional";
     private const string SmartTargetingConfigPath = "actions.tweaks.SmartTargeting";
     private const string PreventMovingWhileCastingConfigPath = "actions.tweaks.PreventMovingWhileCasting";
     private const string AiEnabledConfigPath = "ai.Enabled";
@@ -98,7 +107,9 @@ internal sealed class BossModRebornIpc : IDisposable
     private readonly IDalamudPluginInterface _plugins;
     private readonly BossModRebornReflectionFallback _reflectionFallback;
     private int _bmrLoadedState;
+    private int _ipcPrefixState;
     private long _nextLoadedRecheckAtMs = long.MinValue;
+    private long _nextPrefixProbeAtMs = long.MinValue;
     private ulong _unavailableChannels;
     private bool _subscribed;
     private bool _disposed;
@@ -140,7 +151,10 @@ internal sealed class BossModRebornIpc : IDisposable
     private ICallGateSubscriber<string, string, string, bool>? _setTemporaryConfig;
     private ICallGateSubscriber<string, int>? _clearTemporaryConfig;
     private ICallGateSubscriber<string, string?>? _getConfig;
+    private ICallGateSubscriber<bool>? _aiEnabled;
+    private ICallGateSubscriber<bool>? _aiMovementPaused;
     private bool _aiPresetUnavailable;
+    private bool _aiStatusIpcUnavailable;
     private bool _configApiUnavailable;
     private bool _getConfigUnavailable;
     private bool _positionalBridgeConfigApplied;
@@ -229,6 +243,8 @@ internal sealed class BossModRebornIpc : IDisposable
             return default;
         }
 
+        EnsurePrefixResolved(frame.Header.SampledAtMs);
+
         var now = frame.Header.SampledAtMs;
         var territoryId = frame.Encounter.TerritoryId;
         var dutyState = frame.Encounter.DutyState;
@@ -240,11 +256,11 @@ internal sealed class BossModRebornIpc : IDisposable
             _cachedActiveModuleTerritoryId = null;
         }
 
-        var holdCasts = Read(ref _movement, "BossMod.Movement.IsMoving", ChannelMovement) == true;
-        var forceCancelCast = Read(ref _forceCancelCast, "BossMod.Hints.ForceCancelCastMechanic", ChannelForceCancelCast) == true
-            || Read(ref _forceCancelCastAi, "BossMod.Hints.ForceCancelCastMechanicAI", ChannelForceCancelCastAi) == true;
-        var specialModeType = Read(ref _specialModeType, "BossMod.Hints.SpecialModeType", ChannelSpecialModeType);
-        var specialModeIn = Read(ref _specialModeIn, "BossMod.Hints.SpecialModeIn", ChannelSpecialModeIn);
+        var holdCasts = Read(ref _movement, "Movement.IsMoving", ChannelMovement) == true;
+        var forceCancelCast = Read(ref _forceCancelCast, "Hints.ForceCancelCastMechanic", ChannelForceCancelCast) == true
+            || Read(ref _forceCancelCastAi, "Hints.ForceCancelCastMechanicAI", ChannelForceCancelCastAi) == true;
+        var specialModeType = Read(ref _specialModeType, "Hints.SpecialModeType", ChannelSpecialModeType);
+        var specialModeIn = Read(ref _specialModeIn, "Hints.SpecialModeIn", ChannelSpecialModeIn);
         var imminentSpecialMode = WorldSpecialMode.None;
         if (specialModeIn is { } modeIn && float.IsFinite(modeIn) && modeIn <= PyreticSuppressLeadSeconds)
         {
@@ -260,7 +276,7 @@ internal sealed class BossModRebornIpc : IDisposable
         // 原版 BMR 未装 RSR 时不会置位 ForceCancelCastMechanic，热病进入阈内时在 AE4 侧兜底强断读条。
         if (imminentSpecialMode == WorldSpecialMode.Pyretic)
             forceCancelCast = true;
-        var castTime = Read(ref _maxCastTime, "BossMod.Hints.MaxCastTime", ChannelMaxCastTime) * 1000f;
+        var castTime = Read(ref _maxCastTime, "Hints.MaxCastTime", ChannelMaxCastTime) * 1000f;
         // float.MaxValue 表示不限制，0 表示只允许瞬发。向下取整，避免放行超过时限的读条。
         long? maxCastTimeMs = castTime is >= 0 and < long.MaxValue
             ? (long)MathF.Floor(castTime.Value)
@@ -283,11 +299,11 @@ internal sealed class BossModRebornIpc : IDisposable
         }
         else
         {
-            rawDowntimeIn = Read(ref _timelineDowntimeIn, "BossMod.Timeline.NextDowntimeIn", ChannelTimelineDowntimeIn);
-            rawDowntimeEndIn = Read(ref _timelineDowntimeEndIn, "BossMod.Timeline.NextDowntimeEndIn", ChannelTimelineDowntimeEndIn);
-            rawVulnerableIn = Read(ref _timelineVulnerableIn, "BossMod.Timeline.NextVulnerableIn", ChannelTimelineVulnerableIn);
-            rawVulnerableEndIn = Read(ref _timelineVulnerableEndIn, "BossMod.Timeline.NextVulnerableEndIn", ChannelTimelineVulnerableEndIn);
-            hasActiveModule = Read(ref _hasActiveModule, "BossMod.HasActiveModule", ChannelHasActiveModule) == true;
+            rawDowntimeIn = Read(ref _timelineDowntimeIn, "Timeline.NextDowntimeIn", ChannelTimelineDowntimeIn);
+            rawDowntimeEndIn = Read(ref _timelineDowntimeEndIn, "Timeline.NextDowntimeEndIn", ChannelTimelineDowntimeEndIn);
+            rawVulnerableIn = Read(ref _timelineVulnerableIn, "Timeline.NextVulnerableIn", ChannelTimelineVulnerableIn);
+            rawVulnerableEndIn = Read(ref _timelineVulnerableEndIn, "Timeline.NextVulnerableEndIn", ChannelTimelineVulnerableEndIn);
+            hasActiveModule = Read(ref _hasActiveModule, "HasActiveModule", ChannelHasActiveModule) == true;
             _cachedTimelineDowntimeIn = rawDowntimeIn;
             _cachedTimelineDowntimeEndIn = rawDowntimeEndIn;
             _cachedTimelineVulnerableIn = rawVulnerableIn;
@@ -307,15 +323,15 @@ internal sealed class BossModRebornIpc : IDisposable
         var nextDowntimeEndInMs = NormalizeSecondsToMs(rawDowntimeEndIn);
         var nextVulnerableInMs = NormalizeSecondsToMs(rawVulnerableIn);
         var nextVulnerableEndInMs = NormalizeSecondsToMs(rawVulnerableEndIn);
-        var shouldCleanseMask = Read(ref _shouldCleansePlayers, "BossMod.Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) ?? 0UL;
+        var shouldCleanseMask = Read(ref _shouldCleansePlayers, "Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) ?? 0UL;
         var shouldCleansePlayers = shouldCleanseMask != 0UL;
-        var forbiddenDirectionsActive = Read(ref _forbiddenDirectionsCount, "BossMod.Hints.ForbiddenDirectionsCount", ChannelForbiddenDirectionsCount) > 0;
+        var forbiddenDirectionsActive = Read(ref _forbiddenDirectionsCount, "Hints.ForbiddenDirectionsCount", ChannelForbiddenDirectionsCount) > 0;
         var isPositionSafe = frame.Player.PositionYalms is { } playerPos
-            ? Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", playerPos, ChannelIsPositionSafe)
+            ? Read(ref _isPositionSafe, "Hints.IsPositionSafe", playerPos, ChannelIsPositionSafe)
             : null;
         if (isPositionSafe == false)
         {
-            var nextZoneIn = Read(ref _forbiddenZonesNextActivation, "BossMod.Hints.ForbiddenZonesNextActivation", ChannelForbiddenZonesNextActivation);
+            var nextZoneIn = Read(ref _forbiddenZonesNextActivation, "Hints.ForbiddenZonesNextActivation", ChannelForbiddenZonesNextActivation);
             if (nextZoneIn is { } zoneSec && float.IsFinite(zoneSec) && zoneSec <= MaxDerivedCastHorizonSeconds)
             {
                 var unsafeCastLimitMs = Math.Max(0L, (long)MathF.Floor((zoneSec - UnsafePositionCastMarginSeconds) * 1000f));
@@ -328,7 +344,7 @@ internal sealed class BossModRebornIpc : IDisposable
         var gazeBlocksDash = false;
         if (forbiddenDirectionsActive)
         {
-            var forbiddenDirIn = Read(ref _forbiddenDirectionsNextActivation, "BossMod.Hints.ForbiddenDirectionsNextActivation", ChannelForbiddenDirectionsNextActivation)
+            var forbiddenDirIn = Read(ref _forbiddenDirectionsNextActivation, "Hints.ForbiddenDirectionsNextActivation", ChannelForbiddenDirectionsNextActivation)
                 ?? _reflectionFallback.TryReadForbiddenDirectionsNextActivation(now);
             _lastForbiddenDirInSeconds = forbiddenDirIn;
             if (forbiddenDirIn is { } dirSec && float.IsFinite(dirSec))
@@ -375,7 +391,7 @@ internal sealed class BossModRebornIpc : IDisposable
                 {
                     var dashDest = MovementActionCatalog.ComputeTargetDashDestination(
                         safePlayerPos, targetPos, currentTarget.HitboxRadiusYalms ?? 0f);
-                    isDashSafe = Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", safePlayerPos, dashDest, ChannelIsDashSafe);
+                    isDashSafe = Read(ref _isDashSafe, "Hints.IsDashSafe", safePlayerPos, dashDest, ChannelIsDashSafe);
                 }
 
                 if (hasCurrentTarget
@@ -384,7 +400,7 @@ internal sealed class BossModRebornIpc : IDisposable
                 {
                     isBackdashSafe = Read(
                         ref _isBackdashSafe,
-                        "BossMod.Hints.IsBackdashSafe",
+                        "Hints.IsBackdashSafe",
                         targetPos,
                         MovementActionCatalog.DefaultBackdashRange(jobId),
                         ChannelIsBackdashSafe);
@@ -394,7 +410,7 @@ internal sealed class BossModRebornIpc : IDisposable
             if (!MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.FixedDash, skipDashSafetyActionIds)
                 && MovementActionCatalog.TryGetDefaultFixedDash(jobId, out var fixedRange, out var fixedBackwards))
             {
-                isFixedDashSafe = Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", fixedRange, fixedBackwards, ChannelIsFixedDashSafe);
+                isFixedDashSafe = Read(ref _isFixedDashSafe, "Hints.IsFixedDashSafe", fixedRange, fixedBackwards, ChannelIsFixedDashSafe);
             }
         }
 
@@ -439,39 +455,39 @@ internal sealed class BossModRebornIpc : IDisposable
         }
         else
         {
-            rawTimelineRaidwide = Read(ref _timelineRaidwide, "BossMod.Timeline.NextRaidwideIn", ChannelTimelineRaidwide);
-            rawTimelineTankBuster = Read(ref _timelineTankBuster, "BossMod.Timeline.NextTankbusterIn", ChannelTimelineTankBuster);
-            rawTimelineKnockback = Read(ref _timelineKnockback, "BossMod.Timeline.NextKnockbackIn", ChannelTimelineKnockback);
+            rawTimelineRaidwide = Read(ref _timelineRaidwide, "Timeline.NextRaidwideIn", ChannelTimelineRaidwide);
+            rawTimelineTankBuster = Read(ref _timelineTankBuster, "Timeline.NextTankbusterIn", ChannelTimelineTankBuster);
+            rawTimelineKnockback = Read(ref _timelineKnockback, "Timeline.NextKnockbackIn", ChannelTimelineKnockback);
             _cachedTimelineRaidwide = rawTimelineRaidwide;
             _cachedTimelineTankBuster = rawTimelineTankBuster;
             _cachedTimelineKnockback = rawTimelineKnockback;
             _lastCombatTimelineSampledAtMs = now;
         }
 
-        var nextDamageIn = Read(ref _nextDamageIn, "BossMod.Hints.NextDamageIn", ChannelNextDamageIn);
-        var nextDamageType = Read(ref _nextDamageType, "BossMod.Hints.NextDamageType", ChannelNextDamageType);
-        var predictedRaidwide = Read(ref _predictedRaidwide, "BossMod.Hints.NextRaidwideDamageIn", ChannelPredictedRaidwide);
+        var nextDamageIn = Read(ref _nextDamageIn, "Hints.NextDamageIn", ChannelNextDamageIn);
+        var nextDamageType = Read(ref _nextDamageType, "Hints.NextDamageType", ChannelNextDamageType);
+        var predictedRaidwide = Read(ref _predictedRaidwide, "Hints.NextRaidwideDamageIn", ChannelPredictedRaidwide);
         if (nextDamageType is DamageTypeRaidwide or DamageTypeShared)
             predictedRaidwide = MinPositiveFinite(predictedRaidwide, nextDamageIn);
 
-        var predictedTankBuster = Read(ref _predictedTankBuster, "BossMod.Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster);
+        var predictedTankBuster = Read(ref _predictedTankBuster, "Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster);
         if (nextDamageType == DamageTypeTankbuster)
             predictedTankBuster = MinPositiveFinite(predictedTankBuster, nextDamageIn);
 
         var raidwide = ImpactAt(now, rawTimelineRaidwide, predictedRaidwide, raidwideLeadMs);
         var tankBuster = ImpactAt(now, rawTimelineTankBuster, predictedTankBuster, tankBusterLeadMs);
         var knockback = ImpactAt(now, rawTimelineKnockback,
-            Read(ref _predictedKnockback, "BossMod.Hints.NextKnockbackIn", ChannelPredictedKnockback), knockbackLeadMs);
+            Read(ref _predictedKnockback, "Hints.NextKnockbackIn", ChannelPredictedKnockback), knockbackLeadMs);
         var tankBusterPlayersMask = 0UL;
         if (tankBuster.HasValue)
         {
-            var rawTbMask = Read(ref _nextTankbusterDamagePlayers, "BossMod.Hints.NextTankbusterDamagePlayers", ChannelNextTankbusterDamagePlayers)
+            var rawTbMask = Read(ref _nextTankbusterDamagePlayers, "Hints.NextTankbusterDamagePlayers", ChannelNextTankbusterDamagePlayers)
                 ?? _reflectionFallback.TryReadNextTankbusterDamagePlayers(now);
             tankBusterPlayersMask = rawTbMask ?? 0UL;
             if (tankBusterPlayersMask == 0UL && nextDamageType == DamageTypeTankbuster
                 && nextDamageIn is > 0f && nextDamageIn <= tankBusterLeadMs / 1000f)
             {
-                tankBusterPlayersMask = Read(ref _predictedDamagePlayers, "BossMod.Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
+                tankBusterPlayersMask = Read(ref _predictedDamagePlayers, "Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
             }
         }
         var nextRaidwideInMs = RemainingFromImpact(raidwide, now);
@@ -497,7 +513,8 @@ internal sealed class BossModRebornIpc : IDisposable
         if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded(frame.Header.SampledAtMs))
             return true;
 
-        return Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", destination, ChannelIsPositionSafe) ?? true;
+        EnsurePrefixResolved(frame.Header.SampledAtMs);
+        return Read(ref _isPositionSafe, "Hints.IsPositionSafe", destination, ChannelIsPositionSafe) ?? true;
     }
 
     internal bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to)
@@ -508,7 +525,8 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return false;
 
-        return Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", from, to, ChannelIsDashSafe) ?? true;
+        EnsurePrefixResolved(frame.Header.SampledAtMs);
+        return Read(ref _isDashSafe, "Hints.IsDashSafe", from, to, ChannelIsDashSafe) ?? true;
     }
 
     internal bool IsFixedDashSafe(in CombatFrame frame, float range, bool backwards)
@@ -519,7 +537,8 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return false;
 
-        return Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", range, backwards, ChannelIsFixedDashSafe) ?? true;
+        EnsurePrefixResolved(frame.Header.SampledAtMs);
+        return Read(ref _isFixedDashSafe, "Hints.IsFixedDashSafe", range, backwards, ChannelIsFixedDashSafe) ?? true;
     }
 
     internal bool IsBackdashSafe(in CombatFrame frame, Vector3 enemyPos, float range)
@@ -530,7 +549,8 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return false;
 
-        return Read(ref _isBackdashSafe, "BossMod.Hints.IsBackdashSafe", enemyPos, range, ChannelIsBackdashSafe) ?? true;
+        EnsurePrefixResolved(frame.Header.SampledAtMs);
+        return Read(ref _isBackdashSafe, "Hints.IsBackdashSafe", enemyPos, range, ChannelIsBackdashSafe) ?? true;
     }
 
     internal bool IsMovementActionSafe(
@@ -621,6 +641,8 @@ internal sealed class BossModRebornIpc : IDisposable
             return;
         }
 
+        EnsurePrefixResolved(nowMs);
+
         // AE4 的 0/1/2/3 对应 无/背/侧/正；未知值按不绕位处理。
         var wanted = desiredPositional is 1 or 2 or 3 ? desiredPositional : (byte)0;
         var positionalChanged = wanted != _presetPositionalValue;
@@ -630,6 +652,28 @@ internal sealed class BossModRebornIpc : IDisposable
         _presetPositionalValue = wanted;
         _presetBridgeEnabled = true;
         _presetPositionalNextPollAtMs = nowMs + PresetPositionalPollIntervalMs;
+
+        if (Volatile.Read(ref _ipcPrefixState) == PrefixReborn)
+        {
+            if (!positionalChanged && _presetPositionalApplied && _positionalBridgeConfigApplied)
+                return;
+
+            _presetPositionalPreset = null;
+            var option = FormatPositionalOption(wanted);
+            if (!_positionalBridgeConfigApplied)
+            {
+                var followDisabled = TrySetTemporaryConfig(PositionalBridgeConfigOwner, FollowRsrDesiredPositionalConfigPath, "false");
+                var alwaysEnabled = TrySetTemporaryConfig(PositionalBridgeConfigOwner, AlwaysGoToPositionalConfigPath, "true");
+                var positionalSet = TrySetTemporaryConfig(PositionalBridgeConfigOwner, DesiredPositionalConfigPath, option);
+                _positionalBridgeConfigApplied = followDisabled || alwaysEnabled || positionalSet;
+                _presetPositionalApplied = positionalSet;
+            }
+            else
+            {
+                _presetPositionalApplied = TrySetTemporaryConfig(PositionalBridgeConfigOwner, DesiredPositionalConfigPath, option);
+            }
+            return;
+        }
 
         var preset = ReadActivePresetName();
         var presetChanged = !string.Equals(preset, _presetPositionalPreset, StringComparison.Ordinal);
@@ -677,16 +721,17 @@ internal sealed class BossModRebornIpc : IDisposable
         if (_compatChecked && nowMs < _compatNextPollAtMs)
             return;
 
+        EnsurePrefixResolved(nowMs);
         _compatChecked = true;
         _compatNextPollAtMs = nowMs + CompatibilityPollIntervalMs;
 
         var isCustomizedBmr = HasChannelFunction(
                 ref _forbiddenDirectionsNextActivation,
-                "BossMod.Hints.ForbiddenDirectionsNextActivation",
+                "Hints.ForbiddenDirectionsNextActivation",
                 ChannelForbiddenDirectionsNextActivation)
             || HasChannelFunction(
                 ref _predictedKnockback,
-                "BossMod.Hints.NextKnockbackIn",
+                "Hints.NextKnockbackIn",
                 ChannelPredictedKnockback);
 
         if (isCustomizedBmr)
@@ -729,7 +774,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
         try
         {
-            _clearTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, bool>("BossMod.Presets.ClearTransientStrategy");
+            _clearTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, bool>(ActivePrefix + "Presets.ClearTransientStrategy");
             if (_clearTransientStrategy is { HasFunction: true })
                 _clearTransientStrategy.InvokeFunc(preset!, PresetGoToPositionalModule, PresetPositionalTrack);
         }
@@ -744,7 +789,7 @@ internal sealed class BossModRebornIpc : IDisposable
         var primaryAvailable = false;
         try
         {
-            _activePresetName ??= _plugins.GetIpcSubscriber<string?>("BossMod.Presets.GetActive");
+            _activePresetName ??= _plugins.GetIpcSubscriber<string?>(ActivePrefix + "Presets.GetActive");
             if (_activePresetName is { HasFunction: true })
             {
                 primaryAvailable = true;
@@ -762,7 +807,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
         try
         {
-            _aiPresetName ??= _plugins.GetIpcSubscriber<string?>("BossMod.AI.GetPreset");
+            _aiPresetName ??= _plugins.GetIpcSubscriber<string?>(ActivePrefix + "AI.GetPreset");
             if (_aiPresetName is { HasFunction: true })
             {
                 var name = _aiPresetName.InvokeFunc();
@@ -784,7 +829,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
         try
         {
-            _setTemporaryConfig ??= _plugins.GetIpcSubscriber<string, string, string, bool>("BossMod.Config.SetTemporary");
+            _setTemporaryConfig ??= _plugins.GetIpcSubscriber<string, string, string, bool>(ActivePrefix + "Config.SetTemporary");
             return _setTemporaryConfig is { HasFunction: true }
                 && _setTemporaryConfig.InvokeFunc(owner, path, value);
         }
@@ -802,7 +847,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
         try
         {
-            _clearTemporaryConfig ??= _plugins.GetIpcSubscriber<string, int>("BossMod.Config.ClearTemporary");
+            _clearTemporaryConfig ??= _plugins.GetIpcSubscriber<string, int>(ActivePrefix + "Config.ClearTemporary");
             if (_clearTemporaryConfig is { HasFunction: true })
                 _clearTemporaryConfig.InvokeFunc(owner);
         }
@@ -812,25 +857,61 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
+    private static string FormatPositionalOption(byte positional) => positional switch
+    {
+        1 => "Rear",
+        2 => "Flank",
+        3 => "Front",
+        _ => "Any",
+    };
+
     private bool TryAddPresetPositional(string preset, byte positional)
     {
-        var option = positional switch
-        {
-            1 => "Rear",
-            2 => "Flank",
-            3 => "Front",
-            _ => "Any",
-        };
+        var option = FormatPositionalOption(positional);
 
         try
         {
-            _addTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, string, bool>("BossMod.Presets.AddTransientStrategy");
+            _addTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, string, bool>(ActivePrefix + "Presets.AddTransientStrategy");
             return _addTransientStrategy is { HasFunction: true }
                 && _addTransientStrategy.InvokeFunc(preset, PresetGoToPositionalModule, PresetPositionalTrack, option);
         }
         catch (Exception)
         {
             return false;
+        }
+    }
+
+    private bool? TryReadAiEnabled()
+    {
+        if (_aiStatusIpcUnavailable)
+            return null;
+
+        try
+        {
+            _aiEnabled ??= _plugins.GetIpcSubscriber<bool>(ActivePrefix + "AI.IsEnabled");
+            return _aiEnabled is { HasFunction: true } ? _aiEnabled.InvokeFunc() : null;
+        }
+        catch (Exception)
+        {
+            _aiStatusIpcUnavailable = true;
+            return null;
+        }
+    }
+
+    private bool? TryReadAiMovementPaused()
+    {
+        if (_aiStatusIpcUnavailable)
+            return null;
+
+        try
+        {
+            _aiMovementPaused ??= _plugins.GetIpcSubscriber<bool>(ActivePrefix + "AI.IsMovementPaused");
+            return _aiMovementPaused is { HasFunction: true } ? _aiMovementPaused.InvokeFunc() : null;
+        }
+        catch (Exception)
+        {
+            _aiStatusIpcUnavailable = true;
+            return null;
         }
     }
 
@@ -841,7 +922,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
         try
         {
-            _getConfig ??= _plugins.GetIpcSubscriber<string, string?>("BossMod.Config.Get");
+            _getConfig ??= _plugins.GetIpcSubscriber<string, string?>(ActivePrefix + "Config.Get");
             if (_getConfig is not { HasFunction: true })
                 return null;
 
@@ -865,19 +946,22 @@ internal sealed class BossModRebornIpc : IDisposable
         if (!integrationEnabled || !loaded)
             return new(integrationEnabled, loaded, false, null, null, false, false, false, false, null, WorldSpecialMode.None, false, null, false, null, null, null, null, null, null, null, null, null, null);
 
+        EnsurePrefixResolved(nowMs);
+        var usesConfigPositionalBridge = Volatile.Read(ref _ipcPrefixState) == PrefixReborn;
+
         if (_aiStatusNextPollAtMs == long.MinValue || nowMs >= _aiStatusNextPollAtMs)
         {
-            _cachedActivePresetName = ReadActivePresetName();
-            _cachedAiEnabled = TryReadConfigBool(AiEnabledConfigPath) ?? _reflectionFallback.TryReadAiEnabled();
-            _cachedAiMovementPaused = TryReadConfigBool(AiForbidMovementConfigPath);
+            _cachedActivePresetName = usesConfigPositionalBridge ? null : ReadActivePresetName();
+            _cachedAiEnabled = TryReadAiEnabled() ?? TryReadConfigBool(AiEnabledConfigPath) ?? _reflectionFallback.TryReadAiEnabled();
+            _cachedAiMovementPaused = TryReadAiMovementPaused() ?? TryReadConfigBool(AiForbidMovementConfigPath);
             _aiStatusNextPollAtMs = nowMs + AiStatusPollIntervalMs;
         }
 
         if (_cachedHasActiveModule
             && (_cachedActiveModuleTerritoryId != _lastReadTerritoryId || _cachedActiveModuleName is null))
         {
-            _cachedActiveModuleName = ReadRef(ref _activeModuleName, "BossMod.ActiveModuleName", ChannelActiveModuleName);
-            _cachedActiveModuleType = ReadRef(ref _activeModuleType, "BossMod.ActiveModuleType", ChannelActiveModuleType);
+            _cachedActiveModuleName = ReadRef(ref _activeModuleName, "ActiveModuleName", ChannelActiveModuleName);
+            _cachedActiveModuleType = ReadRef(ref _activeModuleType, "ActiveModuleType", ChannelActiveModuleType);
             _cachedActiveModuleTerritoryId = _lastReadTerritoryId;
         }
         else if (!_cachedHasActiveModule)
@@ -920,7 +1004,8 @@ internal sealed class BossModRebornIpc : IDisposable
             NextVulnerableEndInMs: world.NextVulnerableEndInMs,
             AiEnabled: _cachedAiEnabled,
             AiMovementPaused: _cachedAiMovementPaused,
-            ActivePresetName: _cachedActivePresetName);
+            ActivePresetName: _cachedActivePresetName,
+            UsesConfigPositionalBridge: usesConfigPositionalBridge);
     }
 
     public void Dispose()
@@ -947,6 +1032,8 @@ internal sealed class BossModRebornIpc : IDisposable
         }
         Volatile.Write(ref _nextLoadedRecheckAtMs, long.MinValue);
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
+        Volatile.Write(ref _ipcPrefixState, PrefixUnknown);
+        Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
         Volatile.Write(ref _unavailableChannels, 0);
         ResetTimelineCache();
     }
@@ -958,6 +1045,8 @@ internal sealed class BossModRebornIpc : IDisposable
         _reflectionFallback.Reset();
         Volatile.Write(ref _nextLoadedRecheckAtMs, long.MinValue);
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
+        Volatile.Write(ref _ipcPrefixState, PrefixUnknown);
+        Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
         Volatile.Write(ref _lastPluginsQueryFailed, 0);
         Volatile.Write(ref _unavailableChannels, 0);
         ClearSubscribers();
@@ -1009,7 +1098,10 @@ internal sealed class BossModRebornIpc : IDisposable
         _setTemporaryConfig = null;
         _clearTemporaryConfig = null;
         _getConfig = null;
+        _aiEnabled = null;
+        _aiMovementPaused = null;
         _aiPresetUnavailable = false;
+        _aiStatusIpcUnavailable = false;
         _configApiUnavailable = false;
         _getConfigUnavailable = false;
     }
@@ -1229,28 +1321,338 @@ internal sealed class BossModRebornIpc : IDisposable
         && (string.Equals(plugin.InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase)
             || string.Equals(plugin.InternalName, "BossMod", StringComparison.OrdinalIgnoreCase));
 
-    private bool HasChannelFunction<T>(ref ICallGateSubscriber<T>? subscriber, string channel, int channelIndex) where T : struct
+    private string ActivePrefix => Volatile.Read(ref _ipcPrefixState) == PrefixReborn ? RebornIpcPrefix : LegacyIpcPrefix;
+
+    private void EnsurePrefixResolved(long nowMs)
+    {
+        if (Volatile.Read(ref _ipcPrefixState) != PrefixUnknown)
+            return;
+
+        if (nowMs > 0)
+        {
+            var nextProbe = Volatile.Read(ref _nextPrefixProbeAtMs);
+            if (nextProbe != long.MinValue && nowMs < nextProbe)
+                return;
+        }
+
+        if (HasProbeFunction<(int, int)>(RebornIpcPrefix + "ApiVersion")
+            || HasProbeFunction<bool>(RebornIpcPrefix + "Movement.IsMoving")
+            || HasProbeFunction<bool>(RebornIpcPrefix + "AI.IsEnabled")
+            || HasProbeFunction<string, string?>(RebornIpcPrefix + "Config.Get")
+            || HasProbeFunction<string, string, string, bool>(RebornIpcPrefix + "Config.SetTemporary")
+            || HasProbeFunction<Vector3, bool>(RebornIpcPrefix + "Hints.IsPositionSafe")
+            || HasProbeFunction<Vector3, Vector3, bool>(RebornIpcPrefix + "Hints.IsDashSafe")
+            || HasProbeFunction<float, bool, bool>(RebornIpcPrefix + "Hints.IsFixedDashSafe")
+            || HasProbeFunction<Vector3, float, bool>(RebornIpcPrefix + "Hints.IsBackdashSafe"))
+        {
+            LockResolvedPrefix(PrefixReborn);
+            return;
+        }
+
+        if (HasProbeFunction<bool>(LegacyIpcPrefix + "Movement.IsMoving")
+            || HasProbeFunction<string?>(LegacyIpcPrefix + "Presets.GetActive")
+            || HasProbeFunction<string?>(LegacyIpcPrefix + "AI.GetPreset")
+            || HasProbeFunction<string, string?>(LegacyIpcPrefix + "Config.Get")
+            || HasProbeFunction<string, string, string, bool>(LegacyIpcPrefix + "Config.SetTemporary")
+            || HasProbeFunction<bool>(LegacyIpcPrefix + "HasActiveModule")
+            || HasProbeFunction<Vector3, bool>(LegacyIpcPrefix + "Hints.IsPositionSafe")
+            || HasProbeFunction<Vector3, Vector3, bool>(LegacyIpcPrefix + "Hints.IsDashSafe")
+            || HasProbeFunction<float, bool, bool>(LegacyIpcPrefix + "Hints.IsFixedDashSafe")
+            || HasProbeFunction<Vector3, float, bool>(LegacyIpcPrefix + "Hints.IsBackdashSafe"))
+        {
+            LockResolvedPrefix(PrefixLegacy);
+            return;
+        }
+
+        if (nowMs > 0)
+            Volatile.Write(ref _nextPrefixProbeAtMs, nowMs + PrefixProbeIntervalMs);
+    }
+
+    private void LockResolvedPrefix(int resolvedState)
+    {
+        ClearSubscribers();
+        Volatile.Write(ref _unavailableChannels, 0);
+        Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+        Volatile.Write(ref _ipcPrefixState, resolvedState);
+    }
+
+    private bool HasProbeFunction<TRet>(string channel)
+    {
+        try
+        {
+            return _plugins.GetIpcSubscriber<TRet>(channel) is { HasFunction: true };
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private bool HasProbeFunction<T1, TRet>(string channel)
+    {
+        try
+        {
+            return _plugins.GetIpcSubscriber<T1, TRet>(channel) is { HasFunction: true };
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private bool HasProbeFunction<T1, T2, TRet>(string channel)
+    {
+        try
+        {
+            return _plugins.GetIpcSubscriber<T1, T2, TRet>(channel) is { HasFunction: true };
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private bool HasProbeFunction<T1, T2, T3, TRet>(string channel)
+    {
+        try
+        {
+            return _plugins.GetIpcSubscriber<T1, T2, T3, TRet>(channel) is { HasFunction: true };
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private ICallGateSubscriber<T>? ResolveSubscriber<T>(string channelSuffix, int channelIndex)
     {
         var mask = 1ul << channelIndex;
-        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
-            return false;
-
-        if (subscriber is null)
+        var state = Volatile.Read(ref _ipcPrefixState);
+        if (state == PrefixReborn)
         {
             try
             {
-                subscriber = _plugins.GetIpcSubscriber<T>(channel);
+                return _plugins.GetIpcSubscriber<T>(RebornIpcPrefix + channelSuffix);
             }
             catch (Exception)
             {
                 Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        if (state == PrefixLegacy)
+        {
+            try
+            {
+                return _plugins.GetIpcSubscriber<T>(LegacyIpcPrefix + channelSuffix);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        var rebornThrew = false;
+        try
+        {
+            var reborn = _plugins.GetIpcSubscriber<T>(RebornIpcPrefix + channelSuffix);
+            if (reborn is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixReborn);
+                return reborn;
+            }
+        }
+        catch (Exception)
+        {
+            rebornThrew = true;
+        }
+
+        var legacyThrew = false;
+        try
+        {
+            var legacy = _plugins.GetIpcSubscriber<T>(LegacyIpcPrefix + channelSuffix);
+            if (legacy is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixLegacy);
+                return legacy;
+            }
+        }
+        catch (Exception)
+        {
+            legacyThrew = true;
+        }
+
+        if (rebornThrew && legacyThrew)
+            Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+
+        return null;
+    }
+
+    private ICallGateSubscriber<TArg, T>? ResolveSubscriber<TArg, T>(string channelSuffix, int channelIndex)
+    {
+        var mask = 1ul << channelIndex;
+        var state = Volatile.Read(ref _ipcPrefixState);
+        if (state == PrefixReborn)
+        {
+            try
+            {
+                return _plugins.GetIpcSubscriber<TArg, T>(RebornIpcPrefix + channelSuffix);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        if (state == PrefixLegacy)
+        {
+            try
+            {
+                return _plugins.GetIpcSubscriber<TArg, T>(LegacyIpcPrefix + channelSuffix);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        var rebornThrew = false;
+        try
+        {
+            var reborn = _plugins.GetIpcSubscriber<TArg, T>(RebornIpcPrefix + channelSuffix);
+            if (reborn is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixReborn);
+                return reborn;
+            }
+        }
+        catch (Exception)
+        {
+            rebornThrew = true;
+        }
+
+        var legacyThrew = false;
+        try
+        {
+            var legacy = _plugins.GetIpcSubscriber<TArg, T>(LegacyIpcPrefix + channelSuffix);
+            if (legacy is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixLegacy);
+                return legacy;
+            }
+        }
+        catch (Exception)
+        {
+            legacyThrew = true;
+        }
+
+        if (rebornThrew && legacyThrew)
+            Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+
+        return null;
+    }
+
+    private ICallGateSubscriber<TArg1, TArg2, T>? ResolveSubscriber<TArg1, TArg2, T>(string channelSuffix, int channelIndex)
+    {
+        var mask = 1ul << channelIndex;
+        var state = Volatile.Read(ref _ipcPrefixState);
+        if (state == PrefixReborn)
+        {
+            try
+            {
+                return _plugins.GetIpcSubscriber<TArg1, TArg2, T>(RebornIpcPrefix + channelSuffix);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        if (state == PrefixLegacy)
+        {
+            try
+            {
+                return _plugins.GetIpcSubscriber<TArg1, TArg2, T>(LegacyIpcPrefix + channelSuffix);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        var rebornThrew = false;
+        try
+        {
+            var reborn = _plugins.GetIpcSubscriber<TArg1, TArg2, T>(RebornIpcPrefix + channelSuffix);
+            if (reborn is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixReborn);
+                return reborn;
+            }
+        }
+        catch (Exception)
+        {
+            rebornThrew = true;
+        }
+
+        var legacyThrew = false;
+        try
+        {
+            var legacy = _plugins.GetIpcSubscriber<TArg1, TArg2, T>(LegacyIpcPrefix + channelSuffix);
+            if (legacy is { HasFunction: true })
+            {
+                Volatile.Write(ref _nextPrefixProbeAtMs, long.MinValue);
+                Volatile.Write(ref _ipcPrefixState, PrefixLegacy);
+                return legacy;
+            }
+        }
+        catch (Exception)
+        {
+            legacyThrew = true;
+        }
+
+        if (rebornThrew && legacyThrew)
+            Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+
+        return null;
+    }
+
+    private bool HasChannelFunction<T>(ref ICallGateSubscriber<T>? subscriber, string channelSuffix, int channelIndex) where T : struct
+    {
+        if (subscriber is not null)
+        {
+            try
+            {
+                return subscriber.HasFunction;
+            }
+            catch (Exception)
+            {
                 return false;
             }
         }
 
+        var mask = 1ul << channelIndex;
+        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
+            return false;
+
+        subscriber = ResolveSubscriber<T>(channelSuffix, channelIndex);
+        if (subscriber is null)
+            return false;
+
         try
         {
-            return subscriber is { HasFunction: true };
+            return subscriber.HasFunction;
         }
         catch (Exception)
         {
@@ -1258,29 +1660,22 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    private T? Read<T>(ref ICallGateSubscriber<T>? subscriber, string channel, int channelIndex) where T : struct
+    private T? Read<T>(ref ICallGateSubscriber<T>? subscriber, string channelSuffix, int channelIndex) where T : struct
     {
-        var mask = 1ul << channelIndex;
-        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
-            return null;
-
         if (subscriber is null)
         {
-            try
-            {
-                subscriber = _plugins.GetIpcSubscriber<T>(channel);
-            }
-            catch (Exception)
-            {
-                // 通道缺失或签名不匹配时记住直至插件变化，避免稳态帧反复抛异常造成堆分配。
-                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+            var mask = 1ul << channelIndex;
+            if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
                 return null;
-            }
+
+            subscriber = ResolveSubscriber<T>(channelSuffix, channelIndex);
+            if (subscriber is null)
+                return null;
         }
 
         try
         {
-            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc() : null;
+            return subscriber.HasFunction ? subscriber.InvokeFunc() : null;
         }
         catch (Exception)
         {
@@ -1289,28 +1684,22 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    private T? ReadRef<T>(ref ICallGateSubscriber<T?>? subscriber, string channel, int channelIndex) where T : class
+    private T? ReadRef<T>(ref ICallGateSubscriber<T?>? subscriber, string channelSuffix, int channelIndex) where T : class
     {
-        var mask = 1ul << channelIndex;
-        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
-            return null;
-
         if (subscriber is null)
         {
-            try
-            {
-                subscriber = _plugins.GetIpcSubscriber<T?>(channel);
-            }
-            catch (Exception)
-            {
-                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+            var mask = 1ul << channelIndex;
+            if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
                 return null;
-            }
+
+            subscriber = ResolveSubscriber<T?>(channelSuffix, channelIndex);
+            if (subscriber is null)
+                return null;
         }
 
         try
         {
-            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc() : null;
+            return subscriber.HasFunction ? subscriber.InvokeFunc() : null;
         }
         catch (Exception)
         {
@@ -1318,28 +1707,22 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    private T? Read<TArg, T>(ref ICallGateSubscriber<TArg, T>? subscriber, string channel, TArg arg, int channelIndex) where T : struct
+    private T? Read<TArg, T>(ref ICallGateSubscriber<TArg, T>? subscriber, string channelSuffix, TArg arg, int channelIndex) where T : struct
     {
-        var mask = 1ul << channelIndex;
-        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
-            return null;
-
         if (subscriber is null)
         {
-            try
-            {
-                subscriber = _plugins.GetIpcSubscriber<TArg, T>(channel);
-            }
-            catch (Exception)
-            {
-                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+            var mask = 1ul << channelIndex;
+            if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
                 return null;
-            }
+
+            subscriber = ResolveSubscriber<TArg, T>(channelSuffix, channelIndex);
+            if (subscriber is null)
+                return null;
         }
 
         try
         {
-            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc(arg) : null;
+            return subscriber.HasFunction ? subscriber.InvokeFunc(arg) : null;
         }
         catch (Exception)
         {
@@ -1348,28 +1731,22 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    private T? Read<TArg1, TArg2, T>(ref ICallGateSubscriber<TArg1, TArg2, T>? subscriber, string channel, TArg1 arg1, TArg2 arg2, int channelIndex) where T : struct
+    private T? Read<TArg1, TArg2, T>(ref ICallGateSubscriber<TArg1, TArg2, T>? subscriber, string channelSuffix, TArg1 arg1, TArg2 arg2, int channelIndex) where T : struct
     {
-        var mask = 1ul << channelIndex;
-        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
-            return null;
-
         if (subscriber is null)
         {
-            try
-            {
-                subscriber = _plugins.GetIpcSubscriber<TArg1, TArg2, T>(channel);
-            }
-            catch (Exception)
-            {
-                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+            var mask = 1ul << channelIndex;
+            if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
                 return null;
-            }
+
+            subscriber = ResolveSubscriber<TArg1, TArg2, T>(channelSuffix, channelIndex);
+            if (subscriber is null)
+                return null;
         }
 
         try
         {
-            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc(arg1, arg2) : null;
+            return subscriber.HasFunction ? subscriber.InvokeFunc(arg1, arg2) : null;
         }
         catch (Exception)
         {

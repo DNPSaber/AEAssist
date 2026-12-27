@@ -351,7 +351,13 @@ internal static class MobilityFsmSystem
         state.PendingDelayedMobility = PlannedMobilityAction.None;
         state.HasActiveMobilitySchedule = true;
         state.LastRequest = req;
-        actuationCoordinator?.PublishPendingMobility(in req);
+        actuationCoordinator?.PublishPendingMobility(
+            in req,
+            perception.PlayerXZ,
+            landing,
+            isBlink,
+            req.DeadlineMs,
+            unchecked((long)frame.Header.RuntimeSessionId));
         combatScheduler?.RequestMobilityActionScheduled(in req);
     }
 

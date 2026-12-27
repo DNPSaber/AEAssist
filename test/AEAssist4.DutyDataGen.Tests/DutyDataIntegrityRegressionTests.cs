@@ -33,13 +33,13 @@ public sealed class DutyDataIntegrityRegressionTests
         while (dir is not null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln"))
-                && Directory.Exists(Path.Combine(dir.FullName, "data", "duties", "scripts")))
+                && Directory.Exists(Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "scripts")))
             {
                 return dir.FullName;
             }
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Could not locate repository root containing AEAssist4.sln and data/duties/scripts.");
+        throw new DirectoryNotFoundException("Could not locate repository root containing AEAssist4.sln and data/packs/_official/duties/scripts.");
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class DutyDataIntegrityRegressionTests
     public void All180DutyScripts_LiveEcsRuntimeProbe_EmitsValidGeometryAndCleanlyGcs()
     {
         var repoRoot = FindRepoRoot();
-        var scriptsRoot = Path.Combine(repoRoot, "data", "duties", "scripts");
+        var scriptsRoot = Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts");
         var cacheDir = Path.Combine(repoRoot, "artifacts", "script-validate-cache");
         Directory.CreateDirectory(cacheDir);
 
@@ -239,7 +239,7 @@ public sealed class DutyDataIntegrityRegressionTests
         };
 
         // 1. t_x6fe_1295: wipe must clear GrandCross (prio 30) and Split (prio 20) instead of colliding at prio 20.
-        using (var txLoaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "t_x6fe_1295")))
+        using (var txLoaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "t_x6fe_1295")))
         {
             var txModule = Assert.IsAssignableFrom<EncounterModule>(txLoaded.Script);
             var player = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(100f, 0f, 100f) };
@@ -261,7 +261,7 @@ public sealed class DutyDataIntegrityRegressionTests
         }
 
         // 2. ex73: MementoMori split (prio 20) must clear stale GrandCross (prio 30) instead of being shadowed.
-        using (var exLoaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "ex73")))
+        using (var exLoaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "ex73")))
         {
             var exModule = Assert.IsAssignableFrom<EcsEncounterModule>(exLoaded.Script);
             var player = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(100f, 0f, 100f) };
@@ -277,7 +277,7 @@ public sealed class DutyDataIntegrityRegressionTests
         }
 
         // 3. m9s: NarrowRect / Circle / Shrink transitions must clear competing higher-priority modifiers in blueprint.
-        using (var m9Loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "m9s")))
+        using (var m9Loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "m9s")))
         {
             var m9Module = Assert.IsAssignableFrom<EcsEncounterModule>(m9Loaded.Script);
             var player = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(100f, 0f, 100f) };
@@ -534,7 +534,7 @@ public sealed class DutyDataIntegrityRegressionTests
             BypassCache = false
         };
 
-        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "t_enuo_1361"));
+        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "t_enuo_1361"));
         var mod = Assert.IsAssignableFrom<EcsEncounterModule>(loaded.Script);
         Assert.Equal(1361u, loaded.Script.TerritoryId);
         Assert.Equal("t_enuo_1361", loaded.Script.DutyKey);
@@ -736,7 +736,7 @@ public sealed class DutyDataIntegrityRegressionTests
             BypassCache = false
         };
 
-        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "m11n"));
+        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "m11n"));
         var mod = Assert.IsAssignableFrom<EcsEncounterModule>(loaded.Script);
         Assert.Equal(1324u, loaded.Script.TerritoryId);
         Assert.Equal("m11n", loaded.Script.DutyKey);
@@ -860,7 +860,7 @@ public sealed class DutyDataIntegrityRegressionTests
             BypassCache = false
         };
 
-        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "duties", "scripts", "ex75"));
+        using var loaded = LoadScript(compiler, options, cacheDir, Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "ex75"));
         var mod = Assert.IsAssignableFrom<EcsEncounterModule>(loaded.Script);
 
         var player = new EncounterActor { EntityId = 1UL, PartySlot = 0, PositionYalms = new Vector3(98f, 0f, 100f) };

@@ -7,7 +7,15 @@ namespace AEAssist4.CombatRoutine;
 internal static class RotationCandidateValidator
 {
     public static string? ValidatePackageAttribute(Assembly assembly)
+        => ValidatePackageAttribute(assembly, out _);
+
+    /// <summary>
+    /// 校验程序集级特性并返回声明的 package id；<paramref name="contractVersion"/> 返回显式声明的契约版本：
+    /// 缺特性（测试兼容）与未写 ContractVersion 命名参数都按 v1；不兼容版本在入口类型实例化前拒绝。
+    /// </summary>
+    public static string? ValidatePackageAttribute(Assembly assembly, out int contractVersion)
     {
+        contractVersion = 1;
         CustomAttributeData? packageAttribute = null;
         foreach (var attribute in assembly.GetCustomAttributesData())
         {
@@ -21,23 +29,24 @@ internal static class RotationCandidateValidator
         if (packageAttribute is null)
         {
             // 测试兼容：无特性的动态测试程序集按隐式 v1 校验支持区间（当 MinSupported >= 2 时自动拒绝）。
-            ValidateContractVersionRange(1);
+            ValidateContractVersionRange(contractVersion);
             return null;
         }
 
         // 显式 ABI 版本握手：未声明 ContractVersion 命名参数时按 v1 对待（未来 MinSupported 升至 2 时拒绝未标版本的旧包），
         // 并在构造任何包入口类型前校验契约版本，不兼容立即拒绝并释放 ALC。
-        var contractVersion = 1;
+        var declaredVersion = 1;
         foreach (var named in packageAttribute.NamedArguments)
         {
             if (string.Equals(named.MemberName, nameof(CombatRoutinePackageAttribute.ContractVersion), StringComparison.Ordinal)
-                && named.TypedValue.Value is int declaredVersion)
+                && named.TypedValue.Value is int versionValue)
             {
-                contractVersion = declaredVersion;
+                declaredVersion = versionValue;
                 break;
             }
         }
 
+        contractVersion = declaredVersion;
         ValidateContractVersionRange(contractVersion);
 
         if (packageAttribute.ConstructorArguments.Count < 1
@@ -48,6 +57,22 @@ internal static class RotationCandidateValidator
         }
 
         return packageIdValue;
+    }
+
+    /// <summary>
+    /// v1/v2 包不得声明 v3 协作能力：若冻结面含候选/纯前瞻注册而声明版本低于 3，整目录以 InvalidDefinition 拒绝
+    /// （不降级启用，也不静默忽略作者声明）。
+    /// </summary>
+    public static void ValidateCollaborationCapabilities(FrozenRotation frozen, int declaredContractVersion)
+    {
+        if (frozen.CandidateRegistrations.Count == 0 && frozen.Outlook is null)
+            return;
+        if (declaredContractVersion < 3)
+        {
+            throw new CandidateException(
+                PackageResultReason.InvalidDefinition,
+                $"Collaboration capabilities (WithCandidates/WithOutlook) require ContractVersion 3; the package declared {declaredContractVersion}.");
+        }
     }
 
     private static void ValidateContractVersionRange(int contractVersion)

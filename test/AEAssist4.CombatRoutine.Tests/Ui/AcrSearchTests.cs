@@ -47,10 +47,6 @@ public sealed class AcrSearchTests
         Assert.Contains(results, r => r.Target == "hub:pane:combat.overlay_per_row:hotkeys");
         Assert.Contains(results, r => r.Target == "hub:pane:combat.overlay_per_row:controls");
         Assert.False(session.OverlayLayout.HubOpen);
-
-        catalog.Find(alternate.Translate("combat.repo_url_label"), results);
-        Assert.Contains(results, r => r.Tab == CombatRoutineModule.TabRepositories && r.Target == "combat.repo_url_label");
-        Assert.Contains(results, r => r.Tab == CombatRoutineModule.TabRepositories && r.Target == "combat.timeline_repo_url_label");
     }
 
     [Fact]

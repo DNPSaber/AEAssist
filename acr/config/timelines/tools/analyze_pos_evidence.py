@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-ENCOUNTERS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "_baseline" / "encounters"
-GAME_DICT_PATH = REPO_ROOT / "acr" / "config" / "timelines" / "_baseline" / "i18n" / "game-dict.json"
+ENCOUNTERS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "encounters"
+GAME_DICT_PATH = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "i18n" / "game-dict.json"
 V2_CACHE_DIR = REPO_ROOT / "artifacts" / "timeline-gen" / "v2-cache"
 UWU_CACHE_DIR = REPO_ROOT / "artifacts" / "timeline-gen" / "uwu-v2" / "cache"
 OUT_DIR = REPO_ROOT / "artifacts" / "pos-evidence"

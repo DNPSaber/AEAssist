@@ -11,7 +11,6 @@ internal static class CombatSearchItems
 {
     private const string Module = "combat";
     private const int Overview = CombatRoutineModule.TabOverview;
-    private const int Repositories = CombatRoutineModule.TabRepositories;
     private const string Policy = "combat.overview_policy_card";
     private const string PanePrefix = "hub:pane:";
     internal const string AllJobs = "combat.party_position.all_jobs_header";
@@ -28,10 +27,6 @@ internal static class CombatSearchItems
         catalog.Add(Module, Overview, "combat.tab_overview", "combat.proactive_attack", "combat.select_rotation");
         catalog.Add(Module, Overview, "combat.acr_preference_card", "combat.acr_preference_job",
             "combat.acr_preference_normal_mode", "combat.acr_preference_normal", "combat.acr_preference_high_end");
-        catalog.Add(Module, Repositories, "combat.tab_timeline_repositories",
-            "combat.timeline_repo_add_title", "combat.timeline_repo_url_label", "combat.timeline_repo_name_label");
-        catalog.Add(Module, Repositories, "combat.repo_subtab_acr",
-            "combat.repo_add_title", "combat.repo_url_label", "combat.repo_name_label");
         catalog.Add(Module, CombatRoutineModule.TabDeveloper, "combat.tab_dev",
             "combat.reload_acr", "combat.authoring_diagnostics_enabled", "combat.verbose_log");
 

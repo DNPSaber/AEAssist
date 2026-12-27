@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-BASELINE_DIR = TOOLS_DIR.parent / '_baseline'
 REPO_ROOT = TOOLS_DIR.parents[3]
 FIXJOB = TOOLS_DIR / 'fixjob.py'
 PROFILES_DIR = REPO_ROOT / 'acr' / 'config' / 'job-profiles'
@@ -22,8 +21,8 @@ PROFILES = [
 ]
 WORK = str(REPO_ROOT / 'artifacts' / 'timeline-gen' / 'jobs-work')
 REPORT = str(REPO_ROOT / 'artifacts' / 'timeline-gen' / 'reports' / 'jobs.json')
-ENCOUNTER_DIR = str(BASELINE_DIR / 'encounters')
-JOB_DIR = str(BASELINE_DIR / 'jobs')
+ENCOUNTER_DIR = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters')
+JOB_DIR = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'jobs')
 
 
 def category(slug):

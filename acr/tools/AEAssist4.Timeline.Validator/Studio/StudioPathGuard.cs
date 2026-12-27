@@ -15,20 +15,23 @@ internal sealed class StudioPathGuard
     public static readonly string[] AllowedJobExtensions = [".job.json"];
     public static readonly string[] AllowedScriptExtensions = [".cs"];
 
-    private readonly string _timelinesDir;
+    private readonly string _packsDir;
     private readonly object _rootsLock = new();
     private readonly HashSet<string> _allowedRoots = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _readOnlyRoots = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>使用基准 <paramref name="timelinesDir"/> 初始化路径白名单守卫。</summary>
-    public StudioPathGuard(string timelinesDir, string? readOnlyBundledDir = null)
+    /// <summary>使用用户可写 <paramref name="packsDir"/> 初始化路径白名单守卫；<paramref name="bundledPacksDir"/> 与用户 <c>_official</c> 只读。</summary>
+    public StudioPathGuard(string packsDir, string? bundledPacksDir = null)
     {
-        _timelinesDir = timelinesDir;
-        _allowedRoots.Add(EnsureTrailingSeparator(timelinesDir));
-        if (!string.IsNullOrWhiteSpace(readOnlyBundledDir))
+        _packsDir = packsDir;
+        var userRoot = EnsureTrailingSeparator(packsDir);
+        _allowedRoots.Add(userRoot);
+        // 用户 Packs 下的官方包 _official 只读（开发布局中官方包位于用户 Packs 根内）。
+        _readOnlyRoots.Add(EnsureTrailingSeparator(Path.Combine(packsDir, StudioPackLayout.OfficialPackId)));
+        if (!string.IsNullOrWhiteSpace(bundledPacksDir))
         {
-            var bundledWithSep = EnsureTrailingSeparator(readOnlyBundledDir);
-            if (!string.Equals(bundledWithSep, EnsureTrailingSeparator(timelinesDir), StringComparison.OrdinalIgnoreCase))
+            var bundledWithSep = EnsureTrailingSeparator(bundledPacksDir);
+            if (!string.Equals(bundledWithSep, userRoot, StringComparison.OrdinalIgnoreCase))
             {
                 _allowedRoots.Add(bundledWithSep);
                 _readOnlyRoots.Add(bundledWithSep);
@@ -36,7 +39,7 @@ internal sealed class StudioPathGuard
         }
     }
 
-    /// <summary>判断目标路径是否位于只读内置基线目录内（允许加载，禁止原位覆写）。</summary>
+    /// <summary>判断目标路径是否位于只读内置 Packs 或用户 <c>_official</c> 包内（允许加载，禁止原位覆写）。</summary>
     public bool IsInReadOnlyRoot(string fullFilePath)
     {
         if (string.IsNullOrWhiteSpace(fullFilePath))
@@ -133,7 +136,7 @@ internal sealed class StudioPathGuard
         }
         else
         {
-            candidate = Path.GetFullPath(Path.Combine(_timelinesDir, trimmed));
+            candidate = Path.GetFullPath(Path.Combine(_packsDir, trimmed));
         }
 
         var hasAllowedExt = false;

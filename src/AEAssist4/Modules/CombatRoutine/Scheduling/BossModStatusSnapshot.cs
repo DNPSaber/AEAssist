@@ -30,4 +30,5 @@ public readonly record struct BossModStatusSnapshot(
     long? NextVulnerableEndInMs,
     bool? AiEnabled = null,
     bool? AiMovementPaused = null,
-    string? ActivePresetName = null);
+    string? ActivePresetName = null,
+    bool UsesConfigPositionalBridge = false);

@@ -6,8 +6,8 @@
 
 - `Program`：CLI 子命令路由与退出码分发。
 - `SharedAssemblyResolver`：模块初始化器兜底从 `Core/` 解析宿主共享 Roslyn 程序集，供打包后 `TimelineSkills/cli/` 运行。
-- `TimelineCliConfig`：用户级持久化配置（`%LocalAppData%\AEAssist4\timeline-cli.json`），管理 FFLogs OAuth 凭据、区服与 `Timelines/` 探测。
-- `TimelineDeployer` / `TimelineDeployOptions` / `TimelineDeployResult`：校验后部署 `.encounter.json` / `.job.json` 及 `scripts[]`，覆盖前自动 `.bak` 备份。
+- `TimelineCliConfig`：用户级持久化配置（`%LocalAppData%\AEAssist4\timeline-cli.json`），管理 FFLogs OAuth 凭据、区服与 `Packs/`（`packsDir`）探测；`runtime-paths.json` 指针按 schemaVersion=2 读取 `packsDir`/`bundledPacksDir`。
+- `TimelineDeployer` / `TimelineDeployOptions` / `TimelineDeployResult`：校验后部署 `.encounter.json` / `.job.json` 及 `scripts[]` 到用户内容包 `<packsDir>/<packId>/timeline/...`（默认 `local`，`_official` 只读；不再生成 `timeline-repo.json`），覆盖前自动 `.bak` 备份。
 - `Validation/`：
   - `VerifyAcrCommand` / `VerifyAcrEntryReport` / `VerifyAcrReport`（`verify-acr`）：加载冻结 ACR 包、导出能力清单、战斗烟雾检查。
   - `CapabilitiesCommand` / `ExportedAcrPackage`（`export-capabilities`、`export-api`）：经 `PackageAssemblyLoadContext` 与 `JobCatalog` 导出 `AcrCapabilityManifest` 与 `AcrTimelineApiDocument`（按目录缓存）。
@@ -21,7 +21,7 @@
   - `EncounterReplay` / `ReplayOracle` / `ReplayBoundary` / `ReplayVisit` / `ReplayResult`（`replay-encounter`）：投影 FFLogs 读条、`ActionEffect`、状态、HP 与可选中边沿到阶段追踪器，校验入段顺序与 ≤500ms 误差。
   - `SimulatorReplay` / `ReplaySimulationResult`（`replay-simulator`）：用共享 `ReplayInputLoader` 加载上游 `ReplayFightTimeline`，经 `ReplayWorldPlayer` 喂给 `SimulatedCombatWorld` 阶段图并与同一份 `ReplayOracle` 按 ≤500ms 容差对账；支持 `--set`、`--drop-first-cast` 与 `--step-ms`（1..500ms）。
 - `Generation/`：`generate-encounter`、`analyze-encounter`、`compose-encounter`、`generate-job`、`parse-job`、`audit-mechanics`、`inspect`。`FflogsEncounterSampler` 要求 `cacheSchemaVersion >= 2`（支持 `--resample`）；`DefensiveActionCatalog` 与 `PlayerResponseEventFilter` 执行 4 信号玩家响应蒸馏；`MultiLogPhaseAnalyzer` 合成阶段规格 DSL（`IEncounterPhaseSpecScript`/`EncounterPhaseSpecBuilder`/`TriggerSpec`/`PhaseSpecScriptCompiler`，支持 `pool`/`keepActions`/`eventKind`/`expectedDurationMs`）；`JobTimelineGenerator` 生成 `.job.json` + `scripts/P*.cs`；`JobPlanProjector`（`parse-job`）输出 `JobPlanProjection`；`MechanicBinding` 审计机制语义。
-- `Studio/`：`init`、`deploy`、`studio` 本地 Gantt Web 服务（`TimelineStudioServer`、`StudioStaticAssets`、`StudioWorkspaceDiscovery`、`StudioPathGuard`、`StudioApiContracts`）。
+- `Studio/`：`init`、`deploy`、`studio` 本地 Gantt Web 服务（`TimelineStudioServer`、`StudioStaticAssets`、`StudioWorkspaceDiscovery`、`StudioPathGuard`、`StudioApiContracts`、`StudioPackLayout`）；`studio` 参数为 `--packs-dir`/`--bundled-packs-dir`，按 `<packsRoot>/<packId>/timeline/{encounters,jobs}` 发现包时间轴，`_official` 与内置 Packs 只读，部署默认写用户包 `local`。
 
 ## 子命令与退出码
 

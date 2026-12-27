@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
 using AEAssist4.Simulator.Mocks;
@@ -27,11 +28,17 @@ public static class ReplayActionGeometryFactory
 
     private static volatile Dictionary<ushort, float>? _lastOmenConeHalfAngles;
 
-    /// <summary>解析默认 <c>data/duties</c> 或运行目录 <c>Duties</c> 路径。</summary>
+    /// <summary>解析官方内容包 duties 根（&lt;root&gt;/Packs/_official/duties 或仓库 data/packs/_official/duties）。</summary>
     public static string? ResolveDutiesDirectory(string? explicitDir = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitDir))
-            return Path.GetFullPath(explicitDir);
+        {
+            var full = Path.GetFullPath(explicitDir);
+            // 显式传入包目录/Packs 根时经包内 static manifest/metadata 解析为 duties 根；否则视为已给定的 duties 根。
+            return ContentPackLocator.TryResolveDutiesRootFromPack(full, out var packDutiesRoot)
+                ? packDutiesRoot
+                : full;
+        }
 
         string[] startDirs = [Directory.GetCurrentDirectory(), AppContext.BaseDirectory];
         foreach (var start in startDirs)
@@ -39,13 +46,18 @@ public static class ReplayActionGeometryFactory
             var cursor = new DirectoryInfo(start);
             for (var depth = 0; depth < 8 && cursor is not null; depth++, cursor = cursor.Parent)
             {
-                var dataCandidate = Path.Combine(cursor.FullName, "data", "duties");
-                if (File.Exists(Path.Combine(dataCandidate, "manifest.json")))
-                    return dataCandidate;
-
-                var runtimeCandidate = Path.Combine(cursor.FullName, "Duties");
-                if (File.Exists(Path.Combine(runtimeCandidate, "manifest.json")))
-                    return runtimeCandidate;
+                foreach (var packDirectory in new[]
+                         {
+                             Path.Combine(cursor.FullName, "Packs", "_official"),
+                             Path.Combine(cursor.FullName, "data", "packs", "_official"),
+                             Path.Combine(cursor.FullName, "_official"),
+                         })
+                {
+                    var dutiesCandidate = Path.Combine(packDirectory, "duties");
+                    if (File.Exists(Path.Combine(packDirectory, "pack.json"))
+                        && File.Exists(Path.Combine(dutiesCandidate, "manifest.json")))
+                        return dutiesCandidate;
+                }
             }
         }
 

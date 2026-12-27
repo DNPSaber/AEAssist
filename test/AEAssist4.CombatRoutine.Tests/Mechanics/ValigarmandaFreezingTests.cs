@@ -24,7 +24,7 @@ public sealed class ValigarmandaFreezingTests : IDisposable
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var file = Path.Combine(root.FullName, "data", "duties", "scripts", "t_y6fa_1195", "TY6fa1195EncounterScript.cs");
+        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "t_y6fa_1195", "TY6fa1195EncounterScript.cs");
         _script = new EncounterScriptCompiler().CompileFromFiles([file], _cache.Path);
         Assert.True(_script.Succeeded, _script.ErrorSummary);
         _module = Assert.IsAssignableFrom<EncounterModule>(_script.Script);

@@ -173,6 +173,16 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
     private bool _shouldCancelPendingMobility;
     private uint _lastConfirmedMobilityActionId;
     private long _lastConfirmedMobilityAtMs = long.MinValue;
+    private readonly DisplacementAttributionTracker _displacement = new();
+    private bool _pendingMobilityHasExpectation;
+    private uint _pendingMobilityActionId;
+    private Vector2 _pendingMobilityOriginXZ;
+    private Vector2 _pendingMobilityExpectedLandingXZ;
+    private bool _pendingMobilityIsBlink;
+    private long _pendingMobilityExpiryMs;
+    private long _pendingMobilitySession;
+    private int _pendingMobilityGeneration;
+    private int _mobilityGeneration;
 
     // 暂存本帧挂起提交的语义元数据与提交前动作序号，供 ConfirmDutyActionSubmitted 立即上锁。
     private TrajectoryActionMeta _pendingSubmitMeta;
@@ -229,12 +239,46 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
     /// <summary>最近一次已由调度器确认提交离散位移的单调时间戳（毫秒）。</summary>
     public long LastConfirmedMobilityAtMs => _lastConfirmedMobilityAtMs;
 
+    /// <summary>最近一次位移归属观测结果（仅落点匹配且安全时 <see cref="LastDisplacementReanchorAllowed"/> 为真）。</summary>
+    public DisplacementAttributionOutcome LastDisplacementOutcome => _displacement.LastOutcome;
+    /// <summary>当前是否允许按实测位置重锚。</summary>
+    public bool LastDisplacementReanchorAllowed => _displacement.ReanchorAllowed;
+    /// <summary>允许重锚时使用的实测位置 XZ。</summary>
+    public Vector2 LastDisplacementReanchorPositionXZ => _displacement.ReanchorPositionXZ;
+    /// <summary>当前位移归属阶段。</summary>
+    public DisplacementAttributionPhase DisplacementPhase => _displacement.Phase;
+    /// <summary>是否仍跟踪在途位移预期（到期/清除后为 false；账本终态由调度器独立维护）。</summary>
+    public bool HasDisplacementExpectation => _displacement.HasExpectation;
+    /// <summary>当前求解代次（复位递增；用于位移归属换代替换预期）。</summary>
+    public int MobilityGeneration => _mobilityGeneration;
+
     /// <summary>发布本帧待调度的机制主动离散位移预约请求（零堆分配）。</summary>
     internal void PublishPendingMobility(in MobilityScheduleRequest request)
     {
         _hasPendingMobility = true;
         _pendingMobilityRequest = request;
         _shouldCancelPendingMobility = false;
+        _pendingMobilityHasExpectation = false;
+    }
+
+    /// <summary>发布本帧待调度的机制主动离散位移预约请求，并登记起源/预期落点/到期，供受理后建立位移归属预期。</summary>
+    internal void PublishPendingMobility(
+        in MobilityScheduleRequest request,
+        Vector2 originXZ,
+        Vector2 expectedLandingXZ,
+        bool isBlink,
+        long expiryMs,
+        long session)
+    {
+        PublishPendingMobility(in request);
+        _pendingMobilityHasExpectation = true;
+        _pendingMobilityActionId = request.ActionId;
+        _pendingMobilityOriginXZ = originXZ;
+        _pendingMobilityExpectedLandingXZ = expectedLandingXZ;
+        _pendingMobilityIsBlink = isBlink;
+        _pendingMobilityExpiryMs = expiryMs;
+        _pendingMobilitySession = session;
+        _pendingMobilityGeneration = _mobilityGeneration;
     }
 
     /// <summary>请求撤销战斗调度器中旧的机制主动离散位移预约。</summary>
@@ -243,6 +287,7 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         _hasPendingMobility = false;
         _pendingMobilityRequest = default;
         _shouldCancelPendingMobility = true;
+        _pendingMobilityHasExpectation = false;
     }
 
     /// <summary>清除当前帧离散位移撤销标记（无变化帧保持静默）。</summary>
@@ -251,19 +296,62 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         _hasPendingMobility = false;
         _pendingMobilityRequest = default;
         _shouldCancelPendingMobility = false;
+        _pendingMobilityHasExpectation = false;
     }
 
     /// <inheritdoc />
-    public void ConfirmMobilityActionSubmitted(uint actionId, long nowMs)
+    public void ConfirmMobilityActionSubmitted(uint actionId, long nowMs, AttemptId attempt)
     {
         if (actionId == 0u)
             return;
 
+        var hasExpectation = _pendingMobilityHasExpectation && _pendingMobilityActionId == actionId;
         _hasPendingMobility = false;
         _pendingMobilityRequest = default;
         _shouldCancelPendingMobility = false;
+        _pendingMobilityHasExpectation = false;
         _lastConfirmedMobilityActionId = actionId;
         _lastConfirmedMobilityAtMs = nowMs;
+        if (hasExpectation)
+        {
+            _displacement.Begin(new DisplacementExpectation
+            {
+                Attempt = attempt,
+                Session = _pendingMobilitySession,
+                Generation = _pendingMobilityGeneration,
+                ActualId = actionId,
+                OriginXZ = _pendingMobilityOriginXZ,
+                ExpectedLandingXZ = _pendingMobilityExpectedLandingXZ,
+                ExpectedRadiusYalms = DisplacementAttributionTracker.DefaultLandingRadiusYalms,
+                ExpiryMs = _pendingMobilityExpiryMs,
+                IsFireAndForget = false,
+                IsBlink = _pendingMobilityIsBlink
+            });
+            // 受理回执（含当帧确认）已到；坐标尚未变化时仍只等待实测，不提前重锚。
+            _displacement.ObserveReceipt(attempt, nowMs);
+        }
+    }
+
+    /// <summary>
+    /// 逐帧观测实测位置并更新位移归属：只有动作受理后的实际坐标进入匹配且安全的落点才允许重锚；
+    /// 击退重叠、跨坑/不可行走、落点不符、换代或过期均清除预期（不按预期点提前重锚）。
+    /// </summary>
+    public DisplacementAttributionOutcome ObserveDisplacement(
+        long nowMs,
+        long session,
+        int generation,
+        Vector2 actualXZ,
+        bool pointWalkable,
+        bool landingSafe,
+        bool knockbackOverlap,
+        bool sampleIsLanding = true)
+    {
+        var context = _displacement.ObserveContext(session, generation);
+        if (context is DisplacementAttributionOutcome.SessionChanged or DisplacementAttributionOutcome.GenerationChanged)
+            return context;
+        if (knockbackOverlap)
+            return _displacement.ObserveKnockback(nowMs);
+        return _displacement.ObservePosition(actualXZ, nowMs, pointWalkable, landingSafe, sampleIsLanding);
     }
 
     /// <summary>当前受冷却抑制的交互物 ID（0 表示无）。</summary>
@@ -294,6 +382,9 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         _shouldCancelPendingMobility = true;
         _lastConfirmedMobilityActionId = 0u;
         _lastConfirmedMobilityAtMs = long.MinValue;
+        _displacement.Reset();
+        _pendingMobilityHasExpectation = false;
+        _mobilityGeneration++;
         _pendingSubmitHasActionSeq = false;
         _pendingSubmitActionSeq = 0;
         _pendingSubmitMeta = default;

@@ -126,8 +126,9 @@ internal readonly ref struct PaladinOgcdContext
     public bool WithinMeleeRange => Distance is <= MeleeRange;
     public bool Melee => CanReach(Frame, FastBlade, Target, WithinMeleeRange);
     public int Hits => Policy.GetNearbyTargets(Frame);
-    public bool HasUptime => Melee || Hits > 0 || (Frame.AoeDisabled && PaladinPolicy.HasHostileInCircle(Frame));
-    public bool HasTargetOrUptime => HasTarget || Hits > 0 || (Frame.AoeDisabled && PaladinPolicy.HasHostileInCircle(Frame));
+    public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && PaladinPolicy.HasHostileInCircle(Frame));
+    public bool HasUptime => Melee || HasCircleTarget;
+    public bool HasTargetOrUptime => HasTarget || HasCircleTarget;
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => PaladinPolicy.TimelineNowMs(Frame);

@@ -20,7 +20,7 @@
       "kind": "job-strategy",
       "claim": "Migrated from m10s.mch.strategy.json to phase-scoped ITimelineJobScript files preserving P1 Tactician confirmation and P3/P4 Hypercharged water-prison burst hold.",
       "sources": [
-        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json",
+        "data/packs/_official/timeline/encounters/savage/m10s.encounter.json",
         "acr/test/AEAssist4.CombatRoutine.AcrTests/Assets/m10s-strategy.json"
       ]
     }

@@ -78,6 +78,12 @@ jobs:
               docs/*|openspec/*|acr/docs/*|acr/openspec/*|*.md)
                 continue
                 ;;
+              data/packs/*)
+                # 内容包（索引、duties、timeline 轴、预报 *.forecast.json、i18n 词典）变更：两侧都跑
+                # （宿主 validate-pack 核对索引，ACR validate --pack 核对索引/预报/轴分层绑定与哈希）。
+                run_host=true
+                run_acr=true
+                ;;
               Directory.Build.props|Directory.Build.targets|Directory.Packages.props|.editorconfig|global.json|NuGet.config|AEAssist4.sln|AEAssist4.Headless.slnf|acr/AEAssist.ACR.sln|acr/Directory.Build.props|acr/Directory.Build.targets|.github/workflows/linux-headless.yml)
                 run_host=true
                 run_acr=true
@@ -96,7 +102,7 @@ jobs:
               acr/*|templates/ExternalAcr/*)
                 run_acr=true
                 ;;
-              src/AEAssist4/*|src/AEAssist4.ImGuiEx/*|src/AEAssist4.CombatReplay.Core/*|src/AEAssist4.Scripting/*|src/AEAssist4.Mechanics/*|src/AEAssist4.DutyFlow/*|test/AEAssist4.CombatRoutine.Tests/*|test/AEAssist4.NativeLayout.Tests/*|test/AEAssist4.Mechanics.Tests/*|test/AEAssist4.DutyFlow.Tests/*|test/AEAssist4.DutyDataGen.Tests/*|tools/AEAssist4.*|data/duties/*)
+              src/AEAssist4/*|src/AEAssist4.ImGuiEx/*|src/AEAssist4.CombatReplay.Core/*|src/AEAssist4.Scripting/*|src/AEAssist4.Mechanics/*|src/AEAssist4.DutyFlow/*|test/AEAssist4.CombatRoutine.Tests/*|test/AEAssist4.NativeLayout.Tests/*|test/AEAssist4.Mechanics.Tests/*|test/AEAssist4.DutyFlow.Tests/*|test/AEAssist4.DutyDataGen.Tests/*|tools/AEAssist4.*)
                 run_host=true
                 ;;
               *)
@@ -180,17 +186,30 @@ jobs:
           dotnet test/AEAssist4.NativeLayout.Tests/bin/x64/Debug/AEAssist4.NativeLayout.Tests.dll -automated -noColor
           node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
 
-      - name: Duty data validate
+      - name: Content pack validate (host)
         if: steps.scope.outputs.run_host == 'true'
         run: |
+          set -o pipefail
           test -f artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
-          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
+          mkdir -p artifacts/content-pack
+          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official | tee artifacts/content-pack/host-validate-pack.log
 
       - name: Timeline schema verify and ACR smoke
         if: steps.scope.outputs.run_acr == 'true'
         run: |
+          set -o pipefail
+          mkdir -p artifacts/content-pack
           dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
+          dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official | tee artifacts/content-pack/acr-timeline-pack.log
           dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10
+
+      - name: Timeline planning verify
+        if: steps.scope.outputs.run_acr == 'true'
+        run: |
+          python3 acr/config/timelines/tools/apply-sync-overrides.py --check
+          python3 acr/config/timelines/tools/test_apply_sync_overrides.py
+          python3 acr/config/timelines/tools/test_audit_legacy.py
+          python3 acr/config/timelines/tools/audit_pos_matrix.py --slug m10s
 
       - name: Test ACR (Scholar and Timeline)
         if: steps.scope.outputs.run_acr == 'true'
@@ -198,3 +217,12 @@ jobs:
 
       - name: Agent scripts smoke check
         run: node .agents/scripts/rules.mjs --list > /dev/null
+
+      # 内容包校验报告（两侧）：缺少任一侧报告时顶层不得切换为仅索引门禁。
+      - name: Upload content pack reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-pack-headless
+          path: artifacts/content-pack
+          if-no-files-found: warn

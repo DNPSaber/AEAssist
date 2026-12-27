@@ -209,7 +209,7 @@ public sealed class TargetFocusLifecycleRegressionTests
     [Fact]
     public void AllBaselineEncountersPassL1WithoutFocusPartialOverlapWarnings()
     {
-        var encountersRoot = Path.Combine(RepositoryRoots.Find(), "config", "timelines", "_baseline", "encounters");
+        var encountersRoot = Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters");
         var files = Directory.EnumerateFiles(encountersRoot, "*.encounter.json", SearchOption.AllDirectories)
             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -237,7 +237,7 @@ public sealed class TargetFocusLifecycleRegressionTests
     public void Ex75BaselineCoversWave2AggressiveShadowWithoutLoomingShadowFocusOverride()
     {
         var ex75Path = Path.Combine(
-            RepositoryRoots.Find(), "config", "timelines", "_baseline", "encounters", "extreme", "ex75.encounter.json");
+            RepositoryRoots.PackTimelineRoot, "encounters", "extreme", "ex75.encounter.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(ex75Path));
         var schedule = TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), ex75Path);
 

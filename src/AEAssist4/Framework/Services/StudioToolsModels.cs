@@ -66,7 +66,7 @@ public sealed record StudioRuntimePathsPointer
 {
     /// <summary>结构版本号。</summary>
     [JsonPropertyName("schemaVersion")]
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = 2;
 
     /// <summary>插件当前版本安装根目录。</summary>
     [JsonPropertyName("installDir")]
@@ -76,29 +76,21 @@ public sealed record StudioRuntimePathsPointer
     [JsonPropertyName("dataRootDir")]
     public string DataRootDir { get; init; } = string.Empty;
 
-    /// <summary>插件内置只读时间轴目录。</summary>
-    [JsonPropertyName("bundledTimelinesDir")]
-    public string? BundledTimelinesDir { get; init; }
+    /// <summary>用户可写 Packs 根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/{timeline,duties}</c>）。</summary>
+    [JsonPropertyName("packsDir")]
+    public string PacksDir { get; init; } = string.Empty;
+
+    /// <summary>插件内置只读 Packs 根目录（开发布局为空）。</summary>
+    [JsonPropertyName("bundledPacksDir")]
+    public string? BundledPacksDir { get; init; }
 
     /// <summary>插件内置只读 ACR 目录。</summary>
     [JsonPropertyName("bundledAcrDir")]
     public string? BundledAcrDir { get; init; }
 
-    /// <summary>插件内置只读副本流程/机制目录。</summary>
-    [JsonPropertyName("bundledDutiesDir")]
-    public string? BundledDutiesDir { get; init; }
-
-    /// <summary>用户可写时间轴根目录。</summary>
-    [JsonPropertyName("timelinesDir")]
-    public string TimelinesDir { get; init; } = string.Empty;
-
     /// <summary>用户可写外部 ACR 根目录。</summary>
     [JsonPropertyName("acrDir")]
     public string AcrDir { get; init; } = string.Empty;
-
-    /// <summary>用户可写副本流程/机制目录。</summary>
-    [JsonPropertyName("dutiesDir")]
-    public string DutiesDir { get; init; } = string.Empty;
 
     /// <summary>日志目录。</summary>
     [JsonPropertyName("logDir")]

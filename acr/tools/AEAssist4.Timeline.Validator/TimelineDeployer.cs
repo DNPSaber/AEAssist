@@ -1,6 +1,7 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Timeline.Validator.Studio;
 using AEAssist4.Timeline.Validator.Validation;
 
 namespace AEAssist4.Timeline.Validator;
@@ -14,17 +15,14 @@ public sealed record TimelineDeployOptions
     /// <summary>可选职业轴文件路径（<c>.job.json</c>）。</summary>
     public string? JobPath { get; init; }
 
-    /// <summary>目标插件 <c>Timelines/</c> 根目录（缺省时读取用户配置或自动探测）。</summary>
-    public string? TimelinesDir { get; init; }
+    /// <summary>目标用户可写 <c>Packs/</c> 根目录（缺省时读取用户配置或自动探测）。</summary>
+    public string? PacksDir { get; init; }
 
     /// <summary>可选的脚本源根目录（缺省为 <see cref="JobPath"/> 所在目录）。</summary>
     public string? ScriptsBaseDir { get; init; }
 
-    /// <summary>目标时间轴仓库 id（<c>Timelines/&lt;repo&gt;/...</c>）；缺省写入官方 <c>_baseline</c>。</summary>
-    public string? Repository { get; init; }
-
-    /// <summary>允许把文件写进官方 <c>_baseline</c> 仓库；第三方作者应改用自己仓库的 id。</summary>
-    public bool AllowBaselineDeploy { get; init; }
+    /// <summary>目标用户内容包 id（<c>Packs/&lt;packId&gt;/timeline/...</c>）；缺省写入 <c>local</c>；<c>_official</c> 只读不可写。</summary>
+    public string? PackId { get; init; }
 
     /// <summary>覆盖既有文件前是否创建 <c>.bak.&lt;timestamp&gt;</c> 备份（默认 true）。</summary>
     public bool Backup { get; init; } = true;
@@ -54,12 +52,13 @@ public sealed record TimelineDeployResult
 
 /// <summary>
 /// 时间轴部署器：先用 <see cref="TimelineDocumentValidator"/> 校验源文档，再按宿主
-/// <see cref="AEAssist4.CombatRoutine.Timeline"/> 目录规范写入 <c>Timelines/&lt;repo&gt;/encounters/</c>、
-/// <c>Timelines/&lt;repo&gt;/jobs/</c> 与关联 <c>scripts[]</c>，并在覆盖前自动备份。
+/// 内容包目录规范写入 <c>Packs/&lt;packId&gt;/timeline/encounters/</c>、
+/// <c>Packs/&lt;packId&gt;/timeline/jobs/</c> 与关联 <c>scripts[]</c>，并在覆盖前自动备份。
+/// 官方包 <c>_official</c> 只读，部署只写用户可写 <c>Packs/</c> 根。
 /// </summary>
 public static class TimelineDeployer
 {
-    /// <summary>执行校验并部署时间轴文件到 AEAssist4 <c>Timelines/</c> 目录。</summary>
+    /// <summary>执行校验并部署时间轴文件到 AEAssist4 用户 <c>Packs/&lt;packId&gt;/timeline/</c> 目录。</summary>
     public static TimelineDeployResult Deploy(TimelineDeployOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -69,10 +68,11 @@ public static class TimelineDeployer
         if (!hasEncounter && !hasJob)
             throw new ArgumentException("At least one of EncounterPath or JobPath must be provided.", nameof(options));
 
-        var timelinesDir = ResolveTimelinesDir(options.TimelinesDir, options.CliConfigPath);
-        var repositoryId = ResolveRepositoryId(options, out var repositoryError);
-        if (repositoryId is null)
-            throw new ArgumentException(repositoryError, nameof(options));
+        var packsDir = ResolvePacksDir(options.PacksDir, options.CliConfigPath);
+        var packId = ResolvePackId(options, out var packError);
+        if (packId is null)
+            throw new ArgumentException(packError, nameof(options));
+        var timelineDir = StudioPackLayout.GetTimelineDirectory(packsDir, packId);
 
         var deployedFiles = new List<string>();
         var backupFiles = new List<string>();
@@ -104,7 +104,7 @@ public static class TimelineDeployer
             encounterIdFromEncounter = ReadEncounterId(root, encSourcePath, ".encounter");
             if (root.TryGetProperty("schedule", out var deployedScheduleElement))
                 deployedEncounterSchedule = TimelineScheduleReader.Read(deployedScheduleElement, encSourcePath);
-            var encDestDir = Path.Combine(timelinesDir, repositoryId, "encounters", territoryFolder);
+            var encDestDir = Path.Combine(timelineDir, StudioPackLayout.EncountersFolderName, territoryFolder);
             encounterTargetPath = Path.GetFullPath(Path.Combine(encDestDir, $"{encounterIdFromEncounter}.encounter.json"));
         }
 
@@ -148,7 +148,7 @@ public static class TimelineDeployer
                 ?? StripCompoundExtension(jobSourcePath, ".job"),
                 "encounterId");
 
-            jobDestDir = Path.GetFullPath(Path.Combine(timelinesDir, repositoryId, "jobs", territoryFolder, acrId));
+            jobDestDir = Path.GetFullPath(Path.Combine(timelineDir, StudioPackLayout.JobsFolderName, territoryFolder, acrId));
             var jobDestDirWithSep = EnsureTrailingSeparator(jobDestDir);
             jobTargetPath = Path.GetFullPath(Path.Combine(jobDestDir, $"{encounterId}.job.json"));
 
@@ -162,8 +162,6 @@ public static class TimelineDeployer
         }
 
         ValidateBeforeDeploy(encJson, encSourcePath, jobJson, jobSourcePath, scriptCopies);
-
-        EnsureRepositoryManifest(timelinesDir, repositoryId);
 
         if (hasEncounter && encounterTargetPath is not null && encJson is not null)
         {
@@ -207,36 +205,6 @@ public static class TimelineDeployer
         };
     }
 
-    // 仓库 id 缺省为官方 `_baseline`；显式指定 `_baseline` 需要 AllowBaselineDeploy（第三方作者必须用自己的仓库 id）。
-    // 首次写某个仓库时补一份最小清单，宿主才会把它当仓库扫描；已存在的清单保持不动。
-    private static void EnsureRepositoryManifest(string timelinesDir, string repositoryId)
-    {
-        var repoDir = Path.Combine(timelinesDir, repositoryId);
-        var manifestPath = Path.Combine(repoDir, "timeline-repo.json");
-        if (File.Exists(manifestPath))
-            return;
-
-        Directory.CreateDirectory(repoDir);
-        var official = TimelineRepositoryLayout.IsBaselineRepositoryId(repositoryId);
-        using var stream = File.Create(manifestPath);
-        using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
-        writer.WriteStartObject();
-        writer.WriteString("schema", "aeassist4-timeline-repo-v1");
-        writer.WriteString("id", repositoryId);
-        writer.WriteString("displayName", official ? "AEAssist4 官方时间轴" : repositoryId);
-        if (official)
-        {
-            writer.WriteStartObject("displayNameI18n");
-            writer.WriteString(TimelineLocale.ZhCn, "AEAssist4 官方时间轴");
-            writer.WriteString(TimelineLocale.En, "AEAssist4 Official Timelines");
-            writer.WriteEndObject();
-        }
-        writer.WriteBoolean("official", official);
-        writer.WriteString("version", "1.0.0");
-        writer.WriteString("updatedAt", DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        writer.WriteEndObject();
-    }
-
     private static void ValidateBeforeDeploy(
         string? encJson,
         string? encSourcePath,
@@ -271,38 +239,24 @@ public static class TimelineDeployer
         throw new FormatException(msg);
     }
 
-    private static string? ResolveRepositoryId(TimelineDeployOptions options, out string? error)
+    private static string? ResolvePackId(TimelineDeployOptions options, out string? error)
     {
-        error = null;
-        var repository = string.IsNullOrWhiteSpace(options.Repository)
-            ? TimelineRepositoryLayout.BaselineRepositoryId
-            : options.Repository.Trim();
-
-        if (!TimelineRepositoryLayout.IsBaselineRepositoryId(repository)
-            && !TimelineRepositoryLayout.TryValidateRepositoryId(repository, out error))
-        {
-            return null;
-        }
-
-        if (TimelineRepositoryLayout.IsBaselineRepositoryId(repository) && !options.AllowBaselineDeploy)
-        {
-            error = $"'{TimelineRepositoryLayout.BaselineRepositoryId}' is reserved for the official timeline repository; pass --allow-baseline for official deploys or use your own --repo <id>.";
-            return null;
-        }
-
-        return repository;
+        var packId = string.IsNullOrWhiteSpace(options.PackId)
+            ? StudioPackLayout.DefaultUserPackId
+            : options.PackId.Trim();
+        return StudioPackLayout.TryValidateUserPackId(packId, out error) ? packId : null;
     }
 
-    private static string ResolveTimelinesDir(string? explicitDir, string? cliConfigPath)
+    private static string ResolvePacksDir(string? explicitDir, string? cliConfigPath)
     {
         if (!string.IsNullOrWhiteSpace(explicitDir))
             return Path.GetFullPath(explicitDir);
 
         var cfg = TimelineCliConfig.Load(cliConfigPath);
-        if (!string.IsNullOrWhiteSpace(cfg.TimelinesDir))
-            return Path.GetFullPath(cfg.TimelinesDir);
+        if (!string.IsNullOrWhiteSpace(cfg.PacksDir))
+            return Path.GetFullPath(cfg.PacksDir);
 
-        return Path.GetFullPath(TimelineCliConfig.DetectDefaultTimelinesDir());
+        return Path.GetFullPath(TimelineCliConfig.DetectDefaultPacksDir());
     }
 
     private static List<(string RelativePath, string SourcePath, string DestPath)> CollectScriptCopies(

@@ -111,7 +111,6 @@ public sealed class ConfigurationHardeningTests
         Assert.NotNull(loaded.CombatRoutine.PreferredHighEndRotations);
         Assert.NotNull(loaded.CombatRoutine.LastReloadFolder);
         Assert.NotNull(loaded.CombatRoutine.PotionChoices);
-        Assert.NotNull(loaded.CombatRoutine.ExternalAcrSources);
         Assert.NotNull(loaded.TargetSelector);
         Assert.NotNull(loaded.DutyActions);
         Assert.NotNull(loaded.DutyActions.DisabledOccultCrescentActions);

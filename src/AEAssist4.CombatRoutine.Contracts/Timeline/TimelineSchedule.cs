@@ -64,9 +64,11 @@ public sealed class TimelineSchedule
         _positionalLocks = positionalLocks is null || positionalLocks.Count == 0
             ? []
             : Array.AsReadOnly(positionalLocks.ToArray());
+        _earlyPolicies = [];
     }
 
     private readonly IReadOnlyList<TimelinePositionalLock> _positionalLocks;
+    private readonly IReadOnlyList<TimelineEarlyPolicyDeclaration> _earlyPolicies;
 
     /// <summary>战斗总长（毫秒）。</summary>
     public long LengthMs { get; }
@@ -99,27 +101,49 @@ public sealed class TimelineSchedule
         init => _positionalLocks = value is null || value.Count == 0 ? [] : Array.AsReadOnly(value.ToArray());
     }
 
+    /// <summary>
+    /// 副本轴可选声明的静态阶段策略（输入仅阶段/时间窗/槽位/感知对象，输出仅目标偏好/禁止自动选敌/可撤销预站位）。
+    /// 默认空列表；装载期由宿主做静态校验，非法声明停用并报告原因，不影响原轴与旧监听。
+    /// </summary>
+    public IReadOnlyList<TimelineEarlyPolicyDeclaration> EarlyPolicies
+    {
+        get => _earlyPolicies;
+        init => _earlyPolicies = value is null || value.Count == 0 ? [] : Array.AsReadOnly(value.ToArray());
+    }
+
     /// <summary>带上爆发时段的副本（爆发时段由应对轴或职业轴贴回，不存于副本轴本身）。</summary>
     /// <param name="burstWindows">应对轴提供的爆发时段。</param>
     public TimelineSchedule WithBurstWindows(IReadOnlyList<TimelineBurstWindow> burstWindows)
     {
         ArgumentNullException.ThrowIfNull(burstWindows);
-        return new TimelineSchedule(LengthMs, Segments, DotBlacklist, Targets, burstWindows, Events, PhaseGraph, ResponsePayload, _positionalLocks);
+        return new TimelineSchedule(LengthMs, Segments, DotBlacklist, Targets, burstWindows, Events, PhaseGraph, ResponsePayload, _positionalLocks)
+        {
+            EarlyPolicies = _earlyPolicies,
+        };
     }
 
     /// <summary>带上原始应对轴载荷的副本（其余字段不变）。</summary>
     /// <param name="responsePayload">加载方读到的原始应对轴载荷；null 表示没有应对轴。</param>
     public TimelineSchedule WithResponsePayload(TimelineResponsePayload? responsePayload) =>
-        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, responsePayload, _positionalLocks);
+        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, responsePayload, _positionalLocks)
+        {
+            EarlyPolicies = _earlyPolicies,
+        };
 
     /// <summary>带上阶段图的副本（其余字段不变）。</summary>
     public TimelineSchedule WithPhaseGraph(TimelinePhaseGraph? phaseGraph) =>
-        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, phaseGraph, ResponsePayload, _positionalLocks);
+        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, phaseGraph, ResponsePayload, _positionalLocks)
+        {
+            EarlyPolicies = _earlyPolicies,
+        };
 
     /// <summary>带上近战身位锁定窗口列表的副本（其余字段不变）。</summary>
     public TimelineSchedule WithPositionalLocks(IReadOnlyList<TimelinePositionalLock> positionalLocks)
     {
         ArgumentNullException.ThrowIfNull(positionalLocks);
-        return new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, ResponsePayload, positionalLocks);
+        return new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, ResponsePayload, positionalLocks)
+        {
+            EarlyPolicies = _earlyPolicies,
+        };
     }
 }

@@ -8,9 +8,11 @@ namespace AEAssist.ACR.SamuraiAI;
 /// <summary>响应宿主识别的团队伤害，在牵制未覆盖且施法者可达时优先牵制，否则开启心眼/天眼通自保。</summary>
 internal static class SamuraiMitigation
 {
-    public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
+    public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request, SamuraiExperimentState? experiments = null)
     {
-        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key)
+        // 必要减伤请求到达时，自动实验默想让权（释放通道守卫并由本次动作结束引导）；手动默想仍受 ChannelGuard 保护。
+        var autoMeditateYielded = experiments?.RequestExitForMitigation() == true;
+        if ((!autoMeditateYielded && ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key))
             || !SamuraiPolicy.TryLevel(frame, out var level)
             || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             || remaining <= MeleeMitigationQuery.MitigationApplicationMs)

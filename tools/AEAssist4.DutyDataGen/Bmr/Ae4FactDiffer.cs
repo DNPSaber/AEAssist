@@ -42,7 +42,7 @@ internal sealed class FactDiffReport
 }
 
 /// <summary>
-/// 纯内存 AE4 跨版本基础事实回归比对器：对比两个 <c>data/duties</c> 版本之间的全部 Boss 阶段事实。
+/// 纯内存 AE4 跨版本基础事实回归比对器：对比两个 <c>data/packs/_official/duties</c> 版本之间的全部 Boss 阶段事实。
 /// </summary>
 internal static class Ae4FactDiffer
 {

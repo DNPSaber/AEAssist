@@ -106,6 +106,49 @@ public sealed class WorldHintsTests
         Assert.Equal(default(WorldHints), view.WorldHints);
     }
 
+    [Fact]
+    public void V3CollaborationViewsDoNotAlterOldWorldHintsOrFrameContract()
+    {
+        // B04：v3 的预报/约束是独立的只读 DecisionView；旧 ICombatFrame 实现与旧 WorldHints 字段语义不变，
+        // 旧包无需实现新成员或保留 v3 视图，仍按旧字段/不可用标记读取。
+        var decisionView = new DecisionView
+        {
+            Forecast = new EncounterForecastView { IsAvailable = true, HazardCoverage = ForecastCoverage.Known },
+            Constraints = new ActionConstraintView { IsAvailable = true, HoldCasts = true, MaxCastTimeMs = 1_000 },
+            ExecutionEpoch = 12,
+        };
+        Assert.True(decisionView.Forecast.IsAvailable);
+        Assert.Equal(ForecastCoverage.Known, decisionView.Forecast.GetCoverage(ForecastPartition.Hazard));
+        Assert.True(decisionView.Constraints.IsAvailable);
+        Assert.True(decisionView.Constraints.HoldCasts);
+
+        // 旧式 ICombatFrame 实现（只实现旧 ABI 成员）仍默认提供空 WorldHints 与 HoldCasts=false。
+        ICombatFrame legacyFrame = new LegacyFakeCombatFrame();
+        Assert.Equal(default(WorldHints), legacyFrame.WorldHints);
+        Assert.False(legacyFrame.HoldCasts);
+
+        var hints = new WorldHints
+        {
+            IsAvailable = true,
+            MaxCastTimeMs = 1_200,
+            NextDowntimeInMs = 3_000,
+            ImminentSpecialMode = WorldSpecialMode.NoMovement,
+            IsPositionSafe = false,
+            IsDashSafe = true,
+        };
+        Assert.True(hints.IsAvailable);
+        Assert.Equal(1_200L, hints.MaxCastTimeMs);
+        Assert.Equal(3_000L, hints.NextDowntimeInMs);
+        Assert.Equal(WorldSpecialMode.NoMovement, hints.ImminentSpecialMode);
+        Assert.False(hints.IsPositionSafe);
+        Assert.True(hints.IsDashSafe);
+        Assert.Equal(default(MeleePositionalFeedback), hints.MeleePositional);
+        Assert.Equal(default(MovementPlanIntent), hints.MovementPlan);
+        // v3 视图里的约束与旧 WorldHints 各自独立，旧字段值仍只由旧 WorldHints 表达。
+        Assert.Equal(1_000L, decisionView.Constraints.MaxCastTimeMs);
+        Assert.Equal(1_200L, hints.MaxCastTimeMs);
+    }
+
     private static long ReadHintsSummary(ICombatFrame frame)
     {
         var hints = frame.WorldHints;

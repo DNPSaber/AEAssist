@@ -14,7 +14,7 @@ internal readonly record struct BlackMagePackState(
     bool PackDying);
 
 /// <summary>国服 7.58 黑魔法师跨帧运行态、共享前瞻查询与 GCD/oGCD 入口调度。</summary>
-internal sealed class BlackMagePolicy
+internal sealed partial class BlackMagePolicy
 {
     internal const byte BuffSwiftcast = 1 << 0;
     internal const byte BuffTriplecast = 1 << 1;
@@ -65,6 +65,7 @@ internal sealed class BlackMagePolicy
     private readonly ICasterMoveCommitmentChannel? _commitmentChannel;
     private readonly AcrTimelineView _timeline = new();
     private readonly BlackMageTracker _tracker = new();
+    private readonly BlackMageExperimentState _experiments = new();
     private bool _hasObservedCircleOfPowerStatus;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
@@ -94,11 +95,15 @@ internal sealed class BlackMagePolicy
     /// <summary>是否已在本场战斗中观测到魔纹加速状态（738），供兼容旧纯旋转单测。</summary>
     internal bool HasObservedCircleOfPowerStatus => _hasObservedCircleOfPowerStatus;
 
+    /// <summary>B15b 独立实验状态（双锚点黑魔纹）；默认关闭，不影响既有规则。</summary>
+    internal BlackMageExperimentState Experiments => _experiments;
+
     /// <summary>重置跨帧运行态与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
         _tracker.Reset();
+        _experiments.Reset();
         _commitmentChannel?.Clear();
         _hasObservedCircleOfPowerStatus = false;
         _packMemo.Reset();
@@ -132,6 +137,7 @@ internal sealed class BlackMagePolicy
         }
 
         _tracker.Observe(frame, hasAttackTarget, _timeline, buffs, dotRemainingMs, inHighBuff);
+        _experiments.Observe(frame, buffs);
         var commitment = _tracker.LatestCommitment;
         if (commitment.IsValid)
             _commitmentChannel?.Publish(in commitment, frame.Header.SampledAtMs);

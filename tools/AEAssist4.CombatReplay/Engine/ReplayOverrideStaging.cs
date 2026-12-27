@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using AEAssist4.ContentPacks;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.CombatReplay.Engine;
@@ -66,6 +67,12 @@ internal static class ReplayOverrideStaging
         overlayDir = null;
         if (string.IsNullOrWhiteSpace(customScriptPathOrDir))
             return false;
+
+        // S1 收尾：调用方直接传入内容包目录（或含 Packs/_official 的根）时先解析为包声明的 duties 根；
+        // 解析失败/非包目录按调用方传入的 duties 目录直接处理。
+        if (!string.IsNullOrWhiteSpace(baseDutiesDir)
+            && ContentPackLocator.TryResolveDutiesRootFromPack(baseDutiesDir, out var packDutiesRoot))
+            baseDutiesDir = packDutiesRoot;
 
         string[] scriptFiles;
         if (File.Exists(customScriptPathOrDir) && customScriptPathOrDir.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))

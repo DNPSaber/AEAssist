@@ -479,6 +479,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             SuppressActions = sink.SuppressActions
                 || (gate.StillnessEnforced && gate.EffectiveSpecialMode == WorldSpecialMode.Pyretic),
             SuppressTargetFacingActions = objective.FacingPreLockActive,
+            FacingGate = objective.FacingGate,
             ImminentSpecialMode = gate.EffectiveSpecialMode,
             ForbiddenDirectionsActive = objective.FacingPreLockActive || sink.ForbiddenDirectionsActive,
             HasActiveModule = perception.HasEncounterEngine || objective.MergedHazardCount > 0 || objective.EffectiveStillness.IsActive,

@@ -178,7 +178,9 @@ public static class SamuraiActionTable
             Ogcd(Senei.CanonicalId, SeneiLevel, hissatsuRecastMs, 800, MeleeRange, recastGroup: SharedSeneiGurenRecast),
             Ogcd(Meditate.CanonicalId, MeditateLevel, 60_000, 0, 0) with
             {
-                AppliedStatuses = [SelfStatus(MeditateStatus, 15_000)]
+                AppliedStatuses = [SelfStatus(MeditateStatus, 15_000)],
+                // 模拟侧通道开始信号：SamuraiGaugeModel 据此按 3s 跳点结算每跳 +10 剑气 / +1 剑压与打断/提前结束。
+                GaugeEffects = [SamuraiGaugeModel.MeditateChannelStartEffect]
             },
             Ogcd(MeikyoShisui.CanonicalId, MeikyoShisuiLevel, 55_000, 0, 0,
                 charges: (byte)(level >= EnhancedMeikyoShisuiLevel ? 2 : 1)),

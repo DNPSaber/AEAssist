@@ -21,7 +21,7 @@
 | [monk-baseline.md](monk-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/melee/monk/basic-guide/) | 武僧 1–100 级 PvE 功力/必杀技/红莲桃园爆发循环 |
 | [dragoon-baseline.md](dragoon-baseline.md) | [The Balance 7.5](https://www.thebalanceffxiv.com/jobs/melee/dragoon/basic-guide/) | 龙骑士 1–100 级 PvE 连击、红龙血与双爆发窗口对齐 |
 | [ninja-baseline.md](ninja-baseline.md) | [The Balance 7.05](https://www.thebalanceffxiv.com/jobs/melee/ninja/basic-guide/) | 忍者 1–100 级 PvE 结印忍术、天地人、忍气与百雷铳爆发循环 |
-| [samurai-baseline.md](samurai-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/melee/samurai/basic-guide/) · [FFXIV 职业指南](https://na.finalfantasyxiv.com/jobguide/samurai/) | 武士 1–100 级 PvE 闪剑气、明镜雪月花与彼岸花循环 |
+| [samurai-baseline.md](samurai-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/melee/samurai/basic-guide/) · [FFXIV 职业指南](https://na.finalfantasyxiv.com/jobguide/samurai/) | 武士 1–100 级 PvE 闪剑气、明镜雪月花与彼岸花循环、有效射程/读条与纯前瞻（B13）、回返预留/自动默想/夜天实验（B15b，默认关闭） |
 | [reaper-baseline.md](reaper-baseline.md) | [The Balance 7.5](https://www.thebalanceffxiv.com/jobs/melee/reaper/basic-guide/) | 钐镰客 1–100 级 PvE 死之烙印、夜游魂与双附体爆发循环 |
 | [viper-baseline.md](viper-baseline.md) | [The Balance 7.55](https://www.thebalanceffxiv.com/jobs/melee/viper/basic-guide/) | 蝰蛇剑士 1–100 级 PvE 双刀身法、祖灵降临与蛇魂爆发循环 |
 | [warrior-baseline.md](warrior-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/tanks/warrior/basic-guide/) | 战士 PvE 循环、兽魂倾泻、仇恨与减伤 |
@@ -33,7 +33,7 @@
 | [astrologian-baseline.md](astrologian-baseline.md) | [The Balance 7.3](https://www.thebalanceffxiv.com/jobs/healers/astrologian/basic-guide/) | 占星术士 PvE 治疗、奥秘卡抽发、团辅与输出 |
 | [sage-baseline.md](sage-baseline.md) | [The Balance 7.3](https://www.thebalanceffxiv.com/jobs/healers/sage/basic-guide/) | 贤者 PvE 治疗、蛇胆/均衡、团减与输出 |
 | [pictomancer-baseline.md](pictomancer-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/casters/pictomancer/basic-guide/) | 绘灵法师 PvE 循环与画作调度 |
-| [black-mage-baseline.md](black-mage-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/casters/black-mage/basic-guide/) | 黑魔法师 1–100 级 PvE 冰火循环、耀星与黑魔纹调度 |
+| [black-mage-baseline.md](black-mage-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/casters/black-mage/basic-guide/) | 黑魔法师 1–100 级 PvE 冰火循环、耀星与黑魔纹调度、停手/读条预算单一来源与瞬发需求合并（B11）、受限窗口候选/分支视界（B12）、离线首步续演（B15a）、双点实验（B15b，默认关闭） |
 | [summoner-baseline.md](summoner-baseline.md) | [The Balance 7.55](https://www.thebalanceffxiv.com/jobs/casters/summoner/basic-guide/) | 召唤师 1–100 级 PvE 亚灵神与三蛮神循环 |
 | [red-mage-baseline.md](red-mage-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/casters/red-mage/basic-guide/) | 赤魔法师 1–100 级 PvE 连续咏唱与魔元近战连击 |
 | [blue-mage-baseline.md](blue-mage-baseline.md) | [Icy Veins 80 级循环](https://www.icy-veins.com/ffxiv/blue-mage-pve-dps-rotation-openers-abilities) | 青魔法师 1–80 级动态装配技能池、月笛爆发与以太复制策略 |

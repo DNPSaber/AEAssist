@@ -1,43 +1,34 @@
-# 外部 ACR 仓库规范（`acr-repo.json` v1）
+# 外部 ACR 仓库规范（`acr-repo.json` v1）—— 已退役
 
-外部 ACR 独立于随插件打包的内置 ACR，由用户在运行时「战斗循环 → 外部 ACR」页签填写外部 ACR 仓库地址（GitHub / Gitee / 直链清单），按需探查、校验并下载安装到持久化目录 `pluginConfigs/AEAssist4/ACR/<folderName>/`（开发布局为 `Output/<Config>/ACR/<folderName>/`）。
+> **状态：已退役（2026-12，S2 全量迁移）。** 旧 v1 外部 ACR「仓库」模型及其安装器、URL 探测、`acr-repo.json` 清单、界面「外部 ACR」仓库页签、`tools/package-acr-repo.ps1` 均已删除且不再受支持；`templates/ExternalAcr/acr-repo.example.json` 已随之移除。本文件仅保留历史契约信息供参考；现行外部 ACR 的分发/加载见 [combat-routine-package-authoring.md](../combat-routine-package-authoring.md) 与 [templates/ExternalAcr/README.md](../../templates/ExternalAcr/README.md)。
 
-本文档定义外部 ACR 仓库必须遵守的清单格式、Release 发布规范、下载回退机制与安全/契约约束。
+## 1. 现行外部 ACR 加载方式
 
----
+- **目录加载**：外部 ACR 是放在 `ACR/` 根下的文件夹，每个包一个目录，入口程序集为 `<folder>/<folder>.dll`。没有仓库清单、没有按需下载/更新/安装器。
+  - 用户可写根：`pluginConfigs/AEAssist4/ACR/`（运行时 `RuntimePathLayout.AcrRootDirectory`）。
+  - 内置只读根：发布包安装目录 `ACR/`（`BundledAcrRootDirectory`；开发布局 `Output/<Config>/ACR/` 与用户根相同，此时 bundled 为 `null`）。
+  - 两处同名/同 id 的解析、重载与 break-before-make 生命周期由 `RotationManager`/Rotation loader 处理（`src/AEAssist4/Modules/CombatRoutine/Rotation/`）。
+- **作者工作流**（本地构建 → 复制 → 重载）：
+  1. 复制 `templates/ExternalAcr/StarterAcr/`，以 `ProjectReference`（`Private=false`）引用宿主工程；4 文件规则链布局与命名/契约版本要求见模板 README。
+  2. `dotnet build <Name>.csproj -c Release -p:Platform=x64 -p:AEAssistAcrRoot=.\out\ACR`（仓库外构建加 `-p:AEAssistRepoRoot=<AEAssist4>` 或 `AEASSIST4_REPO_ROOT`）。
+  3. 离线校验：`AEAssist4.Timeline.Validator verify-acr --acr-dir .\out\ACR --acr <Name> --export-capabilities <dir>`。
+  4. 复制 `.\out\ACR\<Name>\`（`<Name>.dll`、`AEAssist4.ACR.Common.dll`、可选 `.pdb`）到持久化 `ACR\` 目录（生产 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\`，开发 `Output\<Config>\ACR\`），在「战斗循环 → 开发者」页签点 **Reload All ACR**（无独立仓库页签；Rotations 页签为概览/当前 ACR/开发者 3 个）。
+  5. 分发：直接分发 `<Name>/` 文件夹（或自行压缩后让用户解压到 `ACR/`）；宿主不再从 GitHub/Gitee 拉取或安装 ACR 仓库。
+- **保留**：`ACR/` 目录加载、`templates/ExternalAcr`、离线 `_bmr_drafts` 与其他作者工具。
+- **已删除**（不要再引用）：`Modules/CombatRoutine/Repository/**`（`AcrRepositoryService`/`AcrPackageInstaller`/`AcrRepositoryManifest`/`AcrRepositoryModels`/`AcrRepositoryUrlResolver`）、`ExternalAcrSourceEntry`、`AcrRepositoryTests`/`ExternalAcrRepositoryTests`、`tools/package-acr-repo.ps1`、`templates/ExternalAcr/acr-repo.example.json`。
 
-## 1. 支持的仓库地址格式
+## 2. 历史契约（仅参考，不再受支持）
 
-用户在界面输入仓库地址时，宿主（`AcrRepositoryUrlResolver`）支持以下三类地址：
+以下为 v1 时代规则，保留以便阅读旧文档/旧归档；**任何新代码/文档不得再依赖**。
 
-1. **GitHub 仓库地址**
-   - `https://github.com/{owner}/{repo}`
-   - `https://github.com/{owner}/{repo}.git`
-   - `https://github.com/{owner}/{repo}/tree/{branch}`
-2. **Gitee 仓库地址**
-   - `https://gitee.com/{owner}/{repo}`
-   - `https://gitee.com/{owner}/{repo}.git`
-   - `https://gitee.com/{owner}/{repo}/tree/{branch}`
-3. **直链清单地址**
-   - 任意指向 `acr-repo.json` 的 `https://...` 地址（本地调试允许 `http://127.0.0.1` 或 `http://localhost`）。
+### 2.1 仓库地址与探测（已删除）
 
----
+- 界面「战斗循环 → 外部 ACR」页签填写 GitHub/Gitee 仓库地址（`https://github.com/{owner}/{repo}[.git|/tree/{branch}]`、Gitee 同构）或 `acr-repo.json` 直链；`AcrRepositoryUrlResolver` 解析后探测清单。
+- GitHub：`/tree/{branch}` 优先，否则依次 `main`/`master` 的 `raw.githubusercontent.com/.../acr-repo.json`，再回退 `releases/latest/download/acr-repo.json`。
+- Gitee：`/tree/{branch}` 优先，否则 `main`/`master` 的 `/raw/`，再回退 Gitee Open API 最新 Release 附件。
+- 直链：直接请求填入的 `acr-repo.json`。
 
-## 2. 清单探测顺序（`acr-repo.json`）
-
-- **GitHub**：
-  1. 若地址包含 `/tree/{branch}`，先请求 `https://raw.githubusercontent.com/{owner}/{repo}/{branch}/acr-repo.json`；否则依次探测 `main` 与 `master` 分支根路径下的 `acr-repo.json`。
-  2. 若仓库分支根目录不存在清单，回退请求最新 Release 资产：`https://github.com/{owner}/{repo}/releases/latest/download/acr-repo.json`。
-- **Gitee**：
-  1. 若地址包含 `/tree/{branch}`，先请求 `https://gitee.com/{owner}/{repo}/raw/{branch}/acr-repo.json`；否则依次探测 `main` 与 `master` 分支。
-  2. 若分支根目录不存在清单，回退查询 Gitee Open API 最新 Release（`https://gitee.com/api/v5/repos/{owner}/{repo}/releases/latest`）中名为 `acr-repo.json` 的附件。
-- **直链地址**：直接请求用户填入的 `acr-repo.json` URL。
-
----
-
-## 3. `acr-repo.json` Schema v1
-
-文件须为 **UTF-8（无 BOM）JSON**：
+### 2.2 `acr-repo.json` Schema v1（历史）
 
 ```json
 {
@@ -54,12 +45,9 @@
       "version": "1.2.0",
       "description": "Level 100 PvE Bard routine",
       "jobs": ["BRD"],
-      "contractVersion": 2,
+      "contractVersion": 3,
       "minContractVersion": 1,
-      "release": {
-        "tag": "v1.2.0",
-        "asset": "BardAI-v1.2.0.zip"
-      },
+      "release": { "tag": "v1.2.0", "asset": "BardAI-v1.2.0.zip" },
       "downloadUrl": "https://example.com/releases/BardAI-v1.2.0.zip",
       "sha256": "<64-char-lowercase-sha256-of-zip>"
     }
@@ -67,75 +55,13 @@
 }
 ```
 
-### 字段说明
+字段：根 `schemaVersion`(1)/`name`/`author`/`homepage`/`packages`；包 `folderName`（ASCII `[A-Za-z0-9._-]` 1–64，落盘 `ACR/{folderName}/{folderName}.dll`）、`packageId`、`displayName`、`author`、`version`、`description`、`jobs`、`contractVersion`（宿主校验落在 `[MinSupported, Current]`）、`minContractVersion`，以及三选一的 `release`（`tag`+`asset`）/`downloadUrl`（zip 直链）/`files[]`（散文件 `{path,url,sha256}`），zip 模式必填 `sha256`。清单 `contractVersion` 仅是安装前筛选元数据，不替代程序集内 `CombatRoutinePackageAttribute` 的显式 `ContractVersion` 命名参数。
 
-| 字段 | 位置 | 必填 | 说明 |
-|---|---|---|---|
-| `schemaVersion` | 根 | 是 | 固定为 `1` |
-| `name` | 根 | 否 | 仓库显示名 |
-| `author` | 根 | 否 | 仓库维护者名称 |
-| `homepage` | 根 | 否 | 仓库主页 URL |
-| `packages` | 根 | 是 | ACR 包条目数组 |
-| `folderName` | 包 | 是 | 安装目录名与入口程序集名（仅允许 ASCII `[A-Za-z0-9._-]`，长度 1–64，不得为 `.` 或 `..`）。安装后必须存在 `ACR/{folderName}/{folderName}.dll` |
-| `packageId` | 包 | 否 | `[assembly: CombatRoutinePackage("...")]` 标识 |
-| `displayName` | 包 | 否 | 界面展示名（缺省回退 `folderName`） |
-| `author` | 包 | 否 | 包作者名 |
-| `version` | 包 | 否 | 版本号字符串（如 `"1.2.0"`），用于界面显示与更新提示 |
-| `description` | 包 | 否 | 一句话简介 |
-| `jobs` | 包 | 否 | 适用职业简称列表（如 `["BRD", "MCH"]`） |
-| `contractVersion` | 包 | 否 | 包编译所用的 `CombatRoutineContractVersion`（缺省为 `1`）。宿主会校验其落在 `[MinSupported, Current]` 范围内 |
-| `minContractVersion` | 包 | 否 | 可选最低兼容契约声明 |
-| `release` | 包 | 三选一 | 首选 Release 下载引用：`tag`（如 `"v1.2.0"` 或 `"latest"`）与 `asset`（zip 文件名） |
-| `downloadUrl` | 包 | 三选一 | Zip 直链（支持绝对 URL 或相对于 `acr-repo.json` 所在路径的相对路径），当 `release` 缺失或不可达时回退使用 |
-| `files` | 包 | 三选一 | 散文件列表 fallback，每项为 `{ "path": "BardAI.dll", "url": "...", "sha256": "..." }`（`url` 缺省按 `acr-repo.json` 相对路径拼接，每项 `sha256` 均为必填） |
-| `sha256` | 包 | 是（zip 模式） | 对应 zip 包的 64 位十六进制 SHA-256 校验和；下载期强制核验，缺失或格式非法将中止安装 |
+### 2.3 历史下载优先级与准入（已删除）
 
-> 每条 `package` 必须至少声明 `release`、`downloadUrl` 或非空 `files` 之一。
+- 首选 `release` 资产（GitHub `/releases/{latest|download/{tag}}/{asset}`；Gitee 固定 tag 直链或 Open API 解析 `browser_download_url`）→ 回退 `downloadUrl`（zip）→ 回退 `files[]`（逐个校验相对路径与 SHA-256）。
+- Zip 通过 `ProjectReference` 引用宿主 `AEAssist4.Jobs`，职业定义不随包分发；推荐包目录包裹 `BardAI/BardAI.dll`，或扁平根 `BardAI.dll`；解压剥离单个顶层 `{folderName}/` 前缀。
+- 安装器落盘前校验：不得携带宿主契约/核心程序集（`AEAssist4.CombatRoutine.Contracts.dll`、`AEAssist4.Jobs.dll`、`AEAssist4.dll`、`AEAssist4.ImGuiEx.dll`、`Dalamud.*`、`Lumina*`、`FFXIVClientStructs*`）；全部路径为合法 ASCII 相对路径；单包解压 ≤64 MB、≤256 条目；根目录存在 `{folderName}.dll`；暂存目录 + `.acr-source.json` 元数据 + 原子替换 + 框架线程 `RotationManager.Reload(folderName)` 热重载（卸载先 `Unload` 释放 ALC）。
+- `tools/package-acr-repo.ps1` 生成 `Output/Release/AcrRepo/<Name>-v<Version>.zip` 与 `acr-repo.json`（已删除）。
 
----
-
-## 4. 下载与安装优先级
-
-1. **首选 GitHub / Gitee Release 资产（`release`）**：
-   - GitHub：`tag == "latest"` 时走 `/releases/latest/download/{asset}`；否则走 `/releases/download/{tag}/{asset}`。
-   - Gitee：指定固定 `tag` 时走 `/releases/download/{tag}/{asset}`；`tag == "latest"` 时通过 `GET https://gitee.com/api/v5/repos/{owner}/{repo}/releases/latest` 解析附件 `browser_download_url`。
-2. **回退 `downloadUrl`（zip 包）**：若未配置 `release` 或 Release 下载失败（如未发布对应 tag），自动回退到 `downloadUrl`。
-3. **回退 `files[]`（散文件列表）**：逐个下载并校验相对路径与 SHA-256。
-
-### Zip 归档目录结构兼容
-
-策略通过 `ProjectReference`（`Private=false`）引用宿主的 `AEAssist4.Jobs`。职业定义随宿主发布，不放入 zip 或 `files[]`。以下以使用 `AEAssist4.ACR.Common` 的策略为例，两种根目录布局均可：
-- **推荐（包目录包裹）**：`BardAI/BardAI.dll`、`BardAI/AEAssist4.ACR.Common.dll`
-- **扁平根目录**：`BardAI.dll`、`AEAssist4.ACR.Common.dll`
-
-宿主解压时会自动剥离单个顶层 `{folderName}/` 前缀（若存在），确保最终落盘为 `ACR/{folderName}/{folderName}.dll`。
-
----
-
-## 5. 安全与契约准入规则
-
-安装器（`AcrPackageInstaller`）在落盘前强制执行以下校验，任一不通过即中止且不破坏已有目录：
-
-1. **禁止覆盖/携带宿主契约与核心程序集**：包内不得包含 `AEAssist4.CombatRoutine.Contracts.dll`、`AEAssist4.Jobs.dll`、`AEAssist4.dll`、`AEAssist4.ImGuiEx.dll`、`Dalamud.*`、`Lumina*`、`FFXIVClientStructs*`。
-2. **路径与字符集约束**：所有解压路径必须为合法相对路径（禁止 `..`、盘符或绝对路径），且仅允许 ASCII 字符。
-3. **尺寸上限**：单包解压上限 64 MB、最多 256 个条目。
-4. **入口程序集存在性**：解包后根目录下必须存在 `{folderName}.dll`。
-5. **原子替换与热重载**：先写入暂存目录并写 `.acr-source.json` 元数据，随后执行目录替换，最后在框架线程调用 `RotationManager.Reload(folderName)` 完成热重载（卸载时先 `RotationManager.Unload(folderName)` 释放 ALC 再删目录）。
-
----
-
-## 6. 一键打包外部仓库产物
-
-本仓库内置了生成工具脚本 `tools/package-acr-repo.ps1`，可将 `Output/<Configuration>/ACR/` 下的编译产物直接打包为符合本规范的发布资产：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-acr-repo.ps1 `
-  -Configuration Release `
-  -Version 1.0.0 `
-  -RepoName "AEAssist4 Official ACRs" `
-  -Author "AEAssistDev"
-```
-
-产出目录 `Output/Release/AcrRepo/` 包含：
-- 每个 ACR 的 `<Name>-v1.0.0.zip`（可直接上传至 GitHub/Gitee Release 附件）
-- `acr-repo.json`（可直接提交到仓库根目录，或一并上传至 Release 附件）
+以上历史能力均不再受支持；现行内容包/ACR 契约以 [content-packs.md](../content-packs.md) 与 [combat-routine-package-authoring.md](../combat-routine-package-authoring.md) 为准。

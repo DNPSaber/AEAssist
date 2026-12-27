@@ -50,13 +50,13 @@ public sealed class DutyFlowScriptHostTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flow-scripts");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flow-scripts");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Unable to locate data/duties/flow-scripts.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/flow-scripts.");
     }
 
     private static string CreateTempDirectory(string prefix)

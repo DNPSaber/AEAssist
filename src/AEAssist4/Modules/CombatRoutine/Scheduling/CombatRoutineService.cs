@@ -26,13 +26,12 @@ namespace AEAssist4.CombatRoutine;
 // 按职责拆分为四个 partial 文件：主文件（生命周期与每帧编排）、Telemetry（日志门控与心跳）、
 // Timeline（外部时间轴选择与派发门面）、Execution（请求冻结、实时校验与提交）。
 [Service]
-public sealed partial class CombatRoutineService : ICombatRoutineService, ICombatRoutineHost, IActionExecutionHost, IManualActionExecutionHost, IFaceAwayControl, AEAssist4.Movement.ICombatPositioningRangeFeedbackSource, AEAssist4.Movement.IExternalFacingSource, IDisposable
+public sealed partial class CombatRoutineService : ICombatRoutineService, ICombatRoutineHost, IActionExecutionHost, IManualActionExecutionHost, IFaceAwayControl, AEAssist4.Movement.ICombatPositioningRangeFeedbackSource, AEAssist4.Movement.IExternalFacingSource, IEncounterForecastSource, IDisposable
 {
     private const int SnapshotSchemaVersion = 7;
     private const long BossModCancelCastCooldownMs = 200;
     private const long CastVisualTailMs = 500;
     private const long TargetDeathEffectGraceMs = 15;
-    private const long MovementCastHoldTakeoffMs = 800;
     private static readonly FrozenSet<uint> RaiseActionIds = CollectRaiseActionIds();
     private readonly CombatActivityFeed _activity = new();
     private readonly Action<CommittedActionNotice> _onActionCommitted;
@@ -61,6 +60,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly MeleePositionalSnapshotChannel? _positionalChannel;
     private readonly IMeleePositionalPlanChannel? _positionalPlanChannel;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
+    private readonly IOutlookCastPreviewChannel? _outlookPreview;
     private readonly IMobilityLeaseChannel? _mobilityLeaseChannel;
     private readonly AEAssist4.Movement.IMicroMovementSource? _microMovement;
     private readonly AEAssist4.Movement.MovementArbiter? _movementArbiter;
@@ -139,7 +139,28 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private uint _suppressedCastNotifiedActionId;
     private long _externalNoCastingUntilMs = long.MinValue;
     private bool _externalCombatSuppressed;
-    private long _movementCastHoldUntilMs = long.MinValue;
+    private readonly AEAssist4.Movement.MovementStartLatch _movementStartLatch = new();
+
+    // 同源当前运动约束快照：供 v3 DecisionView.Constraints 合并与提交门使用（默认未知，不扩大许可）。
+    private MotionConstraintSnapshot _lastMotionConstraintSnapshot;
+
+    /// <summary>当前 800ms 起步锁存是否处于有效期内（测试与诊断）。</summary>
+    internal bool IsMovementStartLatchActive => _movementStartLatch.IsActive;
+
+    /// <summary>当前起步锁存起算时刻（毫秒；未激活时为 0）。</summary>
+    internal long MovementStartLatchArmedAtMs => _movementStartLatch.ArmedAtMs;
+
+    /// <summary>当前起步锁存到期时刻（毫秒；未激活时为 0）。</summary>
+    internal long MovementStartLatchDeadlineMs => _movementStartLatch.DeadlineMs;
+
+    /// <summary>起步锁存累计武装次数（同请求重复采样不得增加）。</summary>
+    internal int MovementStartLatchArmCount => _movementStartLatch.ArmCount;
+
+    /// <summary>起步锁存累计提前解除次数。</summary>
+    internal int MovementStartLatchEarlyReleaseCount => _movementStartLatch.EarlyReleaseCount;
+
+    /// <summary>最近一次起步锁存解除原因。</summary>
+    internal AEAssist4.Movement.MovementStartLatchRelease MovementStartLatchLastRelease => _movementStartLatch.ReleaseReason;
     private (ulong RuntimeSessionId, uint TerritoryId, JobId? JobId)? _burstScope;
     private bool _burstObservedInCombat;
     private PartyPosition? _partyPositionOverride;
@@ -203,11 +224,13 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         MeleePositionalSnapshotChannel? positionalChannel = null,
         IMobilityLeaseChannel? mobilityLeaseChannel = null,
         IMeleePositionalPlanChannel? positionalPlanChannel = null,
-        IMemApiStatus? statusApi = null)
+        IMemApiStatus? statusApi = null,
+        IOutlookCastPreviewChannel? outlookPreview = null)
     {
         _statusApi = statusApi;
         _cancelOwnStatus = statusApi is null ? null : statusApi.CancelOwnStatus;
         _moveCommitment = moveCommitment;
+        _outlookPreview = outlookPreview;
         _mobilityLeaseChannel = mobilityLeaseChannel;
         _microMovement = microMovement;
         _movementArbiter = movementArbiter;
@@ -280,7 +303,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             onActionCommitted: _onActionCommitted,
             damageForecast: damageForecast,
             timelineMitigationCoverage: IsTimelineMitigationCovered,
-            onMechanicActionSubmitted: _mechanicsActuation is not null ? _mechanicsActuation.ConfirmDutyActionSubmitted : null)
+            onMechanicActionSubmitted: _mechanicsActuation is not null ? _mechanicsActuation.ConfirmDutyActionSubmitted : null,
+            outlookPreview: outlookPreview)
         {
             ActionEffectTargetSource = _eventCapture as IActionEffectTargetSource
         };
@@ -715,7 +739,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             ResetQueuedGcdTracking();
             _externalNoCastingUntilMs = long.MinValue;
             _externalCombatSuppressed = false;
-            _movementCastHoldUntilMs = long.MinValue;
+            _movementStartLatch.Reset();
             _mobilityLeaseChannel?.ClearAcrLease();
             ClearDesiredPositional();
             ClearActivityState();
@@ -775,7 +799,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 ResetQueuedGcdTracking();
                 _externalNoCastingUntilMs = long.MinValue;
                 _externalCombatSuppressed = false;
-                _movementCastHoldUntilMs = long.MinValue;
+                _movementStartLatch.Reset();
                 _mobilityLeaseChannel?.ClearAcrLease();
                 ClearDesiredPositional();
                 ClearActivityState();
@@ -995,6 +1019,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         if (_updating)
             return;
 
+        // 复用框架派发的 Update 作用域；直接调用时自成一次 Update（独立配额与序号）。
+        using var updateLease = FrameworkUpdateScope.Enter();
+        var updateScope = updateLease.Scope!;
+        // 入口先使战斗运动发布槽无效，只有本帧完整走完才重新标记有效。
+        updateScope.InvalidateCombatMovement();
         _updating = true;
         // 时刻在 try 内读取，避免 _source 抛异常跳过 finally 导致 _updating 永久锁定。
         long monotonicMs = 0;
@@ -1026,7 +1055,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _nativeSource?.SetIdleSampling(idleStopped);
             _nativeSource?.SetTrustActiveSampling(fullSampling);
             _frameConsumersNotified = false;
-            if (!_frames.TryPublish((timeline, dispatcher), _runFrameHandler))
+            var framePublished = _frames.TryPublish((timeline, dispatcher), _runFrameHandler);
+            if (!framePublished)
             {
                 _aoeRecorder?.Idle();
                 _damageForecast?.Idle();
@@ -1035,6 +1065,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 FaceAwayController.ClearRequest();
                 _movementArbiter?.SetChannelFreeze(monotonicMs, active: false);
                 _movementArbiter?.SetPendingQueuedCastFreeze(monotonicMs, active: false);
+                _outlookPreview?.Clear();
                 _worldHintsProvider.Reset();
                 _hotbarPresses.Reset();
                 ResetQueuedGcdTracking();
@@ -1045,14 +1076,30 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             EmitPublishDiagnostics(monotonicMs);
             EmitGaugeDiagnostics(monotonicMs);
             EmitHeartbeat(monotonicMs);
+            if (framePublished)
+            {
+                // 只有本次战斗决策完整成功后才发布给 P10/P11；失败或跳帧时本帧发布槽不可见。
+                var micro = _microMovement?.LatestMicroRequest ?? AEAssist4.Movement.MicroMovementRequest.None;
+                var range = LatestRangeFeedback;
+                updateScope.PublishCombatMovement(
+                    in micro,
+                    new AEAssist4.Movement.CombatPositioningRangeFeedback(
+                        range.TargetObjectId,
+                        range.IsOutOfRange,
+                        range.IsLineOfSightBlocked,
+                        range.AtMs),
+                    monotonicMs);
+            }
         }
         catch (Exception exception)
         {
+            updateScope.InvalidateCombatMovement();
             // 某个消费者抛错会让后面的消费者收不到本帧，统一作废，避免继续沿用上一帧的移动请求。
             if (!_frameConsumersNotified)
                 NotifyFrameConsumersUnavailable(monotonicMs);
 
             FaceAwayController.ClearRequest();
+            _outlookPreview?.Clear();
             _hotbarPresses.Reset();
             ResetQueuedGcdTracking();
             ClearDesiredPositional();
@@ -1130,7 +1177,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         if (scopeChanged || leftCombat || isDead || betweenAreas)
         {
             _burstSuppressedUntilMs = long.MinValue;
-            _movementCastHoldUntilMs = long.MinValue;
+            _movementStartLatch.Reset();
             _forceCancelCastHoldUntilMs = long.MinValue;
             _moveCommitment?.Clear();
             _positionalPlanChannel?.Clear();
@@ -1249,7 +1296,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _damageMarkers?.Observe(frame, executionEnabled && !IsStopped && _onlineData?.HasDamageVfx == true
             && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)));
 
-        // 先于 Trust 帧消费者同步当帧只读时间轴与阶段状态，消除 1 帧阶段感知错位（不提前派发命令/开关）。
+        // 显式暂停/死亡/过图/未启用时先于预推进生效：暂停帧不推进阶段、不采集 HP 样本，恢复不重放。
+        timeline.SetPaused(IsPaused || IsStopped || !executionEnabled);
+
+        // 先于 Trust 帧消费者同步当帧只读时间轴与阶段状态（不提前派发命令/开关），消除 1 帧阶段感知错位。
         if (_rotation is { } activeForPhase && _timelineCoordinator is { } phaseCoordinator
             && !betweenAreas && frame.Encounter.IsPvp != true)
         {
@@ -1311,6 +1361,15 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             || preWorldHintsOutput.SuppressActions
             || externalNoCasting
             || externalCombatSuppressed;
+
+        // 2a. 早期静态阶段策略：仅在选敌前生效，不执行任何旧职业回调/命令；禁打、机制抑制或本次暂停时不提前派发，
+        // 手锁与不可选由选敌器宽限期及感知对象校验让权。旧监听仍在原时点（选后）派发。
+        if (executionEnabled && !IsPaused && !IsStopped && !preActionsSuppressed
+            && frame.Encounter.IsPvp != true && frame.Encounter.CountdownRemainingMs is not >= 0
+            && _rotation is not null && _timelineCoordinator is { } earlyCoordinator)
+        {
+            earlyCoordinator.ApplyEarlyPolicies(in frame, timeline);
+        }
 
         var gcdRemMsForPonr = _actions.GetRemainingGCDMs();
         var gcdDurationMs = _actions.GetGCDDurationMs();
@@ -1527,9 +1586,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var movementHoldCasts = EvaluateMovementHoldCasts(
             frame.Header.SampledAtMs,
             executionEnabled && !IsPaused && !IsStopped && !actionsSuppressed,
-            isAnyCasting);
+            in frame);
         _execution.SetCastSettleHold(castSettleHold || forceCancelHold, worldHintsOutput.HoldCasts || movementHoldCasts || forceCancelHold);
         SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped, frame.Player.IsMoving == true);
+        // 暂停/停止/禁用不消费预告：撤销旧纯预告，避免 P11 或下一帧沿用。
+        if (!executionEnabled || effectivePaused || IsStopped)
+            _outlookPreview?.Clear();
 
         var gcdRemainingMs = gcdRemMsForPonr;
         var state = new ExecutionHostState(
@@ -1552,6 +1614,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             MaxCastTimeMs = forceCancelHold
                 ? (effectiveMaxCastTimeMs is { } clampedMaxCast ? Math.Min(clampedMaxCast, 0L) : 0L)
                 : effectiveMaxCastTimeMs,
+            MaxStationaryMs = effectiveWorldHints.MaxStationaryMs,
+            ExternalMaxCastTimeMs = forceCancelHold || effectiveForceCancelCast
+                ? 0L
+                : noCasting.MaxCastTimeMs,
+            StartDelayMs = 0L,
             ForceCancelCast = effectiveForceCancelCast,
             SuppressActions = worldHintsOutput.SuppressActions,
             ExternalNoCasting = externalNoCasting || externalCombatSuppressed,
@@ -1559,8 +1626,20 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             ManualActionsEnabled = CanCaptureManualActions,
             CleansePartyMask = worldHintsOutput.ShouldCleanseMask,
             TankBusterPlayersMask = worldHintsOutput.TankBusterPlayersMask,
-            SuppressTargetFacingActions = worldHintsOutput.SuppressTargetFacingActions
+            SuppressTargetFacingActions = worldHintsOutput.SuppressTargetFacingActions,
+            FacingGate = worldHintsOutput.FacingGate
         };
+        _lastMotionConstraintSnapshot = state.MaxStationaryMs is { } knownStationary
+            ? MotionConstraintBudget.FromStationary(
+                knownStationary,
+                state.StartDelayMs,
+                state.ExternalMaxCastTimeMs,
+                state.HoldCasts || state.ForceCancelCast,
+                hardBlocked: state.ForceCancelCast)
+            : MotionConstraintBudget.FromLegacy(
+                state.MaxCastTimeMs,
+                state.HoldCasts || state.ForceCancelCast,
+                hardBlocked: state.ForceCancelCast);
         if (executionEnabled && !IsStopped)
         {
             // 带伤害的目标突进距离上限单独下发（不污染 BMR 危险区的 WorldHints.IsDashSafe），供各职业突进规则自行判断。
@@ -1732,10 +1811,13 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var faceAwayAllowed = IsEnabled && _rotation is not null && !isDead && !betweenAreas && !occupied && !playerUntargetable && !IsStopped;
         if (!faceAwayAllowed)
             FaceAwayController.Stop();
-        if (FaceAwayController.IsActiveAt(in frame, faceAwayAllowed) && !state.SuppressTargetFacingActions)
-            state = state with { SuppressTargetFacingActions = true };
+        if (FaceAwayController.IsActiveAt(in frame, faceAwayAllowed))
+            state = state with { SuppressTargetFacingActions = true, ExternalSuppressTargetFacingActions = true };
         _execution.ExecuteFrame(in frame, state, this, _rotation?.Rotation, executionEnabled, effectivePaused);
         var postExecNowMs = frame.Header.SampledAtMs;
+        // 手动移动接管（用户手操）不消费纯预告：P5 已按上一帧仲裁跳过预告，这里撤销本帧新发布的预告，P11 同样不可见。
+        if (_movementArbiter is not null && _movementArbiter.IsManualTakeoverActive)
+            _outlookPreview?.Clear();
         var freezeForChannel = executionEnabled && !IsStopped
             && (SprintJobGuardrails.HasActiveMovementCancellingChannel(in frame)
                 || _execution.HasRecentChannelSubmission(postExecNowMs));
@@ -2274,36 +2356,72 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         };
     }
 
-    private bool EvaluateMovementHoldCasts(long nowMs, bool active, bool isAnyCasting)
+    private bool EvaluateMovementHoldCasts(long nowMs, bool active, in CombatFrame frame)
     {
         if (!active || _movementArbiter is null)
         {
-            _movementCastHoldUntilMs = long.MinValue;
+            _movementStartLatch.Reset();
             return false;
         }
 
-        if (_movementArbiter.ShouldHoldCastsForMovement)
-        {
-            if (!isAnyCasting)
-                _movementCastHoldUntilMs = nowMs + MovementCastHoldTakeoffMs;
-            return true;
-        }
-
-        if (nowMs < _movementCastHoldUntilMs)
-        {
-            var drivingLowerMovement = _movementArbiter.Owner is AEAssist4.Movement.MovementOwner.CombatPositioning
-                or AEAssist4.Movement.MovementOwner.MacroNavex
-                && _movementArbiter.LastDecision.LocalMovementActive;
-            if (drivingLowerMovement)
-                return true;
-
-            _movementCastHoldUntilMs = long.MinValue;
-        }
-
-        return false;
+        var arbiter = _movementArbiter;
+        var starvation = arbiter.ShouldHoldCastsForMovement;
+        // 同一持续饥饿信号只能建立一次 800ms 上限；即使当前仍在读条也立即武装，
+        // 让本条读完后运动立即获得起步机会，但重复采样绝不刷新期限。
+        var sessionKey = ComputeMovementLatchSessionKey(in frame, arbiter.SessionGeneration);
+        var targetKey = ComputeMovementLatchTargetKey(frame.CurrentTarget.ObjectId ?? 0UL);
+        var arrivedAndReleased = arbiter.LastDecision.WithinArrivalDeadband
+            && !arbiter.LastDecision.LocalMovementActive;
+        return _movementStartLatch.Evaluate(
+            nowMs,
+            active,
+            starvation,
+            arbiter.HasActiveMovementRequest,
+            arbiter.ActiveMovementRequestKey,
+            sessionKey,
+            targetKey,
+            arbiter.IsManualTakeoverActive,
+            arrivedAndReleased);
     }
 
-    internal bool IsStopFlushDeferringCastNow => _execution.IsStopFlushDeferringCast(_execution.LastHostState);
+    private static int ComputeMovementLatchSessionKey(in CombatFrame frame, int arbiterSessionGeneration)
+    {
+        unchecked
+        {
+            var hash = 17;
+            hash = (hash * 31) + (int)(frame.Encounter.TerritoryId ?? 0u);
+            hash = (hash * 31) + (int)(frame.Header.RuntimeSessionId ^ (frame.Header.RuntimeSessionId >> 32));
+            hash = (hash * 31) + arbiterSessionGeneration;
+            hash = (hash * 31) + (frame.Encounter.InCombat == true ? 1 : 0);
+            return hash;
+        }
+    }
+
+    private static int ComputeMovementLatchTargetKey(ulong targetId) =>
+        unchecked((int)(targetId ^ (targetId >> 32)));
+
+    /// <summary>当前 StopFlush 是否正在延后新硬读条（仅当玩家/仲裁确实在移动且存在受理承诺或有效纯预告）。</summary>
+    public bool IsStopFlushDeferringCastNow => _execution.IsStopFlushDeferringCast(_execution.LastHostState);
+
+    /// <summary>
+    /// 按最后帧采样时刻读取当前纯前瞻只读“下一发读条”预告（过期/无计划/撤销/旧包时返回 false）。
+    /// 预告不是受理承诺，不证明已停稳，不建立排队冻结。
+    /// </summary>
+    public bool TryGetOutlookCastPreview(out OutlookCastPreview preview)
+    {
+        preview = default;
+        return _outlookPreview is not null
+            && _outlookPreview.TryGetLatest(_execution.LastFrame.Header.SampledAtMs, out preview)
+            && preview.IsValid;
+    }
+
+    /// <summary>当前是否存在已受理且记账后的排队硬读条冻结（未获选/仅预告/拒绝/超时/取消/换代后为 false）。</summary>
+    public bool IsPendingQueuedCastFreezeActive => _movementArbiter is { } arbiter
+        ? arbiter.IsPendingQueuedCastFreezeActive(_execution.LastFrame.Header.SampledAtMs)
+        : _execution.IsPendingQueuedCastActive;
+
+    /// <summary>当前是否已由受理事务建立排队硬读条待发状态（不含纯预告）。</summary>
+    public bool IsPendingQueuedCastActive => _execution.IsPendingQueuedCastActive;
 
     private void SyncStopFlushState(long sampledAtMs, bool active, bool playerIsMoving = false)
     {
@@ -2348,6 +2466,21 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && commitment.PlannedNextCastMs > 0)
         {
             _execution.SetStopFlushState(true, commitment.StopFlushMarginMs, commitment.PlannedNextCastMs, awaitingArbiterStop);
+            return;
+        }
+
+        // v3 纯前瞻只读预告：只影响“移动中即将起读”的预停；它不是承诺、不证明停稳、不建冻结。
+        // 手动接管（用户正在手操移动）与暂停/停止/无计划/过期时都不消费预告。
+        var manualTakeover = _movementArbiter is not null
+            && (_movementArbiter.IsManualTakeoverActive
+                || _movementArbiter.LastLockReason is AEAssist4.Movement.MovementLockReason.ManualOverride or AEAssist4.Movement.MovementLockReason.ManualHysteresis);
+        if (!manualTakeover
+            && _outlookPreview is not null
+            && _outlookPreview.TryGetLatest(sampledAtMs, out var outlookPreview)
+            && outlookPreview.IsValid
+            && outlookPreview.CastTimeMs > 0)
+        {
+            _execution.SetStopFlushState(true, outlookPreview.StopFlushMarginMs, outlookPreview.CastTimeMs, awaitingArbiterStop);
             return;
         }
 
@@ -2699,10 +2832,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             return;
         _disposed = true;
         _externalCombatSuppressed = false;
-        _movementCastHoldUntilMs = long.MinValue;
+        _movementStartLatch.Reset();
         _rotation = null;
         _lastTimelineInterpreter = null;
         _mobilityLeaseChannel?.ClearAcrLease();
+        _outlookPreview?.Clear();
         _execution.UnloadPublication();
         PositionalHint = null;
         PositionalGuides = null;
@@ -2740,6 +2874,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         // rotation 切换是 publication 边界：先去掉旧包状态，才能允许其 session 关闭和 ALC 回收。
         _execution.UnloadPublication();
         _moveCommitment?.Clear();
+        _outlookPreview?.Clear();
         _positionalPlanChannel?.Clear();
         _mobilityLeaseChannel?.ClearAcrLease();
         _execution.SetStopFlushState(false);
@@ -2755,6 +2890,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         {
             proxy.AttachActions(_actions, _observeLineOfSightBlocked, _execution.RangeChecks);
             proxy.AttachMobilityLeaseSink(_mobilityLeaseChannel as IMobilityLeaseSink);
+            proxy.AttachForecastSource(this);
         }
         // 换 rotation 就是换会话：服务侧的门控一起清掉，否则"每个 key 只报一次"这类会跨会话串。
         ResetGates();

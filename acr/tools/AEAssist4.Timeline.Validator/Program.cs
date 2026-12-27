@@ -21,7 +21,7 @@ namespace AEAssist4.Timeline.Validator;
 internal static class Program
 {
     private static readonly HashSet<string> InitBooleanFlags = new(StringComparer.Ordinal) { "show" };
-    private static readonly HashSet<string> DeployBooleanFlags = new(StringComparer.Ordinal) { "no-backup", "allow-baseline" };
+    private static readonly HashSet<string> DeployBooleanFlags = new(StringComparer.Ordinal) { "no-backup" };
     private static readonly HashSet<string> StudioBooleanFlags = new(StringComparer.Ordinal) { "no-open" };
     private static readonly HashSet<string> EvalBardBooleanFlags = new(StringComparer.Ordinal) { "fail-below-baseline" };
     private static readonly HashSet<string> AuditAcrBooleanFlags = new(StringComparer.Ordinal) { "grid", "skip-oracle" };
@@ -33,9 +33,9 @@ internal static class Program
     private const string Usage = """
         usage:
           AEAssist4.Timeline.Validator --file <timeline.json> [--file ...] [--dir <folder>]
-          AEAssist4.Timeline.Validator init [--client-id <id>] [--client-secret <secret>] [--realm cn|global] [--timelines-dir <dir>] [--show] [--config <path>]
-          AEAssist4.Timeline.Validator deploy [--encounter <path>] [--job <path>] [--repo <id>] [--allow-baseline] [--timelines-dir <dir>] [--no-backup] [--config <path>]
-          AEAssist4.Timeline.Validator studio [--encounter <path>] [--job <path>] [--timelines-dir <dir>] [--bundled-timelines-dir <dir>] [--acr-dir <dir>] [--bundled-acr-dir <dir>] [--capabilities-dir <dir>] [--job-profiles-dir <dir>] [--port <int>] [--no-open] [--config <path>]
+          AEAssist4.Timeline.Validator init [--client-id <id>] [--client-secret <secret>] [--realm cn|global] [--packs-dir <dir>] [--show] [--config <path>]
+          AEAssist4.Timeline.Validator deploy [--encounter <path>] [--job <path>] [--packs-dir <dir>] [--pack-id <id>] [--no-backup] [--config <path>]
+          AEAssist4.Timeline.Validator studio [--encounter <path>] [--job <path>] [--packs-dir <dir>] [--bundled-packs-dir <dir>] [--acr-dir <dir>] [--bundled-acr-dir <dir>] [--capabilities-dir <dir>] [--job-profiles-dir <dir>] [--port <int>] [--no-open] [--config <path>]
           AEAssist4.Timeline.Validator export-capabilities [--acr-dir <dir>] (--out-dir <dir> | --out <file>) [--acr <id|folder>]
           AEAssist4.Timeline.Validator export-api [--acr-dir <dir>] [--acr <id|folder>] [--out-dir <dir>]
           AEAssist4.Timeline.Validator verify-acr --acr-dir <dir> [--acr <folder|id>] [--duration-sec <30>] [--export-capabilities <out-dir-or-file>] [--json <report.json>]
@@ -44,7 +44,7 @@ internal static class Program
           AEAssist4.Timeline.Validator audit-acr --job <job> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--scenario free-390|m1s] [--horizon-sec 150] [--beam-width 96] [--potion true|false] [--grid] [--grid-suite <default|stress|all>] [--workers <N>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
           AEAssist4.Timeline.Validator eval-worker --job <job> --acr-dir <dir> --suite <fast|full|grid-full|stress> [--schedules-dir <dir>] [--fflogs-dir <dir>] [--tuning-json <path>] [--residual-json <path>] [--setting <key>=<value>] [--out <path.json>]
           AEAssist4.Timeline.Validator optimize-acr --job <job> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
-          AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--fast] [--json <report.json>]
+          AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--pack <dir>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--fast] [--json <report.json>]
           AEAssist4.Timeline.Validator replay-encounter --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator replay-simulator --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--step-ms <100>] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
@@ -1101,9 +1101,20 @@ internal static class Program
                 return 1;
             }
 
+            // BaseClassAI 为基础职业包：项目声明 GenerateTimelineApiDocs=false，且发布洁净门禁禁止其目录出现
+            // timeline-api.*；export-api 只跳过该目录的 API 文档写出（export-capabilities 仍可导出其能力清单）。
+            var apiExported = exported
+                .Where(static e => !string.Equals(e.FolderName, "BaseClassAI", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (apiExported.Count == 0)
+            {
+                Console.Error.WriteLine($"error: no ACR rotations exported from '{acrDir}'.");
+                return 1;
+            }
+
             var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-            var multipleFolders = exported.Select(static e => e.FolderName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
-            foreach (var item in exported)
+            var multipleFolders = apiExported.Select(static e => e.FolderName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
+            foreach (var item in apiExported)
             {
                 var doc = item.ApiDocument ?? throw new InvalidOperationException($"Missing API document for '{item.Identity}'.");
                 var targetDir = string.IsNullOrWhiteSpace(explicitOutDir)
@@ -1642,6 +1653,19 @@ internal static class Program
             return 2;
         }
 
+        // S1：内容包索引分层校验（--pack）；保持旧 --encounter/--job/--file 路径不变。
+        if (opts.TryGetValue("pack", out var packPath) && !string.IsNullOrWhiteSpace(packPath))
+        {
+            if (opts.ContainsKey("encounter") || opts.ContainsKey("job") || opts.ContainsKey("file")
+                || opts.ContainsKey("encounter-file") || opts.ContainsKey("job-file"))
+            {
+                Console.Error.WriteLine("error: --pack cannot be combined with --encounter/--job/--file.");
+                return 2;
+            }
+
+            return ContentPackValidateCommand.Run(opts, level);
+        }
+
         opts.TryGetValue("encounter", out var encPath);
         if (string.IsNullOrWhiteSpace(encPath))
             opts.TryGetValue("encounter-file", out encPath);
@@ -1737,8 +1761,8 @@ internal static class Program
             var hasClientId = opts.TryGetValue("client-id", out var newClientId);
             var hasClientSecret = opts.TryGetValue("client-secret", out var newClientSecret);
             var hasRealm = opts.TryGetValue("realm", out var newRealm);
-            var hasTimelinesDir = opts.TryGetValue("timelines-dir", out var newTimelinesDir);
-            var hasWriteFlags = hasClientId || hasClientSecret || hasRealm || hasTimelinesDir;
+            var hasPacksDir = opts.TryGetValue("packs-dir", out var newPacksDir);
+            var hasWriteFlags = hasClientId || hasClientSecret || hasRealm || hasPacksDir;
 
             if (hasWriteFlags)
             {
@@ -1766,7 +1790,7 @@ internal static class Program
                     FflogsClientId = hasClientId ? (string.IsNullOrWhiteSpace(newClientId) ? null : newClientId.Trim()) : config.FflogsClientId,
                     FflogsClientSecret = hasClientSecret ? (string.IsNullOrWhiteSpace(newClientSecret) ? null : newClientSecret.Trim()) : config.FflogsClientSecret,
                     FflogsRealm = normalizedRealm,
-                    TimelinesDir = hasTimelinesDir ? (string.IsNullOrWhiteSpace(newTimelinesDir) ? null : Path.GetFullPath(newTimelinesDir)) : config.TimelinesDir,
+                    PacksDir = hasPacksDir ? (string.IsNullOrWhiteSpace(newPacksDir) ? null : Path.GetFullPath(newPacksDir)) : config.PacksDir,
                 };
 
                 TimelineCliConfig.Save(updated, configPath);
@@ -1784,13 +1808,13 @@ internal static class Program
             if (Console.IsInputRedirected)
             {
                 PrintConfigSummary(config, resolvedConfigPath);
-                Console.WriteLine("hint: pass --client-id, --client-secret, --realm cn|global, or --timelines-dir to update.");
+                Console.WriteLine("hint: pass --client-id, --client-secret, --realm cn|global, or --packs-dir to update.");
                 return 0;
             }
 
-            var currentTimelines = !string.IsNullOrWhiteSpace(config.TimelinesDir)
-                ? config.TimelinesDir
-                : TimelineCliConfig.DetectDefaultTimelinesDir();
+            var currentPacks = !string.IsNullOrWhiteSpace(config.PacksDir)
+                ? config.PacksDir
+                : TimelineCliConfig.DetectDefaultPacksDir();
 
             Console.Write($"FFLogs Client ID [{config.FflogsClientId ?? "(unset)"}]: ");
             var inputId = Console.ReadLine()?.Trim();
@@ -1798,8 +1822,8 @@ internal static class Program
             var inputSecret = Console.ReadLine()?.Trim();
             Console.Write($"FFLogs Realm (cn/global) [{config.FflogsRealm ?? "global"}]: ");
             var inputRealm = Console.ReadLine()?.Trim();
-            Console.Write($"Timelines Dir [{currentTimelines}]: ");
-            var inputTimelines = Console.ReadLine()?.Trim();
+            Console.Write($"Packs Dir [{currentPacks}]: ");
+            var inputPacks = Console.ReadLine()?.Trim();
 
             var finalRealm = config.FflogsRealm;
             if (!string.IsNullOrEmpty(inputRealm))
@@ -1818,7 +1842,7 @@ internal static class Program
                 FflogsClientId = string.IsNullOrEmpty(inputId) ? config.FflogsClientId : inputId,
                 FflogsClientSecret = string.IsNullOrEmpty(inputSecret) ? config.FflogsClientSecret : inputSecret,
                 FflogsRealm = finalRealm,
-                TimelinesDir = string.IsNullOrEmpty(inputTimelines) ? config.TimelinesDir : Path.GetFullPath(inputTimelines),
+                PacksDir = string.IsNullOrEmpty(inputPacks) ? config.PacksDir : Path.GetFullPath(inputPacks),
             };
 
             TimelineCliConfig.Save(interactiveUpdated, configPath);
@@ -1835,16 +1859,16 @@ internal static class Program
 
     private static void PrintConfigSummary(TimelineCliConfig config, string resolvedConfigPath)
     {
-        var effectiveTimelines = !string.IsNullOrWhiteSpace(config.TimelinesDir)
-            ? config.TimelinesDir
-            : TimelineCliConfig.DetectDefaultTimelinesDir();
+        var effectivePacks = !string.IsNullOrWhiteSpace(config.PacksDir)
+            ? config.PacksDir
+            : TimelineCliConfig.DetectDefaultPacksDir();
 
         Console.WriteLine($"configPath:         {resolvedConfigPath}");
         Console.WriteLine($"fflogsClientId:     {(string.IsNullOrWhiteSpace(config.FflogsClientId) ? "(unset)" : config.FflogsClientId)}");
         Console.WriteLine($"fflogsClientSecret: {TimelineCliConfig.MaskSecret(config.FflogsClientSecret)}");
         Console.WriteLine($"fflogsRealm:        {(string.IsNullOrWhiteSpace(config.FflogsRealm) ? "(unset)" : config.FflogsRealm)}");
-        Console.WriteLine($"timelinesDir:       {(string.IsNullOrWhiteSpace(config.TimelinesDir) ? "(auto)" : config.TimelinesDir)}");
-        Console.WriteLine($"effectiveTimelines: {effectiveTimelines}");
+        Console.WriteLine($"packsDir:           {(string.IsNullOrWhiteSpace(config.PacksDir) ? "(auto)" : config.PacksDir)}");
+        Console.WriteLine($"effectivePacks:     {effectivePacks}");
         Console.WriteLine($"cliDllPath:         {(string.IsNullOrWhiteSpace(config.CliDllPath) ? "(unset)" : config.CliDllPath)}");
         Console.WriteLine($"jobProfilesDir:     {(string.IsNullOrWhiteSpace(config.JobProfilesDir) ? "(unset)" : config.JobProfilesDir)}");
         Console.WriteLine($"capabilitiesDir:    {(string.IsNullOrWhiteSpace(config.CapabilitiesDir) ? "(unset)" : config.CapabilitiesDir)}");
@@ -1872,14 +1896,12 @@ internal static class Program
             return 2;
         }
 
-        opts.TryGetValue("timelines-dir", out var timelinesDir);
+        opts.TryGetValue("packs-dir", out var packsDir);
         opts.TryGetValue("scripts-base-dir", out var scriptsBaseDir);
         opts.TryGetValue("config", out var configPath);
-        opts.TryGetValue("repo", out var repositoryId);
+        opts.TryGetValue("pack-id", out var packId);
         var noBackup = opts.TryGetValue("no-backup", out var noBakVal)
             && !string.Equals(noBakVal, "false", StringComparison.OrdinalIgnoreCase);
-        var allowBaseline = opts.TryGetValue("allow-baseline", out var allowBaselineVal)
-            && !string.Equals(allowBaselineVal, "false", StringComparison.OrdinalIgnoreCase);
 
         try
         {
@@ -1887,12 +1909,11 @@ internal static class Program
             {
                 EncounterPath = encPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
+                PacksDir = packsDir,
                 ScriptsBaseDir = scriptsBaseDir,
                 Backup = !noBackup,
                 CliConfigPath = configPath,
-                Repository = repositoryId,
-                AllowBaselineDeploy = allowBaseline,
+                PackId = packId,
             });
 
             foreach (var backup in result.BackupFiles)
@@ -1929,8 +1950,8 @@ internal static class Program
         if (string.IsNullOrWhiteSpace(jobPath))
             opts.TryGetValue("job-file", out jobPath);
 
-        opts.TryGetValue("timelines-dir", out var timelinesDir);
-        opts.TryGetValue("bundled-timelines-dir", out var bundledTimelinesDir);
+        opts.TryGetValue("packs-dir", out var packsDir);
+        opts.TryGetValue("bundled-packs-dir", out var bundledPacksDir);
         opts.TryGetValue("acr-dir", out var acrDir);
         opts.TryGetValue("bundled-acr-dir", out var bundledAcrDir);
         opts.TryGetValue("capabilities-dir", out var capabilitiesDir);
@@ -1957,8 +1978,8 @@ internal static class Program
             {
                 EncounterPath = encPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
-                BundledTimelinesDir = bundledTimelinesDir,
+                PacksDir = packsDir,
+                BundledPacksDir = bundledPacksDir,
                 AcrDir = acrDir,
                 BundledAcrDir = bundledAcrDir,
                 CapabilitiesDir = capabilitiesDir,

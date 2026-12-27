@@ -31,7 +31,7 @@ dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimeline
 日常本机验证统一跑 `tools/gate/gate-run.ps1 -Tier quick|perf|std|full -Subset acr|auto`（或 `-Changed` 自动按 `git diff` 增量路由；测试走 xUnit v3 in-process runner，并按依赖关系并行）：
 
 1. **前置静态检查**：`check-powershell.ps1` 与 `check-ui-copy.mjs`（`-Subset auto` 下仅按改动文件触发）。
-2. **构建**：`-Subset acr` 直接构建 `acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false`（跳过 `AEAssist4.sln` 与宿主布局门禁）；仅 `-Tier full` 或 `-Rebuild` 传 `-t:Rebuild`，`-Incremental`/`-NoBuild` 可显式覆盖。`-Subset auto` 在非 `full` 档检测到纯 `acr/config/timelines/**` 改动时自动窄化为 `timeline-only`（产物已存在时跳过编译，仅跑 `Timeline.Validator --dir`、覆盖校验与 `*Baseline*,*Timeline*` 测试，跳过 `Verify ACR`、`Benchmark gate` 与无关职业测试）。
+2. **构建**：`-Subset acr` 直接构建 `acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false`（跳过 `AEAssist4.sln` 与宿主布局门禁）；仅 `-Tier full` 或 `-Rebuild` 传 `-t:Rebuild`，`-Incremental`/`-NoBuild` 可显式覆盖。`-Subset auto` 在非 `full` 档检测到纯作者规划源 `acr/config/timelines/{tools,plans}/**` 改动时自动窄化为 `timeline-only`（产物已存在时跳过编译，仅跑 `Timeline.Validator --dir`、覆盖校验、规划源审计与 `*Baseline*,*Timeline*` 测试，跳过 `Verify ACR`、`Benchmark gate` 与无关职业测试）；纯 `data/packs/**` 改动走 `content-pack-only`（两侧 pack 校验 + 规划源审计，跳过全量测试与布局门禁）；旧 `data/duties`/`_baseline` 路由与 `duty-data-only` 已移除。
 3. **第一组并行**（仅依赖构建产物）：`Timeline schema verify`、`Timeline sync overrides`、`Timeline sync override tests`、`Test ACR`（`quick` 跳 `suite=slow`），以及 `std|full` 下的 `Verify ACR`（已移入第一组并行）。
 4. **串行性能门禁**（`-Tier perf|std|full`）：`-Subset host|all` 运行宿主 `Perf & GC gate`；`-Subset acr|all` 运行权威全量 `Benchmark gate`（`10000`/`100000` 帧）。
 

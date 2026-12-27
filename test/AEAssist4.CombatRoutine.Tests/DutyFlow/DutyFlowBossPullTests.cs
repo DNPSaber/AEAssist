@@ -110,13 +110,13 @@ public sealed class DutyFlowBossPullTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows", fileName);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows", fileName);
             if (File.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException($"Could not locate data/duties/flows/{fileName} from {AppContext.BaseDirectory}");
+        throw new DirectoryNotFoundException($"Could not locate data/packs/_official/duties/flows/{fileName} from {AppContext.BaseDirectory}");
     }
 
     [Fact]

@@ -69,6 +69,6 @@ internal interface IMobilityScheduleSource
     /// <summary>本帧是否要求撤销调度器中旧的机制离散位移预约。</summary>
     bool ShouldCancelPendingMobility { get; }
 
-    /// <summary>当调度器成功提交离散位移技能时同帧回调，用于联动机制侧在途防重复施放锁。</summary>
-    void ConfirmMobilityActionSubmitted(uint actionId, long nowMs);
+    /// <summary>当调度器成功提交离散位移技能时同帧回调，用于联动机制侧在途防重复施放锁与位移归属预期。</summary>
+    void ConfirmMobilityActionSubmitted(uint actionId, long nowMs, AttemptId attempt);
 }

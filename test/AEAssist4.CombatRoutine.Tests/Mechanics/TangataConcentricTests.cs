@@ -16,7 +16,7 @@ public sealed class TangataConcentricTests
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var file = Path.Combine(root.FullName, "data", "duties", "scripts", "d_w1d2_1245", "DW1d21245EncounterScript.cs");
+        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "d_w1d2_1245", "DW1d21245EncounterScript.cs");
         using var cache = new TemporaryDirectory();
         using var compiled = new EncounterScriptCompiler().CompileFromFiles([file], cache.Path);
         Assert.True(compiled.Succeeded, compiled.ErrorSummary);

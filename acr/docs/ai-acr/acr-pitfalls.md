@@ -81,9 +81,9 @@
 - **最小断言**：量谱未翻转但切态 oGCD 刚进冷却宽限窗时不抢发旧态 GCD，翻转后立刻恢复；在途保护/治疗提交后不重复选中同一目标，且不立即回退叠加次级技（如黑骑至黑之夜→献奉、贤者白牛汁→灵橡汁、学者深谋→活性）。
 
 #### P-16 禁读条保护与无轴停手前瞻（`CannotHardcast` / `WorldHints`）
-- **根因与规则**：移动、`frame.HoldCasts` 与 `frame.WorldHints.MaxCastTimeMs is <= 0` 均阻断硬读条，统一用 `FrameQuery.CannotHardcast(frame)` 替代零散 `IsMoving` 判断；无轴时若 `WorldHints.IsAvailable` 且 `NextDowntimeInMs >= 0`，按停手前瞻倾泻资源并止损长铺垫读条，`default(WorldHints)` 安全降级。
-- **公共原语**：`FrameQuery.CannotHardcast`、`WorldHints`（`MaxCastTimeMs` / `NextDowntimeInMs`）。
-- **最小断言**：`HoldCasts` 或 `MaxCastTimeMs == 0` 站定不交硬读条；`NextDowntimeInMs` 临近时停交阵地并倾泻瞬发。
+- **根因与规则**：移动、`frame.HoldCasts` 与 `frame.WorldHints.MaxCastTimeMs is <= 0` 均阻断硬读条，统一用 `FrameQuery.CannotHardcast(frame)` 替代零散 `IsMoving` 判断；无轴时若 `WorldHints.IsAvailable` 且 `NextDowntimeInMs >= 0`，按停手前瞻倾泻资源并止损长铺垫读条，`default(WorldHints)` 安全降级。B08 起 `WorldHints.MaxStationaryMs` 为同源纯驻留上限（已扣行程/必等/退出余量；无滑步信用；未知 `null`）；v3 `DecisionView.Constraints` 与预报合并只收紧不放宽、`Unknown` 不得当允许；旧 `MaxCastTimeMs` 仍保守（不含滑步信用，位置锁/引导/旧字段不享信用），未迁移的旧 ACR 继续按旧字段/`CannotHardcast` 运行。
+- **公共原语**：`FrameQuery.CannotHardcast`、`WorldHints`（`MaxCastTimeMs` 保守 / `MaxStationaryMs` 纯驻留 / `NextDowntimeInMs`）、v3 `DecisionView.Constraints`。
+- **最小断言**：`HoldCasts` 或 `MaxCastTimeMs == 0` 站定不交硬读条；`NextDowntimeInMs` 临近时停交阵地并倾泻瞬发；`MaxStationaryMs` 小于不可滑步读条或动作为位置锁/引导时不交，确认可滑步读条才按滑步信用折算（设计/单测 400ms、默认 450ms 窗口），未知/无预算保守拒绝。
 
 #### P-17 通道引导与减伤互斥（`ChannelGuard`）
 - **根因与规则**：需持续引导的技能（武装戍卫、默想、火焰喷射器、即兴表演）在 `Gcd`、`Ogcd` 与 `SelectMitigation` 入口统一检测引导状态并返回 `StopLane` 或 `null`，防常规技或减伤打断引导。
@@ -122,6 +122,21 @@
 - **公共原语**：`PictomancerContext.NeedsStarryPaletteWeave` / `CanCastStarryPalette`、`PictomancerOgcdRules.EvaluateIdle`、`PictomancerPolicy.IdleOgcd`、`PictomancerContext.TimelineBurstHold`。
 - **最小断言**：90 级带倒计时起手，星空后 1.5 秒内出现 `SubtractivePalette` 且星空首个 GCD 为青/黄/紫；无倒计时起手 2.5 秒内插出减色；95 级用已预备的 `HammerStamp` 开插槽；五星内打出 `Comet in Black`；关闭爆发期间重锤作画与连段持续；时间轴暂缓且临近允许窗时，风景在窗口开启前已绘制。
 
+#### P-24 v3 候选/前瞻接线边界与受理语义（B09）
+- **根因与规则**：当前仅黑魔（B12 受限窗口）与武士（B13 仅纯前瞻）声明 v3 能力，其余 21 个生产 ACR 未声明 `WithCandidates`/`WithOutlook`；B09 已接通宿主候选事务（普通战斗循环且无激活 Plan 时每候选键只调一次 `BuildCandidates`、不回退旧 handler）；`InvokeOutlook` 已由 B12/B13 接入调度（普通决策点至多一次，仅 v3 `WithOutlook`；只读预告不建冻结）；B10 已接共享方向门与位移归属（见 P-25）；B11 完成黑魔确定性修正。黑魔仅 `Gcd:blackmage-gcd-window` 候选+纯前瞻，旧 `Gcd:blackmage-gcd`/`Ogcd:blackmage-ogcd`/`Always:blackmage-idle-ogcd`/`Pull:blackmage-pull` 未迁移；武士仅 `WithOutlook`、未上 `WithCandidates`，自动夜天/默想为 B15b 默认关闭的独立私有设置实验（见 P-26）。候选只写 1–3 项同 lane 合法动作；只读预检仅跳过明确读条/位置锁放不下、超距/视线、同源禁向/锁向（B10）、明确不安全位移；资源/动画锁/窗口等待/用户禁令/实时校验失败不跳过、失败即停且不试下一候选；全批环境跳过则停帧。受理通知仅在请求受理且 attempt 记账后一次，不得当效果确认；通知异常不回滚不重发，重复回执/停止/换代不重通知。
+- **公共原语**：`Rotation.WithCandidates` / `WithOutlook`、`DecisionView.Constraints`、`CandidateWriter`、`AcceptedCandidate`、`WorldHints.MaxStationaryMs`、`OutlookCastPreview`/`IOutlookCastPreviewChannel`（只读停步预告，非承诺/不证明停稳）。
+- **最小断言**：未声明候选的键保持旧 `Resolve`；候选键 0 项/非法批次不提交且不回退旧 handler；全批预检跳过不建 attempt/不占配额；正式校验失败不换招；受理通知异常/重复回执/停止/换代不产生第二次通知；`WithOutlook` 已接调度后只对首步可信读条发布只读预告、不建冻结/不写承诺/不证明停稳，仅受理且 attempt 记账后的硬读条 GCD 才置 pending 冻结，未获选/仅预告不冻结；旧 v1/v2/无 `WithOutlook` 原行为；试点未通过前不启用新序列。
+
+#### P-25 B10 共享方向门与位移归属的 ACR 边界
+- **根因与规则**：B10 已由宿主/机制侧接线：`FacingConstraintSnapshot`（多眼/反向/非眼同向/薄冰/强制移动/显式锁向/格挡/全局禁向保留原因与时窗；同观测宽窄弧按生效窗去重；无安全交集 `NoSafeArc`）经 `FacingGateEvaluator` 同时供候选预检与正式提交门，未知/快照不可用回退旧禁向与实时护栏，外部/手操背对始终阻断，默认角度不变。`DisplacementAttributionTracker` 仅在受理回执到达且实测进入匹配、安全落点后才暴露 `ReanchorAllowed`；FireAndForget/回执先于坐标/坐标先于回执/击退重叠/队友换位/跨坑/落点越界或坑内/拒绝/超时/取消/换代/过期均不重锚，过期只清空间预期、不改账本终态。`SyncRealtimeGuard` 尚未消费 `ReanchorAllowed`，attempt 终态到跟踪器的实时回调未接；ACR 侧 B11 黑魔确定性修正、B12 黑魔受限窗口、B13 武士纯前瞻与读条/脱离已完成（边界见 P-24 与 package-authoring）；候选完整迁移仍留后续。旧包经回调上下文发布/撤销的位移租约在自动凝视感知→接收槽→构弧与方向门链路中仍可见、可撤销并到期失效。
+- **公共原语**：`DecisionView.Constraints`、`WorldHints.MaxStationaryMs`、`FacingConstraintSnapshot`、`MechanicsCoordinator.LastDisplacementReanchorAllowed`（测试/诊断面）。
+- **最小断言**：不得把动作受理、回执或 `ReanchorAllowed` 暴露当作已按实测安全落点重锚；方向判定未知时保持旧禁向/实时护栏，不自行放宽默认角度；候选预检与正式提交门方向口径一致；未迁移包保持旧 `Resolve`，试点未通过前不启用新序列。
+
+#### P-26 离线续演与默认关闭实验的边界（B15a/B15b）
+- **根因与规则**：B15a 黑魔离线首步续演（`BlackMageContinuationEngine`：128 节点、T/T2、先否决后比较、同旧优先级续演、缺对照/截断/可信越界/递归/超预算整次回退基准）只新增离线模块与 35 例测试，**不接线上 resolver/触发范围/广义 DFS**；`audit-acr --grid` 24/24 与 `eval-acr --tag continuation` `rPPS=409.26`（0.00%）只防回归，不证明续演被线上执行、不是收益证据。B15b 的 BLM 双点（`experiment-double-ley-lines`）、SAM 回返预留（`experiment-kaeshi-reserve`）、自动默想（`experiment-meditate`）、夜天（`experiment-yaten`）均为独立私有设置（`AddToggleSetting`）默认 `false`、不进入 `ui.Controls`/浮层；每项只开一个变量做 A/B 配对，策略名与触发计数事实可观测（默想另有 `ticks`/`exits`，仅按实际观测增量结算、不虚构）；任何证据缺失即回退原规则/不空等/不刹停。自动默想仅在已知无目标窗口启动、退出后目标恢复首个合法 GCD 立即出手，**手动默想永不被自动保持/取消**；夜天仅门控级验证、不是完整闭环。
+- **公共原语**：`BlackMageContinuationEngine` / `IBlackMageContinuationPolicy`、`BlackMageContinuationTests`（35）、`CollaborationExperimentTests`（20）、`SamuraiExperiments`、`SamuraiGaugeModel.MeditateChannelStartEffect`、`experiment-*` 私有设置与 `blm.experiment.*`/`sam.experiment.*` 事实。
+- **最小断言**：默认关闭时策略 `off`/计数 0/旧行为不变；开启时正例触发计数 ≥1 且同帧/同片段不重复计；负例逐项回退；模拟器默想 5 跳/到期/任意动作打断/移除取消；宿主可观测自动默想首 GCD `12000ms ≤` 未引导对照 `12000ms` 且手动默想 14s 保持 0 动作/0 取消；SAM `FactsHash` 变化经 `JobDefinitionsKeepFactsHashInSyncWithJobFactsHasher` 校验、B01 冻结产物未改；无 Eval/真实回放/真机时不宣称收益。
+
 ---
 
 ## 二、ACR 横向巡检清单
@@ -132,7 +147,7 @@
 4. - [ ] 阵地与双充能大招经 `MotionStateTracker` 校验站定窗（`>= 1_500ms`）与可用资源，小怪 2 层留 1 层给 Boss。
 5. - [ ] 计时/充能防溢出同步检查 `RemainingMs` / `NextChargeRemainingMs`，非 `stacks >= max` 单边判断。
 6. - [ ] `PickOgcd` 查询瞬发 GCD 必传 `forecast: true`，站定交瞬发增益前经 `PickGcd(..., forecast: true)` 核验需读条。
-7. - [ ] 硬读条统一经 `FrameQuery.CannotHardcast(frame)` 门控，自动突进/后跳校验 `WorldHints` 位移安全标志。
+7. - [ ] 硬读条统一经 `FrameQuery.CannotHardcast(frame)` 门控，自动突进/后跳校验 `WorldHints` 位移安全标志；需细粒度预算时读 `WorldHints.MaxStationaryMs`（纯驻留，不含滑步信用）与 v3 `DecisionView.Constraints`（只收紧、未知不放宽），不把滑步信用套到位置锁/引导，也不把 `MovementPlan`/预报当当前执行授权。
 8. - [ ] 通道引导技能在 `Gcd`、`Ogcd` 与 `SelectMitigation` 入口均接入 `ChannelGuard`。
 9. - [ ] `!readyToLeave` 补全中间层升层出口，战斗失目标切态经 `MotionStateTracker` 防抖 `>= 1_500ms`，拦截低蓝战复误进高耗蓝态。
 10. - [ ] 切态 oGCD 具备基于冷却起转的宽限与量谱翻转提前解除；`IdleOgcd` 让位区分 `forecast` 与实发。
@@ -143,3 +158,7 @@
 15. - [ ] 自身圆维护主目标 Debuff 显式校验 `AoeCircle.Contains(ctx.Target)`；所有自身圆判定不误用 `HitboxDistanceYalms <= radius`；状态存在性/剩余时间统一走 `StatusQuery`（过 `AEAS0015`）。
 16. - [ ] `Ogcd()` 通道与 `IsPreparation = true` 减伤回调已通过 `PendingEffectQuery.IsActionOnDebounce(..., targetId)` 同时门控主技与次级回退。
 17. - [ ] 宿主共通技无残留重复实现，`Gcd`/`Ogcd` 自动减伤遵守 `AutoMitigationEnabled`，四坦接入 `TimelineControlsInvulnerability`，同职责浮层热键对齐，默认策略保留灵活远离库存技。
+18. - [ ] v3 候选/前瞻未迁移的包保持旧 `Resolve`；试点包候选只写 1–3 项合法等价动作，环境预检跳过与正式校验失败都不换招/不回退，受理通知不得当效果确认；`WithOutlook` 已接调度，只读预告不建冻结/不写承诺/不证明停稳，仅受理且 attempt 记账后的硬读条 GCD 才置 pending 冻结，未获选/仅预告不冻结。
+19. - [ ] 方向门未知时回退旧禁向/实时护栏，不改变默认角度；位移受理/回执/`ReanchorAllowed` 不得当已落地；`SyncRealtimeGuard` 未消费 `ReanchorAllowed` 前不假定重锚已生效，旧包租约仍经上下文可发布/撤销。
+20. - [ ] B12/B13 试点边界：黑魔仅受限窗口候选+纯前瞻、旧 key 未迁移；武士仅纯前瞻；B15b 实验（BLM 双点/SAM 回返预留/默想/夜天）全部默认关闭、独立私有设置；B15a 离线续演不接线上；两职 `eval-acr` 仅不退化非收益证据，真机/RTT/真实回放与非受限帧候选性能未量化。
+21. - [ ] 默认关闭实验：私有设置默认 false、不进入公开浮层；每项只改一个变量并记录策略/触发计数；证据缺失回退原规则；自动默想不得取消手动引导；夜天仅门控级、离线续演不接线上；无 Eval/真机不宣称收益。

@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-ENCOUNTERS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "_baseline" / "encounters"
-JOBS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "_baseline" / "jobs"
-PLANS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "_baseline" / "plans"
+ENCOUNTERS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "encounters"
+JOBS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "jobs"
+PLANS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "plans"
 VALIDATOR_DLL = REPO_ROOT / "Output" / "Tools" / "Timeline.Validator" / "AEAssist4.Timeline.Validator.dll"
 ACR_DIR = REPO_ROOT / "Output" / "Release" / "ACR"
 CAPS_DIR = REPO_ROOT / "Output" / "Release" / "TimelineSkills" / "capabilities"

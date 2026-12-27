@@ -2,8 +2,8 @@ import glob, json, os, subprocess, sys
 
 CLI = 'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll'
 CAP = 'Output/Release/TimelineSkills/capabilities'
-ENC = 'acr/config/timelines/_baseline/encounters'
-JOBS = 'acr/config/timelines/_baseline/jobs'
+ENC = 'data/packs/_official/timeline/encounters'
+JOBS = 'data/packs/_official/timeline/jobs'
 
 
 def run(cmd):

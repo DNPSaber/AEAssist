@@ -16,7 +16,7 @@ internal sealed class SamuraiTargeting(SamuraiPolicy policy)
     {
         if (!AoeTargetingHelper.CanEvaluateAoe(frame, in targets)
             || !SamuraiPolicy.TryLevel(frame, out var level)
-            || ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) is not null)
+            || policy.ShouldHoldMeditateChannel(frame))
         {
             return default;
         }

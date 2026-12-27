@@ -6,7 +6,7 @@ using Xunit;
 
 namespace AEAssist4.Mechanics.Tests;
 
-// Integration tests against the real repository data/duties/ catalog (eager index + lazy asset load),
+// Integration tests against the real repository data/packs/_official/duties/ catalog (eager index + lazy asset load),
 // localized names, dual-directory overrides, and 150ms position packet quantization model tests.
 public sealed class DutyDataAndDeclarativeEngineTests
 {
@@ -15,12 +15,12 @@ public sealed class DutyDataAndDeclarativeEngineTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (File.Exists(Path.Combine(candidate, "manifest.json")))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Unable to locate repository data/duties/manifest.json.");
+        throw new DirectoryNotFoundException("Unable to locate repository data/packs/_official/duties/manifest.json.");
     }
 
     [Fact]

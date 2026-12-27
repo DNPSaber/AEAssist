@@ -270,9 +270,7 @@ internal static class BlackMageMicroRollout
     public static BlackMageMiniState FromContext(in BlackMageContext ctx)
     {
         var gauge = ctx.Gauge;
-        var windowRemaining = ctx.NextDowntimeInMs >= 0
-            ? Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs)
-            : ctx.FightRemainingMs;
+        var windowRemaining = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
         if (ctx.HasTarget)
             windowRemaining = Math.Min(windowRemaining, ctx.TargetAliveMs);
         var suppressFinishers = ctx.IsUntimedDungeonBossFinish
@@ -307,7 +305,7 @@ internal static class BlackMageMicroRollout
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             && ctx.Ready(Transpose);
 
-        var isMidFightDowntime = ctx.NextDowntimeInMs >= 0
+        var isMidFightDowntime = ctx.Downtime.IsKnown
             && ctx.NextDowntimeInMs < ctx.FightRemainingMs;
         var polyDowntimeMaxMs = (long)Math.Round(BlackMageTuning.Active.PolyDowntimeDumpMaxMs);
         var polyDumpDowntime = (ctx.GcdDowntimeImminent

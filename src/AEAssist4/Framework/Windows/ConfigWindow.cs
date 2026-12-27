@@ -39,11 +39,9 @@ internal sealed class ConfigWindow
     private readonly Card _storageAndToolsCard;
     private readonly Action _openLogDirAction;
     private readonly Action _openInstallDirAction;
-    private readonly Action _openBundledTimelinesDirAction;
-    private readonly Action _openBundledDutiesDirAction;
+    private readonly Action _openBundledPacksDirAction;
     private readonly Action _openBundledAcrDirAction;
-    private readonly Action _openTimelinesDirAction;
-    private readonly Action _openDutiesDirAction;
+    private readonly Action _openPacksDirAction;
     private readonly Action _openAcrDirAction;
     private readonly Action _openToolsDirAction;
     private string? _combatLogActionStatus;
@@ -85,11 +83,9 @@ internal sealed class ConfigWindow
 
         _openLogDirAction = () => OpenDirectorySafe(ResolveLogDirectory());
         _openInstallDirAction = () => OpenDirectorySafe(_pathLayout?.RuntimeRoot ?? App.BaseDirectory);
-        _openBundledTimelinesDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledTimelinesDirectory);
-        _openBundledDutiesDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledDutiesDirectory);
+        _openBundledPacksDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledPacksDirectory);
         _openBundledAcrDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledAcrRootDirectory);
-        _openTimelinesDirAction = () => OpenDirectorySafe(_pathLayout?.TimelinesDirectory ?? App.TimelinesDirectory);
-        _openDutiesDirAction = () => OpenDirectorySafe(_pathLayout?.DutiesDirectory ?? string.Empty);
+        _openPacksDirAction = () => OpenDirectorySafe(_pathLayout?.PacksDirectory ?? string.Empty);
         _openAcrDirAction = () => OpenDirectorySafe(_pathLayout?.AcrRootDirectory ?? string.Empty);
         _openToolsDirAction = () => OpenDirectorySafe(_pathLayout?.ToolsDirectory ?? _pathLayout?.TimelineSkillsDirectory ?? string.Empty);
     }
@@ -197,18 +193,11 @@ internal sealed class ConfigWindow
         if (ScaledButton.Draw(App.Loc("config.storage_open_install"))) // 打开安装目录
             _openInstallDirAction();
         UiTooltip.ForLast(installHint);
-        if (HasExistingDirectory(_pathLayout?.BundledTimelinesDirectory))
+        if (HasExistingDirectory(_pathLayout?.BundledPacksDirectory))
         {
             UiLayout.SameLine();
-            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_timelines"))) // 内置时间轴
-                _openBundledTimelinesDirAction();
-            UiTooltip.ForLast(installHint);
-        }
-        if (HasExistingDirectory(_pathLayout?.BundledDutiesDirectory))
-        {
-            UiLayout.SameLine();
-            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_duties"))) // 内置副本流程
-                _openBundledDutiesDirAction();
+            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_packs"))) // 内置内容包
+                _openBundledPacksDirAction();
             UiTooltip.ForLast(installHint);
         }
         if (HasExistingDirectory(_pathLayout?.BundledAcrRootDirectory))
@@ -225,11 +214,8 @@ internal sealed class ConfigWindow
         if (ScaledButton.Draw(App.Loc("config.storage_open_log"))) // 日志
             _openLogDirAction();
         UiLayout.SameLine();
-        if (ScaledButton.Draw(App.Loc("config.storage_open_timelines"))) // 时间轴
-            _openTimelinesDirAction();
-        UiLayout.SameLine();
-        if (ScaledButton.Draw(App.Loc("config.storage_open_duties"))) // 副本流程
-            _openDutiesDirAction();
+        if (ScaledButton.Draw(App.Loc("config.storage_open_packs"))) // 内容包
+            _openPacksDirAction();
         UiLayout.SameLine();
         if (ScaledButton.Draw(App.Loc("config.storage_open_acr"))) // ACR
             _openAcrDirAction();

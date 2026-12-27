@@ -68,6 +68,49 @@ public sealed class MobilityLeaseIntegrationTests : IDisposable
         }
     }
 
+    private sealed class ChannelLeaseSink : IMobilityLeaseSink
+    {
+        private readonly MobilityLeaseChannel _channel;
+
+        public ChannelLeaseSink(MobilityLeaseChannel channel) => _channel = channel;
+
+        public void PublishMobilityLease(in MobilityLease lease)
+            => _channel.PublishAcrLease(in lease, lease.IssuedAtMs > 0L ? lease.IssuedAtMs : 0L);
+
+        public void ClearMobilityLease() => _channel.ClearAcrLease();
+    }
+
+    private sealed class AutoGazeLeaseData : IMemApiData
+    {
+        private readonly uint _autoGazeActionId;
+
+        public AutoGazeLeaseData(uint autoGazeActionId) => _autoGazeActionId = autoGazeActionId;
+
+        public string? GetActionName(uint id) => null;
+
+        public bool TryGetActionText(uint id, out string name, out string description, out string macro)
+        {
+            name = string.Empty;
+            description = string.Empty;
+            macro = string.Empty;
+            return false;
+        }
+
+        public string? GetItemName(uint id) => null;
+        public IReadOnlyList<PotionItemInfo> GetPotionItems() => [];
+
+        public bool TryGetActionGeometry(uint id, out ActionGeometryInfo info)
+        {
+            if (id == _autoGazeActionId)
+            {
+                info = new ActionGeometryInfo(CastType: 1, EffectRange: 50, XAxisModifier: 0, VfxId: 25u, IsAutoGaze: true);
+                return true;
+            }
+            info = default;
+            return false;
+        }
+    }
+
     [Fact]
     public void Channel_ResolvesRevokePriorityExpiryAndScopedClears()
     {
@@ -344,6 +387,77 @@ public sealed class MobilityLeaseIntegrationTests : IDisposable
         channel.PublishAcrLease(in freshRevoke, 10_300L);
         var warFrame4 = warFrame with { Header = warFrame.Header with { SampledAtMs = 10_300L } };
         coord.OnCombatFrame(in warFrame4, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coord.LastMobilityOptions.Count >= 1);
+        Assert.True(coord.LastMobilityOptions[0].IsSurvivalOnly);
+    }
+
+    [Fact]
+    public void OldPackageLeasePublishedThroughContextStaysVisibleRevocableAndExpiresAcrossAutoGazeSensingAndGate()
+    {
+        const uint autoGazeActionId = 12345u;
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.MobilityPolicy = MobilityExecutionPolicy.Conservative;
+
+        var clock = new ZeroClock();
+        var channel = new MobilityLeaseChannel();
+        var sink = new ChannelLeaseSink(channel);
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var coord = new MechanicsCoordinator(
+            config,
+            host,
+            new AutoHazardSensor(new AutoGazeLeaseData(autoGazeActionId)),
+            dispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            mobilityLeaseChannel: channel);
+
+        // 旧包经回调上下文发布租约（非直接写通道）：走 TryRentBase 挂载的 IMobilityLeaseSink 发布面。
+        var identity = new InvocationIdentity(new RotationIdentity(new("test.pkg"), new("rot")), InvocationKind.Update, "update");
+        var grant = MobilityLease.GrantDamagingEarly(
+            WarriorOnslaughtId, MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade, 600, 10_000L, 1, 1);
+        var grantContext = new LifecycleContext();
+        Assert.True(grantContext.TryRentBase(1L, identity, null, null, sink));
+        grantContext.PublishMobilityLease(in grant);
+        grantContext.Release();
+
+        var baseFrame = MakeCombatFrame(10_000L, new Vector3(12f, 0f, 0f));
+        var castingBoss = new EntitySnapshot(
+            BossId, 1001u, CombatEntityCategory.Hostile, Vector3.Zero, 2.0f, 0f,
+            false, true, autoGazeActionId, 2500L, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
+        {
+            IsBoss = true
+        };
+        var sensedFrame = baseFrame with { Entities = new[] { castingBoss } };
+
+        // 自动传感 → 接收槽 → 构弧：凝视弧与有效方向快照可见，且旧包租约仍然可见并放行非紧急消费。
+        coord.OnCombatFrame(in sensedFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coord.LastFacingGate.IsAvailable);
+        Assert.True(coord.LastFacingGate.HasAnyConstraint);
+        Assert.True(coord.LastFacingGate.EffectiveArcs.Length >= 1);
+        Assert.True(coord.LastForbiddenArcs.Length >= 1);
+        Assert.True(coord.LastMobilityOptions.Count >= 1);
+        Assert.False(coord.LastMobilityOptions[0].IsSurvivalOnly);
+
+        // 旧包经回调上下文撤销租约：撤销立即对自动传感→接收槽→构弧后的同一帧链路可见。
+        var revoke = MobilityLease.Revoke(WarriorOnslaughtId, 600, 10_100L);
+        var revokeContext = new LifecycleContext();
+        Assert.True(revokeContext.TryRentBase(1L, identity, null, null, sink));
+        revokeContext.PublishMobilityLease(in revoke);
+        revokeContext.Release();
+        var revokeFrame = sensedFrame with { Header = sensedFrame.Header with { SampledAtMs = 10_100L } };
+        coord.OnCombatFrame(in revokeFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coord.LastFacingGate.HasAnyConstraint);
+        Assert.True(coord.LastMobilityOptions.Count >= 1);
+        Assert.True(coord.LastMobilityOptions[0].IsSurvivalOnly);
+
+        // 到期：租约自动失效回退保守默认（不授予新的自动位移，旧租约语义仍可到期清理）。
+        Assert.Equal(default(MobilityLease), channel.ResolveEffectiveLease(11_000L));
+        var expiredFrame = sensedFrame with { Header = sensedFrame.Header with { SampledAtMs = 11_000L } };
+        coord.OnCombatFrame(in expiredFrame, isCombatPaused: false, isCombatStopped: false);
         Assert.True(coord.LastMobilityOptions.Count >= 1);
         Assert.True(coord.LastMobilityOptions[0].IsSurvivalOnly);
     }

@@ -30,7 +30,7 @@ public sealed class A20detectorEncounterScriptTests
     {
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_t1304_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
-        var scriptPath = Path.Combine(FindRepoRoot(), "data", "duties", "scripts", "a20detector", "A20detectorEncounterScript.cs");
+        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "a20detector", "A20detectorEncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"A20detectorEncounterScript compile failed: {loaded.ErrorSummary}");

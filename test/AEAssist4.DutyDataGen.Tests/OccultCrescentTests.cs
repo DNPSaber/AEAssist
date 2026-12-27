@@ -401,7 +401,7 @@ public sealed class OccultCrescentTests(OccultCrescentTests.Scripts scripts) : I
                 while (root is not null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
                     root = root.Parent;
                 Assert.NotNull(root);
-                var dir = Path.Combine(root.FullName, "data", "duties", "scripts", $"criticalengagement_{territory}");
+        var dir = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", $"criticalengagement_{territory}");
                 var files = Directory.GetFiles(dir, "*.cs").Order(StringComparer.Ordinal)
                     .Select(path => new ScriptSource(Path.GetFileName(path), path, File.ReadAllText(path))).ToArray();
                 var assembly = typeof(EncounterModule).Assembly;

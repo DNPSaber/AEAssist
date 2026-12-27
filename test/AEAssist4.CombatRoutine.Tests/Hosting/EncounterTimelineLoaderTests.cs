@@ -1,11 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Tests.Content;
+using AEAssist4.ContentPacks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
-/// 时间轴文件挑选与加载测试：按场景目录/分类子目录与顶层 <c>acrId</c> 过滤候选，
+/// 时间轴文件挑选与加载测试（S2 全量 bundle）：只从官方内容包 <c>Packs/_official</c> 的 <c>jobAxis</c> 条目按
+/// <c>acrId</c>/<c>territoryId</c> 过滤候选（<c>Name</c> 为文件 stem），
 /// 校验双文件关联哈希、响应窗口贴回、<c>phaseBound</c> 阶段图约束，以及直连/传递副作用白名单引用拒绝。
 /// </summary>
 public sealed class EncounterTimelineLoaderTests
@@ -33,7 +37,8 @@ public sealed class EncounterTimelineLoaderTests
         var candidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 1122, "bard");
 
         var candidate = Assert.Single(candidates);
-        Assert.Equal("bard.job", candidate.Name);
+        Assert.Equal("bard", candidate.Name);
+        Assert.Equal(TimelineRepositoryLayout.BaselineRepositoryId, candidate.RepositoryId);
         Assert.Contains("1122", candidate.FilePath);
     }
 
@@ -47,6 +52,7 @@ public sealed class EncounterTimelineLoaderTests
         var candidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 9999, "bard");
 
         var candidate = Assert.Single(candidates);
+        Assert.Equal("bard", candidate.Name);
         Assert.Contains("default", candidate.FilePath);
     }
 
@@ -71,26 +77,34 @@ public sealed class EncounterTimelineLoaderTests
               }
             }
             """;
-        var encDir = Path.Combine(dir.Path, "Timelines", "_baseline", "encounters", "ultimate");
+        var encRel = "timeline/encounters/ultimate/uwu.encounter.json";
+        var encDir = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "ultimate");
         Directory.CreateDirectory(encDir);
         var encPath = Path.Combine(encDir, "uwu.encounter.json");
         File.WriteAllText(encPath, uwuEncounterJson);
-        File.WriteAllText(
-            Path.Combine(dir.Path, "Timelines", "_baseline", "timeline-repo.json"),
-            """{"schema":"aeassist4-timeline-repo-v1","id":"_baseline","displayName":"AEAssist4","official":true}""");
+        UpsertEntries(dir.Path, "uwu", acrId: null,
+        [
+            ContentPackTestFixtures.Entry("uwu", ContentPackRoles.EncounterAxis, "uwu", "bundle", encRel, ContentPackPathPolicy.Sha256File(encPath), e =>
+            {
+                e["encounterId"] = "uwu";
+                e["territoryId"] = 777u;
+                e["cfcId"] = 1u;
+            }),
+        ]);
 
         using var encDoc = JsonDocument.Parse(uwuEncounterJson);
         var uwuHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        // 无 job 文件时，分类子目录下的独立副本轴按 territoryId=777 命中。
-        var encOnlyCandidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 777, "bard");
-        Assert.Equal("uwu.encounter", Assert.Single(encOnlyCandidates).Name);
+        // 无 job 轴时，独立副本轴（encounterAxis）按 territoryId=777 成为 encounter-only 候选。
+        var encounterOnly = Assert.Single(new EncounterTimelineLoader().FindCandidates(dir.Path, 777, "bard"));
+        Assert.Equal("uwu", encounterOnly.Name);
+        Assert.Equal("bard", encounterOnly.AcrId);
         Assert.Empty(new EncounterTimelineLoader().FindCandidates(dir.Path, 999, "bard"));
 
-        // 放上 jobs/ultimate/bard/uwu.job.json（未重复写 territoryId，通过关联 uwu.encounter.json 的 territoryId=777 匹配）。
+        // 放上 jobs/ultimate/bard/uwu.job.json（jobAxis 未写 territoryId，通配匹配；加载时按 encounterId 解析副本轴）。
         WriteJobPackage(
             dir.Path,
-            "_baseline/jobs/ultimate/bard",
+            "jobs/ultimate/bard",
             "uwu.job.json",
             "bard",
             "uwu",
@@ -110,7 +124,7 @@ public sealed class EncounterTimelineLoaderTests
 
         var jobCandidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 777, "bard");
         var jobCandidate = Assert.Single(jobCandidates);
-        Assert.Equal("uwu.job", jobCandidate.Name);
+        Assert.Equal("uwu", jobCandidate.Name);
 
         var loaded = LoadFrom(dir.Path, jobCandidate.FilePath);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, loaded.Outcome);
@@ -146,13 +160,15 @@ public sealed class EncounterTimelineLoaderTests
     public void ReturnsEveryCandidateForTheSameScenarioAndAcr()
     {
         using var dir = new TemporaryDirectory();
-        var hash = WriteEncounter(dir.Path, "default", "m2s");
-        WriteJobPackage(dir.Path, "jobs/default/bard", "b.job.json", "bard", "m2s", hash, DefaultScript);
-        WriteJobPackage(dir.Path, "jobs/default/bard", "a.job.json", "bard", "m2s", hash, DefaultScript);
+        // 同一场景/职业可有多份候选：来自不同 encounterId 的 jobAxis（同 encounterId+acrId 只允许唯一轴）。
+        var hashA = WriteEncounter(dir.Path, "default", "m2s-a");
+        WriteJobPackage(dir.Path, "jobs/1122/bard", "b.job.json", "bard", "m2s-a", hashA, DefaultScript);
+        var hashB = WriteEncounter(dir.Path, "default", "m2s-b");
+        WriteJobPackage(dir.Path, "jobs/1122/bard", "a.job.json", "bard", "m2s-b", hashB, DefaultScript);
 
         var candidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 1122, "bard");
 
-        Assert.Equal(["a.job", "b.job"], candidates.Select(candidate => candidate.Name));
+        Assert.Equal(["a", "b"], candidates.Select(candidate => candidate.Name));
     }
 
     [Fact]
@@ -183,7 +199,7 @@ public sealed class EncounterTimelineLoaderTests
     public void RejectsInvalidJson()
     {
         using var dir = new TemporaryDirectory();
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", "default", "bard");
+        var jobDir = Path.Combine(PackRoot(dir.Path), "timeline", "jobs", "default", "bard");
         Directory.CreateDirectory(jobDir);
         var path = Path.Combine(jobDir, "bard.job.json");
         File.WriteAllText(path, "{ invalid json }");
@@ -307,7 +323,7 @@ public sealed class EncounterTimelineLoaderTests
     public void RejectsLegacySchemaVersions(int version)
     {
         using var dir = new TemporaryDirectory();
-        var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", "default", "bard");
+        var jobDir = Path.Combine(PackRoot(dir.Path), "timeline", "jobs", "default", "bard");
         Directory.CreateDirectory(jobDir);
         var jobPath = Path.Combine(jobDir, "legacy.job.json");
         File.WriteAllText(jobPath, $$"""{"schemaVersion":{{version}},"kind":"job","acrId":"bard","encounterId":"m2s","encounterHash":"0123456789abcdef","scripts":["scripts/S.cs"]}""");
@@ -319,9 +335,10 @@ public sealed class EncounterTimelineLoaderTests
     }
 
     [Fact]
-    public void QuotedSchemaVersionDoesNotEscapeTheCandidateScan()
+    public void LegacyLooseTimelineFilesAreNotScannedAsCandidates()
     {
         using var dir = new TemporaryDirectory();
+        // 旧 Timelines/ 布局残留（含看似可解析的 job 文件）不再是候选来源；只有包内 jobAxis 条目会被发现。
         var jobDir = Path.Combine(dir.Path, "Timelines", "jobs", "default", "bard");
         Directory.CreateDirectory(jobDir);
         File.WriteAllText(Path.Combine(jobDir, "bard.job.json"), "{\"schemaVersion\":\"4\",\"acrId\":\"bard\"}");
@@ -333,8 +350,8 @@ public sealed class EncounterTimelineLoaderTests
     {
         using var dir = new TemporaryDirectory();
         var hash = WriteEncounter(dir.Path, "default", "m2s");
-        var encPath = Path.Combine(dir.Path, "Timelines", "encounters", "default", "m2s.encounter.json");
-        var respDir = Path.Combine(dir.Path, "Timelines", "encounters", "default", "responses");
+        var encPath = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "default", "m2s.encounter.json");
+        var respDir = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "default", "responses");
         Directory.CreateDirectory(respDir);
         File.WriteAllText(
             Path.Combine(respDir, "m2s.encounter.json"),
@@ -355,8 +372,8 @@ public sealed class EncounterTimelineLoaderTests
     {
         using var dir = new TemporaryDirectory();
         _ = WriteEncounter(dir.Path, "default", "m2s");
-        var encPath = Path.Combine(dir.Path, "Timelines", "encounters", "default", "m2s.encounter.json");
-        var respDir = Path.Combine(dir.Path, "Timelines", "encounters", "default", "responses");
+        var encPath = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "default", "m2s.encounter.json");
+        var respDir = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "default", "responses");
         Directory.CreateDirectory(respDir);
         File.WriteAllText(
             Path.Combine(respDir, "m2s.encounter.json"),
@@ -372,7 +389,7 @@ public sealed class EncounterTimelineLoaderTests
     public void JobPhaseBoundRequiresCompanionEncounterPhaseGraph()
     {
         using var dir = new TemporaryDirectory();
-        var encDir = Path.Combine(dir.Path, "Timelines", "encounters", "default");
+        var encDir = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "default");
         Directory.CreateDirectory(encDir);
         var encPath = Path.Combine(encDir, "phase-bound.encounter.json");
 
@@ -390,6 +407,7 @@ public sealed class EncounterTimelineLoaderTests
 
         const string noGraphEnc = """{"schemaVersion":4,"kind":"encounter","id":"phase-bound","schedule":{"lengthMs":60000,"segments":[]}}""";
         File.WriteAllText(encPath, noGraphEnc);
+        RegisterEncounter(dir.Path, "default", "phase-bound", noGraphEnc);
         using var noGraphDoc = JsonDocument.Parse(noGraphEnc);
         var noGraphHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(noGraphDoc.RootElement.GetProperty("schedule"), encPath));
 
@@ -401,6 +419,7 @@ public sealed class EncounterTimelineLoaderTests
         // 补上 phaseGraph 后重新绑定 hash 即可加载。
         const string withGraphEnc = """{"schemaVersion":4,"kind":"encounter","id":"phase-bound","schedule":{"lengthMs":60000,"segments":[],"phaseGraph":{"initialPhaseId":"p1","phases":[{"id":"p1"}]}}}""";
         File.WriteAllText(encPath, withGraphEnc);
+        RegisterEncounter(dir.Path, "default", "phase-bound", withGraphEnc);
         using var withGraphDoc = JsonDocument.Parse(withGraphEnc);
         var withGraphHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(withGraphDoc.RootElement.GetProperty("schedule"), encPath));
 
@@ -506,7 +525,7 @@ public sealed class EncounterTimelineLoaderTests
 
     private static string WriteEncounter(string root, string zone, string id, bool withPhaseGraph = false)
     {
-        var encDir = Path.Combine(root, "Timelines", "encounters", zone);
+        var encDir = Path.Combine(PackRoot(root), "timeline", "encounters", zone);
         Directory.CreateDirectory(encDir);
         var encPath = Path.Combine(encDir, id + ".encounter.json");
         var json = withPhaseGraph
@@ -534,8 +553,27 @@ public sealed class EncounterTimelineLoaderTests
             : $$$"""{"schemaVersion":4,"kind":"encounter","id":"{{{id}}}","schedule":{"lengthMs":60000,"segments":[]}}""";
 
         File.WriteAllText(encPath, json);
+        RegisterEncounter(root, zone, id, json);
         using var doc = JsonDocument.Parse(json);
         return TimelineScheduleHash.Of(TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encPath));
+    }
+
+    /// <summary>把已写入的副本轴注册到临时官方包的 <c>encounterAxis</c> 条目（territoryId/cfcId 由 JSON 或场景目录推导）。</summary>
+    private static void RegisterEncounter(string root, string zone, string id, string json)
+    {
+        var encRelative = $"timeline/encounters/{zone}/{id}.encounter.json";
+        var encPath = Path.Combine(PackRoot(root), encRelative.Replace('/', Path.DirectorySeparatorChar));
+        var territoryId = ParseNumericDirectory(zone) ?? ReadJsonUInt(json, "territoryId") ?? 1u;
+        var cfcId = ReadJsonUInt(json, "contentId") ?? 1u;
+        UpsertEntries(root, id, acrId: null,
+        [
+            ContentPackTestFixtures.Entry(id, ContentPackRoles.EncounterAxis, id, "bundle", encRelative, ContentPackPathPolicy.Sha256File(encPath), e =>
+            {
+                e["encounterId"] = id;
+                e["territoryId"] = territoryId;
+                e["cfcId"] = cfcId;
+            }),
+        ]);
     }
 
     private static string WriteJobPackage(
@@ -547,11 +585,13 @@ public sealed class EncounterTimelineLoaderTests
         string encounterHash,
         string scriptSource)
     {
-        var jobDir = Path.Combine(root, "Timelines", relativeJobDir.Replace('/', Path.DirectorySeparatorChar));
+        var jobRelativeDir = relativeJobDir.Replace('\\', '/').Trim('/');
+        var jobDir = Path.Combine(PackRoot(root), "timeline", jobRelativeDir.Replace('/', Path.DirectorySeparatorChar));
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         var scriptFile = Path.GetFileNameWithoutExtension(fileName) + ".cs";
-        File.WriteAllText(Path.Combine(scriptsDir, scriptFile), scriptSource);
+        var scriptPath = Path.Combine(scriptsDir, scriptFile);
+        File.WriteAllText(scriptPath, scriptSource);
 
         var jobPath = Path.Combine(jobDir, fileName);
         File.WriteAllText(jobPath, $$"""
@@ -564,7 +604,84 @@ public sealed class EncounterTimelineLoaderTests
               "scripts": [ "scripts/{{scriptFile}}" ]
             }
             """);
+
+        // 注册 jobAxis 与其闭合的 jobScript 条目（bundle 相对路径）；territoryId 由场景目录（如 1122）推导，非数字场景通配。
+        var jobRelative = $"timeline/{jobRelativeDir}/{fileName}";
+        var scriptRelative = $"timeline/{jobRelativeDir}/scripts/{scriptFile}";
+        var zone = jobRelativeDir.Split('/') is [_, var zoneDir, ..] ? zoneDir : string.Empty;
+        var scriptStem = Path.GetFileNameWithoutExtension(scriptFile);
+        UpsertEntries(root, encounterId, acrId,
+        [
+            ContentPackTestFixtures.Entry(encounterId, ContentPackRoles.JobAxis, acrId, "bundle", jobRelative, ContentPackPathPolicy.Sha256File(jobPath), e =>
+            {
+                e["encounterId"] = encounterId;
+                e["acrId"] = acrId;
+                e["encounterHash"] = encounterHash;
+                e["scripts"] = new JsonArray(scriptRelative);
+                if (ParseNumericDirectory(zone) is { } territoryId)
+                    e["territoryId"] = territoryId;
+            }),
+            ContentPackTestFixtures.Entry(encounterId, ContentPackRoles.JobScript, $"{acrId}/{scriptStem}", "bundle", scriptRelative, ContentPackPathPolicy.Sha256File(scriptPath), e =>
+            {
+                e["encounterId"] = encounterId;
+                e["acrId"] = acrId;
+            }),
+        ]);
         return jobPath;
+    }
+
+    private static string PackRoot(string root) => Path.Combine(root, "Packs", "_official");
+
+    private static void UpsertEntries(string root, string encounterId, string? acrId, IEnumerable<JsonObject> entries)
+    {
+        var packRoot = PackRoot(root);
+        Directory.CreateDirectory(packRoot);
+        var packPath = Path.Combine(packRoot, "pack.json");
+        var document = File.Exists(packPath)
+            ? JsonNode.Parse(File.ReadAllText(packPath))!.AsObject()
+            : ContentPackTestFixtures.PackDocument("_official", "official", null, []);
+        var array = document["entries"]!.AsArray();
+        for (var i = array.Count - 1; i >= 0; i--)
+        {
+            var entry = array[i]!.AsObject();
+            var role = entry["role"]?.GetValue<string>();
+            var entryEncounter = entry["encounterId"]?.GetValue<string>();
+            var entryAcr = entry["acrId"]?.GetValue<string>();
+            var remove = acrId is null
+                ? role == ContentPackRoles.EncounterAxis && string.Equals(entryEncounter, encounterId, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(entryEncounter, encounterId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entryAcr, acrId, StringComparison.OrdinalIgnoreCase)
+                    && role is ContentPackRoles.JobAxis or ContentPackRoles.JobScript;
+            if (remove)
+                array.RemoveAt(i);
+        }
+
+        foreach (var entry in entries)
+            array.Add(entry);
+        ContentPackTestFixtures.WritePackFile(packRoot, document);
+    }
+
+    private static uint? ParseNumericDirectory(string value)
+        => uint.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+
+    private static uint? ReadJsonUInt(string json, string propertyName)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var element)
+                && element.ValueKind == JsonValueKind.Number
+                && element.TryGetUInt32(out var value)
+                ? value
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static readonly IReadOnlySet<string> MutKeys = new HashSet<string>(["burst.on", "songs.on"], StringComparer.Ordinal);

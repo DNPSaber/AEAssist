@@ -463,6 +463,7 @@ public sealed class FrameworkActionTests
     {
         var world = InterruptWorld(CastingEnemy(20, 2_000, distance: 5));
         world.SetCurrentTarget(20);
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ae4-int-tl-" + Guid.NewGuid().ToString("N"));
 
         using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
@@ -476,8 +477,11 @@ public sealed class FrameworkActionTests
         services.AddSingleton(new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
+            DataRootOverride = tempRoot,
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoInterrupt = true },
         });
+        // 显式覆盖 DI 的 RuntimePathLayout（TryAdd 注册先到先得），让宿主只读取临时官方包。
+        services.AddSingleton(TimelinePackTestFixture.CreateLayout(tempRoot));
 
         using var provider = services.BuildServiceProvider();
         var routine = provider.GetRequiredService<CombatRoutineService>();
@@ -515,8 +519,7 @@ public sealed class FrameworkActionTests
             Assert.True(dispatcher.Dispatch(new Binding(BindingKind.Mutation, FrameworkInterrupt.Enable), sessionKey).Accepted);
             Assert.True(routine.IsAutoInterruptEnabled);
 
-            var tempRoot = Path.Combine(Path.GetTempPath(), "ae4-int-tl-" + Guid.NewGuid().ToString("N"));
-            var tempTimelines = Path.Combine(tempRoot, "Timelines");
+            var tempTimelines = TimelinePackTestFixture.TimelineRoot(tempRoot);
             var encDir = Path.Combine(tempTimelines, "encounters", "default");
             var defaultDir = Path.Combine(tempTimelines, "jobs", "default", "rot.int");
             var scriptsDir = Path.Combine(defaultDir, "scripts");
@@ -565,11 +568,19 @@ public sealed class FrameworkActionTests
                       "scripts": [ "scripts/InterruptControl.cs" ]
                     }
                     """);
-                routine.SetTimelinesDirectory(tempTimelines);
+                TimelinePackTestFixture.EnsureIndex(tempRoot);
+                var probeCandidates = new EncounterTimelineLoader(
+                    pluginInterface: null,
+                    TimelinePackTestFixture.CreateLayout(tempRoot)).FindCandidates(TimelinePackTestFixture.TimelineRoot(tempRoot), 1, "rot.int");
+                Assert.True(probeCandidates.Count > 0, $"probe found no candidates under {TimelinePackTestFixture.TimelineRoot(tempRoot)}");
+                // 新包已落盘：显式请求重载，让协调器重新读取官方包索引（不再通过旧 SetTimelinesDirectory 触发）。
+                routine.ReloadTimeline();
 
                 world.Advance(100);
                 routine.ProcessFrame(hotkeys, timeline, dispatcher);
-                Assert.Equal(EncounterTimelineLoadOutcome.Loaded, routine.TimelineStatus.LoadOutcome);
+                Assert.True(
+                    routine.TimelineStatus.LoadOutcome == EncounterTimelineLoadOutcome.Loaded,
+                    $"outcome={routine.TimelineStatus.LoadOutcome} root={routine.TimelineStatus.TimelinesRootDirectory} name={routine.TimelineStatus.ActiveName} diag={routine.TimelineStatus.LastDiagnostic} tempRoot={tempRoot}");
                 Assert.True(routine.IsAutoInterruptEnabled);
                 Assert.Empty(routine.Snapshot.Attempts);
 

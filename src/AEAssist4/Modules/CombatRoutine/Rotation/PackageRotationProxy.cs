@@ -36,6 +36,14 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     private readonly InvocationIdentity _eventInvocation;
     private readonly InvocationIdentity _enterInvocation;
     private readonly InvocationIdentity _exitInvocation;
+    private readonly Dictionary<string, ResolverLane> _candidateLanes;
+    private readonly Dictionary<string, InvocationIdentity> _candidateInvocations;
+    private readonly InvocationIdentity _outlookInvocation;
+    private readonly CandidateBuildState _candidateState = new();
+    private readonly HashSet<string> _candidateInvalidLogged = new(StringComparer.Ordinal);
+    private IEncounterForecastSource? _forecastSource;
+    private readonly bool _outlookEnabled;
+    private bool _outlookInvalidLogged;
     private readonly bool _supportsAnyBaseClass;
     private bool _faulted;
     private string? _faultDetail;
@@ -95,6 +103,28 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         _eventInvocation = new(metadata.Identity, InvocationKind.ExecutionEvent, "execution-event");
         _enterInvocation = new(metadata.Identity, InvocationKind.Lifecycle, "Enter");
         _exitInvocation = new(metadata.Identity, InvocationKind.Lifecycle, "Exit");
+        _outlookInvocation = new(metadata.Identity, InvocationKind.Outlook, "outlook");
+
+        // 仅声明契约版本 3、且候选 build/accepted 两个回调都注册的普通 Gcd/Ogcd 键启用候选路径。
+        // v1/v2 即使手工注入回调映射也不会被调用（宿主加载期已另行整目录拒绝此类声明）。
+        _candidateLanes = new Dictionary<string, ResolverLane>(StringComparer.Ordinal);
+        _candidateInvocations = new Dictionary<string, InvocationIdentity>(StringComparer.Ordinal);
+        if (metadata.ContractVersion >= 3)
+        {
+            for (var index = 0; index < _resolverRegistrations.Count; index++)
+            {
+                var registration = _resolverRegistrations[index];
+                if (registration.Lane is not (ResolverLane.Gcd or ResolverLane.Ogcd))
+                    continue;
+                if (!callbacks.CandidateBuilds.ContainsKey(registration.Key)
+                    || !callbacks.CandidateAccepted.ContainsKey(registration.Key))
+                    continue;
+                _candidateLanes[registration.Key] = registration.Lane;
+                _candidateInvocations[registration.Key] = new(metadata.Identity, InvocationKind.CandidateBuild, registration.Key);
+            }
+        }
+
+        _outlookEnabled = metadata.ContractVersion >= 3 && callbacks.Outlook is not null;
 
         for (var i = 0; i < metadata.SupportedJobs.Count; i++)
         {
@@ -115,6 +145,10 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
 
     internal void AttachMobilityLeaseSink(IMobilityLeaseSink? mobilityLeaseSink)
         => _mobilityLeaseSink = mobilityLeaseSink;
+
+    /// <summary>挂载只读预报/约束投影来源；未挂载或会话故障时保持 B04 默认未启用语义。</summary>
+    internal void AttachForecastSource(IEncounterForecastSource? forecastSource)
+        => _forecastSource = forecastSource;
 
     public bool HasDeclaredSetting(string key)
         => !string.IsNullOrEmpty(key) && SettingsValues is { } settings && settings.ContainsKey(key);
@@ -147,6 +181,9 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     public IReadOnlyDictionary<string, SettingValue>? SettingsValues { get; set; }
     public bool Faulted => Volatile.Read(ref _faulted);
     public string? FaultDetail => _faultDetail;
+    public int ContractVersion => Metadata.ContractVersion;
+    public bool SupportsCandidates(string resolverKey) => !Faulted && _candidateLanes.ContainsKey(resolverKey);
+    public bool SupportsOutlook => !Faulted && _outlookEnabled;
 
     public ResolverResult Resolve(ICombatFrame frame, string resolverKey, long epoch)
     {
@@ -180,6 +217,165 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
             if (rented)
                 _resolverContext.Release();
         }
+    }
+
+    // v3：候选构建会话代理。只调用附加的构建回调并返回按值拷贝的候选批次；
+    // 回调期间不切目标、不提交动作、不写资源/租约/命名事实。写入器复用宿主预分配槽，
+    // 返回前清空槽内可能含字符串/计划的引用，且批次非法时整批拒绝。
+    public CandidateBuildResult BuildCandidates(ICombatFrame frame, string resolverKey, long epoch)
+    {
+        if (!_candidateLanes.TryGetValue(resolverKey, out var lane)
+            || !_callbacks.CandidateBuilds.TryGetValue(resolverKey, out var buildId)
+            || !_callbacks.CandidateAccepted.ContainsKey(resolverKey))
+            return CandidateBuildResult.Unsupported;
+        if (Faulted || !CanExecuteJob(frame.Player.JobId))
+            return new(CandidateBuildOutcome.Rejected, default);
+
+        var state = _candidateState;
+        state.Frame = frame;
+        state.View = CreateDecisionView(_candidateInvocations[resolverKey], epoch, frame);
+        state.Catalog = Metadata.ActionCatalog;
+        state.Lane = lane;
+        state.Count = 0;
+        state.Error = CandidateWriteError.None;
+        state.ClearSlots();
+
+        InvocationResult<int> invoked;
+        try
+        {
+            invoked = _registry.Invoke(buildId, _sessionKey, PackageCallbackKind.CandidateBuild, state,
+                static (callback, s) =>
+                {
+                    var writer = new CandidateWriter(s.Slots, s.Catalog, s.Lane);
+                    ((CandidateBuildCallback)callback)(s.Frame!, in s.View, ref writer);
+                    s.Count = writer.Count;
+                    s.Error = writer.Error;
+                    return 0;
+                });
+        }
+        finally
+        {
+            // 异常路径也要断开帧/视图引用，避免宿主代理长期保留旧设置字典或旧帧对象。
+            state.Frame = null;
+            state.View = default;
+            state.Catalog = ActionCatalog.Empty;
+        }
+
+        Observe(invoked);
+        if (!invoked.Succeeded)
+        {
+            state.ClearSlots();
+            return new(invoked.Reason == PackageResultReason.CallbackRejected ? CandidateBuildOutcome.Rejected : CandidateBuildOutcome.Faulted, default);
+        }
+
+        var error = state.Error;
+        var count = state.Count;
+        var batch = CandidateBatch.Empty;
+        if (error == CandidateWriteError.None && count > 0)
+        {
+            batch = new CandidateBatch
+            {
+                Count = count,
+                First = state.Slots[0],
+                Second = count > 1 ? state.Slots[1] : default,
+                Third = count > 2 ? state.Slots[2] : default
+            };
+        }
+
+        // 无论是否拒绝，都在返回前清空预分配槽内全部引用。
+        state.ClearSlots();
+        state.Count = 0;
+        state.Error = CandidateWriteError.None;
+        if (error != CandidateWriteError.None)
+        {
+            RecordCandidateInvalid(resolverKey, error);
+            return new(CandidateBuildOutcome.Invalid, default);
+        }
+
+        return count > 0
+            ? new(CandidateBuildOutcome.Candidates, batch)
+            : new(CandidateBuildOutcome.NoCandidates, default);
+    }
+
+    // v3：受理通知。仅在调度器确认游戏受理请求且已记账后调用一次；异常在边界隔离并返回 false。
+    public bool NotifyCandidateAccepted(string resolverKey, in AcceptedCandidate accepted)
+    {
+        if (!_candidateLanes.ContainsKey(resolverKey)
+            || !_callbacks.CandidateAccepted.TryGetValue(resolverKey, out var acceptedId))
+            return false;
+        if (Faulted)
+            return false;
+        var result = _registry.Invoke(acceptedId, _sessionKey, PackageCallbackKind.CandidateAccepted, in accepted,
+            static (callback, candidate) =>
+            {
+                ((CandidateAcceptedCallback)callback)(in candidate);
+                return 0;
+            });
+        Observe(result);
+        return result.Succeeded;
+    }
+
+    // v3：纯前瞻会话代理。每次有效决策至多调用一次，返回按值拷贝的纯计划；不产生动作、不写状态。
+    public OutlookInvocationResult InvokeOutlook(ICombatFrame frame, long epoch)
+    {
+        if (!_outlookEnabled || _callbacks.Outlook is not { } outlookId)
+            return OutlookInvocationResult.Unsupported;
+        if (Faulted || !CanExecuteJob(frame.Player.JobId))
+            return new(OutlookInvocationOutcome.Rejected, default);
+
+        var state = (Frame: frame, View: CreateDecisionView(_outlookInvocation, epoch, frame));
+        var result = _registry.Invoke(outlookId, _sessionKey, PackageCallbackKind.Outlook, in state,
+            static (callback, s) => ((OutlookCallback)callback)(s.Frame, in s.View));
+        Observe(result);
+        if (!result.Succeeded)
+        {
+            return new(result.Reason == PackageResultReason.CallbackRejected ? OutlookInvocationOutcome.Rejected : OutlookInvocationOutcome.Faulted, default);
+        }
+
+        var plan = result.Value;
+        if (plan.IsEmpty)
+            return new(OutlookInvocationOutcome.NoPlan, default);
+        // 首版纯前瞻有效视界最长 500ms；越界或步骤数超限整份丢弃，不截断伪造可用计划。
+        if (plan.HorizonMs is <= 0 or > OutlookPlan.MaxHorizonMs || plan.Gcd.Count > PlannedGcdPlan.MaxSteps)
+        {
+            RecordOutlookInvalid(plan);
+            return new(OutlookInvocationOutcome.Invalid, default);
+        }
+
+        return new(OutlookInvocationOutcome.Plan, plan);
+    }
+
+    private DecisionView CreateDecisionView(InvocationIdentity invocation, long epoch, ICombatFrame frame)
+    {
+        // B07：由宿主会话投影填充只读预报/约束；未挂载来源或会话故障时保持 B04 默认未启用/未知语义。
+        var forecast = default(EncounterForecastView);
+        var constraints = default(ActionConstraintView);
+        if (!Faulted && _forecastSource is { } source)
+            source.ResolveDecisionForecast(frame, epoch, out forecast, out constraints);
+        return new DecisionView
+        {
+            Forecast = forecast,
+            Constraints = constraints,
+            InvocationKey = invocation,
+            ExecutionEpoch = epoch,
+            SettingsRead = new DecisionSettingsRead(SettingsValues)
+        };
+    }
+
+    private void RecordCandidateInvalid(string resolverKey, CandidateWriteError error)
+    {
+        _registry.RecordDiagnostic($"CandidateBatchRejected:{resolverKey}:{error}");
+        if (_candidateInvalidLogged.Add($"{resolverKey}:{error}"))
+            CoreLogger.Warning($"ACR {Metadata.Identity} candidate build for '{resolverKey}' was rejected as a whole: {error}.");
+    }
+
+    private void RecordOutlookInvalid(OutlookPlan plan)
+    {
+        _registry.RecordDiagnostic($"OutlookPlanRejected:Horizon={plan.HorizonMs}:Steps={plan.Gcd.Count}");
+        if (_outlookInvalidLogged)
+            return;
+        _outlookInvalidLogged = true;
+        CoreLogger.Warning($"ACR {Metadata.Identity} outlook plan was rejected: horizon {plan.HorizonMs}ms is outside (0, {OutlookPlan.MaxHorizonMs}] or step count {plan.Gcd.Count} exceeds {PlannedGcdPlan.MaxSteps}.");
     }
 
     public bool SupportsMitigation => !Faulted && _callbacks.Mitigation is not null;
@@ -466,6 +662,24 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         result.Fault is { } fault ? $"{fault.GetType().Name}: {fault.Message}" : result.Reason.ToString();
 
     private InvocationIdentity Invocation(InvocationKind kind, string key) => new(Metadata.Identity, kind, key);
+
+    // 候选构建会话状态：代理持有的可复用缓冲区与调用上下文，不把 ref struct 放入泛型状态。
+    private sealed class CandidateBuildState
+    {
+        public Candidate[] Slots { get; } = new Candidate[CandidateWriter.MaxCandidates];
+        public ICombatFrame? Frame;
+        public DecisionView View;
+        public ActionCatalog Catalog = ActionCatalog.Empty;
+        public ResolverLane Lane;
+        public int Count;
+        public CandidateWriteError Error;
+
+        public void ClearSlots()
+        {
+            for (var index = 0; index < Slots.Length; index++)
+                Slots[index] = default;
+        }
+    }
 }
 
 /// <summary>
@@ -498,4 +712,10 @@ public sealed class PackageCallbackMap
     public IReadOnlyList<StandalonePanelDescriptor> StandalonePanels { get; init; } = [];
     /// <summary>独立工具面板绘制 cell 映射。</summary>
     public Dictionary<string, CallbackId>? StandalonePanelCallbacks { get; init; }
+    /// <summary>v3 候选构建 cell 映射（resolver 键 → cell）；未注册为空。</summary>
+    public Dictionary<string, CallbackId> CandidateBuilds { get; init; } = [];
+    /// <summary>v3 候选受理 cell 映射（resolver 键 → cell）；未注册为空。</summary>
+    public Dictionary<string, CallbackId> CandidateAccepted { get; init; } = [];
+    /// <summary>v3 纯前瞻 cell；未声明为 null。</summary>
+    public CallbackId? Outlook { get; init; }
 }

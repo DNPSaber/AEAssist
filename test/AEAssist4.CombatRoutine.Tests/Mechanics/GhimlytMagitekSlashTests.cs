@@ -33,7 +33,7 @@ public sealed class GhimlytMagitekSlashTests : IDisposable
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "data", "duties", "scripts", "d15ghimlyt_dark", "D15ghimlytDarkEncounterScript.cs");
+        var path = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "d15ghimlyt_dark", "D15ghimlytDarkEncounterScript.cs");
         var cache = Path.Combine(AppContext.BaseDirectory, "script-cache", nameof(GhimlytMagitekSlashTests));
         _loaded = new EncounterScriptCompiler().CompileFromFile(path, cache);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);

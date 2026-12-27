@@ -192,3 +192,25 @@ dotnet $CliDll validate --level=L2 --encounter <encounter-id>.encounter.json
 Ensure there are:
 - Zero schema or interval ordering errors (`L1`).
 - Zero unreachable phases, inescapable cycles, duplicate sibling triggers, or overlapping `syncPoints` (`L2`).
+
+## Content Pack Layout & Index Validation
+
+Authoring output format is unchanged: schema v4 `.encounter.json` (and optional companion `<slug>.forecast.json`) lives in the content
+pack's timeline root. Official axes live in the repository at `data/packs/_official/timeline/encounters/**` (shipped as
+`Packs/_official/timeline/encounters/**`); user/deployed axes live under `<packsDir>/<packId>/timeline/encounters/**` (default pack id
+`local`). Deploy with `deploy --packs-dir <packsDir> --pack-id <id>`; `_official` is read-only and cannot be written.
+
+In an AEAssist4 repository checkout, `data/packs/_official/pack.json` is the read-only bundle index (all entries `root="bundle"`,
+`path="duties|timeline/..."`). Validate it from the repository root:
+
+```powershell
+dotnet $CliDll validate --level=all --pack data/packs/_official
+```
+
+`--pack` validates index integrity, L1/L2 encounter axes (including companion forecast L1), forecast/index bindings and axis hashes;
+it is mutually exclusive with `--encounter`/`--job`/`--file` and never rewrites files. After editing pack timeline axes/scripts or
+forecasts, regenerate the index with the repo-only tool
+`dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official` (the standalone `TimelineSkills/` bundle
+ships only the Validator, so there you can run the read-only `validate --pack` when a repository root is available). The legacy
+`Duties/` and `Timelines/_baseline/` runtime roots are retired; per-axis `validate --level=all --encounter <enc> --job <job>` still
+works for L4/L5 acceptance.

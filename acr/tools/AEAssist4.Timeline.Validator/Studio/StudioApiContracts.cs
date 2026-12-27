@@ -44,9 +44,8 @@ internal sealed record SaveRequest
     public string? JobPath { get; init; }
     public IReadOnlyList<ScriptDraftItem>? Scripts { get; init; }
     public bool? Backup { get; init; }
-    public string? Repository { get; init; }
-    public bool? AllowBaselineDeploy { get; init; }
-    public bool? AllowManagedRepoInPlace { get; init; }
+    /// <summary>部署目标用户包 id（&lt;packsDir&gt;/&lt;packId&gt;/timeline/...）；缺省写入 <c>local</c>，<c>_official</c> 只读不可用。</summary>
+    public string? PackId { get; init; }
 }
 
 /// <summary>Studio 草稿附带的 C# 脚本条目。</summary>
@@ -115,7 +114,7 @@ internal sealed record ParseJobResponse
 internal sealed record StudioStateResponse
 {
     public bool Ok { get; init; }
-    public string TimelinesDir { get; init; } = string.Empty;
+    public string PacksDir { get; init; } = string.Empty;
     public string DefaultLang { get; init; } = TimelineLocale.En;
     public string LangSource { get; init; } = "os";
     public StudioLocalizationBundle? Localization { get; init; }
@@ -224,7 +223,7 @@ internal sealed record DiscoveredEncounterItem(
     uint? ContentId = null,
     string Tier = "custom",
     bool ReadOnly = false,
-    string? ManagedRepoId = null);
+    string? PackId = null);
 
 /// <summary>已扫描发现的职业时间轴摘要。</summary>
 internal sealed record DiscoveredJobItem(
@@ -236,7 +235,7 @@ internal sealed record DiscoveredJobItem(
     IReadOnlyDictionary<string, string>? TitleI18n = null,
     string Tier = "custom",
     bool ReadOnly = false,
-    string? ManagedRepoId = null);
+    string? PackId = null);
 
 /// <summary>当前会话已加载的副本时间轴状态。</summary>
 internal sealed record LoadedEncounterState(string Path, string Json, string? EncounterId, string? EncounterHash);

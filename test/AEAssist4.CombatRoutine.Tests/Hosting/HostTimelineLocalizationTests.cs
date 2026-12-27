@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.CombatRoutine.Repository;
+using AEAssist4.CombatRoutine.Tests.Content;
+using AEAssist4.ContentPacks;
 using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
 using Xunit;
@@ -46,15 +48,16 @@ public sealed class HostTimelineLocalizationTests
         var args = new List<string>();
         RotationPanel.AppendTimelineStudioArguments(
             args,
-            timelinesDir: @"C:\Timelines",
+            packsDir: @"C:\Packs",
             acrDir: @"C:\ACR",
-            encounterPath: @"C:\Timelines\m9s.encounter.json",
+            encounterPath: @"C:\Packs\m9s.encounter.json",
             jobPath: null,
             uiLanguage: uiLanguage);
 
         Assert.Equal("--lang", args[0]);
         Assert.Equal(expectedLang, args[1]);
-        Assert.Contains("--timelines-dir", args);
+        Assert.Contains("--packs-dir", args);
+        Assert.DoesNotContain("--timelines-dir", args);
         Assert.Contains("--acr-dir", args);
         Assert.Contains("--encounter", args);
         Assert.DoesNotContain("--job", args);
@@ -63,108 +66,45 @@ public sealed class HostTimelineLocalizationTests
     [Fact]
     public void LoaderDiscoversLocalizedEncounterAndJobTitlesWithRepositoryDisplayNameI18n()
     {
-        using var dir = new TemporaryDirectory();
-        var baselinesDir = Path.Combine(dir.Path, "Timelines", "_baseline");
-        var customRepoDir = Path.Combine(dir.Path, "Timelines", "raidteam");
-        Directory.CreateDirectory(Path.Combine(baselinesDir, "encounters", "savage"));
-        Directory.CreateDirectory(Path.Combine(baselinesDir, "jobs", "savage", "ai.bard"));
-        Directory.CreateDirectory(Path.Combine(customRepoDir, "jobs", "savage", "ai.bard"));
-
-        File.WriteAllText(
-            Path.Combine(baselinesDir, "timeline-repo.json"),
-            """
-            {
-              "schema": "aeassist4-timeline-repo-v1",
-              "id": "_baseline",
-              "displayName": "AEAssist4 Official",
-              "displayNameI18n": { "zh-CN": "AE4-ZH-Repo", "en": "AE4-EN-Repo" },
-              "official": true,
-              "version": "1.0.0"
-            }
-            """);
-
-        File.WriteAllText(
-            Path.Combine(customRepoDir, "timeline-repo.json"),
-            """
-            {
-              "schema": "aeassist4-timeline-repo-v1",
-              "id": "raidteam",
-              "displayName": "RaidTeam-Default",
-              "displayNameI18n": { "zh-CN": "Team-ZH", "en": "Team-EN" },
-              "official": false,
-              "version": "1.0.0"
-            }
-            """);
-
-        const string encounterJson = """
+        using var temp = new ContentPackTestFixtures.TempDirectory("hostloc");
+        var packDir = Path.Combine(temp.Path, "Packs", "_official");
+        var jobRelative = "timeline/jobs/savage/ai.bard/m9s.job.json";
+        var scriptRelative = "timeline/jobs/savage/ai.bard/scripts/m9s/P01.cs";
+        var jobSha = ContentPackTestFixtures.WriteFile(packDir, jobRelative, """
             {
               "schemaVersion": 4,
-              "kind": "encounter",
-              "id": "m9s",
+              "kind": "job",
+              "acrId": "ai.bard",
+              "encounterId": "m9s",
               "territoryId": 1321,
               "title": "M9S-Fallback",
-              "titleI18n": { "zh-CN": "M9S-ZH", "en": "AAC Heavyweight M1 (Savage)" },
-              "schedule": {
-                "lengthMs": 120000,
-                "phaseGraph": {
-                  "initialPhaseId": "p1",
-                  "phases": [
-                    {
-                      "id": "p1",
-                      "name": "P1-Fallback",
-                      "nameI18n": { "zh-CN": "P1-ZH", "en": "P1 Opener" }
-                    }
-                  ]
-                }
-              }
-            }
-            """;
-        var encounterPath = Path.Combine(baselinesDir, "encounters", "savage", "m9s.encounter.json");
-        File.WriteAllText(encounterPath, encounterJson);
-        using var doc = JsonDocument.Parse(encounterJson);
-        var hash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encounterPath));
-
-        // 官方职业轴不写 titleI18n：应自动继承关联副本轴的 titleI18n。
-        File.WriteAllText(
-            Path.Combine(baselinesDir, "jobs", "savage", "ai.bard", "m9s.job.json"),
-            $$"""
-            {
-              "schemaVersion": 4,
-              "kind": "job",
-              "acrId": "ai.bard",
-              "encounterId": "m9s",
-              "encounterHash": "{{hash}}"
+              "titleI18n": { "zh-CN": "M9S-ZH", "en": "AAC Heavyweight M1 (Savage)" }
             }
             """);
-
-        // 第三方职业轴声明独立 titleI18n：展示名应附带本地化仓库名。
-        File.WriteAllText(
-            Path.Combine(customRepoDir, "jobs", "savage", "ai.bard", "m9s.job.json"),
-            $$"""
+        var scriptSha = ContentPackTestFixtures.WriteFile(packDir, scriptRelative, "// host localization probe\n");
+        ContentPackTestFixtures.WritePackFile(packDir, ContentPackTestFixtures.PackDocument("_official", "official", null,
+        [
+            ContentPackTestFixtures.Entry("m9s", ContentPackRoles.JobAxis, "ai.bard", "bundle", jobRelative, jobSha, e =>
             {
-              "schemaVersion": 4,
-              "kind": "job",
-              "acrId": "ai.bard",
-              "encounterId": "m9s",
-              "encounterHash": "{{hash}}",
-              "title": "Custom-Fallback",
-              "titleI18n": { "zh-CN": "Custom-ZH", "en": "Custom Bard M9S" }
-            }
-            """);
+                e["territoryId"] = 1321u;
+                e["encounterId"] = "m9s";
+                e["acrId"] = "ai.bard";
+                e["encounterHash"] = "0123456789abcdef";
+                e["scripts"] = new JsonArray(scriptRelative);
+            }),
+            ContentPackTestFixtures.Entry("m9s", ContentPackRoles.JobScript, "ai.bard/P01", "bundle", scriptRelative, scriptSha, e =>
+            {
+                e["encounterId"] = "m9s";
+                e["acrId"] = "ai.bard";
+            }),
+        ]));
 
-        var candidates = new EncounterTimelineLoader().FindCandidates(dir.Path, 1321, "ai.bard");
-        Assert.Equal(2, candidates.Count);
-
-        var official = candidates[0];
-        Assert.Equal("m9s.job", official.Name);
+        var candidates = new EncounterTimelineLoader().FindCandidates(packDir, 1321, "ai.bard");
+        var official = Assert.Single(candidates);
+        Assert.Equal("m9s", official.Name);
         Assert.Equal(1321u, official.TerritoryId);
         Assert.Equal("M9S-ZH", official.GetDisplayName("zh-CN"));
         Assert.Equal("AAC Heavyweight M1 (Savage)", official.GetDisplayName("en"));
-
-        var thirdParty = candidates[1];
-        Assert.Equal("m9s.job@raidteam", thirdParty.Name);
-        Assert.Equal("Custom-ZH (@Team-ZH)", thirdParty.GetDisplayName("zh-CN"));
-        Assert.Equal("Custom Bard M9S (@Team-EN)", thirdParty.GetDisplayName("en"));
     }
 
     [Fact]
@@ -214,45 +154,12 @@ public sealed class HostTimelineLocalizationTests
     }
 
     [Fact]
-    public void RepositorySourceStateResolvesLocalizedDisplayName()
-    {
-        var source = new TimelineRepositorySourceState(
-            "https://github.com/example/timelines",
-            "UserLabel",
-            "example",
-            "DefaultRepoName",
-            "1.0.0",
-            "1.0.0",
-            Installed: true,
-            HasUpdate: false,
-            TimelineRepositoryState.Installed,
-            Error: null,
-            DisplayNameI18n: TimelineLocale.CreateBilingualMap("Repo-ZH", "Repo-EN"));
-
-        Assert.Equal("Repo-ZH", source.GetDisplayName("zh-CN"));
-        Assert.Equal("Repo-EN", source.GetDisplayName("en"));
-
-        var fallbackOnly = source with { DisplayName = null, DisplayNameI18n = null };
-        Assert.Equal("UserLabel", fallbackOnly.GetDisplayName("en"));
-    }
-
-    [Fact]
     public void TimelineUiLocalizerAndRecapLocalizeErrorsOutcomesAndMarkdown()
     {
         var enTable = LoadHostLocTable("en.json");
         var zhTable = LoadHostLocTable("zh-cn.json");
         Func<string, object?[], string> enLoc = (key, args) => Format(enTable, key, args);
         Func<string, object?[], string> zhLoc = (key, args) => Format(zhTable, key, args);
-
-        var dupEn = TimelineUiLocalizer.LocalizeRepositoryError("Repository URL is already configured.", enLoc);
-        var dupZh = TimelineUiLocalizer.LocalizeRepositoryError("Repository URL is already configured.", zhLoc);
-        Assert.Equal(enTable["combat.timeline_repo_err_duplicate_url"], dupEn);
-        Assert.Equal(zhTable["combat.timeline_repo_err_duplicate_url"], dupZh);
-        Assert.NotEqual(dupEn, dupZh);
-
-        var conflictZh = TimelineUiLocalizer.LocalizeRepositoryError("repository id 'demo' is already used by 'https://a'", zhLoc);
-        Assert.Contains("demo", conflictZh, StringComparison.Ordinal);
-        Assert.Contains("https://a", conflictZh, StringComparison.Ordinal);
 
         var diagZh = TimelineUiLocalizer.LocalizeTimelineDiagnostic("Timeline watch references undeclared command 'foo.bar'.", zhLoc);
         Assert.Contains("foo.bar", diagZh, StringComparison.Ordinal);

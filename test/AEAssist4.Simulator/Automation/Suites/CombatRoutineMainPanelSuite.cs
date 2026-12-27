@@ -159,20 +159,6 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             session.CaptureWindow(MainWin, "07_combat_overview.png");
         });
 
-        session.RecordStep("Inspect Repositories tab", () =>
-        {
-            session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_repositories")).Click(); // 仓库管理
-            session.StepFrame(24);
-            var refresh = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.repo_refresh_all")); // 全部刷新
-            refresh.ExpectVisible();
-            var externalAcr = session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.repo_subtab_acr")); // 外部 ACR
-            externalAcr.Click();
-            session.StepFrame(24); // 等页签高亮弹簧回弹完再截图
-            externalAcr.ExpectChecked(true);
-            refresh.ExpectVisible();
-            session.CaptureWindow(MainWin, "08_combat_repositories.png");
-        });
-
         session.RecordStep("Expand Developer tree nodes and capture developer tab", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_dev")).Click();

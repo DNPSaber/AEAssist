@@ -1,0 +1,129 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace AEAssist4.DutyDataGen.ContentPacks;
+
+/// <summary>
+/// <c>pack.json</c> 的确定性序列化：固定字段顺序、2 空格缩进、LF 换行、结尾换行、UTF-8 无 BOM；
+/// 不含时间戳/机器路径/随机值，同样输入两次生成字节一致。
+/// </summary>
+internal static class ContentPackIndexCodec
+{
+    /// <summary>序列化索引为确定性 JSON 文本（LF、结尾换行、无 BOM）。</summary>
+    public static string Serialize(ContentPackIndexDocument document)
+    {
+        var options = new JsonWriterOptions
+        {
+            Indented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, options))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("schema", document.Schema);
+            writer.WriteNumber("schemaVersion", document.SchemaVersion);
+            writer.WriteString("packId", document.PackId);
+            writer.WriteString("origin", document.Origin);
+            writer.WriteString("sourceId", document.SourceId);
+            writer.WriteString("version", document.Version);
+            writer.WriteNumber("priority", document.Priority);
+            writer.WriteStartArray("entries");
+            foreach (var entry in document.Entries)
+                WriteEntry(writer, entry);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.Flush();
+        }
+
+        var text = Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!text.EndsWith('\n'))
+            text += "\n";
+        return text;
+    }
+
+    private static void WriteEntry(Utf8JsonWriter writer, ContentPackIndexEntry entry)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("dutyKey", entry.DutyKey);
+        writer.WriteString("role", entry.Role);
+        writer.WriteString("variant", entry.Variant);
+        writer.WriteString("root", entry.Root);
+        writer.WriteString("path", entry.Path);
+        writer.WriteString("sha256", entry.Sha256);
+        writer.WriteString("sourceId", entry.SourceId);
+        WriteOptionalNumber(writer, "territoryId", entry.TerritoryId);
+        WriteOptionalNumber(writer, "cfcId", entry.CfcId);
+        WriteOptionalString(writer, "encounterId", entry.EncounterId);
+        WriteOptionalString(writer, "acrId", entry.AcrId);
+        WriteOptionalString(writer, "axisId", entry.AxisId);
+        WriteOptionalString(writer, "encounterHash", entry.EncounterHash);
+        WriteOptionalString(writer, "scriptKey", entry.ScriptKey);
+        WriteOptionalString(writer, "scriptStep", entry.ScriptStep);
+        WriteOptionalString(writer, "strategyId", entry.StrategyId);
+        WriteOptionalString(writer, "scriptDirectory", entry.ScriptDirectory);
+        WriteOptionalString(writer, "tableId", entry.TableId);
+        WriteOptionalNumber(writer, "mapId", entry.MapId);
+        WriteOptionalString(writer, "unknownStepResult", entry.UnknownStepResult);
+        WriteStringArray(writer, "scriptSteps", entry.ScriptSteps);
+        WriteStringArray(writer, "scripts", entry.Scripts);
+        WriteStringArray(writer, "phaseIds", entry.PhaseIds);
+        WriteStringArray(writer, "branchTargets", entry.BranchTargets);
+        if (entry.ScriptNodes.Count > 0)
+        {
+            writer.WriteStartArray("scriptNodes");
+            foreach (var node in entry.ScriptNodes)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", node.Id);
+                writer.WriteString("scriptKey", node.ScriptKey);
+                writer.WriteString("scriptStep", node.ScriptStep);
+                if (node.ScriptTimeoutSec is { } timeout)
+                    writer.WriteNumber("scriptTimeoutSec", timeout);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        if (entry.Files.Count > 0)
+        {
+            writer.WriteStartArray("files");
+            foreach (var file in entry.Files)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("path", file.Path);
+                writer.WriteString("sha256", file.Sha256);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static void WriteOptionalString(Utf8JsonWriter writer, string name, string? value)
+    {
+        if (value is not null)
+            writer.WriteString(name, value);
+    }
+
+    private static void WriteOptionalNumber(Utf8JsonWriter writer, string name, uint? value)
+    {
+        if (value is { } number)
+            writer.WriteNumber(name, number);
+    }
+
+    private static void WriteStringArray(Utf8JsonWriter writer, string name, IReadOnlyList<string> values)
+    {
+        if (values.Count == 0)
+            return;
+        writer.WriteStartArray(name);
+        foreach (var value in values)
+            writer.WriteStringValue(value);
+        writer.WriteEndArray();
+    }
+}

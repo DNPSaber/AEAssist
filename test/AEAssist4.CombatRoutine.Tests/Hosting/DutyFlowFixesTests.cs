@@ -967,11 +967,11 @@ public sealed class DutyFlowFixesTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Unable to locate data/duties/flows.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/flows.");
     }
 }

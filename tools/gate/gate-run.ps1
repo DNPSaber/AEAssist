@@ -24,8 +24,10 @@
 #   -Subset acr   职业内容：直接构建 `acr/AEAssist.ACR.sln`（自动编其依赖的 13 个宿主工程，跳过 9 个宿主专属工程，
 #                 且传 `-p:GenerateTimelineApiDocs=false`）+ Timeline 校验 + ACR 套件 + Verify ACR（+ Benchmark）。
 #   -Subset all   两边都跑（默认，兼容旧调用；先编宿主再增量编 ACR，避免重复 Rebuild 宿主工程）。
-#   -Subset auto  按 git diff 自动路由（docs/md 仅跑适用轻量静态检查；纯 `acr/config/timelines/**` 走 timeline-only 窄跑；
-#                 纯 `data/duties/**` 走 duty-data-only 窄跑；host-only → host；acr/timeline-only → acr；
+#   -Subset auto  按 git diff 自动路由（docs/md 仅跑适用轻量静态检查；
+#                 纯 `data/packs/**` 走 content-pack-only 窄跑（宿主 + ACR 两侧内容包校验；全量迁移后唯一运行时内容根）；
+#                 纯作者规划源 `acr/config/timelines/{tools,plans}/**` 走 timeline-only 窄跑（ACR 套件 + 规划源检查 + 两侧包校验）；
+#                 host-only → host；acr/timeline-only → acr；
 #                 全局构建触发文件如 Directory.Build.*/Analyzers/Contracts/Jobs/*.sln → all；`-Tier full` 不窄化）。
 #   -Changed      `-Subset auto -Incremental` 的快捷开关（若未显式指定 `-Subset`）。
 #   -BaseRef      指定 `-Subset auto` 的 git diff 基准（默认 `HEAD` 并包含未跟踪文件）。
@@ -39,7 +41,10 @@ param(
     [string]$BaseRef = '',
     [switch]$Incremental,
     [switch]$Rebuild,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    # 仅用于路由验证/复现：逗号或换行分隔的变更文件列表，覆盖 git diff 探测（不写盘、不改工作区）。
+    [Alias('ChangedFiles')]
+    [string[]]$ChangedFileProbe = @()
 )
 
 $ErrorActionPreference = 'Continue'
@@ -128,28 +133,37 @@ function Step([string]$name, [scriptblock]$body) {
 
 function Resolve-AutoScope([string]$diffBase) {
     $diffTarget = if ([string]::IsNullOrWhiteSpace($diffBase)) { 'HEAD' } else { $diffBase }
-    $global:LASTEXITCODE = 0
-    $diffLines = @(git diff --name-only $diffTarget 2>$null)
-    if ($LASTEXITCODE -ne 0) {
-        return [pscustomobject]@{
-            Subset = 'all'
-            RunPsCheck = $true
-            RunUiCopy = $true
-            Narrow = ''
-            DutyKeys = @()
-            Reason = "git diff '$diffTarget' failed; falling back to all"
-        }
-    }
     $fileSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($line in $diffLines) {
-        $norm = ($line -as [string]).Trim().Replace('\', '/')
-        if ($norm) { [void]$fileSet.Add($norm) }
-    }
-    if ([string]::IsNullOrWhiteSpace($diffBase)) {
-        $untracked = @(git ls-files --others --exclude-standard 2>$null)
-        foreach ($line in $untracked) {
+    if ($ChangedFileProbe.Count -gt 0) {
+        foreach ($entry in $ChangedFileProbe) {
+            foreach ($item in @($entry -split '[,\r\n]+')) {
+                $norm = ($item -as [string]).Trim().Replace('\', '/')
+                if ($norm) { [void]$fileSet.Add($norm) }
+            }
+        }
+        $diffTarget = 'probe'
+    } else {
+        $global:LASTEXITCODE = 0
+        $diffLines = @(git diff --name-only $diffTarget 2>$null)
+        if ($LASTEXITCODE -ne 0) {
+            return [pscustomobject]@{
+                Subset = 'all'
+                RunPsCheck = $true
+                RunUiCopy = $true
+                Narrow = ''
+                Reason = "git diff '$diffTarget' failed; falling back to all"
+            }
+        }
+        foreach ($line in $diffLines) {
             $norm = ($line -as [string]).Trim().Replace('\', '/')
             if ($norm) { [void]$fileSet.Add($norm) }
+        }
+        if ([string]::IsNullOrWhiteSpace($diffBase)) {
+            $untracked = @(git ls-files --others --exclude-standard 2>$null)
+            foreach ($line in $untracked) {
+                $norm = ($line -as [string]).Trim().Replace('\', '/')
+                if ($norm) { [void]$fileSet.Add($norm) }
+            }
         }
     }
     if ($fileSet.Count -eq 0) {
@@ -158,8 +172,25 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = $false
             RunUiCopy = $false
             Narrow = ''
-            DutyKeys = @()
             Reason = "no changed files vs '$diffTarget'"
+        }
+    }
+
+    # 纯内容包变更（data/packs/**，不含 md）：content-pack-only 窄跑，两侧分别校验索引与分层绑定（含 axis/forecast）。
+    $packDataFiles = @($fileSet | Where-Object { $_ -like 'data/packs/*' -and $_ -notmatch '\.md$' })
+    $effectiveNonPack = @($fileSet | Where-Object {
+            $_ -notlike 'data/packs/*' -and
+            $_ -notmatch '(^docs/|^openspec/|^acr/docs/|^acr/openspec/|\.md$)' -and
+            $_ -notmatch '^(tools/check-ui-copy(\.test)?\.mjs|tools/gate/check-powershell\.ps1)$'
+        })
+    if ($packDataFiles.Count -gt 0 -and $effectiveNonPack.Count -eq 0) {
+        return [pscustomobject]@{
+            # Subset=all：-Tier full 时窄跑被关闭后会走全量两侧构建与两侧内容包校验，不会漏掉 ACR 侧的 --pack。
+            Subset = 'all'
+            RunPsCheck = $true
+            RunUiCopy = $false
+            Narrow = 'content-pack-only'
+            Reason = "content-pack-only changes ($($packDataFiles.Count) file(s) vs '$diffTarget')"
         }
     }
 
@@ -168,10 +199,6 @@ function Resolve-AutoScope([string]$diffBase) {
     $hasAcr = $false
     $hasTimeline = $false
     $hasOtherThanTimeline = $false
-    $hasDutyData = $false
-    $hasOtherThanDutyData = $false
-    $dutyRequiresFull = $false
-    $dutyKeySet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
     $runPs = $false
     $runUi = $false
     $globalSample = ''
@@ -196,16 +223,22 @@ function Resolve-AutoScope([string]$diffBase) {
             $p -match '^(src/AEAssist4\.Analyzers/|src/AEAssist4\.CombatRoutine\.Contracts/|src/AEAssist4\.Jobs/)') {
             $hasGlobal = $true
             $hasOtherThanTimeline = $true
-            $hasOtherThanDutyData = $true
             if (-not $globalSample) { $globalSample = $p }
             continue
         }
 
-        # 纯时间轴目录 → acr (timeline-only 候选)。
+        # 内容包与其它代码混合变更：保守回退为 all（两侧工具都会构建，再跑两侧内容包校验）。
+        if ($p -match '^data/packs/') {
+            $hasGlobal = $true
+            $hasOtherThanTimeline = $true
+            if (-not $globalSample) { $globalSample = $p }
+            continue
+        }
+
+        # 作者规划源根（tools/plans/guides/reports/fights.*）→ acr (timeline-only 候选；纯此目录时) 。
         if ($p -match '^acr/config/timelines/') {
             $hasAcr = $true
             $hasTimeline = $true
-            $hasOtherThanDutyData = $true
             continue
         }
 
@@ -213,24 +246,6 @@ function Resolve-AutoScope([string]$diffBase) {
         if ($p -match '^(acr/|templates/ExternalAcr/|test/AEAssist4\.Simulation/Schedules/)') {
             $hasAcr = $true
             $hasOtherThanTimeline = $true
-            $hasOtherThanDutyData = $true
-            continue
-        }
-
-        # 纯副本数据目录 → host (duty-data-only 候选)。
-        if ($p -match '^data/duties/') {
-            $hasHost = $true
-            $hasDutyData = $true
-            $hasOtherThanTimeline = $true
-            if ($p -match '^data/duties/scripts/([^/]+)/') {
-                [void]$dutyKeySet.Add($Matches[1])
-            } elseif ($p -match '^data/duties/strategies/([^/.]+)\.strategies\.json$') {
-                [void]$dutyKeySet.Add($Matches[1])
-            } elseif ($p -match '^data/duties/waymarks/([^/.]+)\.waymarks\.json$') {
-                [void]$dutyKeySet.Add($Matches[1])
-            } else {
-                $dutyRequiresFull = $true
-            }
             continue
         }
 
@@ -238,7 +253,6 @@ function Resolve-AutoScope([string]$diffBase) {
         if ($p -match '^(src/AEAssist4/|src/AEAssist4\.(ImGuiEx|CombatReplay\.Core|Scripting|Mechanics|DutyFlow)/|test/AEAssist4\.(CombatRoutine|NativeLayout|Mechanics|DutyFlow|DutyDataGen)\.Tests/|test/AEAssist4\.Simulator/|tools/AEAssist4\.)') {
             $hasHost = $true
             $hasOtherThanTimeline = $true
-            $hasOtherThanDutyData = $true
             continue
         }
 
@@ -246,7 +260,6 @@ function Resolve-AutoScope([string]$diffBase) {
         if ($p -match '^test/AEAssist4\.(Simulation|Simulator\.Mocks|HostTestKit)/') {
             $hasGlobal = $true
             $hasOtherThanTimeline = $true
-            $hasOtherThanDutyData = $true
             if (-not $globalSample) { $globalSample = $p }
             continue
         }
@@ -255,7 +268,6 @@ function Resolve-AutoScope([string]$diffBase) {
         }
         $hasGlobal = $true
         $hasOtherThanTimeline = $true
-        $hasOtherThanDutyData = $true
         if (-not $globalSample) { $globalSample = $p }
     }
 
@@ -265,7 +277,6 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = ($runPs -or $true)
             RunUiCopy = ($runUi -or $true)
             Narrow = ''
-            DutyKeys = @()
             Reason = "global trigger '$globalSample' ($($fileSet.Count) file(s) vs '$diffTarget')"
         }
     }
@@ -275,20 +286,7 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = $runPs
             RunUiCopy = $runUi
             Narrow = ''
-            DutyKeys = @()
             Reason = "both host and acr files changed ($($fileSet.Count) file(s) vs '$diffTarget')"
-        }
-    }
-    if ($hasDutyData -and -not $hasOtherThanDutyData) {
-        $sortedKeys = if ($dutyRequiresFull) { @() } else { @($dutyKeySet | Sort-Object) }
-        $keyDesc = if ($sortedKeys.Count -gt 0) { "keys=$($sortedKeys -join ',')" } else { 'all duties' }
-        return [pscustomobject]@{
-            Subset = 'host'
-            RunPsCheck = $runPs
-            RunUiCopy = $runUi
-            Narrow = 'duty-data-only'
-            DutyKeys = $sortedKeys
-            Reason = "duty-data-only changes ($keyDesc; $($fileSet.Count) file(s) vs '$diffTarget')"
         }
     }
     if ($hasHost) {
@@ -297,7 +295,6 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = $runPs
             RunUiCopy = $runUi
             Narrow = ''
-            DutyKeys = @()
             Reason = "host-only changes ($($fileSet.Count) file(s) vs '$diffTarget')"
         }
     }
@@ -307,7 +304,6 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = $runPs
             RunUiCopy = $runUi
             Narrow = 'timeline-only'
-            DutyKeys = @()
             Reason = "timeline-only changes ($($fileSet.Count) file(s) vs '$diffTarget')"
         }
     }
@@ -317,7 +313,6 @@ function Resolve-AutoScope([string]$diffBase) {
             RunPsCheck = $runPs
             RunUiCopy = $runUi
             Narrow = ''
-            DutyKeys = @()
             Reason = "acr/timeline-only changes ($($fileSet.Count) file(s) vs '$diffTarget')"
         }
     }
@@ -326,7 +321,6 @@ function Resolve-AutoScope([string]$diffBase) {
         RunPsCheck = $runPs
         RunUiCopy = $runUi
         Narrow = ''
-        DutyKeys = @()
         Reason = "docs/static-only changes ($($fileSet.Count) file(s) vs '$diffTarget')"
     }
 }
@@ -335,7 +329,6 @@ $resolvedSubset = $effectiveSubset
 $runPsCheck = $true
 $runUiCopy = $true
 $narrowMode = ''
-$dutyKeys = @()
 $autoReason = 'explicit'
 
 if ($effectiveSubset -eq 'auto') {
@@ -346,9 +339,16 @@ if ($effectiveSubset -eq 'auto') {
     $autoReason = $autoScope.Reason
     if ($Tier -ne 'full') {
         $narrowMode = $autoScope.Narrow
-        $dutyKeys = $autoScope.DutyKeys
     }
 }
+
+# 内容包索引/预报/旧轴：两侧独立校验（宿主 DutyDataGen validate-pack + ACR Timeline validate --pack）。
+# 仅当官方索引存在且本轮涉及 acr/all 或窄跑（content-pack-only/timeline-only）时执行。
+$contentPackPath = 'data/packs/_official'
+$hasOfficialPackIndex = Test-Path -LiteralPath (Join-Path $repoRoot "$contentPackPath/pack.json")
+$runPackValidate = $hasOfficialPackIndex -and (
+    $narrowMode -in @('content-pack-only', 'timeline-only') -or
+    $resolvedSubset -in @('acr', 'all'))
 
 $narrowLabel = if ($narrowMode) { " Narrow=$narrowMode" } else { '' }
 $planMsg = "Gate plan: Tier=$Tier Subset=$resolvedSubset BuildMode=$buildMode$narrowLabel Reason=$autoReason"
@@ -436,39 +436,39 @@ function WaitGateProcesses([object[]]$handles) {
     }
 }
 
-# ── 纯 data/duties/** 窄跑：仅跑带缓存的 DutyDataGen validate，跳过宿主全量测试与布局门禁 ──
-if ($narrowMode -eq 'duty-data-only') {
+# ── 纯 data/packs/** 窄跑：两侧工具分别校验索引（validate-pack）与分层/预报/旧轴（validate --pack），跳过全量测试与布局门禁 ──
+if ($narrowMode -eq 'content-pack-only') {
     $dutyGenDll = Join-Path $repoRoot 'Output\Tools\DutyDataGen\AEAssist4.DutyDataGen.dll'
-    if (-not (Test-Path -LiteralPath $dutyGenDll -PathType Leaf)) {
+    $validatorDll = Join-Path $repoRoot 'Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll'
+    $missingTools = @()
+    if (-not (Test-Path -LiteralPath $dutyGenDll -PathType Leaf)) { $missingTools += 'tools/AEAssist4.DutyDataGen/AEAssist4.DutyDataGen.csproj' }
+    if (-not (Test-Path -LiteralPath $validatorDll -PathType Leaf)) { $missingTools += 'acr/tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj' }
+    if ($missingTools.Count -gt 0) {
         if ($buildMode -eq 'no-build') {
-            Write-Host 'ERROR: Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll missing under -NoBuild.' -ForegroundColor Red
+            Write-Host 'ERROR: content-pack validator binaries missing under -NoBuild.' -ForegroundColor Red
             exit 1
         }
-        $dutyBuildArgs = @('build', 'tools/AEAssist4.DutyDataGen/AEAssist4.DutyDataGen.csproj', '-c', 'Release', '-p:Platform=x64')
-        if ($buildMode -eq 'rebuild') { $dutyBuildArgs += '-t:Rebuild' }
-        Step 'Build DutyDataGen' { dotnet @dutyBuildArgs }
+        foreach ($toolProj in $missingTools) {
+            $toolArgs = @('build', $toolProj, '-c', 'Release', '-p:Platform=x64')
+            if ($buildMode -eq 'rebuild') { $toolArgs += '-t:Rebuild' }
+            Step "Build $(Split-Path -Leaf (Split-Path -Parent $toolProj))" { dotnet @toolArgs }
+        }
         if ($script:failed) {
             Write-Host ''
-            Write-Host 'Build failed; skipping duty validation.' -ForegroundColor Red
+            Write-Host 'Build failed; skipping content-pack validation.' -ForegroundColor Red
             $results | Format-Table -AutoSize | Out-String | Write-Host
             exit 1
         }
     } else {
-        Write-Host ("{0,-32} skipped (duty-data-only, binary present)" -f 'Build DutyDataGen')
-        Append-Log '=== END Build DutyDataGen exit=0 seconds=0 (skipped, duty-data-only, binary present) ==='
+        Write-Host ("{0,-32} skipped (content-pack-only, binaries present)" -f 'Build content-pack tools')
+        Append-Log '=== END Build content-pack tools exit=0 seconds=0 (skipped, content-pack-only, binaries present) ==='
     }
 
-    Step 'Duty data validate' {
-        $valArgs = @($dutyGenDll, 'validate', '--data', 'data/duties')
-        if ($dutyKeys.Count -gt 0) {
-            $valArgs += @('--duty', ($dutyKeys -join ','))
-        }
-        $valArgs += '--strict-warnings'
-        dotnet @valArgs
-    }
+    Step 'ContentPack validate-pack' { dotnet $dutyGenDll validate-pack --pack data/packs/_official }
+    Step 'Timeline pack validate' { dotnet $validatorDll validate --level=all --pack data/packs/_official }
 
-    Write-Host ("{0,-32} skipped (Narrow=duty-data-only)" -f 'Host/ACR test suites')
-    Append-Log '=== END Host/ACR test suites exit=0 seconds=0 (skipped, Narrow=duty-data-only) ==='
+    Write-Host ("{0,-32} skipped (Narrow=content-pack-only)" -f 'Host/ACR test suites')
+    Append-Log '=== END Host/ACR test suites exit=0 seconds=0 (skipped, Narrow=content-pack-only) ==='
     Write-Host ''
     $results | Format-Table -AutoSize | Out-String | Write-Host
     Append-Log ($results | Format-Table -AutoSize | Out-String)
@@ -517,6 +517,41 @@ if ($script:failed) {
     Write-Host 'Build failed; skipping every downstream step (same fail-fast as CI).' -ForegroundColor Red
     $results | Format-Table -AutoSize | Out-String | Write-Host
     exit 1
+}
+
+# 第 2.2 条：内容包索引与分层校验（宿主 validate-pack + ACR validate --pack，两侧独立）。
+if ($runPackValidate) {
+    $packDutyDll = Join-Path $repoRoot 'Output\Tools\DutyDataGen\AEAssist4.DutyDataGen.dll'
+    $packValidatorDll = Join-Path $repoRoot 'Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll'
+    $packToolsToBuild = @()
+    if (-not (Test-Path -LiteralPath $packDutyDll -PathType Leaf)) { $packToolsToBuild += 'tools/AEAssist4.DutyDataGen/AEAssist4.DutyDataGen.csproj' }
+    if (-not (Test-Path -LiteralPath $packValidatorDll -PathType Leaf)) { $packToolsToBuild += 'acr/tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj' }
+    if ($packToolsToBuild.Count -gt 0) {
+        if ($buildMode -eq 'no-build') {
+            Write-Host 'ERROR: content-pack validator binaries missing under -NoBuild.' -ForegroundColor Red
+            exit 1
+        }
+        Step 'Build content-pack tools' {
+            foreach ($toolProj in $packToolsToBuild) {
+                dotnet build $toolProj -c Release -p:Platform=x64
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+        }
+        if ($script:failed) {
+            Write-Host ''
+            Write-Host 'content-pack tools build failed; skipping content-pack validation.' -ForegroundColor Red
+            $results | Format-Table -AutoSize | Out-String | Write-Host
+            exit 1
+        }
+    }
+    Step 'ContentPack validate-pack' { dotnet $packDutyDll validate-pack --pack data/packs/_official }
+    Step 'Timeline pack validate' { dotnet $packValidatorDll validate --level=all --pack data/packs/_official }
+    if ($script:failed) {
+        Write-Host ''
+        Write-Host 'Content-pack validation failed; skipping downstream steps.' -ForegroundColor Red
+        $results | Format-Table -AutoSize | Out-String | Write-Host
+        exit 1
+    }
 }
 
 # 第 2.5 条：批量导出 timeline-api.{json,md}（取代 23 个工程各自的 Build 后触发；4 个 AcrTests 断言其存在）。
@@ -605,6 +640,10 @@ if ($Tier -ne 'perf') {
             'acr/config/timelines/tools/apply-sync-overrides.py', '--check')
         $group += StartGateProcess 'Timeline sync override tests' 'python' @(
             'acr/config/timelines/tools/test_apply_sync_overrides.py')
+        $group += StartGateProcess 'Timeline pos-plan audit' 'python' @(
+            'acr/config/timelines/tools/audit_pos_matrix.py', '--slug', 'm10s')
+        $group += StartGateProcess 'Timeline audit-legacy tests' 'python' @(
+            'acr/config/timelines/tools/test_audit_legacy.py')
 
         # 分片跑：run-tests.ps1 用 xunit v3 进程内 runner 按类/方法切多进程。
         # 单进程 `-automated` 串行是旧路径，只在排查分片问题时用 -Shards 1。

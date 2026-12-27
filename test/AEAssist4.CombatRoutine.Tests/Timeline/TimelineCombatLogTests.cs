@@ -634,7 +634,7 @@ public sealed class TimelineCombatLogTests : IDisposable
     [Trait("suite", "slow")]
     public async Task CoordinatorEmitsLoadAsyncCompileStaleDiscardFailureHoldEdgesAndActionDispatchDrop()
     {
-        var timelinesRoot = Path.Combine(_tempDir, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(_tempDir);
         var encDir = Path.Combine(timelinesRoot, "encounters", "default");
         var encScriptsDir = Path.Combine(encDir, "scripts");
         var jobDir = Path.Combine(timelinesRoot, "jobs", TestTerritoryId.ToString(), "bard");
@@ -683,6 +683,8 @@ public sealed class TimelineCombatLogTests : IDisposable
             """;
         var encPath = Path.Combine(encDir, "m2s.encounter.json");
         File.WriteAllText(encPath, encJson);
+        var encPathBeta = Path.Combine(encDir, "m2s-beta.encounter.json");
+        File.WriteAllText(encPathBeta, encJson.Replace("\"id\": \"m2s\"", "\"id\": \"m2s-beta\""));
         string encHash;
         using (var doc = JsonDocument.Parse(encJson))
             encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encPath));
@@ -726,11 +728,12 @@ public sealed class TimelineCombatLogTests : IDisposable
               "schemaVersion": 4,
               "kind": "job",
               "acrId": "bard",
-              "encounterId": "m2s",
+              "encounterId": "m2s-beta",
               "encounterHash": "{{encHash}}",
               "scripts": [ "scripts/Broken.cs" ]
             }
             """);
+        TimelinePackTestFixture.EnsureIndex(_tempDir);
 
         var clock = new FakeClock(1_000);
         using var session = new CombatLogSession(_tempDir, "1.0.0", clock);
@@ -750,7 +753,6 @@ public sealed class TimelineCombatLogTests : IDisposable
             pluginInterface,
             timelineSnapshot,
             dispatcher);
-        coordinator.SetTimelinesDirectory(timelinesRoot);
 
         var identity = new RotationIdentity(new("pkg"), new("bard"));
         var rotation = new TestRotation([
@@ -785,9 +787,9 @@ public sealed class TimelineCombatLogTests : IDisposable
         var interpreter = new TimelineInterpreter();
 
         // 1. Select alpha.job -> starts async compile, then cancel immediately by switching to beta.job -> stale_discard + failed compile!
-        coordinator.SelectTimeline("alpha.job");
+        coordinator.SelectTimeline("alpha");
         TickCoordinator(coordinator, interpreter, loaded, bindingDispatcher, session, clock, combatElapsedMs: 0);
-        coordinator.SelectTimeline("beta.job");
+        coordinator.SelectTimeline("beta");
         TickCoordinator(coordinator, interpreter, loaded, bindingDispatcher, session, clock, combatElapsedMs: 50);
 
         for (var i = 0; i < 200 && coordinator.GetStatus().LoadOutcome == EncounterTimelineLoadOutcome.Loaded; i++)
@@ -798,7 +800,7 @@ public sealed class TimelineCombatLogTests : IDisposable
         dispatcher.OnFrameworkUpdate();
 
         // 2. Select alpha.job cleanly and wait for async compile completion
-        coordinator.SelectTimeline("alpha.job");
+        coordinator.SelectTimeline("alpha");
         TickCoordinator(coordinator, interpreter, loaded, bindingDispatcher, session, clock, combatElapsedMs: 100);
         for (var i = 0; i < 400; i++)
         {
@@ -825,7 +827,7 @@ public sealed class TimelineCombatLogTests : IDisposable
         var records = ReadJsonl(logPath);
         Assert.Contains(records, r => r.Ev == "enc.load" && r.Data.GetProperty("outcome").GetString() == "Loaded");
         Assert.Contains(records, r => r.Ev == "job.load"
-            && r.Data.GetProperty("name").GetString() == "alpha.job"
+            && r.Data.GetProperty("name").GetString() == "alpha"
             && r.Data.GetProperty("outcome").GetString() == "Loaded"
             && r.Data.GetProperty("candidateCount").GetInt64() == 2
             && r.Data.GetProperty("phaseCount").GetInt64() == 2
@@ -854,7 +856,7 @@ public sealed class TimelineCombatLogTests : IDisposable
 
         var end = Assert.Single(records, r => r.Ev == "combat.end");
         Assert.Equal("m2s", end.Data.GetProperty("encounterTimeline").GetString());
-        Assert.Equal("alpha.job", end.Data.GetProperty("jobTimeline").GetString());
+        Assert.Equal("alpha", end.Data.GetProperty("jobTimeline").GetString());
     }
 
     [Fact]

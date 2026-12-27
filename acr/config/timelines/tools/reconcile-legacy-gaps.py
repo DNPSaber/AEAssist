@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 ANALYSIS = ROOT / "artifacts/timeline-gen/analysis"
-BASE = ROOT / "acr/config/timelines/_baseline/encounters"
+BASE = ROOT / "data/packs/_official/timeline/encounters"
 OUT = ROOT / "artifacts/strategy/legacy-gap-evidence.json"
 
 GAPS = {

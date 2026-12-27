@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AEAssist4.DutyFlow.Tests;
 
-// Schema parsing and strict validation tests for DutyFlowDocument and bundled duty routes.
+// Schema parsing and strict validation tests for DutyFlowDocument and real data/packs/_official/duties/flows/1040.flow.json.
 public sealed class DutyFlowValidationAndSchemaTests
 {
     private static string FindFlowPath(string fileName)
@@ -12,12 +12,12 @@ public sealed class DutyFlowValidationAndSchemaTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows", fileName);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows", fileName);
             if (File.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new FileNotFoundException($"Unable to locate data/duties/flows/{fileName}.");
+        throw new FileNotFoundException($"Unable to locate data/packs/_official/duties/flows/{fileName}.");
     }
 
     private static DutyFlowDocument CreateMinimalValidDocument() => new()

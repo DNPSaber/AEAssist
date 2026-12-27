@@ -43,10 +43,11 @@ public sealed class StudioToolsServiceTests
         Assert.True(File.Exists(pointerPath));
         var pointer = JsonSerializer.Deserialize<StudioRuntimePathsPointer>(File.ReadAllText(pointerPath));
         Assert.NotNull(pointer);
+        Assert.Equal(2, pointer!.SchemaVersion);
         Assert.Equal(installDir, pointer!.InstallDir);
-        Assert.Equal(Path.Combine(installDir, "Timelines"), pointer.BundledTimelinesDir);
+        Assert.Equal(Path.Combine(installDir, "Packs"), pointer.BundledPacksDir);
+        Assert.Equal(Path.Combine(dataDir, "Packs"), pointer.PacksDir);
         Assert.Equal(Path.Combine(installDir, "ACR"), pointer.BundledAcrDir);
-        Assert.Equal(Path.Combine(dataDir, "Timelines"), pointer.TimelinesDir);
         Assert.Equal(Path.Combine(dataDir, "ACR"), pointer.AcrDir);
 
         // 插件版本升级后应检测到可更新状态。

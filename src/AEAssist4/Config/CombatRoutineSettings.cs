@@ -132,12 +132,6 @@ public sealed class CombatRoutineSettings
     // 用户为各职业配置的默认队内位置偏好（MT..D4）；缺失或 None 时回退到内置默认偏好。
     public Dictionary<JobId, PartyPosition> JobPartyPositions { get; set; } = new();
 
-    // 用户配置的外部 ACR 仓库地址列表（GitHub / Gitee / acr-repo.json 直链）。
-    public List<ExternalAcrSourceEntry> ExternalAcrSources { get; set; } = [];
-
-    // 用户配置的外部时间轴仓库地址列表（GitHub / Gitee / timeline-repo.json 直链）。
-    public List<TimelineRepositorySourceEntry> TimelineRepositorySources { get; set; } = [];
-
     // 是否启用时间轴脚本发出的受控原生界面提示（Toast/Warning）。
     public bool TimelineNotificationsEnabled { get; set; } = true;
 

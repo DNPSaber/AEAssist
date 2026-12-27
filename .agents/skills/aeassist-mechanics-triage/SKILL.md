@@ -13,13 +13,13 @@ description: 排查和修复 AEAssist4 机制避险、副本脚本、求解器�
 - 坐标复现测试与串行验证手册：[references/verification-playbook.md](references/verification-playbook.md)
 - 战斗日志命令与字段定义：[aeassist-combat-log](../aeassist-combat-log/SKILL.md)
 - 在线插件内存与 Debug RPC：[aeassist-diagnose](../aeassist-diagnose/SKILL.md)
-- 架构与分层约定：[docs/mechanics-and-dutyflow.md](../../../docs/mechanics-and-dutyflow.md)、[src/AEAssist4.Mechanics/AGENTS.md](../../../src/AEAssist4.Mechanics/AGENTS.md)、[data/duties/AGENTS.md](../../../data/duties/AGENTS.md)
+- 架构与分层约定：[docs/mechanics-and-dutyflow.md](../../../docs/mechanics-and-dutyflow.md)、[src/AEAssist4.Mechanics/AGENTS.md](../../../src/AEAssist4.Mechanics/AGENTS.md)、[data/packs/AGENTS.md](../../../data/packs/AGENTS.md)
 
 ## 第 0 步：加载规则链与日志体检
 
 ```powershell
 # 1. 先取相关子目录规则链（根 AGENTS.md 不会自动覆盖子目录）
-powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/rules.ps1 src/AEAssist4.Mechanics src/AEAssist4/Modules/Mechanics data/duties
+powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/rules.ps1 src/AEAssist4.Mechanics src/AEAssist4/Modules/Mechanics data/packs
 
 # 2. 列出战斗并逐场体检（--fight 1 为最新一场；同副本不同阶段/小怪场次都扫一遍，避免漏掉非致死抖动与误报）
 $logDir = "Output/Release/Log/AEAssist4/combats"  # 或 "$env:APPDATA\XIVLauncherCN\pluginConfigs\AEAssist4\Log\combats"
@@ -48,7 +48,7 @@ node tools/combat-log-analyzer.mjs query $logDir --fight 1 --from <起始时间>
 
 | 责任层 | 核心代码位置 | 关键日志信号 | 定责核心问题 |
 |---|---|---|---|
-| **1. 脚本与感知层** | `data/duties/scripts/`、`AutoHazardSensor`、`EncounterPerceptionPipeline` | `enc.event`、`trust.context`、`trust.arena_mismatch`、`hazards` 计数 | 副本是否已加载脚本（`scriptState=None`）？场地边界/空洞、危险几何/原点/时机是否真实？是否漏 `RegisterOwnedIds` 或 `actionId:`？ |
+| **1. 脚本与感知层** | `data/packs/_official/duties/scripts/`、`AutoHazardSensor`、`EncounterPerceptionPipeline` | `enc.event`、`trust.context`、`trust.arena_mismatch`、`hazards` 计数 | 副本是否已加载脚本（`scriptState=None`）？场地边界/空洞、危险几何/原点/时机是否真实？是否漏 `RegisterOwnedIds` 或 `actionId:`？ |
 | **2. 目标与能力构造层** | `CombatObjectiveBuilder` | 候选位移、安全队友、硬约束/价值场状态 | 是否正确构建了可用 `MobilityOptions`、安全队友、硬约束与战斗价值场？ |
 | **3. 纯库几何与多波求解层** | `HybridAvoidanceSolver`、`CoarseSippPlanner`、`AnalyticRefiner`、`MultiWaveLookahead`、`MobilityEdgePlanner` | `trust.move.plan`（`kind`/`x`/`z`/`dist`/`urgency`） | 多波联合视界、未来梯度、等待运动学可达性、晚到/危险内等待拒绝与离散位移候选是否正确？ |
 | **4. 轨迹封装与实时护栏层** | `TacticalPipelineKernel`、`SyncRealtimeGuard`、`MechanicsSolveDispatcher` | `trust.guard.fallback`、`takeover` 切换、计划过早消失 | 轨迹段生命周期是否足以支撑后续执行？护栏是否误熔断了仍在有效期的救援/逃生计划？ |
@@ -60,10 +60,10 @@ node tools/combat-log-analyzer.mjs query $logDir --fight 1 --from <起始时间>
 ## 第 3 步：跨副本修复红线
 
 1. **修共性不打补丁**：引擎/求解器/护栏/接线层的根因一律做通用修复，禁止按 `TerritoryId` 或具体 `ActionId` 写特判。
-2. **顺手补齐脚本元数据**：确认是脚本漏填 `actionId:` 或漏 `RegisterOwnedIds` 时，一并补齐并跑 `AEAssist4.DutyDataGen validate`。
+2. **顺手补齐脚本元数据**：确认是脚本漏填 `actionId:` 或漏 `RegisterOwnedIds` 时，一并补齐并跑 `AEAssist4.DutyDataGen validate --data data/packs/_official/duties`。
 3. **守住工程边界**：
    - `AEAssist4.Mechanics`：纯库（零 Dalamud / Roslyn / Core）、热路径零堆分配（仅 `stackalloc`）、`AEAS0001` 禁中文字符串字面量（注释用中文）。
-   - `data/duties/scripts/`：纯 ASCII、0 `TODO`。
+   - `data/packs/_official/duties/scripts/`：纯 ASCII、0 `TODO`。
    - 改动求解器核心规则后，必回归既有契约测试（如多波、视界、等待与护栏回归类）。
 
 ## 第 4 步：验证与持续沉淀约定

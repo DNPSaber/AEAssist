@@ -1,0 +1,67 @@
+// B04 旧 v2 二进制夹具源码：只用 2026-12-27 之前冻结的旧 v2 Contracts 公开面（显式 ContractVersion = 2）。
+// 由 build-legacy-fixtures.ps1 以旧 Contracts DLL 为引用预编译一次后嵌入测试资源，测试运行期不得重编。
+using System;
+using System.Collections.Generic;
+using AEAssist4.CombatRoutine.Contracts;
+
+[assembly: CombatRoutinePackage("test.legacy.v2", ContractVersion = 2)]
+
+namespace LegacyV2Package;
+
+public sealed class Entry : IRoutinePackage
+{
+    public PackageId PackageId => new PackageId("test.legacy.v2");
+
+    public IReadOnlyList<RotationInfo> GetRotations() => new RotationInfo[]
+    {
+        new RotationInfo(new RotationId("main"), "Legacy V2", "B04 Fixture", new[] { JobId.Bard }, 1, 100),
+    };
+
+    public Rotation CreateRotation(RotationId rotationId)
+    {
+        if (rotationId.Value != "main")
+            throw new ArgumentOutOfRangeException(nameof(rotationId));
+        return Rotation.Create()
+            .Resolver(ResolverLane.Gcd, "legacy-gcd", LegacyGcd)
+            .Command("legacy.cmd", LegacyCommand)
+            .OnEnter(LegacyEnter)
+            .OnExit(LegacyExit)
+            .OnUpdate(LegacyUpdate);
+    }
+
+    private static ResolverResult LegacyGcd(ICombatFrame frame, IResolverContext context)
+    {
+        Probe.Trace("v2.gcd");
+        Probe.Trace("v2.gcd.job=" + (frame.Player.JobId.HasValue ? frame.Player.JobId.Value.ToString() : "null"));
+        var hints = frame.WorldHints;
+        Probe.Trace("v2.gcd.hints=" + (hints.IsAvailable ? "1" : "0")
+            + "|" + (hints.MaxCastTimeMs.HasValue ? hints.MaxCastTimeMs.Value.ToString() : "null")
+            + "|" + (hints.NextDowntimeInMs.HasValue ? hints.NextDowntimeInMs.Value.ToString() : "null")
+            + "|" + hints.ImminentSpecialMode
+            + "|" + (hints.IsPositionSafe.HasValue ? (hints.IsPositionSafe.Value ? "1" : "0") : "null")
+            + "|" + (hints.IsDashSafe.HasValue ? (hints.IsDashSafe.Value ? "1" : "0") : "null"));
+        Probe.Trace("v2.gcd.hold=" + (frame.HoldCasts ? "1" : "0"));
+        return ResolverResult.Execute(new ActionIntent(
+            new ActionCatalogKey("legacy-gcd"),
+            ActionKind.Gcd,
+            ActionLane.Gcd,
+            ActionTarget.Self,
+            Source: "legacy-v2"));
+    }
+
+    private static NamedCommandResult LegacyCommand(ICombatFrame frame, INamedCommandContext context)
+    {
+        Probe.Trace("v2.command");
+        return NamedCommandResult.Completed;
+    }
+
+    private static void LegacyEnter(ILifecycleContext context)
+    {
+        Probe.RegisterSelf();
+        Probe.Trace("v2.enter");
+    }
+
+    private static void LegacyExit(ILifecycleContext context) => Probe.Trace("v2.exit");
+
+    private static void LegacyUpdate(ICombatFrame frame, ILifecycleContext context) => Probe.Trace("v2.update");
+}

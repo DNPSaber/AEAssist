@@ -321,9 +321,7 @@ internal static class BlackMageGcdRules
         var raidBuffLeftMs = ctx.RaidBuffLeftMs;
         if (raidBuffLeftMs > 0 && ctx.DotRemainingMs > 0 && !ctx.Gauge.InUmbralIce)
             thunderRefreshMs = Math.Min(thunderRefreshMs, 500L);
-        var effectiveSurviveMs = ctx.NextDowntimeInMs >= 0
-            ? Math.Min(ctx.TargetAliveMs, ctx.NextDowntimeInMs)
-            : ctx.TargetAliveMs;
+        var effectiveSurviveMs = Math.Min(ctx.TargetAliveMs, ctx.NextDowntimeInMs);
         var deferForBuffFlareStar = ctx.DotRemainingMs > 0
             && ctx.Gauge.InAstralFire
             && ctx.Level >= FlareStarLevel

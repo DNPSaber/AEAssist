@@ -804,4 +804,300 @@ public sealed partial class TimelineInterpreter
         TimelineWatchKind.PhaseFrame => $"frame->{sensor.ActionKind}",
         _ => sensor.ActionKind.ToString(),
     };
+
+    // ── 可选静态阶段策略（earlyPolicies）的装载期静态校验 ──
+    // 非法声明只停用该策略并记录原因，不拒绝整份时间轴，旧监听与旧调度保持原样。
+
+    private const int MaxEarlyPolicyCount = 64;
+    private const int MaxEarlyPolicyConditions = 16;
+    private const int MaxEarlyPolicyEffects = 8;
+
+    private static void ValidateEarlyPolicies(
+        TimelineSchedule? schedule,
+        out TimelineEarlyPolicyDeclaration[] enabled,
+        out TimelineEarlyPolicyDiagnostic[] diagnostics)
+    {
+        var declarations = schedule?.EarlyPolicies;
+        if (declarations is null || declarations.Count == 0)
+        {
+            enabled = [];
+            diagnostics = [];
+            return;
+        }
+
+        var graph = schedule?.PhaseGraph;
+        HashSet<string>? knownPhases = null;
+        if (graph is not null)
+        {
+            knownPhases = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < graph.Phases.Count; i++)
+                knownPhases.Add(graph.Phases[i].Id);
+        }
+
+        var enabledList = new List<TimelineEarlyPolicyDeclaration>(declarations.Count);
+        var diagnosticList = new List<TimelineEarlyPolicyDiagnostic>(declarations.Count);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            var declaration = declarations[i];
+            var label = string.IsNullOrWhiteSpace(declaration.Id)
+                ? string.Create(CultureInfo.InvariantCulture, $"#{i}")
+                : declaration.Id;
+
+            if (i >= MaxEarlyPolicyCount)
+            {
+                diagnosticList.Add(new TimelineEarlyPolicyDiagnostic(
+                    label,
+                    TimelineEarlyPolicyRejectionReason.TooManyPolicies,
+                    string.Create(CultureInfo.InvariantCulture, $"Too many early policies (max {MaxEarlyPolicyCount}); this declaration is disabled.")));
+                continue;
+            }
+
+            var failure = ValidateEarlyPolicy(declaration, graph, knownPhases, seenIds);
+            if (failure is { } diagnostic)
+            {
+                diagnosticList.Add(diagnostic);
+                continue;
+            }
+
+            seenIds.Add(declaration.Id);
+            enabledList.Add(declaration);
+            diagnosticList.Add(new TimelineEarlyPolicyDiagnostic(declaration.Id, TimelineEarlyPolicyRejectionReason.None, "Enabled."));
+        }
+
+        enabled = enabledList.ToArray();
+        diagnostics = diagnosticList.ToArray();
+    }
+
+    private static TimelineEarlyPolicyDiagnostic? ValidateEarlyPolicy(
+        TimelineEarlyPolicyDeclaration declaration,
+        TimelinePhaseGraph? graph,
+        HashSet<string>? knownPhases,
+        HashSet<string> seenIds)
+    {
+        var id = declaration.Id;
+        if (!string.IsNullOrEmpty(declaration.ParseError))
+            return Reject(id, TimelineEarlyPolicyRejectionReason.ParseError, declaration.ParseError!, null);
+        if (string.IsNullOrWhiteSpace(id))
+            return Reject(id, TimelineEarlyPolicyRejectionReason.MissingId, "Early policy requires a non-empty id.", null);
+        if (seenIds.Contains(id))
+            return Reject(id, TimelineEarlyPolicyRejectionReason.DuplicateId, $"Duplicate early policy id '{id}'.", null);
+        if (string.IsNullOrWhiteSpace(declaration.PhaseId))
+            return Reject(id, TimelineEarlyPolicyRejectionReason.MissingPhase, $"Early policy '{id}' requires a phaseId.", null);
+        if (graph is null || knownPhases is null || !knownPhases.Contains(declaration.PhaseId))
+            return Reject(id, TimelineEarlyPolicyRejectionReason.PhaseNotDeclared, $"Early policy '{id}' references phase '{declaration.PhaseId}' which is not declared by the phase graph.", declaration.PhaseId);
+
+        if (declaration.Conditions.Count > MaxEarlyPolicyConditions)
+        {
+            return Reject(id, TimelineEarlyPolicyRejectionReason.TooManyConditions,
+                $"Early policy '{id}' declares {declaration.Conditions.Count} conditions (max {MaxEarlyPolicyConditions}).", null);
+        }
+
+        if (declaration.Effects.Count > MaxEarlyPolicyEffects)
+        {
+            return Reject(id, TimelineEarlyPolicyRejectionReason.TooManyEffects,
+                $"Early policy '{id}' declares {declaration.Effects.Count} effects (max {MaxEarlyPolicyEffects}).", null);
+        }
+
+        var hasPerceivedObjectCondition = false;
+        for (var i = 0; i < declaration.Conditions.Count; i++)
+        {
+            var condition = declaration.Conditions[i];
+            if (!string.IsNullOrEmpty(condition.ParseError))
+                return Reject(id, TimelineEarlyPolicyRejectionReason.InvalidCondition, $"Early policy '{id}' condition #{i}: {condition.ParseError}", condition.Reference);
+            if (condition.PhaseId is { Length: > 0 } conditionPhase
+                && !string.Equals(conditionPhase, declaration.PhaseId, StringComparison.Ordinal))
+            {
+                return Reject(id, TimelineEarlyPolicyRejectionReason.InvalidCondition,
+                    $"Early policy '{id}' condition #{i} references phase '{conditionPhase}' which differs from the declared phase '{declaration.PhaseId}'.", conditionPhase);
+            }
+
+            if (!ValidateEarlyPolicyCondition(condition, out var reason, out var message))
+                return Reject(id, reason, $"Early policy '{id}' condition #{i}: {message}", condition.Reference);
+
+            if (condition.Kind == TimelineEarlyPolicyInputKind.PerceivedObject)
+                hasPerceivedObjectCondition = true;
+        }
+
+        if (declaration.Effects.Count == 0)
+            return Reject(id, TimelineEarlyPolicyRejectionReason.EmptyPolicy, $"Early policy '{id}' declares no effects.", null);
+
+        var seenEffectKinds = new HashSet<TimelineEarlyPolicyEffectKind>();
+        for (var i = 0; i < declaration.Effects.Count; i++)
+        {
+            var effect = declaration.Effects[i];
+            if (!string.IsNullOrEmpty(effect.ParseError))
+                return Reject(id, TimelineEarlyPolicyRejectionReason.InvalidEffect, $"Early policy '{id}' effect #{i}: {effect.ParseError}", effect.Reference);
+            if (!ValidateEarlyPolicyEffect(effect, hasPerceivedObjectCondition, out var reason, out var message))
+                return Reject(id, reason, $"Early policy '{id}' effect #{i}: {message}", effect.Reference);
+            if (!seenEffectKinds.Add(effect.Kind))
+            {
+                return Reject(id, TimelineEarlyPolicyRejectionReason.InvalidEffect,
+                    $"Early policy '{id}' declares more than one '{effect.Kind}' effect; keep one declaration per output kind.", effect.Reference);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ValidateEarlyPolicyCondition(
+        TimelineEarlyPolicyCondition condition,
+        out TimelineEarlyPolicyRejectionReason reason,
+        out string message)
+    {
+        reason = TimelineEarlyPolicyRejectionReason.None;
+        message = string.Empty;
+        switch (condition.Kind)
+        {
+            case TimelineEarlyPolicyInputKind.Phase:
+                return true;
+
+            case TimelineEarlyPolicyInputKind.PhaseTimeWindow:
+                if (condition.OffsetMs < 0 || condition.WindowMs <= 0)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidCondition;
+                    message = $"phaseTimeWindow requires offsetMs >= 0 and windowMs > 0 (offsetMs={condition.OffsetMs}, windowMs={condition.WindowMs}).";
+                    return false;
+                }
+                return true;
+
+            case TimelineEarlyPolicyInputKind.PartySlot:
+                if (condition.Slots == PartyPositionMask.None)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidCondition;
+                    message = "partySlot condition requires at least one party position.";
+                    return false;
+                }
+                return true;
+
+            case TimelineEarlyPolicyInputKind.PerceivedObject:
+                return true;
+
+            case TimelineEarlyPolicyInputKind.SelectedTarget:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references the selected target, which is only known after target selection and cannot be used by an early policy.";
+                return false;
+
+            case TimelineEarlyPolicyInputKind.JobFact:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references job facts, which are not allowed as early-policy input.";
+                return false;
+
+            case TimelineEarlyPolicyInputKind.Command:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references a command; early policies cannot invoke named commands.";
+                return false;
+
+            case TimelineEarlyPolicyInputKind.Hotkey:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references a hotkey; early policies cannot trigger hotkeys.";
+                return false;
+
+            case TimelineEarlyPolicyInputKind.SettingWrite:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references setting writes; early policies are read-only and cannot mutate settings.";
+                return false;
+
+            case TimelineEarlyPolicyInputKind.RuntimeCallback:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenInput;
+                message = "references an arbitrary runtime callback; early policies are static declarations only.";
+                return false;
+
+            default:
+                reason = TimelineEarlyPolicyRejectionReason.UnsupportedInput;
+                message = $"unsupported early-policy input kind '{condition.Reference ?? condition.Kind.ToString()}'.";
+                return false;
+        }
+    }
+
+    private static bool ValidateEarlyPolicyEffect(
+        TimelineEarlyPolicyEffect effect,
+        bool hasPerceivedObjectCondition,
+        out TimelineEarlyPolicyRejectionReason reason,
+        out string message)
+    {
+        reason = TimelineEarlyPolicyRejectionReason.None;
+        message = string.Empty;
+        switch (effect.Kind)
+        {
+            case TimelineEarlyPolicyEffectKind.TargetPreference:
+                if (effect.Preference == TimelineEarlyPolicyTargetPreference.None)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "targetPreference effect requires a non-default preference.";
+                    return false;
+                }
+                return true;
+
+            case TimelineEarlyPolicyEffectKind.SuppressAutoTarget:
+                if (!effect.SuppressAutoTarget)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "suppressAutoTarget effect can only suppress automatic target selection; revoke by removing the condition.";
+                    return false;
+                }
+                return true;
+
+            case TimelineEarlyPolicyEffectKind.PrePosition:
+                if (!float.IsFinite(effect.AnchorX) || !float.IsFinite(effect.AnchorZ)
+                    || !float.IsFinite(effect.ToleranceYalms) || effect.ToleranceYalms <= 0f
+                    || !float.IsFinite(effect.MaxDetourYalms) || effect.MaxDetourYalms < 0f)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "prePosition effect requires finite anchors, toleranceYalms > 0 and maxDetourYalms >= 0.";
+                    return false;
+                }
+                if (effect.TtlMs <= 0)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "prePosition effect requires ttlMs > 0 so it stays revocable.";
+                    return false;
+                }
+                if (!effect.PhaseBound)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "prePosition effect must be phaseBound so a phase change revokes it.";
+                    return false;
+                }
+                if (effect.AnchorAtPerceivedObject && !hasPerceivedObjectCondition)
+                {
+                    reason = TimelineEarlyPolicyRejectionReason.InvalidEffect;
+                    message = "prePosition anchorAtPerceivedObject requires a perceivedObject condition.";
+                    return false;
+                }
+                return true;
+
+            case TimelineEarlyPolicyEffectKind.Command:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenOutput;
+                message = "invokes a command; early policies cannot dispatch commands.";
+                return false;
+
+            case TimelineEarlyPolicyEffectKind.Hotkey:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenOutput;
+                message = "triggers a hotkey; early policies cannot dispatch hotkeys.";
+                return false;
+
+            case TimelineEarlyPolicyEffectKind.SettingWrite:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenOutput;
+                message = "writes settings; early policies cannot mutate settings.";
+                return false;
+
+            case TimelineEarlyPolicyEffectKind.RuntimeCallback:
+                reason = TimelineEarlyPolicyRejectionReason.ForbiddenOutput;
+                message = "runs an arbitrary runtime callback; early policies execute no script callbacks.";
+                return false;
+
+            default:
+                reason = TimelineEarlyPolicyRejectionReason.UnsupportedOutput;
+                message = $"unsupported early-policy output kind '{effect.Reference ?? effect.Kind.ToString()}'.";
+                return false;
+        }
+    }
+
+    private static TimelineEarlyPolicyDiagnostic Reject(
+        string policyId,
+        TimelineEarlyPolicyRejectionReason reason,
+        string message,
+        string? reference)
+        => new(policyId, reason, message, reference);
 }

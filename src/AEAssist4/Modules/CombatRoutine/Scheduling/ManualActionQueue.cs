@@ -15,6 +15,9 @@ internal sealed class ManualActionQueue
     public const string Source = "manual-hotbar";
     private const int Capacity = 4;
     private readonly List<(ManualActionPress Press, ActionIntent Intent)> _pending = new(Capacity);
+
+    /// <summary>是否存在尚未被选中的手操热栏请求（手动锁让权：Outlook 预告不调用/撤销）。</summary>
+    public bool HasPending => _pending.Count > 0;
     private (ulong Session, ulong Player, uint Territory, JobId Job)? _scope;
 
     public void Observe(CombatFrame frame, bool enabled)

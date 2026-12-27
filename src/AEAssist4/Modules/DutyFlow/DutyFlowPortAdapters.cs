@@ -1,3 +1,4 @@
+using AEAssist4.CombatRoutine;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
@@ -298,6 +299,10 @@ internal sealed class HostDutyPrepPort : IDutyPrepPort
             return DutyFlowPortResult.Failed("ConsumableNotOwned");
         if (item.RecastActive)
             return DutyFlowPortResult.Waiting("ConsumableRecast");
+
+        // 与 P5/P10 共享本次 Update 配额：战斗已尝试请求时等待下次复核，不重复发第二发也不假报消耗成功。
+        if (!FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.DutyFlowConsumable))
+            return DutyFlowPortResult.Waiting("ConsumableBusy");
 
         return _action.TryUseAction(itemId, NativeActionKind.Item, ResolvedActionTarget.ForObjectId(playerGameObjectId)).Succeeded
             ? DutyFlowPortResult.Succeeded

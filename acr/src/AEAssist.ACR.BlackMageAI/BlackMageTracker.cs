@@ -82,7 +82,11 @@ internal readonly record struct BlackMageTurretLeaseSnapshot(
     bool PlanUsesSlidecastChain = false,
     byte PlanSlidecastChainK = 0,
     int PlanSlidecastCastMs = 0,
-    bool PlanAllDowntime = false);
+    bool PlanAllDowntime = false,
+    bool ReserveConservative = false,
+    bool ReserveCoverageKnown = false,
+    long ResolvedNextDowntimeInMs = long.MaxValue,
+    bool ResolvedUsingWorldDowntime = false);
 
 /// <summary>单帧 <see cref="MovementPlanIntent"/> 规划结果与 <see cref="CasterMoveCommitment"/> 值快照（零堆分配）。</summary>
 internal readonly record struct BlmMovementPlanEval(
@@ -111,7 +115,11 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long StationaryDurationMs,
     SelfBurstCadenceSnapshot BurstCadence,
     BlackMageTurretLeaseSnapshot TurretLease,
-    long HardcastCancelReflexUntilMs = long.MinValue)
+    long HardcastCancelReflexUntilMs = long.MinValue,
+    long AcceptedCandidateSubmittedAtMs = long.MinValue,
+    int AcceptedCandidateLocalId = 0,
+    uint AcceptedCandidateActualId = 0,
+    bool AcceptedCandidateEffectApplied = false)
 {
     internal const long TransposeEffectGraceMs = 1_200;
     internal const long StarSpiritEntryGraceMs = 4_000;
@@ -170,6 +178,10 @@ internal readonly record struct BlackMageTrackerSnapshot(
     /// <summary>判断星灵移位切火/切冰状态是否仍在服务端回包宽限期内。</summary>
     public bool IsTransposeEffectPending(ICombatFrame frame, byte level, in BlackMageGauge gauge, bool iceMpPending, uint? effectiveIceMp)
     {
+        // 星灵移位进冰（星灵进冰路径）由 StarSpiritEntryActive 表达，不叠加通用切态宽限，避免压制随后的瞬发增益织入。
+        if (IsStarSpiritEntryActive(frame))
+            return false;
+
         if (gauge.InUmbralIce)
         {
             if (TransposeDirection == BlackMageElementTransition.ToAstralFire
@@ -255,6 +267,15 @@ internal sealed class BlackMageTracker
     private long _transposePendingUntilMs = long.MinValue;
     private BlackMageElementTransition _transposeDirection;
     private long _starSpiritEntryUntilMs = long.MinValue;
+    private long _starSpiritEntryArmedUntilMs = long.MinValue;
+    // v3 受限窗口候选的受理记录（仅 accepted 通知写入；效果窗口与清理由 Observe 观测证据建立/回收）。
+    private AttemptId _acceptedCandidateAttemptId;
+    private long _acceptedCandidateSubmittedAtMs = long.MinValue;
+    private int _acceptedCandidateLocalId;
+    private uint _acceptedCandidateActualId;
+    private ActionCatalogKey _acceptedCandidateActionKey;
+    private bool _acceptedCandidateWasInstant;
+    private bool _acceptedCandidateEffectApplied;
     private long _handledInstantSequence;
     private long _handledCancelHistorySequence;
     private ulong _lastCancelEventSequence;
@@ -279,6 +300,9 @@ internal sealed class BlackMageTracker
     private byte _planSlidecastChainK;
     private int _planSlidecastCastMs;
     private bool _planAllDowntime;
+    private BlackMageDowntimeBudget _lastDowntime;
+    private bool _reserveConservative;
+    private bool _reserveCoverageKnown;
 
     // 时间轴脚本标量租约（TTL 到期惰性失效，Reset 与 RestoreScriptDefaults 归零）。
     private int _reserveMinInstants;
@@ -326,6 +350,8 @@ internal sealed class BlackMageTracker
         _transposePendingUntilMs = long.MinValue;
         _transposeDirection = BlackMageElementTransition.None;
         _starSpiritEntryUntilMs = long.MinValue;
+        _starSpiritEntryArmedUntilMs = long.MinValue;
+        ClearAcceptedCandidate();
         _handledInstantSequence = 0;
         _handledCancelHistorySequence = 0;
         _lastCancelEventSequence = 0;
@@ -347,6 +373,9 @@ internal sealed class BlackMageTracker
         _planSlidecastChainK = 0;
         _planSlidecastCastMs = 0;
         _planAllDowntime = false;
+        _lastDowntime = BlackMageDowntimeBudget.Unknown;
+        _reserveConservative = false;
+        _reserveCoverageKnown = false;
 
         RestoreScriptDefaults();
     }
@@ -462,7 +491,7 @@ internal sealed class BlackMageTracker
             ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
             : 2_500;
         var gauge = frame.JobGauge?.BlackMage;
-        var eval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget);
+        var eval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget, in _lastDowntime);
         _latestCommitment = eval.Commitment;
         _planUsesSlidecastChain = eval.UsesSlidecastChain;
         _planSlidecastChainK = eval.SlidecastChainK;
@@ -501,6 +530,8 @@ internal sealed class BlackMageTracker
 
         var nowMs = frame.Header.SampledAtMs;
         ExpireLeases(nowMs);
+        ObserveRequestCompletions(frame, nowMs);
+        ObserveArmedStarSpiritEntry(frame, nowMs);
 
         var leyLinesActive = playerBuffs != 0
             ? (playerBuffs & BlackMagePolicy.BuffLeyLines) != 0
@@ -558,6 +589,10 @@ internal sealed class BlackMageTracker
         {
             _starSpiritEntryUntilMs = long.MinValue;
         }
+
+        // v3 受限窗口候选：受理通知只记录受理事实；待生效状态只在本帧执行历史/量谱证据下建立一次，
+        // 拒绝/超时/取消或过期时连同对应待生效窗口一并清理（不依赖未获选候选的 resolver 写入）。
+        ReconcileAcceptedCandidate(frame, nowMs, inUi, inAf, ui, mp, uh);
 
         // 1. 清理已满足或失效的待生效窗口（离冰/离火、已回蓝/满心、超时或施法取消/拒绝）。
         if (!inUi || (uh >= UmbralHeartCap && mp >= 9_000) || nowMs > Math.Max(_iceMpRestorePendingUntilMs, _iceHeartsPendingUntilMs))
@@ -665,65 +700,35 @@ internal sealed class BlackMageTracker
         UpdateCvarReserveScalars(frame, nowMs, timeline, playerBuffs, dotRemainingMs, inHighBuff, hasAttackTarget);
     }
 
-    /// <summary>在决策提交后记录星灵移位或瞬发冰相/切相法术的待生效窗口，并清除匹配的一次性魔纹/回跳/搬圈请求。</summary>
+    /// <summary>
+    /// 在决策提交后记录瞬发冰相/切相法术的待生效窗口。
+    /// 星灵移位与一次性魔纹/回跳/搬圈请求不在 resolver 内提前写状态或清除，改由后续观测（冷却启动、执行历史、
+    /// 量谱翻转）建立/释放，未受理或拒绝时不留下错误待确认状态。
+    /// </summary>
     public void TrackPostDecision(ICombatFrame frame, in ResolverResult result, string? matchedRuleId = null)
     {
         var nowMs = frame.Header.SampledAtMs;
-        if (_requestLeyLinesUntilMs != long.MinValue && nowMs > _requestLeyLinesUntilMs)
-        {
-            _requestLeyLinesUntilMs = long.MinValue;
-            _requestLeyLinesForceOverHold = false;
-        }
-        if (_requestRetraceUntilMs != long.MinValue && nowMs > _requestRetraceUntilMs)
-            _requestRetraceUntilMs = long.MinValue;
-        if (_requestBtlUntilMs != long.MinValue && nowMs > _requestBtlUntilMs)
-            _requestBtlUntilMs = long.MinValue;
-
         if (result.Outcome != ResolverOutcome.Execute)
             return;
 
         var key = result.Intent.ActionKey;
-        if (key == LeyLines.Key)
-        {
-            _requestLeyLinesUntilMs = long.MinValue;
-            _requestLeyLinesForceOverHold = false;
+        if (key == LeyLines.Key || key == Retrace.Key || key == BetweenTheLines.Key)
             return;
-        }
-        if (key == Retrace.Key)
-        {
-            _requestRetraceUntilMs = long.MinValue;
-            return;
-        }
-        if (key == BetweenTheLines.Key)
-        {
-            _requestBtlUntilMs = long.MinValue;
-            return;
-        }
 
         var gauge = frame.JobGauge?.BlackMage;
 
+        // 星灵移位进冰：resolver 只登记待观测意图，下一帧观测到受理后的冷却启动才建立临星灵进冰宽限。
         if (key == Transpose.Key
             && matchedRuleId == BlackMageOgcdRules.TransposeStarSpiritRuleId
             && gauge is { InAstralFire: true })
         {
-            _starSpiritEntryUntilMs = nowMs + BlackMageTrackerSnapshot.StarSpiritEntryGraceMs;
-            SetElementTransition(nowMs, BlackMageElementTransition.ToUmbralIce, Transpose.CanonicalId, Transpose.Key);
+            _starSpiritEntryArmedUntilMs = nowMs + BlackMageTrackerSnapshot.TransposeEffectGraceMs;
             return;
         }
 
-        if (key == Transpose.Key && gauge is { UmbralIceStacks: > 0 })
-        {
-            _transposePendingUntilMs = nowMs + BlackMageTrackerSnapshot.TransposeEffectGraceMs;
-            _transposeDirection = BlackMageElementTransition.ToAstralFire;
+        // 其余星灵移位：仅由受理后观测到的冷却/量谱证据建立宽限，见 IsTransposeEffectPending。
+        if (key == Transpose.Key)
             return;
-        }
-
-        if (key == Transpose.Key && gauge is { AstralFireStacks: > 0 })
-        {
-            _transposePendingUntilMs = nowMs + BlackMageTrackerSnapshot.TransposeEffectGraceMs;
-            _transposeDirection = BlackMageElementTransition.ToUmbralIce;
-            return;
-        }
 
         if (gauge is not { } g)
             return;
@@ -766,6 +771,183 @@ internal sealed class BlackMageTracker
         }
     }
 
+    private const long AcceptedCandidateGraceMs = 1_500L;
+    private const long AcceptedCandidateStaleMs = 6_000L;
+
+    /// <summary>v3 受理通知记录：仅保存获选候选已被游戏受理的事实（含替换后的实际动作/目标与是否瞬发），不在此写效果窗口或承诺。</summary>
+    public void RecordWindowCandidateAccepted(in AcceptedCandidate accepted, ActionCatalogKey actualKey, bool wasInstant)
+    {
+        _acceptedCandidateAttemptId = accepted.AttemptId;
+        _acceptedCandidateSubmittedAtMs = accepted.SubmittedAtMs;
+        _acceptedCandidateLocalId = accepted.LocalId;
+        _acceptedCandidateActualId = accepted.ActualId;
+        _acceptedCandidateActionKey = actualKey;
+        _acceptedCandidateWasInstant = wasInstant;
+        _acceptedCandidateEffectApplied = false;
+    }
+
+    private void ClearAcceptedCandidate()
+    {
+        _acceptedCandidateAttemptId = default;
+        _acceptedCandidateSubmittedAtMs = long.MinValue;
+        _acceptedCandidateLocalId = 0;
+        _acceptedCandidateActualId = 0;
+        _acceptedCandidateActionKey = default;
+        _acceptedCandidateWasInstant = false;
+        _acceptedCandidateEffectApplied = false;
+    }
+
+    /// <summary>
+    /// 受理与效果分离：受理通知只记录事实；本帧按执行历史确认受理（Submitted/Confirmed）后才建立一次待生效窗口，
+    /// Rejected/TimedOut/Cancelled 或长期无确认则清理该受理记录及对应待生效状态。
+    /// </summary>
+    private void ReconcileAcceptedCandidate(ICombatFrame frame, long nowMs, bool inUi, bool inAf, byte uiStacks, uint mp, byte uh)
+    {
+        if (_acceptedCandidateSubmittedAtMs == long.MinValue)
+            return;
+
+        var failed = false;
+        var confirmed = false;
+        var submitted = false;
+        var entries = frame.ExecutionHistory.Entries.Span;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.ActorObjectId != frame.Player.ObjectId)
+                continue;
+            var sameAttempt = (_acceptedCandidateAttemptId.Epoch != 0 || _acceptedCandidateAttemptId.Sequence != 0)
+                && entry.AttemptId == _acceptedCandidateAttemptId;
+            var sameAction = !sameAttempt
+                && _acceptedCandidateActualId != 0
+                && entry.ActualId == _acceptedCandidateActualId
+                && entry.ActionKey == _acceptedCandidateActionKey
+                && entry.OccurredAtMs >= _acceptedCandidateSubmittedAtMs
+                && entry.OccurredAtMs <= nowMs + 1;
+            if (!sameAttempt && !sameAction)
+                continue;
+            switch (entry.State)
+            {
+                case ExecutionHistoryState.Submitted:
+                    submitted = true;
+                    break;
+                case ExecutionHistoryState.Confirmed:
+                    submitted = true;
+                    confirmed = true;
+                    break;
+                case ExecutionHistoryState.Rejected:
+                case ExecutionHistoryState.TimedOut:
+                case ExecutionHistoryState.Cancelled:
+                    failed = true;
+                    break;
+            }
+        }
+
+        if (failed)
+        {
+            ClearAcceptedCandidatePendingEffect();
+            ClearAcceptedCandidate();
+            return;
+        }
+
+        if (confirmed)
+        {
+            // 执行历史已确认动作发生：受理记录退出；待生效窗口仍由量谱/状态实测与既有超时清理，避免量谱滞后时重复施放。
+            ClearAcceptedCandidate();
+            return;
+        }
+
+        if (_acceptedCandidateEffectApplied && IsAcceptedCandidateEffectObserved(inUi, inAf, mp, uh))
+        {
+            // 量谱/状态实测已观测到对应切态/回蓝/灵极心变化（效果确认）：清理待生效窗口与受理记录。
+            ClearAcceptedCandidatePendingEffect();
+            ClearAcceptedCandidate();
+            return;
+        }
+
+        if (!submitted)
+        {
+            if (nowMs - _acceptedCandidateSubmittedAtMs > AcceptedCandidateGraceMs)
+            {
+                ClearAcceptedCandidatePendingEffect();
+                ClearAcceptedCandidate();
+            }
+            return;
+        }
+
+        if (!_acceptedCandidateEffectApplied)
+        {
+            _acceptedCandidateEffectApplied = true;
+            ApplyAcceptedCandidatePendingEffect(nowMs, inUi, inAf, uiStacks, mp, uh);
+        }
+        else if (nowMs - _acceptedCandidateSubmittedAtMs > AcceptedCandidateStaleMs)
+        {
+            // 长期只有 Submitted 无确认：按超时回滚待生效状态，避免陈旧受理记录继续压制正常决策。
+            ClearAcceptedCandidatePendingEffect();
+            ClearAcceptedCandidate();
+        }
+    }
+
+    /// <summary>受理后建立的待生效窗口是否已由量谱/状态实测确认（证据仅取对应状态变化，不凭请求凭据）。</summary>
+    private bool IsAcceptedCandidateEffectObserved(bool inUi, bool inAf, uint mp, byte uh)
+    {
+        var actionId = _acceptedCandidateActualId;
+        if (actionId == 0)
+            return false;
+        if (_elementTransitionActionId == actionId)
+        {
+            return _elementTransition switch
+            {
+                BlackMageElementTransition.ToUmbralIce => inUi,
+                BlackMageElementTransition.ToAstralFire => inAf,
+                _ => false,
+            };
+        }
+        if (_pendingIceMpActionId == actionId)
+            return !inUi || mp > _pendingIceMpBaseline || mp >= MaxMp;
+        if (_icePendingActionId == actionId)
+            return !inUi || (uh >= UmbralHeartCap && mp >= 9_000);
+        return false;
+    }
+
+    /// <summary>为已受理的瞬发候选建立待生效窗口（与 resolver 路径 TrackPostDecision 的瞬发分支同口径）；硬读条不在此建立。</summary>
+    private void ApplyAcceptedCandidatePendingEffect(long nowMs, bool inUi, bool inAf, byte uiStacks, uint mp, byte uh)
+    {
+        var actionId = _acceptedCandidateActualId;
+        var key = _acceptedCandidateActionKey;
+        if (actionId == 0 || key == default)
+            return;
+        if (actionId == UmbralSoul.CanonicalId)
+        {
+            if (inUi && mp < MaxMp)
+                SetPendingIceMpGain(nowMs, actionId, key, uiStacks, mp);
+            return;
+        }
+        if (!_acceptedCandidateWasInstant)
+            return;
+        if ((actionId == BlizzardIV.CanonicalId || actionId == Freeze.CanonicalId) && inUi)
+            SetIceHeartAndMpPending(nowMs, actionId, key, uh, mp);
+        else if ((actionId == Blizzard.CanonicalId || actionId == BlizzardII.CanonicalId || actionId == HighBlizzardII.CanonicalId) && inUi && mp < MaxMp)
+            SetPendingIceMpGain(nowMs, actionId, key, uiStacks, mp);
+        else if ((actionId == BlizzardIII.CanonicalId || actionId == HighBlizzardII.CanonicalId) && inAf)
+            SetElementTransition(nowMs, BlackMageElementTransition.ToUmbralIce, actionId, key);
+        else if ((actionId == FireIII.CanonicalId || actionId == HighFireII.CanonicalId) && inUi)
+            SetElementTransition(nowMs, BlackMageElementTransition.ToAstralFire, actionId, key);
+    }
+
+    /// <summary>拒绝/超时/回滚时仅清理与该受理实际动作绑定的待生效窗口，不误伤其它动作的既有观测状态。</summary>
+    private void ClearAcceptedCandidatePendingEffect()
+    {
+        var actionId = _acceptedCandidateActualId;
+        if (actionId == 0)
+            return;
+        if (_elementTransitionActionId == actionId)
+            ClearElementTransition();
+        if (_icePendingActionId == actionId)
+            ClearIceHeartAndMpPending();
+        if (_pendingIceMpActionId == actionId)
+            ClearPendingIceMpGain();
+    }
+
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改任何内部状态）。</summary>
     public BlackMageTrackerSnapshot CaptureSnapshot(ICombatFrame frame)
     {
@@ -806,7 +988,11 @@ internal sealed class BlackMageTracker
             PlanUsesSlidecastChain: _planUsesSlidecastChain,
             PlanSlidecastChainK: _planSlidecastChainK,
             PlanSlidecastCastMs: _planSlidecastCastMs,
-            PlanAllDowntime: _planAllDowntime);
+            PlanAllDowntime: _planAllDowntime,
+            ReserveConservative: _reserveConservative,
+            ReserveCoverageKnown: _reserveCoverageKnown,
+            ResolvedNextDowntimeInMs: _lastDowntime.NextDowntimeInMs,
+            ResolvedUsingWorldDowntime: _lastDowntime.UsingWorldDowntime);
 
         return new BlackMageTrackerSnapshot(
             _combatStartSampledAtMs,
@@ -824,8 +1010,58 @@ internal sealed class BlackMageTracker
             _motion.StationaryDurationMs(frame),
             _burstCadence.Snapshot,
             lease,
-            _hardcastCancelReflexUntilMs);
+            _hardcastCancelReflexUntilMs,
+            _acceptedCandidateSubmittedAtMs,
+            _acceptedCandidateLocalId,
+            _acceptedCandidateActualId,
+            _acceptedCandidateEffectApplied);
     }
+
+    /// <summary>
+    /// 一次性魔纹/回跳/搬圈请求仅在窗口过期或观测到已受理的活跃执行记录后才释放；未被受理（拒绝/超时/取消）时保留请求。
+    /// </summary>
+    private void ObserveRequestCompletions(ICombatFrame frame, long nowMs)
+    {
+        const long observedUseWindowMs = 500;
+        if (_requestLeyLinesUntilMs != long.MinValue
+            && (nowMs > _requestLeyLinesUntilMs
+                || FrameQuery.RecentlyUsedAction(frame, LeyLines.Key, observedUseWindowMs)))
+        {
+            _requestLeyLinesUntilMs = long.MinValue;
+            _requestLeyLinesForceOverHold = false;
+        }
+        if (_requestRetraceUntilMs != long.MinValue
+            && (nowMs > _requestRetraceUntilMs
+                || FrameQuery.RecentlyUsedAction(frame, Retrace.Key, observedUseWindowMs)))
+        {
+            _requestRetraceUntilMs = long.MinValue;
+        }
+        if (_requestBtlUntilMs != long.MinValue
+            && (nowMs > _requestBtlUntilMs
+                || FrameQuery.RecentlyUsedAction(frame, BetweenTheLines.Key, observedUseWindowMs)))
+        {
+            _requestBtlUntilMs = long.MinValue;
+        }
+    }
+
+    /// <summary>消费上帧星灵移位进冰的待观测意图；只有本帧观测到 Transpose 冷却启动（受理证据）才建立进冰宽限。</summary>
+    private void ObserveArmedStarSpiritEntry(ICombatFrame frame, long nowMs)
+    {
+        if (_starSpiritEntryArmedUntilMs == long.MinValue)
+            return;
+
+        var armed = nowMs <= _starSpiritEntryArmedUntilMs;
+        _starSpiritEntryArmedUntilMs = long.MinValue;
+        if (!armed || !HasRecentTransposeCooldown(frame))
+            return;
+
+        _starSpiritEntryUntilMs = nowMs + BlackMageTrackerSnapshot.StarSpiritEntryGraceMs;
+        SetElementTransition(nowMs, BlackMageElementTransition.ToUmbralIce, Transpose.CanonicalId, Transpose.Key);
+    }
+
+    private static bool HasRecentTransposeCooldown(ICombatFrame frame) =>
+        FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } transpose
+        && transpose.CooldownDurationMs - transpose.CooldownRemainingMs <= BlackMageTrackerSnapshot.TransposeEffectGraceMs;
 
     private void ExpireLeases(long nowMs)
     {
@@ -880,7 +1116,11 @@ internal sealed class BlackMageTracker
             ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
             : 2_500;
         var gauge = frame.JobGauge?.BlackMage;
-        var planEval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget);
+        var timelineNowMs = TimelineNowMs(frame);
+        var downtime = BlackMageDowntimeBudget.Resolve(frame, timeline, timelineNowMs, hasAttackTarget);
+        _lastDowntime = downtime;
+        var nextDowntimeMs = downtime.NextDowntimeInMs;
+        var planEval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget, in downtime);
         _latestCommitment = planEval.Commitment;
         _planUsesSlidecastChain = planEval.UsesSlidecastChain;
         _planSlidecastChainK = planEval.SlidecastChainK;
@@ -902,58 +1142,52 @@ internal sealed class BlackMageTracker
             _cachedPolyFloor = 0;
             _reserveBlocksGreedySwift = false;
             _reserveBlocksGreedyTriple = false;
+            _reserveConservative = false;
+            _reserveCoverageKnown = true;
             return;
         }
-
-        var timelineNowMs = frame.Encounter.InCombat != true
-            ? 0L
-            : frame.Encounter.CombatElapsedMs is { } elapsed
-                ? Math.Max(0L, elapsed)
-                : (_combatStartSampledAtMs != long.MinValue ? Math.Max(0L, nowMs - _combatStartSampledAtMs) : 0L);
 
         var fightRemainingMs = timeline is not null ? timeline.FightRemainingMs(timelineNowMs) : long.MaxValue;
-        var nextDowntimeMs = timeline is not null ? timeline.NextDowntimeInMs(timelineNowMs) : long.MaxValue;
-        if (nextDowntimeMs == long.MaxValue
-            && fightRemainingMs == long.MaxValue
-            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: { } worldDowntimeMs and >= 0 })
-        {
-            nextDowntimeMs = worldDowntimeMs;
-        }
-
         var fightEnding = fightRemainingMs <= Math.Max(10_000L, gcdMs * 5L);
-        var downtimeSoon = nextDowntimeMs >= 0 && nextDowntimeMs <= gcdMs * 2L;
-        if (fightEnding || downtimeSoon)
-        {
-            _cachedInstantFloor = 0;
-            _cachedPolyFloor = 0;
-            _reserveBlocksGreedySwift = false;
-            _reserveBlocksGreedyTriple = false;
-            return;
-        }
+        var downtimeSoon = downtime.IsImminent(gcdMs * 2L) && downtime.AutoRelaxEligible;
+        // 终战收尾与停手迫近只放宽自动储备；脚本/人工保留下限（scriptReserveMin）继续参与 rInst 与阻断。
+        var autoReserveRelaxed = fightEnding || downtimeSoon;
 
         var liveMechanicsConservative = mob.IsAvailable
             && _turretMode == BlmTurretMode.Conservative
             && frame.Encounter.InCombat == true
             && !(hasAttackTarget && IsCurrentTargetDummy(frame));
 
-        if (!hasStoch && !planEval.HasPlan && scriptReserveMin <= 0)
-        {
-            _cachedInstantFloor = 0;
-            _cachedPolyFloor = 0;
-            _reserveBlocksGreedySwift = liveMechanicsConservative;
-            _reserveBlocksGreedyTriple = liveMechanicsConservative;
-            return;
-        }
-
         ref readonly var tune = ref BlackMageTuning.Active;
         var alpha = Math.Clamp(tune.StochasticCvarAlpha, 0.0, 1.0);
         var rMax = Math.Max(0, (int)Math.Round(tune.StochasticMaxReserveInstants));
-        var stochMin = hasStoch
-            ? (int)Math.Ceiling(alpha * Math.Max(0f, mob.StochasticMoveDemandCvarGcds)
-                + (1.0 - alpha) * Math.Max(0f, mob.ExpectedInstantDemandMeanGcds))
-            : 0;
-        var demandSourceMin = planEval.HasPlan ? planEval.DemandInstantGcds : stochMin;
-        var rInst = Math.Max(scriptReserveMin, Math.Min(rMax, demandSourceMin));
+
+        int mergedDemand;
+        bool coverageKnown;
+        if (autoReserveRelaxed)
+        {
+            mergedDemand = 0;
+            coverageKnown = true;
+        }
+        else
+        {
+            var stochDemand = BlackMageForecastDemand.ComputeStochasticDemand(in mob, gcdMs, alpha, rMax);
+            var movementPlan = frame.WorldHints.MovementPlan;
+            mergedDemand = BlackMageForecastDemand.MergeInstantDemand(
+                hasPlan: planEval.HasPlan,
+                planAllDowntime: false,
+                planHorizonMs: movementPlan.IsAvailable ? movementPlan.HorizonMs : 0,
+                planDemandGcds: planEval.DemandInstantGcds,
+                hasStoch: hasStoch,
+                stochHorizonMs: mob.StochasticWindowHorizonMs,
+                stochDemandGcds: stochDemand,
+                out coverageKnown);
+        }
+
+        // 只有随机先验存在且视界来源覆盖充分（或已到终战/停手放宽窗口）才放宽保守；仅移动计划不单独解除保守档。
+        var relaxable = autoReserveRelaxed || (hasStoch && coverageKnown);
+        var conservative = liveMechanicsConservative && !relaxable;
+        var rInst = Math.Max(scriptReserveMin, Math.Min(rMax, mergedDemand));
 
         var polyglot = gauge?.PolyglotStacks ?? 0;
         var maxPoly = MaxPolyglotForLevel(level);
@@ -1001,18 +1235,7 @@ internal sealed class BlackMageTracker
         var plan = frame.WorldHints.MovementPlan;
         var inUntargetableWindow = !hasAttackTarget
             || (plan.IsAvailable && plan.CurrentlyUntargetable)
-            || nextDowntimeMs == 0
-            || frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: 0, NextDowntimeEndInMs: > 0 };
-
-        var downtimePassiveRegen = 0.0;
-        if (!planEval.HasPlan
-            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: { } dtStart and >= 0, NextDowntimeEndInMs: { } dtEnd }
-            && dtEnd > dtStart)
-        {
-            var horizonMs = mob.StochasticWindowHorizonMs > 0 ? mob.StochasticWindowHorizonMs : long.MaxValue;
-            if (dtStart <= horizonMs)
-                downtimePassiveRegen = (dtEnd - dtStart) / (double)EnochianTimerMs;
-        }
+            || nextDowntimeMs == 0;
 
         var polyCap = Math.Max(0, maxPoly - 1);
         int polyFloor;
@@ -1020,17 +1243,9 @@ internal sealed class BlackMageTracker
         {
             polyFloor = 0;
         }
-        else if (planEval.HasPlan)
-        {
-            polyFloor = Math.Clamp(planEval.DemandInstantGcds - nonPolyInstants, 0, polyCap);
-            if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
-                polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
-        }
         else
         {
-            var demandCvar = hasStoch ? Math.Max(0.0, mob.StochasticMoveDemandCvarGcds) : 0.0;
-            var netDemand = (int)Math.Ceiling(Math.Max(0.0, demandCvar - downtimePassiveRegen));
-            polyFloor = Math.Clamp(netDemand - nonPolyInstants, 0, polyCap);
+            polyFloor = Math.Clamp(mergedDemand - nonPolyInstants, 0, polyCap);
             if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
                 polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
         }
@@ -1038,8 +1253,10 @@ internal sealed class BlackMageTracker
         var dRes = Math.Max(0.0, rInst - iAvail);
         _cachedInstantFloor = rInst;
         _cachedPolyFloor = polyFloor;
-        _reserveBlocksGreedySwift = (rInst > 0 && iAvail <= rInst + 1.0) || liveMechanicsConservative;
-        _reserveBlocksGreedyTriple = dRes > 0.0 || liveMechanicsConservative;
+        _reserveBlocksGreedySwift = (rInst > 0 && iAvail <= rInst + 1.0) || conservative;
+        _reserveBlocksGreedyTriple = dRes > 0.0 || conservative;
+        _reserveConservative = conservative;
+        _reserveCoverageKnown = coverageKnown;
     }
 
     private static bool IsCurrentTargetDummy(ICombatFrame frame)
@@ -1066,7 +1283,8 @@ internal sealed class BlackMageTracker
         byte playerBuffs,
         long dotRemainingMs,
         int gcdMs,
-        bool hasAttackTarget)
+        bool hasAttackTarget,
+        in BlackMageDowntimeBudget downtime)
     {
         var plan = frame.WorldHints.MovementPlan;
         var hasValidTarget = plan.IsAvailable ? plan.HasValidTarget : hasAttackTarget;
@@ -1118,12 +1336,16 @@ internal sealed class BlackMageTracker
             | (maskedF3p > 0 ? (1 << 6) : 0)
             | ((maskedThunder > 0 || maskedDespair > 0) ? (1 << 7) : 0));
 
-        // 计算跨上天被动 CD / 通晓回复（仅用于上天后的位移段）。
+        // 计算跨上天被动 CD / 通晓回复（仅用于上天后的位移段）；停手起点/时长与储备、倾泻、读条上限同源。
         var postDowntimeRegen = 0.0;
-        var dtStart = plan.IsAvailable ? plan.NextUntargetableInMs : -1;
-        var dtDuration = plan.IsAvailable ? plan.NextUntargetableDurationMs : 0;
-        var dtEnd = dtStart >= 0 && dtDuration > 0 ? dtStart + dtDuration : -1;
-        if (plan.IsAvailable && dtDuration > 0)
+        var dtStart = downtime.IsKnown
+            ? (int)Math.Min(int.MaxValue, downtime.NextDowntimeInMs)
+            : -1;
+        var dtDuration = dtStart >= 0
+            ? (int)Math.Min(int.MaxValue, downtime.NextDowntimeDurationMs)
+            : 0;
+        var dtEnd = dtStart >= 0 && dtDuration > 0 ? (long)dtStart + dtDuration : -1L;
+        if (dtStart >= 0 && dtDuration > 0)
         {
             double dtMs = dtDuration;
             var keepingAspect = gauge is { IsEnochianActive: true } aspectGauge
@@ -1628,7 +1850,7 @@ internal sealed class BlackMageTracker
             or ExecutionHistoryState.TimedOut;
     }
 
-    private static ActionCatalogKey KeyForActionId(uint actionId)
+    internal static ActionCatalogKey KeyForActionId(uint actionId)
     {
         if (actionId == BlizzardIV.CanonicalId) return BlizzardIV.Key;
         if (actionId == Freeze.CanonicalId) return Freeze.Key;

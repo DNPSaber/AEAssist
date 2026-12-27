@@ -43,7 +43,6 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
     private AsyncScriptCompileCoordinator? _scriptCompileCoordinator;
     private bool _disposed;
-    private string? _explicitTimelinesDirectory;
     private bool _timelineHoldsBurst;
     private bool _scopeHoldsBurst;
     private bool _timelineHoldsInterrupt;
@@ -75,6 +74,16 @@ public sealed class TimelineSessionCoordinator : IDisposable
     private string? _lastTrackedPhaseId;
     private long _lastObservedRunGeneration;
     private bool _scriptTripRecorded;
+    // 阶段作用域清理标记：预推进已为某次 (run, transitionCount) 清过旧作用域时，后置 Tick 不重复清。
+    private long _phaseScopesClearedRun = -1;
+    private int _phaseScopesClearedTransitionCount = -1;
+    // 早期阶段策略输出的所有权：只撤销自己写入且未被旧脚本覆写的覆写/暂缓/预站位。
+    private bool _earlyPriorityOwned;
+    private bool _earlyAutoTargetOwned;
+    private bool _earlyPrePositionOwned;
+    private string? _earlyPriorityOwnerId;
+    private string? _earlyAutoTargetOwnerId;
+    private string? _earlyPrePositionOwnerId;
     // 时间轴两条静默 continue 各一个集合：键直接取包内的声明键（已存在的字符串），不拼新的。
     private LogOnceSet _timelineHotkeyMissGate;
     private LogOnceSet _timelineRequestMissGate;
@@ -129,18 +138,13 @@ public sealed class TimelineSessionCoordinator : IDisposable
     internal TimelineSchedule? CurrentSchedule => _activeTimeline?.Schedule;
     internal TimelinePhaseState CurrentPhaseState => _lastObservedPhaseState;
 
+    /// <summary>官方内容包时间轴目录（<c>Packs/_official/timeline</c>）；不再有用户/第三方时间轴仓库根。</summary>
     public string EffectiveTimelinesDirectory =>
-        _explicitTimelinesDirectory
-        ?? _pathLayout?.TimelinesDirectory
-        ?? RuntimePathLayout.ResolveTimelinesDirectory(_runtimeRoot, _pluginConfigDirectory);
+        _pathLayout?.OfficialTimelineDirectory
+        ?? RuntimePathLayout.Resolve(_runtimeRoot, _pluginConfigDirectory).OfficialTimelineDirectory;
 
-    /// <summary>只读内置时间轴目录（如插件安装目录下的 <c>Timelines/</c>）；显式调用 <see cref="SetTimelinesDirectory"/> 时为空。</summary>
-    public string? EffectiveBundledTimelinesDirectory =>
-        _explicitTimelinesDirectory is not null
-            ? null
-            : _pathLayout is not null
-                ? _pathLayout.BundledTimelinesDirectory
-                : RuntimePathLayout.Resolve(_runtimeRoot, _pluginConfigDirectory).BundledTimelinesDirectory;
+    /// <summary>旧只读内置时间轴根已移除；保留属性以兼容查询，恒为 null。</summary>
+    public string? EffectiveBundledTimelinesDirectory => null;
 
     public void SelectTimeline(string? candidateName)
     {
@@ -201,32 +205,24 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (!isDebugOrSimulator || _activeTimeline is null || !timeline.TryDebugJumpToPhase(phaseId, nowMs, entryOffsetMs))
             return false;
 
-        _targetSelector?.ClearTimelinePhaseBoundOverrides();
-        _turretGuidance?.ClearPhaseBound();
-        _positionalGuidance?.OnPhaseChanged(timeline.PhaseState.TransitionCount);
-        _mobilityLease?.ClearTimelinePhaseBound();
+        ClearPhaseBoundTimelineScopes(timeline);
         var phaseState = timeline.PhaseState;
-        _lastObservedPhaseState = phaseState;
         _lastTrackedPhaseId = phaseState.PhaseId;
-        _timelineSnapshot?.SetPhaseState(phaseState);
-        _timelineSnapshot?.SetDowntimeForecast(timeline.DowntimeForecast);
+        _phaseScopesClearedRun = timeline.RunGeneration;
+        _phaseScopesClearedTransitionCount = phaseState.TransitionCount;
+        PublishPhaseObservation(timeline, phaseState, timeline.DowntimeForecast);
         return true;
     }
 
     public void SetTimelinesDirectory(string directory)
     {
+        // 全量迁移后时间轴只来自官方内容包；旧仓库/第三方目录覆盖已退役。保留空实现兼容调用方。
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        var full = Path.GetFullPath(directory);
-        if (string.Equals(_explicitTimelinesDirectory, full, StringComparison.OrdinalIgnoreCase))
-            return;
-        _explicitTimelinesDirectory = full;
-        _timelineReloadRequested = true;
     }
 
     public void Reload()
     {
         _timelineReloadRequested = true;
-        _timelineLoader.ClearIdentityWarnings();
     }
 
     public TimelineRuntimeStatus GetStatus()
@@ -294,12 +290,408 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (_activeTimeline is null)
             return;
 
-        if (timeline.TryPreAdvancePhase(in frame, _encounterSensorHost, out var phaseState))
+        if (timeline.TryPreAdvancePhase(in frame, _encounterSensorHost, out var phaseState, out var forecast))
         {
-            _lastObservedPhaseState = phaseState;
-            _timelineSnapshot?.SetPhaseState(phaseState);
+            PublishPhaseObservation(timeline, phaseState, forecast);
+            if (timeline.RunGeneration != _lastObservedRunGeneration)
+            {
+                // run 复位（换会话/脱战重进）：先撤销全部旧作用域，再允许新 run 的同名阶段 offset=0。
+                ClearAllTimelineScopes();
+                _timelineHoldsBurst = false;
+                _scopeHoldsBurst = false;
+                _timelineHoldsInterrupt = false;
+                _timelineHoldsAoe = false;
+                _lastObservedRunGeneration = timeline.RunGeneration;
+                _lastTrackedPhaseId = null;
+                _scriptTripRecorded = false;
+                _recapTracker.Reset(_activeTimelineName, active.Identity.RotationId.Value, frame.Header.TerritoryId);
+                _phaseScopesClearedRun = timeline.RunGeneration;
+                _phaseScopesClearedTransitionCount = -1;
+            }
+            else if (timeline.PhaseTransitionedThisTick
+                && (_phaseScopesClearedRun != timeline.RunGeneration
+                    || _phaseScopesClearedTransitionCount != phaseState.TransitionCount))
+            {
+                // 阶段变化清旧作用域租约/请求，再允许新阶段 offset=0 的早期策略与监听生效。
+                ClearPhaseBoundTimelineScopes(timeline);
+                _phaseScopesClearedRun = timeline.RunGeneration;
+                _phaseScopesClearedTransitionCount = phaseState.TransitionCount;
+            }
         }
     }
+
+    /// <summary>把同一次观测的 run、阶段与停手预报原子写入共享快照并同步协调器视图。</summary>
+    private void PublishPhaseObservation(TimelineInterpreter timeline, TimelinePhaseState phaseState, TimelineDowntimeForecast forecast)
+    {
+        _lastObservedPhaseState = phaseState;
+        _timelineSnapshot?.PublishObservation(timeline.RunGeneration, phaseState, forecast);
+    }
+
+    /// <summary>撤销阶段绑定的选敌覆写、在途目标请求、炮台/身位/位移阶段租约与早期策略所有权。</summary>
+    private void ClearPhaseBoundTimelineScopes(TimelineInterpreter timeline)
+    {
+        _targetSelector?.ClearTimelinePhaseBoundOverrides();
+        _turretGuidance?.ClearPhaseBound();
+        _positionalGuidance?.OnPhaseChanged(timeline.PhaseState.TransitionCount);
+        _mobilityLease?.ClearTimelinePhaseBound();
+        ResetEarlyPolicyOwnership();
+    }
+
+    /// <summary>撤销全部时间轴作用域（run 复位/卸载/换轴）：含阶段绑定与非阶段绑定覆写与租约。</summary>
+    private void ClearAllTimelineScopes()
+    {
+        _targetSelector?.ClearAllTimelineOverrides();
+        _turretGuidance?.ClearAll();
+        _positionalGuidance?.ResetRun();
+        _mobilityLease?.ClearTimelineAll();
+        ResetEarlyPolicyOwnership();
+    }
+
+    private void ResetEarlyPolicyOwnership()
+    {
+        _earlyPriorityOwned = false;
+        _earlyAutoTargetOwned = false;
+        _earlyPrePositionOwned = false;
+        _earlyPriorityOwnerId = null;
+        _earlyAutoTargetOwnerId = null;
+        _earlyPrePositionOwnerId = null;
+    }
+
+    /// <summary>
+    /// 在选敌之前求值并应用已通过装载期静态校验的早期阶段策略（纯静态声明，不执行任何脚本回调）。
+    /// 调用方负责门控：仅在可执行、未暂停/未停手、未被机制抑制且非 PvP 时调用；手锁/不可选由选敌器与感知对象校验让权。
+    /// 输出只有目标偏好、禁止自动选敌与可撤销预站位；条件不再成立、切阶段或策略失败时可撤销。
+    /// </summary>
+    internal void ApplyEarlyPolicies(in CombatFrame frame, TimelineInterpreter timeline)
+    {
+        var policies = timeline.EarlyPolicies;
+        var nowMs = frame.Header.SampledAtMs;
+        var phaseState = _lastObservedPhaseState;
+        var phaseId = phaseState.PhaseId;
+        var phaseElapsedMs = phaseState.PhaseElapsedMs;
+        var partySlot = frame.Player.PartyPosition;
+        var runGeneration = timeline.RunGeneration;
+
+        TimelineEarlyPolicyTargetPreference? desiredPreference = null;
+        string? preferenceOwner = null;
+        var desiredSuppress = false;
+        string? suppressOwner = null;
+        TimelineEarlyPolicyEffect? positionEffect = null;
+        var positionAnchor = Vector3.Zero;
+        string? positionOwner = null;
+
+        for (var p = 0; p < policies.Count; p++)
+        {
+            var policy = policies[p];
+            if (!string.Equals(policy.PhaseId, phaseId, StringComparison.Ordinal))
+                continue;
+
+            var active = true;
+            var perceivedPosition = Vector3.Zero;
+            var hasPerceived = false;
+            var conditions = policy.Conditions;
+            for (var c = 0; c < conditions.Count; c++)
+            {
+                var condition = conditions[c];
+                switch (condition.Kind)
+                {
+                    case TimelineEarlyPolicyInputKind.Phase:
+                        if (condition.PhaseId is { Length: > 0 } conditionPhase
+                            && !string.Equals(conditionPhase, phaseId, StringComparison.Ordinal))
+                            active = false;
+                        break;
+
+                    case TimelineEarlyPolicyInputKind.PhaseTimeWindow:
+                        if (phaseElapsedMs < condition.OffsetMs
+                            || phaseElapsedMs - condition.OffsetMs >= condition.WindowMs)
+                            active = false;
+                        break;
+
+                    case TimelineEarlyPolicyInputKind.PartySlot:
+                        if (!condition.Slots.Matches(partySlot))
+                            active = false;
+                        break;
+
+                    case TimelineEarlyPolicyInputKind.PerceivedObject:
+                        if (!TryFindPerceivedObject(in frame, condition, out var perceived))
+                        {
+                            active = false;
+                        }
+                        else if (!hasPerceived)
+                        {
+                            hasPerceived = true;
+                            perceivedPosition = perceived.PositionYalms ?? Vector3.Zero;
+                        }
+                        break;
+
+                    default:
+                        // 装载期校验已拒绝其它输入种类；运行期保守视为不成立并让权。
+                        active = false;
+                        break;
+                }
+
+                if (!active)
+                    break;
+            }
+
+            if (!active)
+                continue;
+
+            var effects = policy.Effects;
+            for (var e = 0; e < effects.Count; e++)
+            {
+                var effect = effects[e];
+                switch (effect.Kind)
+                {
+                    case TimelineEarlyPolicyEffectKind.TargetPreference:
+                        if (effect.Preference != TimelineEarlyPolicyTargetPreference.None)
+                        {
+                            desiredPreference = effect.Preference;
+                            preferenceOwner = policy.Id;
+                        }
+                        break;
+
+                    case TimelineEarlyPolicyEffectKind.SuppressAutoTarget:
+                        if (effect.SuppressAutoTarget)
+                        {
+                            desiredSuppress = true;
+                            suppressOwner = policy.Id;
+                        }
+                        break;
+
+                    case TimelineEarlyPolicyEffectKind.PrePosition:
+                        positionEffect = effect;
+                        positionOwner = policy.Id;
+                        positionAnchor = effect.AnchorAtPerceivedObject && hasPerceived
+                            ? perceivedPosition
+                            : Vector3.Zero;
+                        break;
+                }
+            }
+        }
+
+        ApplyEarlyTargetPreference(timeline, desiredPreference, preferenceOwner);
+        ApplyEarlyAutoTarget(timeline, desiredSuppress, suppressOwner);
+        ApplyEarlyPrePosition(timeline, positionEffect, positionAnchor, positionOwner, phaseState.TransitionCount, nowMs, runGeneration);
+    }
+
+    private void ApplyEarlyTargetPreference(
+        TimelineInterpreter timeline,
+        TimelineEarlyPolicyTargetPreference? desired,
+        string? ownerId)
+    {
+        if (desired is { } preference)
+        {
+            var mapped = MapEarlyPreference(preference);
+            if (mapped == TimelineTargetPriority.Default)
+                return;
+            try
+            {
+                _targetSelector?.SetTimelinePriorityOverride(mapped, phaseBound: true);
+                _earlyPriorityOwned = true;
+                _earlyPriorityOwnerId = ownerId;
+            }
+            catch (Exception exception)
+            {
+                DisableFailedEarlyPolicy(timeline, ownerId, "SetTimelinePriorityOverride", exception);
+            }
+            return;
+        }
+
+        if (!_earlyPriorityOwned)
+            return;
+        var previousOwner = _earlyPriorityOwnerId;
+        _earlyPriorityOwned = false;
+        _earlyPriorityOwnerId = null;
+        try
+        {
+            _targetSelector?.SetTimelinePriorityOverride(TimelineTargetPriority.Default, phaseBound: false);
+        }
+        catch (Exception exception)
+        {
+            DisableFailedEarlyPolicy(timeline, previousOwner, "SetTimelinePriorityOverride(revoke)", exception);
+        }
+    }
+
+    private void ApplyEarlyAutoTarget(TimelineInterpreter timeline, bool desiredSuppress, string? ownerId)
+    {
+        if (desiredSuppress)
+        {
+            try
+            {
+                _targetSelector?.SetTimelineAutoTargetSuspended(true, phaseBound: true);
+                _earlyAutoTargetOwned = true;
+                _earlyAutoTargetOwnerId = ownerId;
+            }
+            catch (Exception exception)
+            {
+                DisableFailedEarlyPolicy(timeline, ownerId, "SetTimelineAutoTargetSuspended", exception);
+            }
+            return;
+        }
+
+        if (!_earlyAutoTargetOwned)
+            return;
+        var previousOwner = _earlyAutoTargetOwnerId;
+        _earlyAutoTargetOwned = false;
+        _earlyAutoTargetOwnerId = null;
+        try
+        {
+            _targetSelector?.SetTimelineAutoTargetSuspended(false, phaseBound: false);
+        }
+        catch (Exception exception)
+        {
+            DisableFailedEarlyPolicy(timeline, previousOwner, "SetTimelineAutoTargetSuspended(revoke)", exception);
+        }
+    }
+
+    private void ApplyEarlyPrePosition(
+        TimelineInterpreter timeline,
+        TimelineEarlyPolicyEffect? effect,
+        Vector3 anchor,
+        string? ownerId,
+        int transitionCount,
+        long nowMs,
+        long runGeneration)
+    {
+        if (effect is not null)
+        {
+            var ttlMs = effect.TtlMs > 0 ? effect.TtlMs : 1L;
+            var expiresAtMs = nowMs > long.MaxValue - ttlMs ? long.MaxValue : nowMs + ttlMs;
+            var hint = new TurretPrePositionHint(
+                Active: true,
+                AnchorYalms: new Vector3(anchor.X, 0f, anchor.Z),
+                ToleranceYalms: effect.ToleranceYalms,
+                MaxDetourYalms: effect.MaxDetourYalms,
+                PhaseBound: true,
+                ExpiresAtMs: expiresAtMs,
+                EntryTransitionCount: transitionCount);
+            try
+            {
+                _turretGuidance?.SetPrePosition(in hint, nowMs, runGeneration);
+                _earlyPrePositionOwned = true;
+                _earlyPrePositionOwnerId = ownerId;
+            }
+            catch (Exception exception)
+            {
+                DisableFailedEarlyPolicy(timeline, ownerId, "SetTurretPrePosition", exception);
+            }
+            return;
+        }
+
+        if (!_earlyPrePositionOwned)
+            return;
+        var previousOwner = _earlyPrePositionOwnerId;
+        _earlyPrePositionOwned = false;
+        _earlyPrePositionOwnerId = null;
+        try
+        {
+            _turretGuidance?.ClearPrePosition();
+        }
+        catch (Exception exception)
+        {
+            DisableFailedEarlyPolicy(timeline, previousOwner, "ClearTurretPrePosition", exception);
+        }
+    }
+
+    private void DisableFailedEarlyPolicy(TimelineInterpreter timeline, string? policyId, string output, Exception exception)
+    {
+        if (!string.IsNullOrEmpty(policyId))
+            timeline.DisableEarlyPolicy(policyId, $"{output}: {exception.GetType().Name}: {exception.Message}");
+        RevokeEarlyOutputsFor(policyId);
+    }
+
+    private void RevokeEarlyOutputsFor(string? policyId)
+    {
+        if (string.IsNullOrEmpty(policyId))
+            return;
+
+        if (_earlyPriorityOwned && string.Equals(_earlyPriorityOwnerId, policyId, StringComparison.Ordinal))
+        {
+            _earlyPriorityOwned = false;
+            _earlyPriorityOwnerId = null;
+            try { _targetSelector?.SetTimelinePriorityOverride(TimelineTargetPriority.Default, phaseBound: false); }
+            catch (Exception) { /* 失败策略已停用；保留旧调度。 */ }
+        }
+
+        if (_earlyAutoTargetOwned && string.Equals(_earlyAutoTargetOwnerId, policyId, StringComparison.Ordinal))
+        {
+            _earlyAutoTargetOwned = false;
+            _earlyAutoTargetOwnerId = null;
+            try { _targetSelector?.SetTimelineAutoTargetSuspended(false, phaseBound: false); }
+            catch (Exception) { /* 失败策略已停用；保留旧调度。 */ }
+        }
+
+        if (_earlyPrePositionOwned && string.Equals(_earlyPrePositionOwnerId, policyId, StringComparison.Ordinal))
+        {
+            _earlyPrePositionOwned = false;
+            _earlyPrePositionOwnerId = null;
+            try { _turretGuidance?.ClearPrePosition(); }
+            catch (Exception) { /* 失败策略已停用；保留旧调度。 */ }
+        }
+    }
+
+    private static bool TryFindPerceivedObject(
+        in CombatFrame frame,
+        TimelineEarlyPolicyCondition condition,
+        out EntitySnapshot entity)
+    {
+        entity = default;
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var candidate = ref entities[i];
+            if (candidate.ObjectId == frame.Player.ObjectId || candidate.IsDead == true)
+                continue;
+            if (!MatchesEarlyPerceivedObject(in candidate, condition))
+                continue;
+            entity = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool MatchesEarlyPerceivedObject(in EntitySnapshot entity, TimelineEarlyPolicyCondition condition)
+    {
+        if (condition.EntityDataId is { } dataId && entity.DataId != dataId)
+            return false;
+        if (condition.BattleNpcNameId is { } nameId && entity.BattleNpcNameId != nameId)
+            return false;
+        if (condition.EntityObjectId is { } objectId && entity.ObjectId != objectId)
+            return false;
+        if (condition.IsBoss is { } isBoss && entity.IsBoss != isBoss)
+            return false;
+        if (condition.Targetable is { } targetable)
+        {
+            if (entity.IsTargetable != targetable)
+                return false;
+        }
+        else if (entity.IsTargetable != true)
+        {
+            return false;
+        }
+
+        // 未按 ID 指名时只接受可攻击的敌对对象；按 ID 指名时同样要求可攻击（非无敌、非 1HP）。
+        var hasExplicitIdentity = condition.EntityDataId is not null
+            || condition.BattleNpcNameId is not null
+            || condition.EntityObjectId is not null
+            || condition.IsBoss is not null;
+        if (!hasExplicitIdentity && (entity.Category != CombatEntityCategory.Hostile || entity.IsHostile != true))
+            return false;
+        if (entity.IsInvincible == true || entity.CurrentHp is 0 or 1)
+            return false;
+        return true;
+    }
+
+    private static TimelineTargetPriority MapEarlyPreference(TimelineEarlyPolicyTargetPreference preference) => preference switch
+    {
+        TimelineEarlyPolicyTargetPreference.Nearest => TimelineTargetPriority.Nearest,
+        TimelineEarlyPolicyTargetPreference.HighestMaxHp => TimelineTargetPriority.HighestMaxHp,
+        TimelineEarlyPolicyTargetPreference.LowestMaxHp => TimelineTargetPriority.LowestMaxHp,
+        TimelineEarlyPolicyTargetPreference.HighestCurrentHp => TimelineTargetPriority.HighestCurrentHp,
+        TimelineEarlyPolicyTargetPreference.LowestCurrentHp => TimelineTargetPriority.LowestCurrentHp,
+        _ => TimelineTargetPriority.Default,
+    };
 
     private void EnsureTimelineLoaded(in CombatFrame frame, LoadedRotation active, TimelineInterpreter timeline)
     {
@@ -331,10 +723,9 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _scopeHoldsBurst = false;
         _timelineHoldsInterrupt = false;
         _timelineHoldsAoe = false;
-        _targetSelector?.ClearAllTimelineOverrides();
-        _turretGuidance?.ClearAll();
-        _positionalGuidance?.ResetRun();
-        _mobilityLease?.ClearTimelineAll();
+        ClearAllTimelineScopes();
+        _phaseScopesClearedRun = -1;
+        _phaseScopesClearedTransitionCount = -1;
         EmitHoldEdgesIfChanged(prevTimelineBurst, prevScopeBurst, prevInterrupt, "reload", prevPhaseId);
 
         _lastTerritoryId = territoryId;
@@ -348,6 +739,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             timeline.Clear();
             SyncActiveOptionsAndPhases(null, territoryId, rotationKey, null);
             _targetSelector?.SetTimelineSchedule(null);
+            _timelineSnapshot?.ClearForecastAnnotation();
             if (resolveMeta.CandidateName is null)
             {
                 if (CombatLog.IsActive)
@@ -372,6 +764,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             timeline.Clear();
             SyncActiveOptionsAndPhases(null, territoryId, rotationKey, null);
             _targetSelector?.SetTimelineSchedule(null);
+            _timelineSnapshot?.ClearForecastAnnotation();
             EmitLoadOutcome(resolveMeta, EncounterTimelineLoadOutcome.InvalidReference, _lastTimelineDiagnostic);
             CombatLog.Current?.UpdateTimelines(null, null);
         }
@@ -379,6 +772,14 @@ public sealed class TimelineSessionCoordinator : IDisposable
         {
             SyncActiveOptionsAndPhases(_activeTimeline, territoryId, rotationKey, _activeTimelineName);
             _targetSelector?.SetTimelineSchedule(_activeTimeline.Schedule);
+            // 预报注解独立于帧/代次：注解缺失按旧轴运行；错误/哈希失配/歧义整份隔离并记录来源与原因。
+            _timelineSnapshot?.SetForecastAnnotation(
+                _activeTimeline.ForecastAnnotation,
+                _activeTimeline.ForecastSourcePath,
+                _activeTimeline.ForecastIsolationReason,
+                _activeTimeline.ForecastContentRevision);
+            if (_activeTimeline.ForecastIsolationReason is { } forecastIsolation)
+                CoreLogger.Warning($"Timeline '{_activeTimelineName}' forecast annotation isolated: {forecastIsolation}");
             EmitLoadOutcome(resolveMeta, EncounterTimelineLoadOutcome.Loaded, null);
             CombatLog.Current?.UpdateTimelines(
                 resolveMeta.EncounterName,
@@ -440,33 +841,32 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _timelineHoldsBurst = false;
             _timelineHoldsInterrupt = false;
             _timelineHoldsAoe = false;
-            _targetSelector?.ClearAllTimelineOverrides();
-            _turretGuidance?.ClearAll();
-            _positionalGuidance?.ResetRun();
-            _mobilityLease?.ClearTimelineAll();
+            ClearAllTimelineScopes();
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "run_reset", timeline.PhaseState.PhaseId);
             _lastObservedRunGeneration = timeline.RunGeneration;
             _lastTrackedPhaseId = null;
             _scriptTripRecorded = false;
             _recapTracker.Reset(_activeTimelineName, rotationKey, territoryId);
+            _phaseScopesClearedRun = timeline.RunGeneration;
+            _phaseScopesClearedTransitionCount = -1;
         }
         else
         {
-            if (timeline.PhaseTransitionedThisTick)
+            if (timeline.PhaseTransitionedThisTick
+                && (_phaseScopesClearedRun != timeline.RunGeneration
+                    || _phaseScopesClearedTransitionCount != timeline.PhaseState.TransitionCount))
             {
-                _targetSelector?.ClearTimelinePhaseBoundOverrides();
-                _turretGuidance?.ClearPhaseBound();
-                _positionalGuidance?.OnPhaseChanged(timeline.PhaseState.TransitionCount);
-                _mobilityLease?.ClearTimelinePhaseBound();
+                // 预推进未清（如直接调用 Tick）时在这里清；已清过则不重复清，保留新阶段 offset=0 的早期策略输出。
+                ClearPhaseBoundTimelineScopes(timeline);
+                _phaseScopesClearedRun = timeline.RunGeneration;
+                _phaseScopesClearedTransitionCount = timeline.PhaseState.TransitionCount;
             }
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "scope", timeline.PhaseState.PhaseId);
         }
 
         var phaseState = timeline.PhaseState;
-        _lastObservedPhaseState = phaseState;
-        _timelineSnapshot?.SetPhaseState(phaseState);
+        PublishPhaseObservation(timeline, phaseState, timeline.DowntimeForecast);
         _timelineSnapshot?.SetBurstState(ResolveEffectiveBurstState(timeline.BurstState));
-        _timelineSnapshot?.SetDowntimeForecast(timeline.DowntimeForecast);
 
         if (frame.Encounter.InCombat != true && frame.Encounter.CountdownRemainingMs is not >= 0)
             return;
@@ -565,6 +965,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                 _turretGuidance?.ClearAll(clearedByCircuitBreaker: true);
                 _positionalGuidance?.ResetRun(clearedByCircuitBreaker: true);
                 _mobilityLease?.ClearTimelineAll();
+                ResetEarlyPolicyOwnership();
                 _recapTracker.RecordScriptTripped(combatElapsedMs, phaseId, scriptHost.TripReason ?? "script-tripped");
                 _scriptTripRecorded = true;
             }
@@ -593,11 +994,10 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _scopeHoldsBurst = false;
         _timelineHoldsInterrupt = false;
         _timelineHoldsAoe = false;
-        _targetSelector?.ClearAllTimelineOverrides();
+        ClearAllTimelineScopes();
+        _phaseScopesClearedRun = -1;
+        _phaseScopesClearedTransitionCount = -1;
         _targetSelector?.SetTimelineSchedule(null);
-        _turretGuidance?.ClearAll();
-        _positionalGuidance?.ResetRun();
-        _mobilityLease?.ClearTimelineAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "session_reset", prevPhaseId);
         CombatLog.Current?.UpdateTimelines(null, null);
 
@@ -777,6 +1177,9 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (scriptHost.PendingAutoTargetSuspend is { } suspendAutoTarget)
         {
             _targetSelector?.SetTimelineAutoTargetSuspended(suspendAutoTarget, scriptHost.PendingAutoTargetSuspendPhaseBound);
+            // 旧脚本显式覆写接管该输出，早期策略不再撤销它；下一帧早期策略仍生效时会重新接管。
+            _earlyAutoTargetOwned = false;
+            _earlyAutoTargetOwnerId = null;
             if (CombatLog.IsActive)
                 EmitActionDispatch("target", suspendAutoTarget ? "SuspendAutoTarget" : "ResumeAutoTarget", suspendAutoTarget ? "true" : "false", "script", phaseId);
         }
@@ -784,6 +1187,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (scriptHost.PendingTargetPriority is { } targetPriority)
         {
             _targetSelector?.SetTimelinePriorityOverride(targetPriority, scriptHost.PendingTargetPriorityPhaseBound);
+            _earlyPriorityOwned = false;
+            _earlyPriorityOwnerId = null;
             if (CombatLog.IsActive)
                 EmitActionDispatch("target", "SetTargetSelectorPriority", targetPriority.ToString(), "script", phaseId);
         }
@@ -800,6 +1205,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (scriptHost.PendingTurretPrePosClear)
         {
             _turretGuidance?.ClearPrePosition();
+            _earlyPrePositionOwned = false;
+            _earlyPrePositionOwnerId = null;
             if (CombatLog.IsActive)
                 EmitActionDispatch("turret", "ClearTurretPrePosition", null, "script", phaseId);
         }
@@ -815,6 +1222,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
                 ExpiresAtMs: expiresAtMs,
                 EntryTransitionCount: entryTransitionCount);
             _turretGuidance?.SetPrePosition(in hint, nowMs, runGeneration);
+            _earlyPrePositionOwned = false;
+            _earlyPrePositionOwnerId = null;
             if (CombatLog.IsActive)
                 EmitActionDispatch("turret", "SetTurretPrePosition", FormattableString.Invariant($"{hint.AnchorYalms.X:F1},{hint.AnchorYalms.Z:F1}"), "script", phaseId);
         }
@@ -1254,7 +1663,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
             compiledJobScript,
             mount.EncounterScriptPaths,
             encounterPlan,
-            compiledEncounterScript);
+            compiledEncounterScript,
+            _activeTimeline?.ForecastAnnotation,
+            _activeTimeline?.ForecastSourcePath,
+            _activeTimeline?.ForecastIsolationReason,
+            _activeTimeline?.ForecastContentRevision ?? 0);
 
         var rejection = timeline.Publish(updatedPublication, mount.SessionKey);
         if (rejection != TimelineRejectionReason.None)
@@ -1345,16 +1758,16 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _scopeHoldsBurst = false;
         _timelineHoldsInterrupt = false;
         _timelineHoldsAoe = false;
-        _targetSelector?.ClearAllTimelineOverrides();
+        ClearAllTimelineScopes();
+        _phaseScopesClearedRun = -1;
+        _phaseScopesClearedTransitionCount = -1;
         _targetSelector?.SetTimelineSchedule(null);
-        _turretGuidance?.ClearAll();
-        _positionalGuidance?.ResetRun();
-        _mobilityLease?.ClearTimelineAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "compile_failed", prevPhaseId);
 
         _activeTimeline = null;
         _activeTimelineName = null;
         _activeCandidate = null;
+        _timelineSnapshot?.ClearForecastAnnotation();
         _activeOptions = [];
         _activeOptionValues.Clear();
         _activePhaseIds = [];

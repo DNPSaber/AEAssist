@@ -11,13 +11,16 @@ public sealed class StudioOptions
     /// <summary>监听端口（0 表示自动分配本地回环临时端口）。</summary>
     public int Port { get; init; } = DefaultCliPort;
 
-    /// <summary>纯数据 <c>data/duties</c> 只读基线根目录（留空时自动探测仓库 <c>data/duties</c> 或运行目录 <c>Duties</c>）。</summary>
-    public string? ScriptsDirectory { get; init; }
+    /// <summary>用户可写 <c>Packs/</c> 根目录（留空时自动探测仓库开发布局 <c>Output/&lt;Cfg&gt;/Packs</c> 或 <c>data/packs</c>）；内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/{duties,timeline}</c>。</summary>
+    public string? PacksDirectory { get; init; }
 
-    /// <summary>可选的用户可写 Duties 目录（生产环境为 <c>pluginConfigs/AEAssist4/Duties/</c>）；设置后保存的流程只写入此目录。</summary>
-    public string? UserDutiesDirectory { get; init; }
+    /// <summary>可选只读内置 <c>Packs/</c> 根目录（生产环境为安装目录下 <c>Packs/</c>）；保存的流程只写入用户 <c>Packs</c> 下的用户包。</summary>
+    public string? BundledPacksDirectory { get; init; }
 
-    /// <summary>用户脚本/配置覆写根目录（默认：设置了 <see cref="UserDutiesDirectory"/> 时落其下 <c>overrides/</c>，否则 <c>Config/Mechanics/Overrides</c>）。</summary>
+    /// <summary>保存流程/覆写写入的用户包 id（默认 <c>local</c>；<c>_official</c> 只读不可写）。</summary>
+    public string PackId { get; init; } = "local";
+
+    /// <summary>用户脚本/配置覆写根目录（默认落在用户包 duties 目录下 <c>overrides/</c>）。</summary>
     public string? OverridesDirectory { get; init; }
 
     /// <summary>Roslyn 可选脚本编译磁盘缓存目录（留空时自动落在临时目录）。</summary>

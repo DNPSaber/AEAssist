@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "1",
+  "note": "ACR 时间轴数据覆盖的副本目录；fflogs 为 FFLogs encounter id，territory 为游戏副本 ID。",
+  "fights": [
+    {
+      "slug": "m9s",
+      "fflogs": 101,
+      "territory": 1321,
+      "contentId": 1069,
+      "zone": 73,
+      "patch": "7.4",
+      "kind": "savage",
+      "title": "阿卡狄亚零式登天斗技场 重量级1",
+      "boss": "Vamp Fatale",
+      "category": "savage"
+    },
+    {
+      "slug": "m10s",
+      "fflogs": 102,
+      "territory": 1323,
+      "contentId": 1071,
+      "zone": 73,
+      "patch": "7.4",
+      "kind": "savage",
+      "title": "阿卡狄亚零式登天斗技场 重量级2",
+      "boss": "Red Hot and Deep Blue",
+      "category": "savage"
+    },
+    {
+      "slug": "m11s",
+      "fflogs": 103,
+      "territory": 1325,
+      "contentId": 1073,
+      "zone": 73,
+      "patch": "7.4",
+      "kind": "savage",
+      "title": "阿卡狄亚零式登天斗技场 重量级3",
+      "boss": "The Tyrant",
+      "category": "savage"
+    },
+    {
+      "slug": "m12s",
+      "fflogs": 104,
+      "territory": 1327,
+      "contentId": 1075,
+      "zone": 73,
+      "patch": "7.4",
+      "kind": "savage",
+      "title": "阿卡狄亚零式登天斗技场 重量级4",
+      "boss": "Lindwurm",
+      "category": "savage",
+      "fflogsP2": 105
+    },
+    {
+      "slug": "ex74",
+      "fflogs": 1083,
+      "territory": 1308,
+      "contentId": 1077,
+      "zone": 72,
+      "patch": "7.4",
+      "kind": "extreme",
+      "title": "格莱杨拉波尔歼殛战",
+      "boss": "Doomtrain",
+      "category": "extreme"
+    },
+    {
+      "slug": "ex75",
+      "fflogs": 1084,
+      "territory": 1362,
+      "contentId": 1116,
+      "zone": 72,
+      "patch": "7.5",
+      "kind": "extreme",
+      "title": "恩欧歼殛战",
+      "boss": "Enuo",
+      "category": "extreme"
+    },
+    {
+      "slug": "ucob",
+      "fflogs": 1073,
+      "territory": 733,
+      "contentId": 280,
+      "zone": 59,
+      "patch": "4.1",
+      "kind": "ultimate",
+      "title": "巴哈姆特绝境战",
+      "boss": "Bahamut Prime",
+      "category": "ultimate"
+    },
+    {
+      "slug": "uwu",
+      "fflogs": 1074,
+      "territory": 777,
+      "contentId": 539,
+      "zone": 59,
+      "patch": "4.3",
+      "kind": "ultimate",
+      "title": "究极神兵绝境战",
+      "boss": "The Ultima Weapon",
+      "category": "ultimate"
+    },
+    {
+      "slug": "tea",
+      "fflogs": 1075,
+      "territory": 887,
+      "contentId": 694,
+      "zone": 59,
+      "patch": "5.1",
+      "kind": "ultimate",
+      "title": "亚历山大绝境战",
+      "boss": "Perfect Alexander",
+      "category": "ultimate"
+    },
+    {
+      "slug": "dsr",
+      "fflogs": 1076,
+      "territory": 968,
+      "contentId": 788,
+      "zone": 59,
+      "patch": "6.1",
+      "kind": "ultimate",
+      "title": "幻想龙诗绝境战",
+      "boss": "Thordan",
+      "category": "ultimate"
+    },
+    {
+      "slug": "top",
+      "fflogs": 1077,
+      "territory": 1122,
+      "contentId": 908,
+      "zone": 59,
+      "patch": "6.3",
+      "kind": "ultimate",
+      "title": "欧米茄绝境验证战",
+      "boss": "Omega",
+      "category": "ultimate"
+    },
+    {
+      "slug": "fru",
+      "fflogs": 1079,
+      "territory": 1238,
+      "contentId": 1006,
+      "zone": 65,
+      "patch": "7.1",
+      "kind": "ultimate",
+      "title": "光暗未来绝境战",
+      "boss": "Futures Rewritten",
+      "category": "ultimate"
+    },
+    {
+      "slug": "dmad",
+      "fflogs": 1085,
+      "territory": 1363,
+      "contentId": 1094,
+      "zone": 76,
+      "patch": "7.51",
+      "kind": "ultimate",
+      "title": "妖星乱舞绝境战",
+      "boss": "Kefka",
+      "category": "ultimate"
+    }
+  ]
+}

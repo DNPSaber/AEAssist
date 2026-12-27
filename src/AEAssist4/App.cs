@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using AEAssist4.CombatRoutine;
 using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Lifecycle;
@@ -51,8 +52,11 @@ public static class App
     // 时间轴工具与技能包目录（如 `.../TimelineSkills`）。
     public static string TimelineSkillsDirectory { get; private set; } = string.Empty;
 
-    // 运行时时间轴根目录（如 `.../Timelines`）。
-    public static string TimelinesDirectory { get; private set; } = string.Empty;
+    // 用户可写 Packs 根目录（如 `.../Packs`）；官方包在其 `_official/` 下。
+    public static string PacksDirectory { get; private set; } = string.Empty;
+
+    // 当前生效的官方内容包目录（内置或开发布局 `Packs/_official`）。
+    public static string OfficialPackDirectory { get; private set; } = string.Empty;
 
     public static T Resolve<T>() where T : notnull =>
         _services == null
@@ -66,7 +70,8 @@ public static class App
         string? coreDirectory = null,
         string? resourcesDirectory = null,
         string? timelineSkillsDirectory = null,
-        string? timelinesDirectory = null)
+        string? packsDirectory = null,
+        string? officialPackDirectory = null)
     {
         _services = services;
 
@@ -78,9 +83,12 @@ public static class App
         TimelineSkillsDirectory = string.IsNullOrWhiteSpace(timelineSkillsDirectory)
             ? Path.Combine(baseDirectory, "TimelineSkills")
             : timelineSkillsDirectory;
-        TimelinesDirectory = string.IsNullOrWhiteSpace(timelinesDirectory)
-            ? Path.Combine(baseDirectory, "Timelines")
-            : timelinesDirectory;
+        PacksDirectory = string.IsNullOrWhiteSpace(packsDirectory)
+            ? Path.Combine(baseDirectory, "Packs")
+            : packsDirectory;
+        OfficialPackDirectory = string.IsNullOrWhiteSpace(officialPackDirectory)
+            ? Path.Combine(PacksDirectory, "_official")
+            : officialPackDirectory;
 
         // 开发布局把日志集中到 `Output/<配置>/Log/<角色>/`（宿主与模拟器各一份，避免两个进程写同一份文件）；
         // 真机布局仍落在插件目录下的 `Log`。具体路径由启动链算好传进来，`App` 不猜自己跑在哪。
@@ -146,16 +154,30 @@ public static class App
     // 异常处理交给 onFailure 回调，便于单测直接断言故障服务。
     internal static void RunUpdates(IFrameworkUpdate[] updates, Action<IFrameworkUpdate, Exception> onFailure)
     {
-        foreach (var update in updates)
+        // 唯一框架派发入口：每次派发开启一个 Update 作用域并分配单调序号；即使采样毫秒相同也各自独立。
+        // 重入派发直接返回，不开启新作用域、不重置配额（防止回调内再次触发框架更新时同帧发第二次请求）。
+        if (!FrameworkUpdateScope.TryEnterPipeline(out var lease))
+            return;
+        try
         {
-            try
+            foreach (var update in updates)
             {
-                update.OnFrameworkUpdate();
+                try
+                {
+                    update.OnFrameworkUpdate();
+                }
+                catch (Exception exception)
+                {
+                    // 失败时本次发布槽失效：后续服务仍可执行，但不得沿用本帧未完成或上帧残留的战斗运动/流程发布。
+                    FrameworkUpdateScope.InvalidateCurrentPublications();
+                    onFailure(update, exception);
+                }
             }
-            catch (Exception exception)
-            {
-                onFailure(update, exception);
-            }
+        }
+        finally
+        {
+            // 作用域 finally 封闭：无论正常返回还是异常，残留发布槽都不会带到下一次 Update。
+            lease.Dispose();
         }
     }
 
@@ -200,7 +222,8 @@ public static class App
             CoreDirectory = string.Empty;
             ResourcesDirectory = string.Empty;
             TimelineSkillsDirectory = string.Empty;
-            TimelinesDirectory = string.Empty;
+            PacksDirectory = string.Empty;
+            OfficialPackDirectory = string.Empty;
             LogDirectory = string.Empty;
             CombatLog.ClearCurrent();
             CoreLogger.Shutdown();

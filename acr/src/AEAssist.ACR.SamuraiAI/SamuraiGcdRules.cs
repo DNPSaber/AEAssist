@@ -59,6 +59,8 @@ internal static class SamuraiGcdRules
     /// <summary>按分层优先级阶段求值武士 GCD 决策，并输出命中的稳定规则标识。</summary>
     public static ResolverResult Evaluate(in SamuraiContext ctx, out string? matchedRuleId)
     {
+        // B15b 回返预留实验：按连续预留片段记录触发次数（实验关闭/预测模态不计）。
+        ctx.Policy.Experiments.NoteKaeshiReserveEdge(in ctx);
         var result = PriorityChain.EvaluatePhases<SamuraiContext>(Phases, in ctx, out matchedRuleId);
         if (ctx.EvalMode == GcdEvalMode.Execute
             && ctx.BypassedOutOfCombatForPull
@@ -87,8 +89,9 @@ internal static class SamuraiGcdRules
         CanEvaluateCombatGcd(in ctx) && !ctx.IsMeikyoPending;
 
     // 0a. 默想通道引导锁：引导中或刚起手尚未落地期间挂起当前 lane，防止打断默想。
+    // 自动实验默想已请求退出时释放（手动默想始终保留原有 ChannelGuard 保护）。
     private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
-        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) ?? ResolverResult.NoDecision;
+        ctx.Policy.Experiments.ShouldHoldMeditateChannel(ctx.Frame) ? ResolverResult.StopLane : ResolverResult.NoDecision;
 
     // 0b. 倒计时开怪燕飞（提前 500ms 且仅针对 Boss/训练假人）。
     private static ResolverResult CountdownPullRule(in SamuraiContext ctx)
@@ -109,6 +112,10 @@ internal static class SamuraiGcdRules
     // 1. 立即兑现已触发的燕回返（含回返斩浪、天道回返与常规回返）。
     private static ResolverResult Kaeshi(in SamuraiContext ctx)
     {
+        // B15b 实验：仅在可证明保留到移动期合法时抑制回返；否则按原顺序立即使用。
+        if (ctx.Policy.Experiments.ShouldReserveKaeshi(in ctx))
+            return ResolverResult.NoDecision;
+
         var kaeshiNamikiriReady = ctx.Kaeshi == SamuraiKaeshi.Namikiri;
         var kaeshiSetsugekkaReady = ctx.HasKaeshiSetsugekkaReady;
         var kaeshiGokenReady = ctx.HasKaeshiGokenReady;
@@ -143,6 +150,9 @@ internal static class SamuraiGcdRules
     // 2. 奥义斩浪：优先落在风月+风花与团辅窗内，临期/停手/终战前抢救，8y 内脱战远离亦可替代低威燕飞（移动或剩余可读条窗不足时暂缓）。
     private static ResolverResult OgiNamikiriBurst(in SamuraiContext ctx)
     {
+        if (ctx.Policy.Experiments.ShouldReserveKaeshi(in ctx))
+            return ResolverResult.NoDecision;
+
         if (ctx.CannotCastOgi)
             return ResolverResult.NoDecision;
 
@@ -183,6 +193,9 @@ internal static class SamuraiGcdRules
     // 3. 3 闪雪月花（优先天道雪月花，移动或可读条窗不足时暂缓；断风月后优先补齐风月再打满额爆发；距团辅开窗仅差 1 GCD 且可打 0 闪连击垫步时让位）。
     private static ResolverResult MidareSetsugekkaFinisher(in SamuraiContext ctx)
     {
+        if (ctx.Policy.Experiments.ShouldReserveKaeshi(in ctx))
+            return ResolverResult.NoDecision;
+
         if (ctx.CannotCastIaijutsu || ctx.SenCount != 3)
             return ResolverResult.NoDecision;
 
@@ -222,6 +235,9 @@ internal static class SamuraiGcdRules
     // 4. 2 闪天下五剑（3+ 目标、40-49 级无雪风两闪上限，或终战来不及凑 3 闪时以五剑收尾；移动或可读条窗不足时暂缓）。
     private static ResolverResult TenkaGokenFinisher(in SamuraiContext ctx)
     {
+        if (ctx.Policy.Experiments.ShouldReserveKaeshi(in ctx))
+            return ResolverResult.NoDecision;
+
         if (ctx.CannotCastIaijutsu || ctx.SenCount != 2)
             return ResolverResult.NoDecision;
 
@@ -313,7 +329,7 @@ internal static class SamuraiGcdRules
                     ctx.Timeline,
                     ctx.TimelineNowMs,
                     ctx.FightRemainingMs,
-                    ctx.DowntimeInMs,
+                    ctx.GlobalDowntimeInMs,
                     ctx.GcdMs,
                     raidRem,
                     useAoeIaijutsu: false)

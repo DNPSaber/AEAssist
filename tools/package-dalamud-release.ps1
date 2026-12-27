@@ -6,6 +6,8 @@ param(
     [string]$OutPluginMaster = "",
     [string]$RepoSlug = "",
     [string]$Version = "",
+    # 可选构建输出根目录（默认 Output/<Configuration>）；用于隔离副本打包/回读验证。
+    [string]$OutputDirectory = "",
     [switch]$IncludePdb,
     [switch]$Force
 )
@@ -17,11 +19,14 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ConfigurationDir = Join-Path $RepoRoot "Output\$Configuration"
+$ConfigurationDir = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
+    Join-Path $RepoRoot "Output\$Configuration"
+} else {
+    [System.IO.Path]::GetFullPath($OutputDirectory)
+}
 $PluginSrcDir = Join-Path $ConfigurationDir "AEAssist4"
 $AcrSrcDir = Join-Path $ConfigurationDir "ACR"
-$TimelinesBaselineSrcDir = Join-Path $ConfigurationDir "Timelines\_baseline"
-$DutiesSrcDir = Join-Path $ConfigurationDir "Duties"
+$PacksOfficialSrcDir = Join-Path $ConfigurationDir "Packs\_official"
 $VersionFile = if ([string]::IsNullOrWhiteSpace($env:AEAssistVersionFile)) { Join-Path $RepoRoot "version.json" } else { $env:AEAssistVersionFile }
 
 $EffectiveRepoSlug = if (-not [string]::IsNullOrWhiteSpace($RepoSlug)) {
@@ -39,8 +44,9 @@ foreach ($required in @(
     (Join-Path $PluginSrcDir "images\icon.png"),
     (Join-Path $PluginSrcDir "pack-combat-logs.bat"),
     $AcrSrcDir,
-    (Join-Path $TimelinesBaselineSrcDir "timeline-repo.json"),
-    (Join-Path $DutiesSrcDir "manifest.json")
+    (Join-Path $PacksOfficialSrcDir "pack.json"),
+    (Join-Path $PacksOfficialSrcDir "duties"),
+    (Join-Path $PacksOfficialSrcDir "timeline")
 )) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Required build artifact not found: $required. Run build-release.bat first."
@@ -251,11 +257,9 @@ foreach ($pkg in $AcrPackages) {
     }
 }
 
-# 3. Bundled official baseline timelines (Timelines/_baseline/).
-Copy-FilteredTree -SourceDir $TimelinesBaselineSrcDir -DestDir (Join-Path $StageRoot "Timelines\_baseline") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
-
-# 4. Bundled declarative duty data (Duties/).
-Copy-FilteredTree -SourceDir $DutiesSrcDir -DestDir (Join-Path $StageRoot "Duties") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
+# 3. Bundled official content pack (Packs/_official/{pack.json,duties,timeline}).
+# Single source of runtime content: legacy standalone Duties/Timelines roots are no longer staged or shipped.
+Copy-FilteredTree -SourceDir $PacksOfficialSrcDir -DestDir (Join-Path $StageRoot "Packs\_official") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
 
 # 5. Final hygiene sweep on staged tree (remove stale files no longer in source + transient dirs/logs).
 Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
@@ -397,6 +401,9 @@ try {
         if ($name -match '^ACR/([^/]+)/([^/]+\.dll)$' -and ($Matches[2] -ieq "$($Matches[1]).dll")) {
             $AcrEntryDllCount++
         }
+        if ($name -match '^(Duties|Timelines)/') {
+            throw "ZIP validation failed: legacy root must not be shipped in the release package: $name (content belongs under Packs/_official/)."
+        }
         [void]$EntrySet.Add($name)
     }
 
@@ -406,8 +413,7 @@ try {
         "AEAssist4.deps.json",
         "images/icon.png",
         "pack-combat-logs.bat",
-        "Timelines/_baseline/timeline-repo.json",
-        "Duties/manifest.json"
+        "Packs/_official/pack.json"
     )
     foreach ($reqEntry in $RequiredEntries) {
         if (-not $EntrySet.Contains($reqEntry)) {
@@ -417,8 +423,81 @@ try {
     if ($EntrySet | Where-Object { $_.StartsWith("TimelineSkills/", [System.StringComparison]::OrdinalIgnoreCase) }) {
         throw "ZIP validation failed: TimelineSkills/ must be shipped in AEAssist4-Tools.zip, not AEAssist4.zip."
     }
+    foreach ($entryName in $EntrySet) {
+        if ($entryName -match '(^|/)(_bmr_drafts|drafts|job-profiles)(/|$)' -or $entryName -match '(^|/)\.cache(/|$)' -or $entryName -like '*.tmp-*') {
+            throw "ZIP validation failed: draft/cache artifact leaked into release package: $entryName"
+        }
+    }
     if ($AcrEntryDllCount -lt 1) {
         throw "ZIP validation failed: no bundled ACR entry assemblies found under ACR/<Name>/<Name>.dll."
+    }
+
+    # Official content-pack readback: every indexed entry must be present in the ZIP with matching sha256.
+    # Missing files/hash drift hard-fail packaging instead of shipping a silently incomplete pack.
+    $PackIndexFile = Join-Path $PacksOfficialSrcDir "pack.json"
+    $PackDoc = Get-Content -LiteralPath $PackIndexFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([string]$PackDoc.schema -ne "aeassist4-content-pack-v1") {
+        throw "ZIP validation failed: unsupported content pack schema '$($PackDoc.schema)'."
+    }
+    $PackEntries = @($PackDoc.entries)
+    if ($PackEntries.Count -lt 1) {
+        throw "ZIP validation failed: content pack index has no entries."
+    }
+    function Get-PackZipRelativePath {
+        param($PackEntry, [string]$RelativePath)
+        # 全量迁移：所有条目 root=bundle，path 相对包根且已含 duties/ 或 timeline/ 前缀。
+        if ([string]$PackEntry.root -ne "bundle") {
+            throw "ZIP validation failed: content pack entry root must be 'bundle' (got '$([string]$PackEntry.root)'); regenerate the index with DutyDataGen index --pack data/packs/_official."
+        }
+        if ([string]::IsNullOrWhiteSpace($RelativePath) -or $RelativePath.StartsWith('/') -or $RelativePath.Contains('\') -or $RelativePath -match '(^|/)\.\.(/|$)') {
+            throw "ZIP validation failed: unsafe content pack path '$RelativePath'."
+        }
+        if ($RelativePath -notmatch '^(duties|timeline)/') {
+            throw "ZIP validation failed: content pack path '$RelativePath' must start with 'duties/' or 'timeline/' (bundle relative)."
+        }
+        return "Packs/_official/$RelativePath"
+    }
+    function Get-ZipEntrySha256 {
+        param($Archive, [string]$EntryName, [string]$Context)
+        $zipEntry = $Archive.GetEntry($EntryName)
+        if ($null -eq $zipEntry) {
+            throw "ZIP validation failed: content pack entry $Context is missing file '$EntryName'."
+        }
+        $stream = $zipEntry.Open()
+        try {
+            return ([System.BitConverter]::ToString($PackSha256.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+        } finally {
+            $stream.Dispose()
+        }
+    }
+    $PackSha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($packEntry in $PackEntries) {
+            $EntryContext = "'$($packEntry.dutyKey)/$($packEntry.role)/$($packEntry.variant)'"
+            $expected = [string]$packEntry.sha256
+            if ([string]$packEntry.role -eq "encounterScript") {
+                $packFiles = @($packEntry.files)
+                if ($packFiles.Count -eq 0) {
+                    throw "ZIP validation failed: content pack entry $EntryContext has no files[]."
+                }
+                foreach ($packFile in $packFiles) {
+                    $zipRel = Get-PackZipRelativePath $packEntry ([string]$packFile.path)
+                    $actual = Get-ZipEntrySha256 $VerifyArchive $zipRel "$EntryContext file '$($packFile.path)'"
+                    if ($actual -ne [string]$packFile.sha256) {
+                        throw "ZIP validation failed: content pack entry $EntryContext file '$($packFile.path)' sha256 mismatch (zip=$actual, index=$($packFile.sha256))."
+                    }
+                }
+            } else {
+                $zipRel = Get-PackZipRelativePath $packEntry ([string]$packEntry.path)
+                $actual = Get-ZipEntrySha256 $VerifyArchive $zipRel $EntryContext
+                if ($actual -ne $expected) {
+                    throw "ZIP validation failed: content pack entry $EntryContext sha256 mismatch (zip=$actual, index=$expected)."
+                }
+            }
+        }
+        Write-Host ("OK   release ZIP content-pack readback: {0} entries verified (presence + sha256)" -f $PackEntries.Count)
+    } finally {
+        $PackSha256.Dispose()
     }
 } finally {
     $VerifyArchive.Dispose()

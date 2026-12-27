@@ -168,7 +168,7 @@ public sealed class TimelineFaceAwayTests
     public async Task ExternalArmUsesMonotonicClockBeforeFirstFrameAndReportsAccepted()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         Directory.CreateDirectory(timelinesRoot);
         var (service, world, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(dir.Path, timelinesRoot);
         await using var _ = uiSession;
@@ -189,7 +189,7 @@ public sealed class TimelineFaceAwayTests
     public async Task FaceAwayReportsNotAcceptedWithoutCombat()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         Directory.CreateDirectory(timelinesRoot);
         var (service, _, uiSession, _, _, _) = CreateServiceHarness(
             dir.Path,
@@ -207,8 +207,9 @@ public sealed class TimelineFaceAwayTests
     public async Task TimelineCleanupPathsStopFaceAwayLease()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         WriteFaceAwayTimeline(timelinesRoot);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
         var dutyState = new StubDutyState();
         var (service, _, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(
             dir.Path,
@@ -241,14 +242,15 @@ public sealed class TimelineFaceAwayTests
     public async Task TimelineCommandRunsThroughServiceFrameAndStopsWhenDisabled()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         WriteFaceAwayTimeline(timelinesRoot);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
         var (service, world, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(dir.Path, timelinesRoot);
         await using var _ = uiSession;
         using var __ = service;
 
         service.ProcessFrame(hotkeys, timeline, dispatcher);
-        Assert.Equal("face-away.job", service.ActiveTimelineName);
+        Assert.Equal("face-away", service.ActiveTimelineName);
         Assert.Equal(MathF.PI, world.Player.FacingRadians, 3);
 
         world.SetPlayer(world.Player with { FacingRadians = 0f });
@@ -492,8 +494,8 @@ public sealed class TimelineFaceAwayTests
             timelineSnapshot,
             new WorldProbe(config, actions, auras),
             dutyState: dutyState,
+            pathLayout: TimelinePackTestFixture.CreateLayout(rootDir),
             combat: withCombat ? new MockMemApiCombat(world) : null);
-        service.SetTimelinesDirectory(timelinesRoot);
 
         var identity = new RotationIdentity(new("face-away-pkg"), new("mch"));
         var rotation = new EmptyRotationHost();

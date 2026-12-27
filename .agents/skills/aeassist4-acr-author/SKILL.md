@@ -1,6 +1,6 @@
 ---
 name: aeassist4-acr-author
-description: Create, build, verify, and publish external AEAssist4 combat routine packages (ACRs) by referencing the open-source AEAssist4 repo via ProjectReference and publishing acr-repo.json v1 repositories.
+description: Create, build, verify, and distribute external AEAssist4 combat routine packages (ACRs) by referencing the open-source AEAssist4 repo via ProjectReference and deploying them as ACR/<Name>/ folders (the v1 acr-repo.json repository installer is retired).
 ---
 
 # AEAssist4 External ACR Authoring
@@ -22,7 +22,7 @@ Copy `templates/ExternalAcr/StarterAcr/` into your own ACR repository and point 
    - `$(AEAssistRepoRoot)src\AEAssist4.Jobs\AEAssist4.Jobs.csproj` -> `<Private>false</Private>` (built-in job facts; query via `JobCatalog`, do not re-declare action tables)
    - `$(AEAssistRepoRoot)acr\src\AEAssist4.ACR.Common\AEAssist4.ACR.Common.csproj` -> `<Private>true</Private>` (shipped inside `ACR/<Name>/`)
    - `$(AEAssistRepoRoot)src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj` -> `<Analyzer>` (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`)
-   - **Never** copy `AEAssist4.CombatRoutine.Contracts.dll`, `AEAssist4.Jobs.dll`, `AEAssist4*.dll`, or `Dalamud.*.dll` into `ACR/<Name>/`. Duplicate or host assemblies cause type-identity mismatches and are blocked by the repository installer.
+   - **Never** copy `AEAssist4.CombatRoutine.Contracts.dll`, `AEAssist4.Jobs.dll`, `AEAssist4*.dll`, or `Dalamud.*.dll` into `ACR/<Name>/`. Duplicate or host assemblies cause type-identity mismatches; only private package dependencies (e.g. `AEAssist4.ACR.Common.dll`) belong there.
    - Optional references: `AEAssist4.ImGuiEx` (`Private="false"`) for `ICustomUiTab`, or `test\AEAssist4.HostTestKit` + `test\AEAssist4.Simulation` in your test project.
 3. **Compile-time rules (`AEAS0001`–`AEAS0004`, `AEAS0006`–`AEAS0014`)**:
    - All 13 rules are compile errors (`AEAS0001` forbids Chinese characters in C# string literals—put UI text in `loc/zh-CN.json` and `loc/en.json` as `<EmbeddedResource Include="loc\zh-CN.json" WithCulture="false" LogicalName="$(AssemblyName).loc.zh-CN.json" />` and `<EmbeddedResource Include="loc\en.json" WithCulture="false" LogicalName="$(AssemblyName).loc.en.json" />`).
@@ -85,10 +85,9 @@ Register standardized named commands using `AcrCommonCommands` (`MitigationSpec`
    dotnet <AEAssistRepoRoot>\Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll verify-acr --acr-dir .\out\ACR --acr <Name> --export-capabilities .\out\caps --json .\out\verify-report.json
    ```
    Verify `timeline-api.md` & `timeline-api.json` exist in `.\out\ACR\<Name>\`, exit code `0`, `casts > 0` (when target dummy is in range), `warnings` reviewed (`mit.*`/`util.*` declared), and zero `SettingFault` / unhandled callback exceptions.
-3. **Publish for runtime download (`acr-repo.json` v1)**:
-   - Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-acr-repo.ps1 -AcrDir .\out\ACR -OutDir .\out\AcrRepo -Version 1.0.0` (or package `<Name>-v1.0.0.zip` + `acr-repo.json` following `docs/contracts/external-acr-repo-v1.md`).
-   - Upload the zip assets to your GitHub/Gitee Release and commit `acr-repo.json` to your repository root.
-   - Users paste your repository URL into AEAssist4 **Combat Routine → External ACRs** to download, update, and hot-reload in-game.
+3. **Distribute as an `ACR/<Name>/` folder**:
+   - Share `.\out\ACR\<Name>\` (`<Name>.dll`, `AEAssist4.ACR.Common.dll`, optional `.pdb`) — or a zip of it — so users copy/unpack it into their `ACR\` directory (`%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\<Config>\ACR\` in dev builds) and click **Reload All ACR** in **Combat Routine → Developer**.
+   - The old in-game download flow (`acr-repo.json` v1 repository installer, `tools/package-acr-repo.ps1`, **External ACRs** repository tab) has been retired and is no longer supported; [docs/contracts/external-acr-repo-v1.md](../../../docs/contracts/external-acr-repo-v1.md) is historical reference only.
 4. **Local in-game reload & diagnostics**:
    - Copy `.\out\ACR\<Name>\` into AEAssist4's persistent `ACR\` directory (`%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\Release\ACR\` in dev builds) and click **Reload All ACR** in **Combat Routine → Developer**.
 

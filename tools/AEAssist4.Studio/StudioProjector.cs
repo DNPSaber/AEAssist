@@ -9,7 +9,7 @@ using AEAssist4.Scripting;
 namespace AEAssist4.Studio;
 
 /// <summary>
-/// Studio 纯 JSON <c>data/duties/</c> 投影器与可选脚本 <see cref="RoslynScriptCompiler"/> 校验引擎。
+/// Studio 纯 JSON 内容包 <c>Packs/_official/duties/</c> + 用户包 duties 投影器与可选脚本 <see cref="RoslynScriptCompiler"/> 校验引擎。
 /// 彻底移除对私有成员的反射耦合；纯 JSON 机制与流程文档直接结构化投影，仅极少数 <c>.cs</c> 覆写走可回收 ALC 编译。
 /// </summary>
 [SuppressMessage(
@@ -143,7 +143,9 @@ public sealed class StudioProjector
             Ok = true,
             SchemaVersion = dutyCat.Manifest?.SchemaVersion ?? 1,
             GeneratedAtUtc = "data-duties-v1",
-            ScriptsDirectory = _workspace.ScriptsDirectory,
+            PacksDirectory = _workspace.PacksDirectory,
+            OfficialDutiesDirectory = _workspace.OfficialDutiesDirectory,
+            UserDutiesDirectory = _workspace.UserDutiesDirectory,
             OverridesDirectory = _workspace.OverridesDirectory,
             TotalDuties = dutyCat.Count,
             TotalFlows = flows.Count,
@@ -165,7 +167,7 @@ public sealed class StudioProjector
             _workspace.FlowCatalog.TryGetByDutyKey(dutyKey.Trim(), out doc);
 
         if (doc is null)
-            return (null, $"Flow '{dutyKey ?? territoryId.ToString()}' not found in data/duties/flows.", "STUDIO-FLOW-NOT-FOUND");
+            return (null, $"Flow '{dutyKey ?? territoryId.ToString()}' not found in Packs/<packId>/duties/flows.", "STUDIO-FLOW-NOT-FOUND");
 
         var nodes = new List<FlowNodeDto>(doc.Nodes.Count);
         var edges = new List<FlowEdgeDto>(Math.Max(0, doc.Nodes.Count - 1));
@@ -412,7 +414,7 @@ public sealed class StudioProjector
         if (!_workspace.TryFindDuty(moduleKey, territoryId, out var entry)
             || !_workspace.DutyCatalog.TryGetByDutyKey(entry.DutyKey, out var bundle))
         {
-            return (null, $"Duty '{moduleKey ?? territoryId.ToString()}' not found in data/duties.", "STUDIO-ENCOUNTER-NOT-FOUND");
+            return (null, $"Duty '{moduleKey ?? territoryId.ToString()}' not found in Packs/<packId>/duties.", "STUDIO-ENCOUNTER-NOT-FOUND");
         }
 
         var phases = new List<EncounterPhaseDto>();

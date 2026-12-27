@@ -77,9 +77,21 @@ public sealed class FastMeleePositionalAndSafetyTests
         [
             safeHints with { IsPositionSafe = false },
             safeHints with { MaxCastTimeMs = 2_000 },
+            // B08 反例：2900ms 纯驻留 + 400ms 滑步可放行可滑步读条，但天地人 3200ms 定身不享滑步信用，必须继续阻断。
+            safeHints with { MaxCastTimeMs = 2_900 },
             safeHints with
             {
                 CasterMobility = safeHints.CasterMobility with { ExpectedSafeDwellAtCurrentMs = 2_000 },
+            },
+            safeHints with
+            {
+                CasterMobility = safeHints.CasterMobility with { ExpectedSafeDwellAtCurrentMs = 2_900 },
+            },
+            safeHints with
+            {
+                MaxCastTimeMs = 2_900,
+                MaxStationaryMs = 2_900,
+                CasterMobility = safeHints.CasterMobility with { ExpectedSafeDwellAtCurrentMs = 2_900 },
             },
             safeHints with
             {

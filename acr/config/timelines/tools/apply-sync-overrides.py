@@ -7,7 +7,8 @@ import re
 
 
 TOOLS = Path(__file__).resolve().parent
-BASE = TOOLS.parent / '_baseline' / 'encounters'
+REPO_ROOT = TOOLS.parents[3]
+BASE = REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters'
 DECODER = json.JSONDecoder()
 SPACE = re.compile(r'[ \t\r\n]*')
 

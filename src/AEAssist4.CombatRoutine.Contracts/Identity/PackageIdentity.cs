@@ -40,7 +40,11 @@ public enum InvocationKind : byte
     /// <summary>每帧更新回调（无论是否战斗）。</summary>
     Update,
     /// <summary>执行事件回调。</summary>
-    ExecutionEvent
+    ExecutionEvent,
+    /// <summary>v3 候选构建回调（附加到普通 Gcd/Ogcd resolver 键）。</summary>
+    CandidateBuild,
+    /// <summary>v3 纯前瞻回调（每次有效决策至多一次）。</summary>
+    Outlook
 }
 
 /// <summary>回调的唯一身份：rotation + 来源种类 + 稳定键。</summary>
@@ -66,7 +70,7 @@ public readonly record struct RequestId(
 public static class CombatRoutineContractVersion
 {
     /// <summary>当前契约 ABI 版本。</summary>
-    public const int Current = 2;
+    public const int Current = 3;
 
     /// <summary>宿主支持的最低契约 ABI 版本。</summary>
     public const int MinSupported = 1;
@@ -78,7 +82,11 @@ public sealed class CombatRoutinePackageAttribute(string packageId) : Attribute
 {
     public string PackageId { get; } = packageId;
 
-    /// <summary>包编译所针对的契约 ABI 版本；未显式指定时默认等于 <see cref="CombatRoutineContractVersion.Current"/>。</summary>
+    /// <summary>
+    /// 包编译所针对的契约 ABI 版本。属性初值为 <see cref="CombatRoutineContractVersion.Current"/>，
+    /// 但宿主加载时按程序集自定义特性的命名参数解析：未显式写 <c>ContractVersion = ...</c> 的旧包按版本 1 校验，
+    /// 不会因宿主提升 <see cref="CombatRoutineContractVersion.Current"/> 自动获得新能力。
+    /// </summary>
     public int ContractVersion { get; init; } = CombatRoutineContractVersion.Current;
 }
 

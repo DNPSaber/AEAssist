@@ -1,11 +1,11 @@
-﻿<#
+<#
 .SYNOPSIS
   AEAssist4 一键发布：更新日志预检 → Release 构建与打包 → 提交 version.json 并打 Tag → 创建 GitHub Release。
 
 .DESCRIPTION
   通过 GitHub CLI (`gh`) 将 AEAssist4 发布为标准 Dalamud 自定义插件仓库资产：
     0. 预检 git / dotnet / gh 登录状态、工作区干净性及待发布提交日志，导出 Output\Release\ReleaseNotes-<ver>.md
-    1. build-release.bat release                  宿主 + 24 ACR + Timeline.Validator + Studio + TimelineSkills + Timelines + Duties + 扁平 AEAssist4.zip + AEAssist4-Tools.zip + pluginmaster.json（默认跳过测试/基准/Simulator；加 -FullBuild 走 full）
+    1. build-release.bat release                  宿主 + 24 ACR + Timeline.Validator + Studio + TimelineSkills + Packs/_official 内容包 + 扁平 AEAssist4.zip + AEAssist4-Tools.zip + pluginmaster.json（默认跳过测试/基准/Simulator；加 -FullBuild 走 full）
     2. 写入 version.json，提交并创建 tag v<ver>，推送到 origin
     3. gh release create v<ver> 上传 Output\Release\AEAssist4.zip 与 Output\Release\pluginmaster.json
   默认使用 -Bump minor（常规发布：y+1，z 归 0）；小改动发布见 publish-small.bat（-Bump patch：仅 z+1）。

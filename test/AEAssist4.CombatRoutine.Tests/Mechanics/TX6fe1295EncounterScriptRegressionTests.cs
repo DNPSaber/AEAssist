@@ -105,7 +105,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295BlueShockwave_EmitsAllyOwnedDynamicWithOwnerAndOwnsVisualCast()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -160,7 +160,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void Ex73BlueShockwave_EmitsAllyOwnedDynamicWithOwnerAndDelayedStart()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "ex73", "Ex73EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "ex73", "Ex73EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -262,7 +262,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295Aetherblight_ResyncsOn45166And45181_NeverExpiresMidCast_AndEmitsFutureLookahead()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -330,7 +330,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295Invitation_OwnsVisual44545AndTether102_AndResyncsOn44817()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -374,7 +374,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295MassMacabre_EmitsMultiTowerSlotAssignmentInsteadOfOverwritingSingleGoal()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -415,7 +415,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295Prisons_EmitsActiveChamberCircleBoundsAndFourPlatformIslands()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
@@ -460,7 +460,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
     [Fact]
     public void TX6fe1295ColdGripAndGrandCrossArenaChange_ResyncEndSecAndExtendGrace()
     {
-        using var loaded = LoadScript(Path.Combine("data", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
+        using var loaded = LoadScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "t_x6fe_1295", "TX6fe1295EncounterScript.cs"), out var cacheDir);
         try
         {
             var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);

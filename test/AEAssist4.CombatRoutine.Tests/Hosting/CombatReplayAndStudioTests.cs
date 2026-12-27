@@ -33,7 +33,7 @@ public sealed class CombatReplayAndStudioTests
         var options = new StudioOptions
         {
             Port = 0,
-            ScriptsDirectory = Path.Combine(repoRoot, "data", "duties"),
+            PacksDirectory = Path.Combine(repoRoot, "data", "packs"),
             OverridesDirectory = Path.Combine(tempRoot, "overrides"),
             CacheDirectory = Path.Combine(tempRoot, "cache"),
             CombatLogsDirectory = Path.Combine(tempRoot, "logs"),
@@ -140,7 +140,7 @@ public sealed class CombatReplayAndStudioTests
     public void TriEngineReplayRunnerExecutesCoupledSmokeWithEnableAcr()
     {
         var repoRoot = FindRepoRoot();
-        var dutiesDir = Path.Combine(repoRoot, "data", "duties");
+        var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
         var acrDir = Path.Combine(repoRoot, "Output", "Debug", "ACR");
         var hasBuiltAcr = Directory.Exists(acrDir) && Directory.GetFiles(acrDir, "*.dll", SearchOption.AllDirectories).Length > 0;
 
@@ -311,14 +311,15 @@ public sealed class CombatReplayAndStudioTests
     public async Task StudioSaveFlowRequiresTokenRejectsInvalidAndSavesAtomically()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_flowsave_{Guid.NewGuid():N}");
-        var tempDuties = Path.Combine(tempRoot, "duties");
+        var packsDir = Path.Combine(tempRoot, "Packs");
+        var tempDuties = Path.Combine(packsDir, "_official", "duties");
         Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
         try
         {
             var options = new StudioOptions
             {
                 Port = 0,
-                ScriptsDirectory = tempDuties,
+                PacksDirectory = packsDir,
                 OverridesDirectory = Path.Combine(tempRoot, "overrides"),
                 CacheDirectory = Path.Combine(tempRoot, "cache"),
                 CombatLogsDirectory = Path.Combine(tempRoot, "logs"),
@@ -370,7 +371,7 @@ public sealed class CombatReplayAndStudioTests
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, badResp.StatusCode);
                 Assert.Contains("DF_TERRITORY_ID", badBody);
             }
-            Assert.False(File.Exists(Path.Combine(tempDuties, "flows", "0.flow.json")));
+            Assert.False(File.Exists(Path.Combine(packsDir, "local", "duties", "flows", "0.flow.json")));
 
             // 3) Valid flow saves atomically and reloads into FlowCatalog.
             using (var okResp = await PostJsonAsync(client, server, "/api/flow/save", JsonSerializer.Serialize(new { territoryId = 9992, sourceText = validFlow })))
@@ -379,7 +380,7 @@ public sealed class CombatReplayAndStudioTests
                 Assert.True(okResp.StatusCode == HttpStatusCode.OK, $"Unexpected {okResp.StatusCode}: {okBody}");
                 Assert.Contains("9992.flow.json", okBody);
             }
-            var savedPath = Path.Combine(tempDuties, "flows", "9992.flow.json");
+            var savedPath = Path.Combine(packsDir, "local", "duties", "flows", "9992.flow.json");
             Assert.True(File.Exists(savedPath));
             Assert.True(server.Workspace.FlowCatalog.TryGetByTerritory(9992u, out var loadedDoc));
             Assert.Equal("unit_test_flow", loadedDoc.DutyKey);
@@ -395,7 +396,8 @@ public sealed class CombatReplayAndStudioTests
     public async Task StudioIndexAndFlowExposeLocalizedNamesFromMetadata()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_loc_{Guid.NewGuid():N}");
-        var tempDuties = Path.Combine(tempRoot, "duties");
+        var packsDir = Path.Combine(tempRoot, "Packs");
+        var tempDuties = Path.Combine(packsDir, "_official", "duties");
         Directory.CreateDirectory(Path.Combine(tempDuties, "metadata"));
         Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
         try
@@ -471,7 +473,7 @@ public sealed class CombatReplayAndStudioTests
             var options = new StudioOptions
             {
                 Port = 0,
-                ScriptsDirectory = tempDuties,
+                PacksDirectory = packsDir,
                 OverridesDirectory = Path.Combine(tempRoot, "overrides"),
                 CacheDirectory = Path.Combine(tempRoot, "cache"),
                 CombatLogsDirectory = Path.Combine(tempRoot, "logs"),
@@ -565,8 +567,9 @@ public sealed class CombatReplayAndStudioTests
     public async Task StudioDualDirectoryReadsBaselineAndSavesFlowToUserDirectoryOnly()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_dual_{Guid.NewGuid():N}");
-        var baselineDir = Path.Combine(tempRoot, "baseline");
-        var userDir = Path.Combine(tempRoot, "user");
+        var packsDir = Path.Combine(tempRoot, "Packs");
+        var baselineDir = Path.Combine(packsDir, "_official", "duties");
+        var userDir = Path.Combine(packsDir, "local", "duties");
         var logsDir = Path.Combine(tempRoot, "logs");
         var cacheDir = Path.Combine(tempRoot, "cache");
         Directory.CreateDirectory(Path.Combine(baselineDir, "flows"));
@@ -612,8 +615,7 @@ public sealed class CombatReplayAndStudioTests
             var options = new StudioOptions
             {
                 Port = 0,
-                ScriptsDirectory = baselineDir,
-                UserDutiesDirectory = userDir,
+                PacksDirectory = packsDir,
                 CombatLogsDirectory = logsDir,
                 CacheDirectory = cacheDir,
                 OpenBrowser = false
@@ -666,11 +668,11 @@ public sealed class CombatReplayAndStudioTests
             var pointerPath = Path.Combine(toolsDir, "runtime-paths.json");
             File.WriteAllText(pointerPath, """
                 {
-                  "schemaVersion": 1,
+                  "schemaVersion": 2,
                   "installDir": "C:\\Install\\AEAssist4",
-                  "bundledDutiesDir": "C:\\Install\\AEAssist4\\Duties",
+                  "packsDir": "C:\\Data\\Packs",
+                  "bundledPacksDir": "C:\\Install\\AEAssist4\\Packs",
                   "bundledAcrDir": "C:\\Install\\AEAssist4\\ACR",
-                  "dutiesDir": "C:\\Data\\Duties",
                   "acrDir": "C:\\Data\\ACR",
                   "logDir": "C:\\Data\\Log"
                 }
@@ -678,9 +680,10 @@ public sealed class CombatReplayAndStudioTests
 
             var parsed = AEAssist4.Studio.Program.TryLoadRuntimePathsPointer(studioBinDir);
             Assert.NotNull(parsed);
-            Assert.Equal(@"C:\Install\AEAssist4\Duties", parsed!.BundledDutiesDir);
+            Assert.Equal(2, parsed!.SchemaVersion);
+            Assert.Equal(@"C:\Install\AEAssist4\Packs", parsed.BundledPacksDir);
             Assert.Equal(@"C:\Install\AEAssist4\ACR", parsed.BundledAcrDir);
-            Assert.Equal(@"C:\Data\Duties", parsed.DutiesDir);
+            Assert.Equal(@"C:\Data\Packs", parsed.PacksDir);
             Assert.Equal(@"C:\Data\ACR", parsed.AcrDir);
             Assert.Equal(@"C:\Data\Log", parsed.LogDir);
         }

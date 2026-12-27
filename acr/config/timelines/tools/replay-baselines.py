@@ -10,7 +10,8 @@ import tempfile
 
 
 TOOLS = Path(__file__).resolve().parent
-BASE = TOOLS.parent / '_baseline' / 'encounters'
+REPO_ROOT = TOOLS.parents[3]
+BASE = REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters'
 SETS = {'training': 'fights', 'holdout': 'holdout', 'confirmation': 'confirmation'}
 
 

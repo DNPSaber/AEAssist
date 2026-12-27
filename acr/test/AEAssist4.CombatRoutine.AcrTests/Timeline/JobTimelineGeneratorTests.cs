@@ -113,8 +113,8 @@ public sealed class JobTimelineGeneratorTests
         var tempRoot = Path.Combine(Path.GetTempPath(), "ae-tl-e2e-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var encDir = Path.Combine(tempRoot, "Timelines", "encounters", "default");
-            var jobDir = Path.Combine(tempRoot, "Timelines", "jobs", "default", profile.AcrId);
+            var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(tempRoot), "encounters", "default");
+            var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(tempRoot), "jobs", "default", profile.AcrId);
             Directory.CreateDirectory(encDir);
             Directory.CreateDirectory(jobDir);
             File.WriteAllText(Path.Combine(encDir, $"{encounterResult.EncounterId}.encounter.json"), encounterJson);
@@ -126,6 +126,7 @@ public sealed class JobTimelineGeneratorTests
                 new JobGenerationOptions { ObservedBurstCastMs = [5_000L, 145_000L] },
                 "rich.encounter.json");
             Assert.True(written.Count >= 2);
+            TimelinePackTestFixture.EnsureIndex(tempRoot);
 
             var loader = new EncounterTimelineLoader();
             var candidates = loader.FindCandidates(tempRoot, 1228, profile.AcrId);

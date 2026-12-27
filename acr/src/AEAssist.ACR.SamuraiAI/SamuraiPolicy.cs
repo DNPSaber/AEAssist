@@ -62,6 +62,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         OwnBurstLeadDelayMs: 0);
     private readonly AcrTimelineView _timeline = new();
     private readonly SamuraiTracker _tracker = new();
+    private readonly SamuraiExperimentState _experiments = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<EntitySnapshot, (int CircleHits, int GokenHits)> _aoeHitsMemo;
@@ -75,6 +76,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
     {
         _timeline.Reset();
         _tracker.Reset();
+        _experiments.Reset();
+        _experiments.BindPolicy(this);
         _trashMemo.Reset();
         _raidMemo.Reset();
         _aoeHitsMemo.Reset();
@@ -88,9 +91,26 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
+        _experiments.BindPolicy(this);
         var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, EnpiRange);
         _tracker.Observe(frame, hasTarget ? attackTarget : null);
     }
+
+    /// <summary>按帧刷新时间轴/追踪器并推进 B15b 独立实验状态（开关、自动默想状态机、触发计数）。</summary>
+    public void Observe(ICombatFrame frame, ICallbackContext? context)
+    {
+        Observe(frame);
+        _experiments.Observe(frame, context);
+    }
+
+    internal SamuraiExperimentState Experiments => _experiments;
+
+    internal long TimelineNextDowntimeInMs(long timelineNowMs) => _timeline.NextDowntimeInMs(timelineNowMs);
+
+    internal long? TimelineDowntimeEndMs(long timelineNowMs) => _timeline.DowntimeEndMs(timelineNowMs, timelineNowMs);
+
+    /// <summary>通道守卫是否应挂起 GCD/oGCD/减伤：手动默想始终保护；自动实验默想仅在未请求退出时保护。</summary>
+    public bool ShouldHoldMeditateChannel(ICombatFrame frame) => _experiments.ShouldHoldMeditateChannel(frame);
 
     internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
     {
@@ -535,8 +555,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
     /// <summary>求值武士 GCD 动作并返回命中规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
-        Observe(frame);
-        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) is null)
+        Observe(frame, context);
+        if (!ShouldHoldMeditateChannel(frame))
         {
             var state = new AdviceEvalState(this, context);
             if (AoeTargetingHelper.TryResolveAdvice(
@@ -559,7 +579,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
         _timeline.Refresh(timelineSource);
-        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) is null)
+        Observe(frame, context);
+        if (!ShouldHoldMeditateChannel(frame))
         {
             var state = new AdviceEvalState(this, context);
             if (AoeTargetingHelper.TryResolveAdvice(
@@ -576,6 +597,34 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         }
 
         return PickOgcd(frame, context, aimedAt: null, out matchedRuleId);
+    }
+
+    /// <summary>
+    /// B15b 自动默想实验的 idle oGCD 入口（Always / IdleOgcd 通道）：仅在无任何合法目标、已知停手窗口、
+    /// 开关开启且至少有一跳有效收益时返回带 <c>AllowIdleOgcd</c> 的默想意图；默认关闭时恒为 NoDecision。
+    /// </summary>
+    public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
+    {
+        matchedRuleId = null;
+        Observe(frame, context);
+        if (frame.Encounter.InCombat != true
+            || !_experiments.MeditateEnabled
+            || !TryLevel(frame, out var level))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (frame.ExecutionWindow is not { CanSubmitOgcd: false, CanSubmitIdleOgcd: true })
+            return ResolverResult.NoDecision;
+
+        var ctx = CreateContext(frame, context, level, GcdEvalMode.Execute, isOgcd: true);
+        if (_experiments.TryBuildAutoMeditate(in ctx, out var result, out _))
+        {
+            matchedRuleId = "sam.idle.meditate-experiment";
+            return result;
+        }
+
+        return ResolverResult.NoDecision;
     }
 
     internal ResolverResult PickGcd(
@@ -631,12 +680,102 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         out string? matchedRuleId) =>
         state.Policy.EvaluateGcdCore(frame, state.Context, mode, out matchedRuleId);
 
+    /// <summary>
+    /// v3 纯前瞻（<see cref="OutlookPlan"/>）：只读地预告下一发硬读条的起手提前量与真实读条时长，
+    /// 不产生动作、不写 tracker/承诺/待生效状态、不建立任何冻结；未获选前的停步预告仅走此通道。
+    /// 仅在普通战斗决策点、下一发为可证明合法且当前可启动的敌对目标读条战技时返回非空计划。
+    /// </summary>
+    public OutlookPlan BuildOutlook(ICombatFrame frame, in DecisionView view)
+    {
+        _ = view;
+        if (SamuraiResidualOverride.IsActive
+            || !TryLevel(frame, out var level)
+            || frame.Encounter.InCombat != true
+            || frame.ExecutionWindow.PrePullOpenMs is > 0
+            || frame.Player.IsCasting == true)
+        {
+            return default;
+        }
+
+        // 引导中/刚起手默想、读条落地待结算期间，实际执行模态会挂起战斗 GCD，前瞻不得预告下一发。
+        if (ShouldHoldMeditateChannel(frame))
+            return default;
+        var gauge = frame.JobGauge?.Samurai ?? default;
+        if (IsPostCastPending(frame, in gauge))
+            return default;
+
+        // 纯前瞻回答“若此刻开始停步，下一发硬读条会是什么”：移动中的当前实测位移只阻止“立刻起读”，
+        // 不阻止预告停步提前量；其余约束（停手/危险站位/读条预算/射程/资源）仍保持执行模态的保守口径。
+        var result = EvaluateGcdCore(frame, context: null, GcdEvalMode.ForecastConstrained, out _, ignoreMeasuredMovement: true);
+        if (result.Outcome != ResolverOutcome.Execute
+            || result.Intent.Kind != ActionKind.Gcd
+            || !IsHardcastGcdKey(result.Intent.ActionKey))
+        {
+            return default;
+        }
+
+        var key = result.Intent.ActionKey;
+        // 只预告敌对当前目标读条：自身中心 AoE 五剑/天道五剑无法证明与当前目标一致，不预告。
+        if (result.Intent.Target.Kind != ActionTargetKind.ObjectId
+            || result.Intent.Target.Value == 0UL
+            || frame.CurrentTarget.ObjectId is not { } currentTargetId
+            || currentTargetId == 0UL
+            || result.Intent.Target.Value != currentTargetId
+            || !TargetQuery.TryAttackTarget(frame, out var target, out _, EnpiRange)
+            || target.ObjectId != currentTargetId)
+        {
+            return default;
+        }
+
+        // 资源/解锁证据：与宿主预告校验一致；读条 GCD 允许在滚动 GCD 内预告，不要求此刻 IsUsable。
+        var state = FrameQuery.Action(frame, key);
+        if (state is not { Availability: Availability.Available, IsUnlocked: true, ResolvedId: { } resolvedId }
+            || resolvedId == 0
+            || state.Value.IsResourceSufficient == false)
+        {
+            return default;
+        }
+
+        var maxRange = key == OgiNamikiri.Key ? ConeRadius : IaijutsuRange;
+        if (FrameQuery.HitboxDistanceYalms(frame.Player, target) is not { } distance || distance > maxRange)
+            return default;
+
+        var ctx = CreateContext(frame, null, level, GcdEvalMode.ForecastConstrained, isOgcd: false, ignoreMeasuredMovement: true);
+        var castMs = ctx.EffectiveCastMs(key);
+        if (castMs <= 0 || !ctx.CanStartHardcast(castMs))
+            return default;
+
+        var gcdRemaining = frame.ExecutionWindow.GcdRemainingMs ?? 0L;
+        var startOffsetMs = (int)Math.Clamp(gcdRemaining, 0L, int.MaxValue);
+        if (startOffsetMs > OutlookPlan.MaxHorizonMs)
+            return default;
+
+        var castIntMs = (int)Math.Min(castMs, int.MaxValue);
+        var effectOffsetMs = (int)Math.Min(int.MaxValue, (long)startOffsetMs + castIntMs);
+        var step = new PlannedGcdStep
+        {
+            ActionKey = key,
+            Target = result.Intent.Target,
+            StartOffsetMs = startOffsetMs,
+            EffectOffsetMs = effectOffsetMs,
+            CastTimeMs = castIntMs,
+            PositionLockMs = 0,
+            RangeYalms = maxRange,
+        };
+        return new OutlookPlan
+        {
+            HorizonMs = OutlookPlan.MaxHorizonMs,
+            Gcd = PlannedGcdPlan.Create([step]),
+        };
+    }
+
     private ResolverResult EvaluateGcdCore(
         ICombatFrame frame,
         ICallbackContext? context,
         GcdEvalMode mode,
         out string? matchedRuleId,
-        EntitySnapshot? aimedAt = null)
+        EntitySnapshot? aimedAt = null,
+        bool ignoreMeasuredMovement = false)
     {
         if (!TryLevel(frame, out var level))
         {
@@ -644,7 +783,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
             return ResolverResult.NoDecision;
         }
 
-        var ctx = CreateContext(frame, context, level, mode, isOgcd: false, aimedAt);
+        var ctx = CreateContext(frame, context, level, mode, isOgcd: false, aimedAt, ignoreMeasuredMovement);
         var result = SamuraiGcdRules.Evaluate(in ctx, out matchedRuleId);
         if (mode == GcdEvalMode.Execute && result.Outcome == ResolverOutcome.Execute)
             ObserveStationaryIaijutsuSkip(in ctx, result.Intent.ActionKey);
@@ -662,6 +801,12 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         || actionId == TendoGoken.CanonicalId
         || actionId == TendoSetsugekka.CanonicalId
         || actionId == OgiNamikiri.CanonicalId;
+
+    private static bool IsHardcastGcdKey(ActionCatalogKey key) =>
+        key == Higanbana.Key
+        || key == MidareSetsugekka.Key
+        || key == TendoSetsugekka.Key
+        || key == OgiNamikiri.Key;
 
     private static bool IsIaijutsuOrKaeshiOrOgiKey(ActionCatalogKey key) =>
         key == Higanbana.Key
@@ -726,7 +871,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         byte level,
         GcdEvalMode mode,
         bool isOgcd,
-        EntitySnapshot? aimedAt = null)
+        EntitySnapshot? aimedAt = null,
+        bool ignoreMeasuredMovement = false)
     {
         bool hasTarget;
         EntitySnapshot target;
@@ -750,7 +896,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
             hasTarget,
             target,
             mode,
-            isOgcd);
+            isOgcd,
+            ignoreMeasuredMovement);
     }
 
     internal DungeonPackMetrics MeasureTrash(ICombatFrame frame, in EntitySnapshot target) =>

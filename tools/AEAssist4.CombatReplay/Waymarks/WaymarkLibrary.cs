@@ -6,7 +6,7 @@ namespace AEAssist4.CombatReplay.Waymarks;
 
 /// <summary>
 /// 分副本与攻略策略的场地标点分层解析库：
-/// 对齐 <c>data/duties/waymarks/*.waymarks.json</c>（真实 CFC <c>mapId</c>）与用户覆写目录；
+/// 对齐 <c>data/packs/_official/duties/waymarks/*.waymarks.json</c>（真实 CFC <c>mapId</c>）与用户覆写目录；
 /// 显式参数仅接受纯 JSON 文本（拒绝文件路径绕过）；落盘使用随机 <c>.tmp.&lt;guid&gt;</c> 原子替换。
 /// </summary>
 public sealed class WaymarkLibrary
@@ -207,7 +207,7 @@ public sealed class WaymarkLibrary
         return true;
     }
 
-    /// <summary>探测默认 <c>data/duties/waymarks</c>（或运行目录 <c>Duties/waymarks</c>）。</summary>
+    /// <summary>探测官方内容包 waysmarks 根（<c>Packs/_official/duties/waymarks</c> 或仓库 <c>data/packs/_official/duties/waymarks</c>）。</summary>
     public static string? ResolveBuiltInRoot(string? explicitRoot = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitRoot))
@@ -219,13 +219,17 @@ public sealed class WaymarkLibrary
             var cursor = new DirectoryInfo(start);
             for (var depth = 0; depth < 8 && cursor is not null; depth++, cursor = cursor.Parent)
             {
-                var candidate = Path.Combine(cursor.FullName, "data", "duties", "waymarks");
-                if (Directory.Exists(candidate))
-                    return candidate;
-
-                var runtimeCandidate = Path.Combine(cursor.FullName, "Duties", "waymarks");
-                if (Directory.Exists(runtimeCandidate))
-                    return runtimeCandidate;
+                foreach (var packDirectory in new[]
+                         {
+                             Path.Combine(cursor.FullName, "Packs", "_official"),
+                             Path.Combine(cursor.FullName, "data", "packs", "_official"),
+                             Path.Combine(cursor.FullName, "_official"),
+                         })
+                {
+                    var candidate = Path.Combine(packDirectory, "duties", "waymarks");
+                    if (Directory.Exists(candidate))
+                        return candidate;
+                }
             }
         }
 

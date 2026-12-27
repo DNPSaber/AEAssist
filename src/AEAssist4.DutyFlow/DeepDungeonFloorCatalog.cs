@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace AEAssist4.DutyFlow;
 
-/// <summary>深层迷宫小怪读条条目（映射自 <c>data/duties/deepdungeon/trash-casts.json</c>）。</summary>
+/// <summary>深层迷宫小怪读条条目（映射自 <c>data/packs/_official/duties/deepdungeon/trash-casts.json</c>）。</summary>
 public sealed class DeepDungeonTrashCast
 {
     /// <summary>技能 ActionId。</summary>

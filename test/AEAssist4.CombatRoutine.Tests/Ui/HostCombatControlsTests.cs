@@ -164,7 +164,7 @@ public sealed class HostCombatControlsTests
               }
             }
             """;
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         var encounterDir = Path.Combine(timelinesRoot, "encounters", "default");
         Directory.CreateDirectory(encounterDir);
         var encPath = Path.Combine(encounterDir, "ctrl-hold.encounter.json");
@@ -200,6 +200,7 @@ public sealed class HostCombatControlsTests
               "scripts": [ "scripts/HoldAll.cs" ]
             }
             """);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
 
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         config.CombatRoutine.BurstEnabled = true;
@@ -208,8 +209,11 @@ public sealed class HostCombatControlsTests
         config.CombatRoutine.AutoPotion = true;
 
         var pluginInterface = CombatRoutineServiceStubs.PluginInterface();
-        using var coordinator = new TimelineSessionCoordinator(new EncounterTimelineLoader(), pluginInterface, configuration: config);
-        coordinator.SetTimelinesDirectory(timelinesRoot);
+        using var coordinator = new TimelineSessionCoordinator(
+            new EncounterTimelineLoader(),
+            pluginInterface,
+            configuration: config,
+            pathLayout: TimelinePackTestFixture.CreateLayout(dir.Path));
 
         using var env = CreateService(config, pluginInterface, timelineCoordinator: coordinator);
 

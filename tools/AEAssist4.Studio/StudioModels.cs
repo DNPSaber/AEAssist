@@ -68,8 +68,14 @@ public sealed record TrustIndexResponse
     /// <summary>生成时间。</summary>
     public string GeneratedAtUtc { get; init; } = string.Empty;
 
-    /// <summary>当前脚本根目录。</summary>
-    public string ScriptsDirectory { get; init; } = string.Empty;
+    /// <summary>当前用户可写 Packs 根目录。</summary>
+    public string PacksDirectory { get; init; } = string.Empty;
+
+    /// <summary>当前只读官方包 duties 目录（<c>Packs/_official/duties</c>）。</summary>
+    public string OfficialDutiesDirectory { get; init; } = string.Empty;
+
+    /// <summary>当前用户包可写 duties 目录（<c>Packs/&lt;PackId&gt;/duties</c>）。</summary>
+    public string UserDutiesDirectory { get; init; } = string.Empty;
 
     /// <summary>当前用户覆写根目录。</summary>
     public string OverridesDirectory { get; init; } = string.Empty;

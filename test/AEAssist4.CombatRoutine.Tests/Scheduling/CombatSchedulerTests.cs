@@ -1151,6 +1151,60 @@ public sealed partial class CombatSchedulerTests
         Assert.Null(scheduler.PendingScheduledMechanicAction);
     }
 
+    /// <summary>
+    /// B03 反例转目标行为：暂停/无 ACR 时机关技与必要疾跑同时到期（硬截止相同），
+    /// 同一次 Update 只能发一次游戏动作请求，且明确选择优先机关技（不依赖“疾跑先到”的生产调用顺序）。
+    /// 任一直发入口的返回结果都不允许本次再发另一项；直发不创建包侧 attempt。
+    /// </summary>
+    [Fact]
+    public void PausedMechanicAndSprintDueTogetherInOneUpdate_RequestsOnlyMechanic()
+    {
+        var usedActionIds = new List<uint>();
+        AEAssist4.Framework.MemApi.ActionUseResult RecordUse(uint actionId)
+        {
+            usedActionIds.Add(actionId);
+            return AEAssist4.Framework.MemApi.ActionUseResult.Success;
+        }
+
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.TryUseAction) => RecordUse((uint)args![0]!),
+            nameof(IMemApiAction.IsActionOffCooldown) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        using var fixture = new CombatRoutineServiceFixture(dataId: 100, action: actions);
+        var service = fixture.Service;
+        service.IsPaused = true;
+        fixture.NowMs = 1_000;
+
+        var sprint = new SprintScheduleRequest(
+            EarliestMs: 1_000L,
+            PonrMs: 1_000L,
+            DeadlineMs: 3_000L,
+            Priority: SprintSchedulePriority.MandatoryHard,
+            Source: "mechanics.sprint");
+        var mechanic = new MechanicActionScheduleRequest(
+            ActionId: 29732u,
+            DutyActionSlot: 0,
+            EarliestMs: 1_000L,
+            PonrMs: 1_000L,
+            DeadlineMs: 3_000L,
+            Priority: SprintSchedulePriority.MandatoryHard);
+
+        // 同一 Update：两项都已登记为待直发候选。按生产顺序先疾跑后机关技，选择逻辑仍只放行机关技。
+        using (var update = FrameworkUpdateScope.EnterPipeline())
+        {
+            Assert.True(service.RequestSprintScheduled(in sprint).Succeeded);
+            Assert.True(service.RequestMechanicActionScheduled(in mechanic).Succeeded);
+            Assert.False(service.TryExecutePausedSprintDirect(in sprint, actionsSuppressed: false, imminentSpecialBlocksAction: false));
+            Assert.True(service.TryExecutePausedMechanicActionDirect(in mechanic, actionsSuppressed: false, imminentSpecialBlocksAction: false));
+        }
+
+        Assert.Equal([29732u], usedActionIds);
+        Assert.Empty(service.Snapshot.Attempts);
+    }
+
     [Fact]
     public void HardPonrSprint_RespectsSlidecastWindowAndDoesNotCancelNearFinishedCast()
     {

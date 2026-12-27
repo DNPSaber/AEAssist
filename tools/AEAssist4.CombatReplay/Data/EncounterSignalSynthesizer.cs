@@ -2,12 +2,12 @@ namespace AEAssist4.CombatReplay.Data;
 
 /// <summary>
 /// 6 大绝境战（UCOB/UWU/TEA/DSW2/TOP/FRU）及通用高难 FFLogs 缺失客户端信号反推合成器：
-/// 仅使用与 <c>data/duties/scripts/</c> 严格对齐的真实事件 ID 进行确定性反推；
+/// 仅使用与 <c>data/packs/_official/duties/scripts/</c> 严格对齐的真实事件 ID 进行确定性反推；
 /// 无法从 FFLogs 精确反推的客户端私有事件诚实保留在 <see cref="FidelityReport.UnsatisfiedClientOnlyComponents"/> 中，绝不注入伪造 ID。
 /// </summary>
 public static class EncounterSignalSynthesizer
 {
-    // 对齐 data/duties/scripts/ucob/UcobEncounterScript.cs
+    // 对齐 data/packs/_official/duties/scripts/ucob/UcobEncounterScript.cs
     private const uint UcobNeurolinkEventObjDataId = 0x1E88FFu;
     private static readonly Dictionary<uint, long> UcobVoidzoneTtlMs = new()
     {
@@ -18,10 +18,10 @@ public static class EncounterSignalSynthesizer
         [0x1E9663u] = 20_000L, // EarthShaker
     };
 
-    // 对齐 data/duties/scripts/tea/TeaEncounterScript.cs
+    // 对齐 data/packs/_official/duties/scripts/tea/TeaEncounterScript.cs
     private const uint TeaIconLimitCutBase = 0x4Fu;
 
-    // 对齐 data/duties/scripts/dsw2/Dsw2EncounterScript.cs
+    // 对齐 data/packs/_official/duties/scripts/dsw2/Dsw2EncounterScript.cs
     private const uint Dsw2SidPrey = 0x0B7Eu;
     private const uint Dsw2IconPrey = 0x004Au;
     private static readonly Dictionary<uint, long> Dsw2VoidzoneTtlMs = new()
@@ -33,7 +33,7 @@ public static class EncounterSignalSynthesizer
         [0x1EB683u] = 30_000L, // AkhMorn
     };
 
-    // 对齐 data/duties/scripts/top/TopEncounterScript.cs
+    // 对齐 data/packs/_official/duties/scripts/top/TopEncounterScript.cs
     private const uint TopAidRunMiOmegaVersion = 32789u;
     private const uint TopAidBeyondStrength = 31525u;
     private const uint TopAidEfficientBladework = 31526u;

@@ -5,7 +5,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Hosting;
 
 // Verifies zero intrusion when Mechanics and Radar are both disabled:
-// no background tactical solver thread spawned and no data/duties/ disk read or parsing.
+// no background tactical solver thread spawned and no data/packs/_official/duties/ disk read or parsing.
 public sealed class MechanicsZeroIntrusionTests
 {
     private sealed class ZeroClock : IComputeClock

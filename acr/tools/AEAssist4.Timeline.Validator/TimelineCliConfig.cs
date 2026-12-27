@@ -6,7 +6,7 @@ namespace AEAssist4.Timeline.Validator;
 
 /// <summary>
 /// 时间轴 CLI 的用户级持久化配置（默认保存于 <c>%LocalAppData%\AEAssist4\timeline-cli.json</c>）：
-/// 集中管理 FFLogs OAuth 凭据、默认区服、游戏 Timelines 目录以及技能包/工具路径。
+/// 集中管理 FFLogs OAuth 凭据、默认区服、内容包 Packs 目录以及技能包/工具路径。
 /// </summary>
 public sealed record TimelineCliConfig
 {
@@ -30,9 +30,9 @@ public sealed record TimelineCliConfig
     [JsonPropertyName("fflogsRealm")]
     public string? FflogsRealm { get; init; }
 
-    /// <summary>AEAssist4 插件 Timelines 部署根目录。</summary>
-    [JsonPropertyName("timelinesDir")]
-    public string? TimelinesDir { get; init; }
+    /// <summary>AEAssist4 用户可写 Packs 部署根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/timeline/...</c>）。</summary>
+    [JsonPropertyName("packsDir")]
+    public string? PacksDir { get; init; }
 
     /// <summary>离线校验与生成 CLI（<c>AEAssist4.Timeline.Validator.dll</c>）路径。</summary>
     [JsonPropertyName("cliDllPath")]
@@ -61,7 +61,7 @@ public sealed record TimelineCliConfig
 
     /// <summary>
     /// 基于插件 <c>cli/</c> 或工具目录向上探测 AEAssist4 运行时根目录（包含 <c>AEAssist4.dll</c>、
-    /// <c>Core/AEAssist4.dll</c>、<c>AEAssist4/AEAssist4.dll</c> 或 <c>Timelines/</c> 的目录）。
+    /// <c>Core/AEAssist4.dll</c>、<c>AEAssist4/AEAssist4.dll</c> 或 <c>Packs/</c> 的目录）。
     /// </summary>
     public static string? TryDetectRuntimeRootFromBaseDirectory(string? baseDir = null)
     {
@@ -104,7 +104,7 @@ public sealed record TimelineCliConfig
             || File.Exists(Path.Combine(dir, "Core", "AEAssist4.dll"))
             || File.Exists(Path.Combine(dir, "AEAssist4", "AEAssist4.dll"))
             || File.Exists(Path.Combine(dir, "AEAssist4", "Core", "AEAssist4.dll"))
-            || Directory.Exists(Path.Combine(dir, "Timelines"));
+            || Directory.Exists(Path.Combine(dir, "Packs"));
     }
 
     /// <summary>基于运行时根目录或独立工具包目录探测默认的同级 <c>ACR/</c> 目录（不存在时返回 null）。</summary>
@@ -131,12 +131,12 @@ public sealed record TimelineCliConfig
         return null;
     }
 
-    /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测插件内置只读时间轴根目录（不存在时返回 null）。</summary>
-    public static string? DetectDefaultBundledTimelinesDir(string? baseDir = null)
+    /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测插件内置只读 Packs 根目录（不存在时返回 null）。</summary>
+    public static string? DetectDefaultBundledPacksDir(string? baseDir = null)
     {
         var pointer = TryLoadRuntimePathsPointer(baseDir);
-        return pointer is { BundledTimelinesDir.Length: > 0 } && Directory.Exists(pointer.BundledTimelinesDir)
-            ? pointer.BundledTimelinesDir
+        return pointer is { BundledPacksDir.Length: > 0 } && Directory.Exists(pointer.BundledPacksDir)
+            ? pointer.BundledPacksDir
             : null;
     }
 
@@ -162,7 +162,9 @@ public sealed record TimelineCliConfig
 
         try
         {
-            return JsonSerializer.Deserialize<RuntimePathsPointer>(File.ReadAllText(pointerPath), JsonOptions);
+            var pointer = JsonSerializer.Deserialize<RuntimePathsPointer>(File.ReadAllText(pointerPath), JsonOptions);
+            // 全量迁移：只接受 v2 指针（packsDir/bundledPacksDir），旧版 timelinesDir/dutiesDir 指针不再兼容。
+            return pointer is { SchemaVersion: 2 } ? pointer : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -173,7 +175,7 @@ public sealed record TimelineCliConfig
     internal sealed record RuntimePathsPointer
     {
         [JsonPropertyName("schemaVersion")]
-        public int SchemaVersion { get; init; } = 1;
+        public int SchemaVersion { get; init; } = 2;
 
         [JsonPropertyName("installDir")]
         public string? InstallDir { get; init; }
@@ -181,61 +183,58 @@ public sealed record TimelineCliConfig
         [JsonPropertyName("dataRootDir")]
         public string? DataRootDir { get; init; }
 
-        [JsonPropertyName("bundledTimelinesDir")]
-        public string? BundledTimelinesDir { get; init; }
+        [JsonPropertyName("packsDir")]
+        public string? PacksDir { get; init; }
+
+        [JsonPropertyName("bundledPacksDir")]
+        public string? BundledPacksDir { get; init; }
 
         [JsonPropertyName("bundledAcrDir")]
         public string? BundledAcrDir { get; init; }
-
-        [JsonPropertyName("bundledDutiesDir")]
-        public string? BundledDutiesDir { get; init; }
-
-        [JsonPropertyName("timelinesDir")]
-        public string? TimelinesDir { get; init; }
 
         [JsonPropertyName("acrDir")]
         public string? AcrDir { get; init; }
     }
 
-    /// <summary>自动探测默认 Timelines 目录（优先取用户可写数据目录 <c>Timelines/</c>，避开只读版本目录）。</summary>
-    public static string DetectDefaultTimelinesDir()
+    /// <summary>自动探测默认 Packs 目录（优先取用户可写数据目录 <c>Packs/</c>，避开只读版本目录）。</summary>
+    public static string DetectDefaultPacksDir()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         if (string.IsNullOrWhiteSpace(appData))
             appData = Environment.GetEnvironmentVariable("APPDATA") ?? string.Empty;
 
-        return DetectDefaultTimelinesDir(appData, AppContext.BaseDirectory);
+        return DetectDefaultPacksDir(appData, AppContext.BaseDirectory);
     }
 
-    /// <summary>基于指定 Roaming AppData 根目录探测默认 Timelines 目录（便于测试隔离）。</summary>
-    public static string DetectDefaultTimelinesDir(string appDataDir)
-        => DetectDefaultTimelinesDir(appDataDir, baseDir: null);
+    /// <summary>基于指定 Roaming AppData 根目录探测默认 Packs 目录（便于测试隔离）。</summary>
+    public static string DetectDefaultPacksDir(string appDataDir)
+        => DetectDefaultPacksDir(appDataDir, baseDir: null);
 
     /// <summary>
-    /// 基于指定 Roaming AppData 根目录与工具基准目录探测默认 Timelines 目录：
-    /// 独立工具包（<c>.../Tools/TimelineSkills/</c>）优先取同级数据根 <c>Timelines/</c>；
-    /// 已安装插件版本目录（<c>installedPlugins/AEAssist4/&lt;ver&gt;/</c>）避开只读目录并改指 <c>pluginConfigs/AEAssist4/Timelines</c>；
-    /// 开发布局保持命中同级运行时 <c>Timelines/</c>。
+    /// 基于指定 Roaming AppData 根目录与工具基准目录探测默认 Packs 目录：
+    /// 独立工具包（<c>.../Tools/TimelineSkills/</c>）优先取同级数据根 <c>Packs/</c>；
+    /// 已安装插件版本目录（<c>installedPlugins/AEAssist4/&lt;ver&gt;/</c>）避开只读目录并改指 <c>pluginConfigs/AEAssist4/Packs</c>；
+    /// 开发布局保持命中 <c>Output/&lt;Cfg&gt;/Packs</c>（运行时根为 <c>Output/&lt;Cfg&gt;</c>）。
     /// </summary>
-    public static string DetectDefaultTimelinesDir(string appDataDir, string? baseDir)
+    public static string DetectDefaultPacksDir(string appDataDir, string? baseDir)
     {
         if (TryDetectDataRootFromToolsDirectory(baseDir) is { } dataRoot)
-            return Path.Combine(dataRoot, "Timelines");
+            return Path.Combine(dataRoot, "Packs");
 
         if (!string.IsNullOrWhiteSpace(baseDir) && TryDetectRuntimeRootFromBaseDirectory(baseDir) is { } runtimeRoot)
         {
             if (TryResolveConfigDirForInstalledPlugin(runtimeRoot) is { } installedConfigDir)
-                return Path.Combine(installedConfigDir, "Timelines");
+                return Path.Combine(installedConfigDir, "Packs");
 
             if (!IsInsideInstalledPlugins(runtimeRoot))
-                return Path.Combine(runtimeRoot, "Timelines");
+                return Path.Combine(runtimeRoot, "Packs");
         }
 
-        var cnPath = Path.Combine(appDataDir, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Timelines");
+        var cnPath = Path.Combine(appDataDir, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Packs");
         if (Directory.Exists(cnPath))
             return cnPath;
 
-        var globalPath = Path.Combine(appDataDir, "XIVLauncher", "pluginConfigs", "AEAssist4", "Timelines");
+        var globalPath = Path.Combine(appDataDir, "XIVLauncher", "pluginConfigs", "AEAssist4", "Packs");
         if (Directory.Exists(globalPath))
             return globalPath;
 

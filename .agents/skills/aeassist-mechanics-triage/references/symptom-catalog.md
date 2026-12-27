@@ -26,7 +26,7 @@
 
 ### 1.4 脚本缺少归因标识
 - **现象特征**：受击复盘日志无法把脚本危险区精确关联到对应技能。
-- **核查不变量**：所有 `HazardSpec` 构造函数尽量显式传入 `actionId:`（见 `data/duties/AGENTS.md`）。
+- **核查不变量**：所有 `HazardSpec` 构造函数尽量显式传入 `actionId:`（见 `data/packs/AGENTS.md`）。
 
 ### 1.5 离开首领场地后仍沿用禁打规则
 - **现象特征**　手选小怪后可以输出，目标死亡后无法自动接敌。
@@ -37,7 +37,7 @@
 - **现象特征**：未接入脚本的副本（常见于新增普通/极神讨伐战）出现成簇异常：站吃瞬发追踪 AoE、被无害预告连线推入致死危险区、宽扇弧/交错旋转扇形触发 `Unavoidable` 与护栏回退、躲开小队分摊头标。
 - **日志信号**：`trust.context` 显示 `scriptState=None`、`dutyKey=-`、`arena=Unbounded`；`trust.hit.unplanned` 出现 `untracked_no_cast`；`trust.guard.fallback` 出现 `ImminentHazardReflexFallback`；`enc.event` 含未归属的 `Tether`、`Headmarker`、`castType=10`（`DonutSector` 弧线）或长读条重叠的 `castType=13` 扇形。
 - **易踩陷阱**：误把 `AutoHazardSensor` 的回退失真（无害预告连线→2y 胶囊、`ct=10` 弧线→满 360° 月环、未收录分摊头标如 `719`→5y 躲避圆）当成求解器或护栏缺陷；漏查同系列姐妹难度（如极神 vs 普通）是否已有脚本——既可作参考，也可能存在同源机制缺陷。
-- **核查不变量**：排查起点先看 `trust.context` 并检索 `data/duties/` 是否有姐妹难度脚本；确认为缺脚本时，依据全场 `enc.event`（`CastStarted`/`ActionEffect`/`Headmarker`/`Tether`/`MapEffect`）补齐 `manifest.json`、`metadata/duties.json` 与 `scripts/<key>/*EncounterScript.cs`。若遇通用分摊头标（如 `62`/`161`/`305`/`719`）被误判为躲避圆，须同步加入 `AutoHazardSensor.IsKnownPartyStackHeadmarker` 以惠及所有无脚本副本。
+- **核查不变量**：排查起点先看 `trust.context` 并检索 `data/packs/_official/duties/` 是否有姐妹难度脚本；确认为缺脚本时，依据全场 `enc.event`（`CastStarted`/`ActionEffect`/`Headmarker`/`Tether`/`MapEffect`）补齐 `manifest.json`、`metadata/duties.json` 与 `scripts/<key>/*EncounterScript.cs`。若遇通用分摊头标（如 `62`/`161`/`305`/`719`）被误判为躲避圆，须同步加入 `AutoHazardSensor.IsKnownPartyStackHeadmarker` 以惠及所有无脚本副本。
 
 ### 1.7 瞬发无读条追踪波（Chasing AoE）二段续跑、`TetherBroken` 与前瞻步进
 - **现象特征**：多波次追踪 AoE 第一波能躲开，二段重连时却原地吃满连击，或刚走出当前圆边缘半步就吃到下一跳脉冲。
@@ -57,11 +57,11 @@
 - **易踩陷阱**：监听 `DirectorUpdate` 必须按通用地形相关命令白名单过滤（如 `0x8000000D` 场地/环境切换、`0x40000001`/`0x40000006` 屏障开关），切忌放行高频非地形命令（如 `0x8000000C` 副本量谱心跳或 `0x80000027` 音效指令），否则每战触发数十次无谓重扫。
 - **核查不变量**：`DynamicFloorSampler` 对有界场地比对几何指纹（含 `Kind`/中心/参数/旋转/顶点/洞），同中心变形即时触发重扫；`CollectMapEffects` 接纳通用地形 `DirectorUpdate`；无界 `Walkable` 扩展采用 8-邻域探测以封死对角悬崖角（`Blocked` 不外扩）；`EncounterPerceptionPipeline` 在 `isDead` 早退前仍须向 `RuntimeDeathwallLearner` 上报本地玩家死亡边沿，并收紧无界自动全屏圆过滤阈值为 `r >= 24y` 且 `distToEdge > 8y`。
 
-### 1.10 开发态 `Output/<Config>/Duties/` 资产漂移导致 `scriptState=None`
-- **现象特征**：仓库 `data/duties/manifest.json` 已收录目标副本且脚本完备，真机战斗日志 `trust.context` 却仍报 `dutyKey=- scriptState=None arena=Unbounded`，且 `trust.load`/`trust.compile` 计数为 0。
-- **日志信号**：对比 `data/duties/manifest.json` 与 `Output/<Config>/Duties/manifest.json` 出现副本条目缺失或时间戳落后；或 `manifest.json` 声明 `hasCustomScript=true` 但对应 `scripts/<key>/*.cs` 缺失。
-- **易踩陷阱**：本地 `Output/<Config>/Duties/` 存在时会优先于源码目录被 `RuntimePathLayout` 解析；仅改 `data/duties/` 未重跑 staging/构建会导致新脚本在真机静默不生效。
-- **核查不变量**：真机出现 `scriptState=None` 时第一步核对 `Output/<Config>/Duties/`（及 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\`）与 `data/duties/` 是否同步；`EncounterHost` 在目录缺失、首次加载、副本未收录与 `HasCustomScript=true` 但脚本文件缺失时必须输出明确诊断日志（并将缺文件态置为 `Failed` 而非静默 `None`）。
+### 1.10 开发态 `Output/<Config>/Packs/_official/duties/` 资产漂移导致 `scriptState=None`
+- **现象特征**：仓库 `data/packs/_official/duties/manifest.json` 已收录目标副本且脚本完备，真机战斗日志 `trust.context` 却仍报 `dutyKey=- scriptState=None arena=Unbounded`，且 `trust.load`/`trust.compile` 计数为 0。
+- **日志信号**：对比 `data/packs/_official/duties/manifest.json` 与 `Output/<Config>/Packs/_official/duties/manifest.json` 出现副本条目缺失或时间戳/哈希落后；或 `manifest.json` 声明 `hasCustomScript=true` 但对应 `scripts/<key>/*.cs` 缺失；或 `pack.json` 哈希与文件不一致（`pack-entry-invalid`）。
+- **易踩陷阱**：运行时只读 `Packs/_official`（开发布局 `Output/<Config>/Packs/_official` 优先于源码 `data/packs/_official`，无旧 `Duties/` 回退）；仅改 `data/packs/_official/duties/` 未重跑 staging/构建或未重建 `pack.json` 索引会导致新脚本在真机不生效。
+- **核查不变量**：真机出现 `scriptState=None` 时第一步核对 `Output/<Config>/Packs/_official/`（及 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\Packs\_official\` 若有）与 `data/packs/_official/` 是否同步、`pack.json` 哈希是否匹配；`EncounterHost` 在目录缺失、首次加载、副本未收录与 `HasCustomScript=true` 但脚本文件缺失时必须输出明确诊断日志（并将缺文件态置为 `Failed` 而非静默 `None`）。
 
 ### 1.11 矩形提前结束或半场随事件顺序翻转
 - **现象特征**　矩形向后延伸的长度随战斗时间增长，或同波事件换个顺序后安全侧互换。

@@ -24,6 +24,7 @@ public sealed class CombatRoutineFrameCoordinator(
 
     public void OnFrameworkUpdate()
     {
+        using var update = FrameworkUpdateScope.Enter();
         if (!_autoLoaded)
         {
             _autoLoaded = true;

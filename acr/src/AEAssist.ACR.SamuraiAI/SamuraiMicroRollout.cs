@@ -186,7 +186,7 @@ internal static class SamuraiMicroRollout
             raidBurstExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
             raidBurstRemainingMs: ClampMs(raid.RemainingMs),
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
-            downtimeInMs: ClampMs(ctx.DowntimeInMs),
+            downtimeInMs: ClampMs(ctx.GlobalDowntimeInMs),
             targetHiganbanaRemainingMs: ClampMs(dotRem),
             zanshinRemainingMs: ClampMs(zanshinRem),
             ogiRemainingMs: ClampMs(ogiRem),

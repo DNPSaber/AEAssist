@@ -81,7 +81,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         _workspace = new StudioWorkspace(_options);
         _pathGuard = new StudioPathGuard(
             _workspace.OverridesDirectory,
-            [_workspace.CombatLogsDirectory, _workspace.ScriptsDirectory, _workspace.UserDutiesDirectory ?? string.Empty]);
+            [_workspace.CombatLogsDirectory, _workspace.OfficialDutiesDirectory, _workspace.UserDutiesDirectory]);
         _projector = new StudioProjector(_workspace);
         (_listener, BaseUri) = StartLoopbackListener(_options.Port);
     }
@@ -260,7 +260,10 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 {
                     ok = true,
                     baseUri = BaseUri.ToString(),
-                    scriptsDirectory = _workspace.ScriptsDirectory,
+                    packsDirectory = _workspace.PacksDirectory,
+                    bundledPacksDirectory = _workspace.BundledPacksDirectory,
+                    officialDutiesDirectory = _workspace.OfficialDutiesDirectory,
+                    userDutiesDirectory = _workspace.UserDutiesDirectory,
                     overridesDirectory = _workspace.OverridesDirectory,
                 }).ConfigureAwait(false);
                 return;
@@ -862,7 +865,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 {
                     PerspectivePosition = posA,
                     ModuleKey = lease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.ScriptsDirectory,
+                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
                     CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionA,
                     StrategyPresetId = req.StrategyPresetId,
@@ -899,7 +902,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 {
                     PerspectivePosition = posB,
                     ModuleKey = lease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.ScriptsDirectory,
+                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
                     CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionB,
                     StrategyPresetId = req.CompareStrategyPresetId ?? req.StrategyPresetId,
@@ -1001,7 +1004,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private WaymarkLibrary CreateWaymarkLibrary() =>
         new(
-            builtInRoot: Path.Combine(_workspace.ScriptsDirectory, "waymarks"),
+            builtInRoot: Path.Combine(_workspace.OfficialDutiesDirectory, "waymarks"),
             userOverrideRoot: Path.Combine(_workspace.OverridesDirectory, "Waymarks"));
 
     private async Task HandleGetWaymarksAsync(HttpListenerContext ctx)
@@ -1194,7 +1197,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     ExplicitPartyPosition = ReplayInputLoader.ParsePartyPosition(req.ExplicitPartyPosition),
                     StrategyPresetId = req.StrategyPresetId,
                     ModuleKey = overrideLease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.ScriptsDirectory,
+                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
                     CustomScriptPath = overrideLease?.ScriptPath,
                     AcrDirectory = resolvedUserAcrDir,
                     BundledAcrDirectory = resolvedBundledAcrDir,

@@ -2,10 +2,10 @@ import glob, json, os, re
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-BASELINE_DIR = TOOLS_DIR.parent / '_baseline'
+AUTHOR_DIR = TOOLS_DIR.parent
 REPO_ROOT = TOOLS_DIR.parents[3]
-GUIDES = str(BASELINE_DIR / 'guides')
-JOBS = str(BASELINE_DIR / 'jobs')
+GUIDES = str(AUTHOR_DIR / 'guides')
+JOBS = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'jobs')
 ACR_ALIASES = {'ai.brd': 'ai.bard'}
 
 

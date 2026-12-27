@@ -24,6 +24,8 @@
   "ai.blm.save_polyglot": "保留 1 层通晓",
   "ai.blm.short.save_polyglot": "留通晓",
   "ai.blm.save_polyglot_hint": "常规站桩时至少保留 1 层通晓供突发走位；移动、团辅爆发或即将溢层时仍正常释放。",
+  "ai.blm.experiment_double_ley_lines": "实验：双锚点黑魔纹",
+  "ai.blm.experiment_double_ley_lines_hint": "实验性功能，默认关闭。仅在 30s 内两处锚点有效区间、实际位移与按段收益均可证实时开启第二层黑魔纹；否则回退原规则。真机未验证。",
   "ai.blm.hotkey.addle": "昏乱",
   "ai.blm.hotkey.manaward": "魔罩",
   "ai.blm.hotkey.surecast": "沉稳咏唱",

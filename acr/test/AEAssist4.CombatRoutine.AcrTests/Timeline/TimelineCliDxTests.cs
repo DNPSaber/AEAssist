@@ -67,7 +67,7 @@ public sealed class TimelineCliDxTests
     }
 
     [Fact]
-    public void TimelineCliConfigRoundTripsMasksSecretsAndDetectsDefaultTimelinesDir()
+    public void TimelineCliConfigRoundTripsMasksSecretsAndDetectsDefaultPacksDir()
     {
         var tempDir = CreateTempDir();
         try
@@ -78,7 +78,7 @@ public sealed class TimelineCliDxTests
                 FflogsClientId = "my-client-id",
                 FflogsClientSecret = "super-secret-9876",
                 FflogsRealm = "cn",
-                TimelinesDir = Path.Combine(tempDir, "Timelines"),
+                PacksDir = Path.Combine(tempDir, "Packs"),
                 CliDllPath = Path.Combine(tempDir, "cli", "AEAssist4.Timeline.Validator.dll"),
                 JobProfilesDir = Path.Combine(tempDir, "job-profiles"),
                 CapabilitiesDir = Path.Combine(tempDir, "capabilities"),
@@ -93,6 +93,7 @@ public sealed class TimelineCliDxTests
                 Assert.Equal("my-client-id", doc.RootElement.GetProperty("fflogsClientId").GetString());
                 Assert.Equal("super-secret-9876", doc.RootElement.GetProperty("fflogsClientSecret").GetString());
                 Assert.Equal("cn", doc.RootElement.GetProperty("fflogsRealm").GetString());
+                Assert.Equal(Path.Combine(tempDir, "Packs"), doc.RootElement.GetProperty("packsDir").GetString());
             }
 
             var loaded = TimelineCliConfig.Load(cfgPath);
@@ -105,25 +106,25 @@ public sealed class TimelineCliDxTests
 
             // XIVLauncherCN 优先于 XIVLauncher；仅存在后者时返回后者；均不存在时回退 CN 默认路径。
             var appData = Path.Combine(tempDir, "AppData");
-            var cnTimelines = Path.Combine(appData, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Timelines");
-            var globalTimelines = Path.Combine(appData, "XIVLauncher", "pluginConfigs", "AEAssist4", "Timelines");
+            var cnPacks = Path.Combine(appData, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Packs");
+            var globalPacks = Path.Combine(appData, "XIVLauncher", "pluginConfigs", "AEAssist4", "Packs");
 
-            Assert.Equal(cnTimelines, TimelineCliConfig.DetectDefaultTimelinesDir(appData));
+            Assert.Equal(cnPacks, TimelineCliConfig.DetectDefaultPacksDir(appData));
 
-            Directory.CreateDirectory(globalTimelines);
-            Assert.Equal(globalTimelines, TimelineCliConfig.DetectDefaultTimelinesDir(appData));
+            Directory.CreateDirectory(globalPacks);
+            Assert.Equal(globalPacks, TimelineCliConfig.DetectDefaultPacksDir(appData));
 
-            Directory.CreateDirectory(cnTimelines);
-            Assert.Equal(cnTimelines, TimelineCliConfig.DetectDefaultTimelinesDir(appData));
+            Directory.CreateDirectory(cnPacks);
+            Assert.Equal(cnPacks, TimelineCliConfig.DetectDefaultPacksDir(appData));
 
-            // 当工具位于 <RuntimeRoot>/TimelineSkills/cli/ 时，默认优先打开同级 <RuntimeRoot>/Timelines 与 ACR（支持平铺 AEAssist4.dll）。
+            // 当工具位于 <RuntimeRoot>/TimelineSkills/cli/ 时，默认优先打开同级 <RuntimeRoot>/Packs 与 ACR（支持平铺 AEAssist4.dll）。
             var runtimeRoot = Path.Combine(tempDir, "RuntimePlugin");
             var cliBaseDir = Path.Combine(runtimeRoot, "TimelineSkills", "cli");
             Directory.CreateDirectory(cliBaseDir);
             File.WriteAllBytes(Path.Combine(runtimeRoot, "AEAssist4.dll"), []);
             Directory.CreateDirectory(Path.Combine(runtimeRoot, "ACR"));
 
-            Assert.Equal(Path.Combine(runtimeRoot, "Timelines"), TimelineCliConfig.DetectDefaultTimelinesDir(appData, cliBaseDir));
+            Assert.Equal(Path.Combine(runtimeRoot, "Packs"), TimelineCliConfig.DetectDefaultPacksDir(appData, cliBaseDir));
             Assert.Equal(Path.Combine(runtimeRoot, "ACR"), TimelineCliConfig.DetectDefaultAcrDir(cliBaseDir));
         }
         finally
@@ -303,20 +304,20 @@ public sealed class TimelineCliDxTests
             var jobPath = Path.Combine(srcDir, "m7s.job.json");
             File.WriteAllText(jobPath, BuildJobJson("ai.bard", "m7s-savage", [scriptRelPath], ComputeEncounterHash(encWithTerritoryJson)));
 
-            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var packsDir = Path.Combine(tempDir, "Packs");
+            var userTimelineDir = Path.Combine(packsDir, "local", "timeline");
 
             // 1. 携带 territoryId 的副本轴 + 职业轴 + 脚本部署
             var res1 = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encWithTerritoryPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
-                AllowBaselineDeploy = true,
+                PacksDir = packsDir,
             });
 
-            var expectedEnc1 = Path.Combine(timelinesDir, "_baseline", "encounters", "1261", "m7s-savage.encounter.json");
-            var expectedJob1 = Path.Combine(timelinesDir, "_baseline", "jobs", "1261", "ai.bard", "m7s-savage.job.json");
-            var expectedScript1 = Path.Combine(timelinesDir, "_baseline", "jobs", "1261", "ai.bard", "scripts", "custom_helper.cs");
+            var expectedEnc1 = Path.Combine(userTimelineDir, "encounters", "1261", "m7s-savage.encounter.json");
+            var expectedJob1 = Path.Combine(userTimelineDir, "jobs", "1261", "ai.bard", "m7s-savage.job.json");
+            var expectedScript1 = Path.Combine(userTimelineDir, "jobs", "1261", "ai.bard", "scripts", "custom_helper.cs");
 
             Assert.Equal(expectedEnc1, res1.EncounterTargetPath);
             Assert.Equal(expectedJob1, res1.JobTargetPath);
@@ -326,18 +327,17 @@ public sealed class TimelineCliDxTests
             Assert.True(File.Exists(expectedJob1));
             Assert.True(File.Exists(expectedScript1));
 
-            var baselineManifest = Path.Combine(timelinesDir, "_baseline", "timeline-repo.json");
-            Assert.True(File.Exists(baselineManifest));
-            Assert.Contains("\"official\": true", File.ReadAllText(baselineManifest), StringComparison.Ordinal);
+            // 内容包布局不再生成/依赖旧仓库清单 timeline-repo.json。
+            Assert.False(File.Exists(Path.Combine(userTimelineDir, "timeline-repo.json")));
+            Assert.False(File.Exists(Path.Combine(packsDir, "local", "timeline-repo.json")));
 
             // 2. 再次部署同一目标应生成 .bak.<timestamp> 备份；第三次同秒部署生成唯一后缀备份。
             var res2 = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encWithTerritoryPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
+                PacksDir = packsDir,
                 Backup = true,
-                AllowBaselineDeploy = true,
             });
             Assert.Equal(3, res2.BackupFiles.Count);
             foreach (var bak in res2.BackupFiles)
@@ -349,9 +349,8 @@ public sealed class TimelineCliDxTests
             var res3 = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encWithTerritoryPath,
-                TimelinesDir = timelinesDir,
+                PacksDir = packsDir,
                 Backup = true,
-                AllowBaselineDeploy = true,
             });
             var secondEncBackup = Assert.Single(res3.BackupFiles);
             Assert.True(File.Exists(secondEncBackup));
@@ -361,10 +360,9 @@ public sealed class TimelineCliDxTests
             var resDefault = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encNoTerritoryPath,
-                TimelinesDir = timelinesDir,
-                AllowBaselineDeploy = true,
+                PacksDir = packsDir,
             });
-            var expectedDefaultEnc = Path.Combine(timelinesDir, "_baseline", "encounters", "default", "generic-boss.encounter.json");
+            var expectedDefaultEnc = Path.Combine(userTimelineDir, "encounters", "default", "generic-boss.encounter.json");
             Assert.Equal(expectedDefaultEnc, resDefault.EncounterTargetPath);
             Assert.True(File.Exists(expectedDefaultEnc));
         }
@@ -375,29 +373,43 @@ public sealed class TimelineCliDxTests
     }
 
     [Fact]
-    public void TimelineDeployerScaffoldsThirdPartyRepositoryManifest()
+    public void TimelineDeployerWritesRequestedUserPackAndRejectsReadOnlyOfficialPack()
     {
         var tempDir = CreateTempDir();
         try
         {
             var encPath = Path.Combine(tempDir, "fight.encounter.json");
             File.WriteAllText(encPath, BuildEncounterJson("fight-a", territoryId: 1261));
-            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var packsDir = Path.Combine(tempDir, "Packs");
 
             var result = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encPath,
-                TimelinesDir = timelinesDir,
-                Repository = "my-repo",
+                PacksDir = packsDir,
+                PackId = "my-pack",
             });
 
-            var repoDir = Path.Combine(timelinesDir, "my-repo");
-            var manifest = Path.Combine(repoDir, "timeline-repo.json");
-            Assert.True(File.Exists(manifest));
-            var manifestText = File.ReadAllText(manifest);
-            Assert.Contains("\"id\": \"my-repo\"", manifestText, StringComparison.Ordinal);
-            Assert.Contains("\"official\": false", manifestText, StringComparison.Ordinal);
-            Assert.Equal(Path.Combine(repoDir, "encounters", "1261", "fight-a.encounter.json"), result.EncounterTargetPath);
+            var packDir = Path.Combine(packsDir, "my-pack");
+            Assert.False(File.Exists(Path.Combine(packDir, "timeline", "timeline-repo.json")));
+            Assert.Equal(Path.Combine(packDir, "timeline", "encounters", "1261", "fight-a.encounter.json"), result.EncounterTargetPath);
+            Assert.True(File.Exists(result.EncounterTargetPath));
+
+            // 官方 _official 只读：不能作为用户部署目标。
+            var officialRejection = Assert.Throws<ArgumentException>(() => TimelineDeployer.Deploy(new TimelineDeployOptions
+            {
+                EncounterPath = encPath,
+                PacksDir = packsDir,
+                PackId = "_official",
+            }));
+            Assert.Contains("_official", officialRejection.Message, StringComparison.Ordinal);
+
+            // 非法包 id（路径穿越）同样拒绝。
+            Assert.Throws<ArgumentException>(() => TimelineDeployer.Deploy(new TimelineDeployOptions
+            {
+                EncounterPath = encPath,
+                PacksDir = packsDir,
+                PackId = "../escape",
+            }));
         }
         finally
         {
@@ -435,14 +447,13 @@ public sealed class TimelineCliDxTests
             File.WriteAllText(encPath, encWithoutGraphJson);
             var jobPath = Path.Combine(srcDir, "phase-bound.job.json");
             File.WriteAllText(jobPath, BuildPhaseBoundJobJson("phase-bound", ComputeEncounterHash(encWithoutGraphJson)));
-            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var packsDir = Path.Combine(tempDir, "Packs");
 
             var rejection = Assert.Throws<FormatException>(() => TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
-                AllowBaselineDeploy = true,
+                PacksDir = packsDir,
             }));
             Assert.Contains("TLPL004", rejection.Message, StringComparison.Ordinal);
 
@@ -454,8 +465,7 @@ public sealed class TimelineCliDxTests
             {
                 EncounterPath = encPath,
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
-                AllowBaselineDeploy = true,
+                PacksDir = packsDir,
             });
             Assert.NotNull(deployed.JobTargetPath);
             Assert.True(File.Exists(deployed.JobTargetPath));
@@ -516,12 +526,11 @@ public sealed class TimelineCliDxTests
             var jobPath = Path.Combine(srcDir, "bad.job.json");
             File.WriteAllText(jobPath, BuildJobJson("ai.bard", "bad-enc", ["../escape.cs"]));
 
-            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var packsDir = Path.Combine(tempDir, "Packs");
             Assert.Throws<FormatException>(() => TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 JobPath = jobPath,
-                TimelinesDir = timelinesDir,
-                AllowBaselineDeploy = true,
+                PacksDir = packsDir,
             }));
         }
         finally

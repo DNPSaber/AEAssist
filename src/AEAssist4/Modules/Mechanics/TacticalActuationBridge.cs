@@ -117,6 +117,16 @@ public sealed class TacticalActuationBridge
     public bool IsDelayingMobilityExecution => _mobilityState.IsDelayingExecution;
     /// <summary>当前挂起的延迟位移计划。</summary>
     public PlannedMobilityAction PendingDelayedMobility => _mobilityState.PendingDelayedMobility;
+    /// <summary>最近一次位移归属观测结果（仅匹配落点且安全时允许重锚）。</summary>
+    public DisplacementAttributionOutcome LastDisplacementOutcome => _actuationCoordinator?.LastDisplacementOutcome ?? DisplacementAttributionOutcome.None;
+    /// <summary>当前是否允许按实测位置重锚。</summary>
+    public bool LastDisplacementReanchorAllowed => _actuationCoordinator?.LastDisplacementReanchorAllowed ?? false;
+    /// <summary>允许重锚时使用的实测位置 XZ。</summary>
+    public Vector2 LastDisplacementReanchorPositionXZ => _actuationCoordinator?.LastDisplacementReanchorPositionXZ ?? default;
+    /// <summary>当前位移归属阶段。</summary>
+    public DisplacementAttributionPhase DisplacementPhase => _actuationCoordinator?.DisplacementPhase ?? DisplacementAttributionPhase.None;
+    /// <summary>是否仍跟踪在途位移预期。</summary>
+    public bool HasDisplacementExpectation => _actuationCoordinator?.HasDisplacementExpectation ?? false;
 
     internal void SetCombatRoutineServiceForTest(ICombatRoutineService? combatRoutine)
     {
@@ -339,6 +349,27 @@ public sealed class TacticalActuationBridge
 
         var inMobilityPostSubmitSlide = _mobilityState.LastObservedConfirmedActionId != 0u
             && nowMs < _mobilityState.LocalDedupUntilMs;
+        if (_actuationCoordinator is not null)
+        {
+            // 位移归属：只在受理记账后的实际坐标匹配安全落点时允许重锚；击退重叠/不可行走/落点不符清除预期。
+            var attributionWalkable = domain.ContainsWalkable(playerXZ, nowSec);
+            var attributionSafe = attributionWalkable
+                && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
+                    activeHazards,
+                    playerXZ,
+                    nowSec,
+                    nowSec + 0.65f,
+                    settings.Coop.SafetyMarginYalms,
+                    probeSolverCfg.SnapshotCushionSec) >= 0f;
+            _actuationCoordinator.ObserveDisplacement(
+                nowMs,
+                unchecked((long)frame.Header.RuntimeSessionId),
+                _actuationCoordinator.MobilityGeneration,
+                playerXZ,
+                attributionWalkable,
+                attributionSafe,
+                objective.HasActiveUnexemptLocalKnockback);
+        }
         var mobilityHandlingMoveNow = _mobilityState.LastRequest.HasValue
             || _mobilityState.IsAwaitingPreFacing
             || inMobilityPostSubmitSlide;

@@ -21,8 +21,9 @@ public sealed class HostPotionCommandTests
     public async Task HostPotion_ExecutesDuringCountdownPrePullViaTimelineScriptWithoutAcrPotionCatalogEntry()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         WriteCountdownPotionTimeline(timelinesRoot);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
         var (service, world, actionStub, uiSession, hotkeys, timeline, dispatcher) = CreateHarness(
             dir.Path,
             configurePotion: true,
@@ -80,8 +81,9 @@ public sealed class HostPotionCommandTests
     public async Task HostPotion_AllowedDuringTimelineHoldBurstButBlockedByManualBurstOff()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = Path.Combine(dir.Path, "Timelines");
+        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
         WriteHoldBurstAndPotionTimeline(timelinesRoot);
+        TimelinePackTestFixture.EnsureIndex(dir.Path);
 
         var (service, world, actionStub, uiSession, hotkeys, timeline, dispatcher) = CreateHarness(
             dir.Path,
@@ -234,9 +236,8 @@ public sealed class HostPotionCommandTests
             CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(),
             timelineSnapshot,
-            new WorldProbe(config, actionStub, auras));
-        if (!string.IsNullOrEmpty(timelinesRoot))
-            service.SetTimelinesDirectory(timelinesRoot);
+            new WorldProbe(config, actionStub, auras),
+            pathLayout: TimelinePackTestFixture.CreateLayout(rootDir));
 
         // 构造零 ActionCatalog 条目的纯最小 ACR，证明不依赖任何职业自定义药水目录或命令。
         var identity = new RotationIdentity(new("host-potion-pkg"), new("mch"));

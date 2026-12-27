@@ -1,4 +1,3 @@
-using AEAssist4.CombatRoutine.Repository;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework;
@@ -14,14 +13,13 @@ using Dalamud.Plugin;
 
 namespace AEAssist4.CombatRoutine;
 
-// CombatRoutine 模块：顶部状态与浮层开关条 + 4 页签（概览与时间轴 / 当前 ACR / 仓库管理 / 开发者）。
+// CombatRoutine 模块：顶部状态与浮层开关条 + 3 页签（概览与时间轴 / 当前 ACR / 开发者）。
 [Module]
 public sealed class CombatRoutineModule : IModule
 {
     public const int TabOverview = 0;
     public const int TabCurrentAcr = 1;
-    public const int TabRepositories = 2;
-    public const int TabDeveloper = 3;
+    public const int TabDeveloper = 2;
 
     private readonly ICombatRoutineService _combatRoutine;
     private readonly RotationPanel _rotationPanel;
@@ -32,16 +30,16 @@ public sealed class CombatRoutineModule : IModule
     public CombatRoutineModule(ICombatRoutineService combatRoutine, RotationManager rotationManager,
         IRotationUiService uiService, IBindingDispatcher bindingDispatcher,
         Configuration configuration, IDalamudPluginInterface pluginInterface, HotkeyCapture hotkeyCapture,
-        IMemApiIcon icons, AcrRepositoryService repositoryService, IClock? clock = null,
-        RuntimePathLayout? pathLayout = null, TimelineRepositoryService? timelineRepositoryService = null,
+        IMemApiIcon icons, IClock? clock = null,
+        RuntimePathLayout? pathLayout = null,
         ILocalization? localization = null, TimelineInterpreter? timeline = null,
         HudEditModeService? hudEditMode = null)
     {
         _combatRoutine = combatRoutine;
         _timeline = timeline;
         _rotationPanel = new RotationPanel(combatRoutine, rotationManager, bindingDispatcher,
-            configuration, pluginInterface, hotkeyCapture, icons, repositoryService, uiService, clock, pathLayout,
-            timelineRepositoryService, localization, hudEditMode: hudEditMode);
+            configuration, pluginInterface, hotkeyCapture, icons, uiService, clock, pathLayout,
+            localization, hudEditMode: hudEditMode);
     }
 
     public ModuleInfo Info { get; } = new("combat", "module.combat", ModuleOrder.CombatRoutine, "");
@@ -62,7 +60,7 @@ public sealed class CombatRoutineModule : IModule
 
         var tabKeys = RotationPanel.MainTabKeys;
         for (var i = 0; i < _tabLabels.Length; i++)
-            _tabLabels[i] = App.Loc(tabKeys[i]); // 主页签：概览与时间轴 / 当前 ACR / 仓库管理 / 开发者
+            _tabLabels[i] = App.Loc(tabKeys[i]); // 主页签：概览与时间轴 / 当前 ACR / 开发者
 
         SegmentedTabs.Draw("##combat-module-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
@@ -76,9 +74,6 @@ public sealed class CombatRoutineModule : IModule
                 break;
             case TabCurrentAcr:
                 _rotationPanel.DrawCurrentAcrTab();
-                break;
-            case TabRepositories:
-                _rotationPanel.DrawCombinedRepositories();
                 break;
             default:
                 _rotationPanel.DrawDeveloper(_combatRoutine.Snapshot);

@@ -475,6 +475,10 @@ public sealed partial class HybridAvoidanceSolver
         var moveProbMass = 0f;
         var dwellProbMass = 0f;
         var meanGcdSum = 0f;
+        // 共同可证视界：只取参与本次随机需求计算（活跃、有效、未被已解析分支过滤）的每个分支有效区间 [0, ResolveInSec] 的交集；
+        // 任一参与者未声明有效窗口即整体未知（0），不得用其它分支的窗口或 long.MaxValue 冒充无限覆盖。
+        var horizonKnown = true;
+        var minResolveInSec = float.PositiveInfinity;
         var distPerGcd = MathF.Max(1f, speed * effectiveGcdSec);
         var limit = Math.Min(branchRegions.Length, 8);
 
@@ -501,6 +505,11 @@ public sealed partial class HybridAvoidanceSolver
             gcds[count] = reqGcds;
             count++;
 
+            if (float.IsFinite(r.ResolveInSec) && r.ResolveInSec > 0f)
+                minResolveInSec = MathF.Min(minResolveInSec, r.ResolveInSec);
+            else
+                horizonKnown = false;
+
             probSum += p;
             if (d > cfg.ArrivalDeadbandYalms)
                 moveProbMass += p;
@@ -521,6 +530,10 @@ public sealed partial class HybridAvoidanceSolver
 
         if (count == 0 || probSum <= 0f)
             return default;
+
+        var horizonMs = horizonKnown && float.IsFinite(minResolveInSec)
+            ? (int)Math.Min(int.MaxValue, Math.Floor(minResolveInSec * 1000.0))
+            : 0;
 
         // 归一化概率并就地插入排序（n <= 8，零堆分配）。
         for (var i = 0; i < count; i++)
@@ -592,7 +605,8 @@ public sealed partial class HybridAvoidanceSolver
             MoveDistanceP95Yalms = p95Dist,
             MoveDemandCvarGcds = cvarGcds,
             StationDwellProb = Math.Clamp(dwellProbMass / probSum, 0f, 1f),
-            ExpectedInstantDemandMeanGcds = meanGcdSum / probSum
+            ExpectedInstantDemandMeanGcds = meanGcdSum / probSum,
+            HorizonMs = horizonMs
         };
     }
 

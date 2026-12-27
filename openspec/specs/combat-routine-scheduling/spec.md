@@ -7,13 +7,13 @@
 ## Requirements
 
 ### Requirement: 每帧按固定全序运行一次完整决策管线
-战斗循环 SHALL 只有一个逐帧决策入口，且每帧 SHALL 按固定顺序运行同一套管线、只运行一次。顺序为：先处理作者交互输入，再发布本帧的帧/事件/attempt，随后求值时间轴并把本帧待派发的作者绑定派发出去，最后执行一次决策——结算上一帧提交的 attempt → 从真实 GCD 时间轴推导本帧执行窗口 → 运行生命周期回调 → 选择意图 → 提交。作者交互输入 SHALL 独立于帧发布处理：跳帧时输入仍被消费。
+战斗循环 SHALL 只有一个逐帧决策入口。每次 Update 先处理作者交互输入，发布帧与事件，推进阶段和预报，执行选前策略、选敌和机制约束，再派发本帧到期的原时间轴绑定。普通决策 SHALL 按结算既有 attempt、推导执行窗口、生命周期、选择意图和提交的顺序至多运行一次。跳帧仍消费输入。
 
-NamedCommand 派发、Plan、resolver 与宿主 utility 产生的候选 SHALL 只在对应 lane 的执行窗口开放时才可能提交；窗口关闭是正常等待，不是错误。时间轴 SHALL NOT 定义第二条决策入口、绕过执行窗口闸或直接提交动作。整条管线 SHALL 在单一所有权下串行：上一帧的决策尚未返回时再次进入逐帧入口 SHALL 直接返回，本帧不得产生重复的决策或提交。
+NamedCommand、Plan、resolver 与宿主 utility 仍须通过对应窗口闸。时间轴 SHALL NOT 自行提交或启动平行管线。重入逐帧入口 SHALL 直接返回，不开启新配额。
 
 #### Scenario: 帧开始时已暂停
 - **WHEN** 帧头观察到暂停
-- **THEN** 本帧不进入意图选择与提交，但仍完成作者交互输入、帧发布与生命周期回调
+- **THEN** 本帧不运行普通职业决策或包回调，仍处理作者输入、帧发布、宿主观察和既有 attempt 关联；只保留满足独立授权条件的机制动作
 
 #### Scenario: 同帧控制可见
 - **WHEN** 时间轴激活项在第 N 帧的 swap 中发布 Damage Hold
@@ -35,7 +35,7 @@ NamedCommand 派发、Plan、resolver 与宿主 utility 产生的候选 SHALL �
 - **THEN** 较晚的项被确定性地拒绝，且其他执行工作不变
 
 ### Requirement: 执行窗口关闭时跳过新的动作决策
-宿主 SHALL 根据动画锁、GCD 排队窗口、读条、已提交动作的 reservation、延迟、安全余量和从 GCD 时间轴推导的插容量（每插锁预算）计算 `CanSubmitGcd` 与 `CanSubmitOgcd`。当两者均为 false 时，系统 SHALL 跳过 Plan Execute、Always/GCD/oGCD resolver、目标选择和新提交，但 SHALL 继续帧/事件、`Submitted` 关联、时间轴观察、控制项和诊断。窗口关闭 SHALL 是正常等待，SHALL NOT 返回 `ErrorCode` 或记录 warning。系统 SHALL NOT 仅因动画锁大于零暂停整个战斗循环。
+宿主 SHALL 根据动画锁、GCD 排队窗口、读条、已提交动作的预留、延迟、安全余量与插槽容量计算 `CanSubmitGcd` 和 `CanSubmitOgcd`。两者均为 false 时 SHALL 跳过普通 Plan Execute、Always/GCD/oGCD resolver、动作目标解析与新提交。独立选敌感知、只读运动前瞻、帧事件、已提交关联、时间轴观察、控制与诊断仍可推进；前瞻不得产生动作。关窗是等待而非错误，不产生警告，不因动画锁暂停整个循环。
 
 #### Scenario: 动画锁期间没有开放执行窗口
 - **WHEN** 当前 `CanSubmitGcd` 和 `CanSubmitOgcd` 均为 false
@@ -50,7 +50,7 @@ NamedCommand 派发、Plan、resolver 与宿主 utility 产生的候选 SHALL �
 - **THEN** `CanSubmitOgcd` 为 false，oGCD 决策路径跳过，且 GCD 排队段与 oGCD lane 不存在重叠的开放区间
 
 ### Requirement: 每帧最多提交一个动作
-Plan、resolver 与 Sprint/Potion/Item SHALL 共用调度器唯一的提交闸。每帧 SHALL 最多调用一次游戏动作请求；提交前 SHALL 用当前实时宿主状态最终校验锁定目标、距离、视线、动作状态和对应的 GCD/oGCD 窗口。解析、校验或请求返回 false SHALL 产生固定失败码、终止本帧的新动作执行，且 SHALL NOT 回退、自动重试或创建 `ActionAttempt`。
+Plan、优先请求、resolver、宿主 utility、Sprint/Potion/Item 及允许的暂停或无 ACR 机制直发 SHALL 共享每次 Update 最多一次游戏动作请求的配额。正式提交前 SHALL 实时校验锁定目标、射程、视线、动作状态、授权和对应窗口。在正式解析、校验或请求失败后 SHALL 给出固定失败原因，终止本帧新动作，不回退、重试或创建 attempt。请求调用前即占用配额，即使返回 false 或抛错也不返还。
 
 #### Scenario: 最终实时校验失败
 - **WHEN** resolver 的候选在回调后目标已不可用
@@ -60,8 +60,16 @@ Plan、resolver 与 Sprint/Potion/Item SHALL 共用调度器唯一的提交闸�
 - **WHEN** 活动中的 Plan 在本帧成功调用游戏动作请求
 - **THEN** 本帧 resolver 和 utility 不得再提交第二个请求
 
+#### Scenario: 暂停时两项机制请求同时到期
+- **WHEN** 暂停时必要疾跑和机关技都已授权且可用，硬截止相同
+- **THEN** 只请求机关技；硬截止不同时优先更早者，任何返回结果均不允许本次再发另一项
+
+#### Scenario: 同毫秒连续更新
+- **WHEN** 两次独立 Update 的采样时刻相同，第一轮请求被游戏拒绝
+- **THEN** 第一轮不补发；第二轮根据新帧与新窗口重新决定，不继承上轮尝试或重试工作
+
 ### Requirement: 生命周期事件与执行事件恰好投递一次
-一次游戏动作请求返回 true 后，宿主 SHALL 创建唯一 attempt 并按状态机投递 `Submitted`，随后仅可恰好一次进入 `Confirmed`、`Rejected`、`TimedOut` 或 `Cancelled` 终态。活动中的 rotation 会话 SHALL 按执行顺序接收 attempt 转换、Plan 终态、具名请求终态与适用的生命周期纯值事件；接受请求 SHALL NOT 等同确认。stop、会话替换或持有者关闭 SHALL 取消仍为 `Submitted` 的 attempt；当在途排队或读条中的 `Submitted` attempt 已被新提交的同类型 GCD 接管、因读条主动/机制中断而作废，或因玩家死亡、跨区读图（`IsBetweenAreas`）导致无法再成立时，宿主 SHALL 提前静默将其结算为 `Cancelled` 终态，而不再等待超时窗口触发 `TimedOut` 告警。晚到事件 SHALL NOT 改写终态。
+普通调度请求返回 true 后，宿主 SHALL 创建唯一 attempt，投递 `Submitted`，随后仅可恰好一次进入 `Confirmed`、`Rejected`、`TimedOut` 或 `Cancelled`。接受不等于确认。活动会话按执行顺序接收适用的 attempt 转换、Plan 终态、具名请求终态及生命周期事件。暂停或无包时的独立机制直发 SHALL 单独记结果，不虚构包侧 attempt 或补发包回调。停止、会话替换或持有者关闭取消尚未终结的 attempt；同类 GCD 接管、玩家或机制断条、死亡或跨区导致无法成立时提前静默取消，不产生超时告警。晚到事件 SHALL NOT 改写终态。
 
 #### Scenario: 动作在下一帧被确认
 - **WHEN** 第 N 帧提交且第 N+1 帧收到确认
@@ -94,11 +102,11 @@ Plan、resolver 与 Sprint/Potion/Item SHALL 共用调度器唯一的提交闸�
 - **THEN** 本帧剩余动作决策停止且下一帧不存在宿主自动重试
 
 ### Requirement: 单管线切换是原子的
-仓库 SHALL 在一个契约版本内把所有消费者切换至该执行管线。Feature flag、adapter、双写、兼容队列，以及 Slot 与执行两套混用的模式 SHALL NOT 存在。
+新旧契约 SHALL 共用一个执行管线和一次请求配额。按能力选择的只读适配和影子观测 MAY 同时存在，但 SHALL NOT 引入能独立提交的兼容队列、旧 Slot 执行器、并行动作写入或替代 pump。
 
 #### Scenario: 检查遗留 API
-- **WHEN** 检查公开契约与仓库引用
-- **THEN** 不存在 Slot、Sequence、强制/高优先/utility 队列或替代 pump
+- **WHEN** 同一宿主依次选择旧单候选包和新协作包
+- **THEN** 两种包都只经同一调度器选择和提交，优先请求及 utility 不能绕过配额
 
 ### Requirement: 读条被打断后进入短时防抖窗口
 当玩家的战斗读条因移动而被打断时，宿主 SHALL 激活一段可配置的读条防抖窗口（默认 `500ms`）。在防抖窗口有效期内，宿主 SHALL 暂缓需要读条的新动作提交（`CastTimeMs > 0`），同时允许无需读条的瞬发 GCD 与 oGCD 正常决策和提交，以消除走位停顿瞬间的反复起手-打断震荡。
@@ -143,3 +151,36 @@ Plan、resolver 与 Sprint/Potion/Item SHALL 共用调度器唯一的提交闸�
 #### Scenario: 特殊机制停手与热病类模式激活
 - **WHEN** 副本进行中外部机制提示进入 `Pyretic` 或禁止动作的特殊模式窗口
 - **THEN** 宿主抑制动作提交与自动攻击，并在释放后恢复正常调度
+
+### Requirement: 纯站立、滑步与锁向限制分别裁决
+宿主 SHALL 只对可滑步读条计一次滑步信用，扣除预计真实起手等待，位置锁与引导不享受滑步。安全起步优先于输出偏好。凝视放行 SHALL 按候选可能造成的实际朝向与全部有效禁弧判断，不得解除其他强制锁向或停手限制。
+
+#### Scenario: 读条刚好能完成
+- **WHEN** 已停稳、可站 1000ms、起手等待 100ms、读条 1300ms、有效滑步 400ms 且无其他限制
+- **THEN** 该项静止预算恰好足够；若多等 1ms，或另有 1200ms 位置锁，则不够
+
+#### Scenario: 不同目标位于同一禁弧
+- **WHEN** 当前敌人不是凝视源，但动作可能自动转向凝视禁弧内
+- **THEN** 不因目标 ID 不同而放行；即使所有凝视弧均安全也不能解除薄冰、强制移动或全局停手
+
+### Requirement: 同一凝视的多种表示不能制造额外禁令
+宿主 SHALL 按来源和本次判定区分同一观测与不同威胁。重叠表示只计算一次阻断机会，但必须保留每个时刻所有有效禁弧的并集。关联不明时 SHALL NOT 擅自删除禁弧，无法证实自动转向安全时不得新增放行。
+
+#### Scenario: 同一观测的窄弧比宽弧更早生效
+- **WHEN** 同一施法的同心 45° 半角弧先进入有效窗，随后 72° 半角弧生效，目标相对中心为 60°，没有其他角度余量或限制
+- **THEN** 只在宽弧有效期间由该角度限制目标，重叠段只统计一次该观测；宽弧失效后不继续用 72°
+
+#### Scenario: 同一动作由两只眼同时发动
+- **WHEN** 两个不同来源使用同一动作，或同一来源存在不同判定序号、正反向限制
+- **THEN** 分别保留每个限制，不能只按动作编号、角度或时间合并；不存在安全交集时不报告安全
+
+#### Scenario: 近距离相对移动
+- **WHEN** 预览时朝向合法，但目标或玩家在动作到判定之间的可能位置使朝向跨入禁弧
+- **THEN** 不因初始方向合法放行动作，冻结目标后仍按最新证据复核
+
+### Requirement: 轨迹刷新独立于职业偏好更新
+安全轨迹 SHALL 按输入新鲜度与现场偏差复核；职业偏好不变不得阻止必要的周期刷新，微小倒计时变化不得独自触发连续抢占。后台过期 SHALL 回退现场保护，不等待后台，不修改旧采样时刻续命。
+
+#### Scenario: 无职业事件的连续撤离
+- **WHEN** 撤离持续两秒且未跨 GCD，后台正常按预算产出有效结果
+- **THEN** 不因缺少职业事件使普通轨迹过期；若后台随后停顿且活动普通轨迹输入年龄超过 150ms，则进入安全回退

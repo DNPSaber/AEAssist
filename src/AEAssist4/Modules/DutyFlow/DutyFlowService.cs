@@ -1,6 +1,8 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
@@ -270,7 +272,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             && string.Equals(_previewCatalog.UserDirectoryPath, userFlowsDir, StringComparison.OrdinalIgnoreCase))
             _previewCatalog.TryReloadAtomic(out _, keepLastValidOnError: false);
         else
-            _previewCatalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+            LoadFlowsCatalog(_previewCatalog, bundledFlowsDir, userFlowsDir);
         if (forceReload)
             _visualPreviewScannedTerritoryId = 0u;
         return _previewCatalog.Documents;
@@ -536,7 +538,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         if (!string.Equals(_catalog.UserDirectoryPath, userFlowsDir, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(_catalog.BundledDirectoryPath, bundledFlowsDir, StringComparison.OrdinalIgnoreCase))
         {
-            var count = _catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+            var count = LoadFlowsCatalog(_catalog, bundledFlowsDir, userFlowsDir);
             reloadResult = new DutyFlowReloadResult(true, count, _catalog.LastErrors.Count, _catalog.LastErrors.ToArray());
         }
         else
@@ -551,7 +553,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         // 同步刷新 UI 预览目录。
         if (!string.Equals(_previewCatalog.UserDirectoryPath, userFlowsDir, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(_previewCatalog.BundledDirectoryPath, bundledFlowsDir, StringComparison.OrdinalIgnoreCase))
-            _previewCatalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+            LoadFlowsCatalog(_previewCatalog, bundledFlowsDir, userFlowsDir);
         else
             _previewCatalog.TryReloadAtomic(out _, keepLastValidOnError: true);
 
@@ -772,7 +774,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 && string.Equals(_catalog.BundledDirectoryPath, bundledFlowsDir, StringComparison.OrdinalIgnoreCase))
                 _catalog.TryReloadAtomic(out _lastReloadResult, keepLastValidOnError: true);
             else
-                _catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+                LoadFlowsCatalog(_catalog, bundledFlowsDir, userFlowsDir);
             GetAvailableFlows(forceReload: true);
             PushTrace(DutyFlowTraceEventKind.Reload, $"Recorded flow saved: {saveResult.FilePath}");
         }
@@ -807,13 +809,22 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     /// <inheritdoc />
     public void OnFrameworkUpdate()
     {
+        using var updateLease = FrameworkUpdateScope.Enter();
+        var updateScope = updateLease.Scope!;
+        // 入口先使副本流程/锚点发布槽无效，只有本次完整走完才重新标记有效。
+        updateScope.InvalidateDutyMovement();
         try
         {
             OnFrameworkUpdateCore();
+            // 本次流程输出（含脱战短缺帧的现有保留策略）发布给同一次 Update 的 P11。
+            var macro = LatestMacroRequest;
+            var dutyContext = CurrentDutyContext;
+            updateScope.PublishDutyMovement(in macro, in dutyContext);
         }
         catch
         {
             ClearPublishedOutputs();
+            updateScope.InvalidateDutyMovement();
             throw;
         }
     }
@@ -1010,6 +1021,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             return;
         }
 
+        // 与 P5 共享本次 Update 的动作请求配额：P5 已尝试请求时本帧等待下次复核，不重复发第二发。
+        if (!FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.DutyFlowSprint))
+            return;
         _lastSprintAttemptSec = nowSec;
         _actions.TryUseAction(
             SharedCombatFacts.SprintActionId,
@@ -1428,7 +1442,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             return;
         }
 
-        _catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+        LoadFlowsCatalog(_catalog, bundledFlowsDir, userFlowsDir);
         foreach (var error in _catalog.LastErrors)
             CoreLogger.Warning($"DutyFlow data rejected: {error.FilePath}: {error.Message}");
     }
@@ -1443,6 +1457,68 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var bundledFlows = string.IsNullOrWhiteSpace(bundledDutiesDir) ? null : Path.Combine(bundledDutiesDir, "flows");
         var userFlows = string.IsNullOrWhiteSpace(userDutiesDir) ? null : Path.Combine(userDutiesDir, "flows");
         return (bundledFlows, userFlows);
+    }
+
+    /// <summary>
+    /// flow JSON 优先经官方内容包索引解析（包命中→复核路径/哈希并复制到会话临时 overlay），
+    /// 物理 duties/flows 目录补齐未命中项；用户目录仍作为更高级覆盖。CustomFlowsDirectory 保持完全替代默认根（不叠加官方包）。
+    /// 无包/无 flow 条目时直接走 <c>LoadFromDirectories</c> 读取物理目录。
+    /// </summary>
+    private int LoadFlowsCatalog(DutyFlowCatalog catalog, string? bundledFlowsDir, string? userFlowsDir)
+    {
+        if (!string.IsNullOrWhiteSpace(_configuration.DutyFlow.CustomFlowsDirectory))
+            return catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+
+        var bundledDutiesDir = string.IsNullOrWhiteSpace(bundledFlowsDir) ? null : Path.GetDirectoryName(bundledFlowsDir);
+        var userDutiesDir = string.IsNullOrWhiteSpace(userFlowsDir) ? null : Path.GetDirectoryName(userFlowsDir);
+        if (!ContentPackLocator.TryCreate(userDutiesDir, bundledDutiesDir, out var resolver) || resolver.IsEmpty)
+            return catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+        var flowEntries = resolver.Entries.Where(e => e.Role == ContentPackRoles.Flow).ToList();
+        if (flowEntries.Count == 0)
+            return catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+
+        var overlayRoot = Path.Combine(Path.GetTempPath(), "ae4-flow-overlay-" + Guid.NewGuid().ToString("N"));
+        var overlayFlows = Path.Combine(overlayRoot, "flows");
+        try
+        {
+            Directory.CreateDirectory(overlayFlows);
+            foreach (var entry in flowEntries)
+            {
+                if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.Flow, entry.Variant, sourceId: entry.SourceId, out var resolution)
+                    || resolution.Kind != ContentPackResolutionKind.Pack
+                    || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                    continue;
+                var destination = Path.Combine(overlayFlows, Path.GetFileName(resolution.AbsolutePath));
+                if (!File.Exists(destination))
+                    File.Copy(resolution.AbsolutePath, destination);
+            }
+
+            // 物理目录补齐：包未命中/缺失的 flow 从官方 duties/flows（及自定义/用户目录）补齐，用户目录随后作为更高级覆盖。
+            foreach (var legacyDir in new[] { bundledFlowsDir, userFlowsDir })
+            {
+                if (string.IsNullOrWhiteSpace(legacyDir) || !Directory.Exists(legacyDir))
+                    continue;
+                foreach (var file in Directory.EnumerateFiles(legacyDir, "*.flow.json", SearchOption.TopDirectoryOnly))
+                {
+                    var destination = Path.Combine(overlayFlows, Path.GetFileName(file));
+                    if (!File.Exists(destination))
+                        File.Copy(file, destination);
+                }
+            }
+
+            return catalog.LoadFromDirectories(overlayFlows, userFlowsDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            CoreLogger.Warning($"DutyFlow pack overlay failed, falling back to legacy flow roots: {ex.Message}");
+            return catalog.LoadFromDirectories(bundledFlowsDir, userFlowsDir);
+        }
+        finally
+        {
+            try { if (Directory.Exists(overlayRoot)) Directory.Delete(overlayRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private string? ResolveFlowsDirectory() => ResolveFlowsDirectories().UserFlowsDir;

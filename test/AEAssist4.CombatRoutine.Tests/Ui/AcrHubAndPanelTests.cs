@@ -166,7 +166,7 @@ public sealed class AcrHubAndPanelTests
     [Fact]
     public void RotationPanelMainTabsAndQuickLaunchersStayInSyncWithLayout()
     {
-        Assert.Equal(["combat.tab_overview", "combat.tab_current_acr", "combat.tab_repositories", "combat.tab_dev"], RotationPanel.MainTabKeys);
+        Assert.Equal(["combat.tab_overview", "combat.tab_current_acr", "combat.tab_dev"], RotationPanel.MainTabKeys);
 
         var combat = new CombatRoutineServiceFixture(CombatRoutineServiceFixture.DataIdOfA).Service;
         RotationPanel.ApplyControlState(combat, CombatControlState.Running);

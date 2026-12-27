@@ -24,6 +24,8 @@
   "ai.blm.save_polyglot": "Reserve 1 Polyglot",
   "ai.blm.short.save_polyglot": "Save Poly",
   "ai.blm.save_polyglot_hint": "Keeps 1 Polyglot charge during stationary filler for sudden movement; still spends on movement, raid buffs, or overcap.",
+  "ai.blm.experiment_double_ley_lines": "Experiment: two-anchor Ley Lines",
+  "ai.blm.experiment_double_ley_lines_hint": "EXPERIMENTAL, default off. Second Ley Lines at a second anchor within 30s only when both anchors' dwell, actual displacement and per-segment benefit are proven; else fallback. Real-game unverified.",
   "ai.blm.hotkey.addle": "Addle",
   "ai.blm.hotkey.manaward": "Manaward",
   "ai.blm.hotkey.surecast": "Surecast",

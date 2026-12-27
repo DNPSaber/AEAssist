@@ -129,6 +129,12 @@ public readonly struct CombatObjectiveFrameOutput
     public PositionalExecutionState PositionalExecutionState { get; init; }
     /// <summary>当前帧虽尚未进入 1.4s 步行触发窗，但到点后将由机制步行安全到位（供世界提示保留 HoldMechanicsWillArrive）。</summary>
     public bool MechanicsWillWalkWhenDue { get; init; }
+    /// <summary>最近一帧有效方向约束快照（候选预检与正式提交门同源共享）；无来源时为 null。</summary>
+    public FacingConstraintSnapshot? FacingGate { get; init; }
+    /// <summary>本帧是否存在来自 v3 纯前瞻的只读下一发读条预告（非受理承诺、不证明已停稳）。</summary>
+    public bool HasOutlookCastPreview { get; init; }
+    /// <summary>本帧生效的只读下一发读条预告值（仅 <see cref="HasOutlookCastPreview"/> 为真时有效）。</summary>
+    public OutlookCastPreview OutlookCastPreview { get; init; }
 }
 
 /// <summary>
@@ -146,6 +152,7 @@ public sealed partial class CombatObjectiveBuilder
     private const long SlidecastWindowMaxMs = 450L;
     private const float DefaultGazeForbiddenHalfAngleRad = MathF.PI * 0.40f;
     private const float InvertGazeForbiddenHalfAngleRad = MathF.PI * 0.80f;
+    private const float FacingPreLockToleranceRad = 0.15f;
     private const uint DirectionalParryConstraintIdBase = 0x4450_0000u;
     private const uint GazeConstraintIdBase = 0x475A_0000u;
     private const float BossFacingJitterThresholdRad = 0.2617994f;
@@ -162,6 +169,8 @@ public sealed partial class CombatObjectiveBuilder
     private readonly ITimelinePositionalGuidanceChannel? _positionalGuidance;
     private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
+    private IOutlookCastPreviewChannel? _outlookPreview;
+    private bool _outlookPreviewResolved;
     private readonly CombatPositioningGoalChannel? _combatGoalChannel;
     private readonly IMemApiAction? _actions;
     private readonly IMemApiAura? _auras;
@@ -185,6 +194,7 @@ public sealed partial class CombatObjectiveBuilder
     private readonly Vector2[] _nextStageSlotAnchors = new Vector2[TacticalInputSlot.MaxNextStageSlots];
     private readonly float[] _nextStageSlotDeadlines = new float[TacticalInputSlot.MaxNextStageSlots];
     private readonly ForbiddenFacingArc[] _forbiddenArcs = new ForbiddenFacingArc[EncounterMechanicSink.MaxGazes + EncounterMechanicSink.MaxForbiddenFacingArcs];
+    private readonly FacingConstraintSnapshot _facingGate = new();
 
     private int _mergedHazardCount;
     private int _resolvedHazardCount;
@@ -211,6 +221,10 @@ public sealed partial class CombatObjectiveBuilder
     private long _lastDiscreteBossTurnMs = long.MinValue;
     private long _bossMotionTransientUntilMs = long.MinValue;
     private long _lastManualOverrideMs = long.MinValue;
+    /// <summary>最近一帧从纯前瞻预告读取的只读下一发读条（非承诺）；无预告时为 default。</summary>
+    public OutlookCastPreview LastOutlookCastPreview { get; private set; }
+    /// <summary>最近一帧是否存在有效纯前瞻只读下一发读条预告。</summary>
+    public bool LastHasOutlookCastPreview { get; private set; }
 
     /// <summary>构造选敌后战斗目标与约束构造器。</summary>
     public CombatObjectiveBuilder(
@@ -249,6 +263,22 @@ public sealed partial class CombatObjectiveBuilder
         _dutyContextResolved = true;
     }
 
+    internal void SetOutlookPreviewChannelForTest(IOutlookCastPreviewChannel? channel)
+    {
+        _outlookPreview = channel;
+        _outlookPreviewResolved = true;
+    }
+
+    private IOutlookCastPreviewChannel? ResolveOutlookPreviewChannel()
+    {
+        if (!_outlookPreviewResolved)
+        {
+            _outlookPreviewResolved = true;
+            _outlookPreview = _services?.GetService(typeof(IOutlookCastPreviewChannel)) as IOutlookCastPreviewChannel;
+        }
+        return _outlookPreview;
+    }
+
     private ICombatPositioningDutyContextSource? ResolveDutyContextSource()
     {
         if (!_dutyContextResolved)
@@ -280,6 +310,8 @@ public sealed partial class CombatObjectiveBuilder
 
     /// <summary>最近一帧活跃凝视与禁止朝向弧段切片。</summary>
     public ReadOnlySpan<ForbiddenFacingArc> ForbiddenArcs => _forbiddenArcs.AsSpan(0, _forbiddenArcCount);
+    /// <summary>最近一帧有效方向约束快照（含原因、时窗与去重观测）；停用后为不可用快照。</summary>
+    public FacingConstraintSnapshot LastFacingGate => _facingGate;
 
     /// <summary>最近一帧组合槽位求解诊断条目切片。</summary>
     public ReadOnlySpan<SlotDebugEntry> SlotDebugEntries => _slotDebugEntries.AsSpan(0, _slotDebugCount);
@@ -357,6 +389,7 @@ public sealed partial class CombatObjectiveBuilder
         _slotDebugCount = 0;
         _nextStageSlotCount = 0;
         _forbiddenArcCount = 0;
+        _facingGate.Clear();
         LastHardConstraints = HardConstraintBuffer.Empty;
         LastCombatValueField = CombatValueField.None;
         LastMobilityOptions = MobilityOptionBuffer.Empty;
@@ -373,6 +406,8 @@ public sealed partial class CombatObjectiveBuilder
         _pendingQueuedCastRemainingMs = 0L;
         _hasRecentMobilityAction = false;
         _hasRecentChannelAction = false;
+        LastHasOutlookCastPreview = false;
+        LastOutlookCastPreview = default;
         _facingHysteresisTargetId = 0UL;
         _stabilizedTargetFacingRad = 0f;
         _pendingFacingRad = 0f;
@@ -396,6 +431,7 @@ public sealed partial class CombatObjectiveBuilder
         _pendingAntiKnockbackCount = 0;
         _nextStageSlotCount = 0;
         _forbiddenArcCount = 0;
+        _facingGate.Clear();
         LastHardConstraints = HardConstraintBuffer.Empty;
         LastCombatValueField = CombatValueField.None;
         LastMobilityOptions = MobilityOptionBuffer.Empty;
@@ -412,6 +448,8 @@ public sealed partial class CombatObjectiveBuilder
         _pendingQueuedCastRemainingMs = 0L;
         _hasRecentMobilityAction = false;
         _hasRecentChannelAction = false;
+        LastHasOutlookCastPreview = false;
+        LastOutlookCastPreview = default;
     }
 
     /// <summary>同步当帧战斗调度器的原生排队读条、近期位移与引导定身提交快照（零堆分配，严格按帧时间戳生效）。</summary>
@@ -701,6 +739,7 @@ public sealed partial class CombatObjectiveBuilder
 
         // 7. 构造凝视禁止弧与预锁向窗（M-07）。
         var forbiddenArcCount = BuildGazeForbiddenArcs(sink.Gazes, playerXZ, _forbiddenArcs);
+        var gazeArcCount = forbiddenArcCount;
         var sinkForbiddenArcs = sink.ForbiddenFacingArcs;
         for (var i = 0; i < sinkForbiddenArcs.Length && forbiddenArcCount < _forbiddenArcs.Length; i++)
             _forbiddenArcs[forbiddenArcCount++] = sinkForbiddenArcs[i];
@@ -771,6 +810,21 @@ public sealed partial class CombatObjectiveBuilder
             || thinIceLocked
             || gazeFacingLocked
             || effectiveLockedFacingRad.HasValue;
+        BeginFacingGate(
+            in frame,
+            sink,
+            playerXZ,
+            nowSec,
+            perception.LocalPlayerSlot,
+            in latencyBudget,
+            _forbiddenArcs.AsSpan(0, gazeArcCount),
+            sinkForbiddenArcs,
+            thinIceLocked,
+            thinIceFacingRad,
+            forcedMarchLocked,
+            forcedMarchFacingRad,
+            temporalAnchorLocked,
+            temporalAnchorFacingRad);
 
         var effectiveStillness = sink.StillnessWindow.IsActive
             && (sink.StillnessTargetPartyMask.IsEmpty || sink.StillnessTargetPartyMask.Has(localPlayerSlot))
@@ -875,12 +929,23 @@ public sealed partial class CombatObjectiveBuilder
                 ActivateAtSec = nowSec,
                 ExpireAtSec = float.IsFinite(parry.TriggerAtSec) && parry.TriggerAtSec > nowSec ? parry.TriggerAtSec : nowSec + 2.0f
             };
+            _facingGate.TryAddArc(new FacingArcObservation
+            {
+                CenterAngleRad = parryArc.CenterAngleRad,
+                HalfAngleRad = parryArc.HalfAngleRad,
+                ActivateAtSec = parryArc.ActivateAtSec,
+                ExpireAtSec = parryArc.ExpireAtSec,
+                IsReturnStun = false,
+                Reason = FacingConstraintReason.DirectionalParry,
+                ObservationKey = 0UL
+            });
             hardConstraints.TryAddDirectionalParryExclusion(srcXZ, in parryArc, HardConstraintPriority.High, id: DirectionalParryConstraintIdBase + (uint)i);
         }
 
         // 将活跃凝视禁止弧一并注入 HardConstraintBuffer（不覆盖更高优先级空间硬目标）。
         for (var i = 0; i < forbiddenArcCount && hardConstraints.Count < HardConstraintBuffer.MaxConstraints; i++)
             hardConstraints.TryAddForbiddenFacing(in _forbiddenArcs[i], HardConstraintPriority.Normal, id: GazeConstraintIdBase + (uint)i);
+        _facingGate.Seal(latencyBudget);
 
         // 9. 读取法系时间轴软引导（HoldPolicy / PrePosition / PreferredAM）与停机场地内收。
         var isInsideActiveStationAnchor = perception.ValueZones.IsInsideAnyGoalRelaxingZone(playerXZ, nowSec);
@@ -1460,6 +1525,24 @@ public sealed partial class CombatObjectiveBuilder
             && _moveCommitment.TryGetLatest(nowMs, out commitment)
             && commitment.IsValid;
 
+        // v3 纯前瞻只读“下一发读条”预告：仅在无已受理承诺、当前未读条、无排队硬读条时作为求解器前瞻提示；
+        // 不写 CasterMoveCommitment、不给滑步信用、不把 IsCasting 置真（不证明已停稳）。
+        var outlookPreview = default(OutlookCastPreview);
+        var hasOutlookPreview = false;
+        if (!hasCommitment
+            && !isCasting
+            && !hasPendingQueuedHardcast
+            && ResolveOutlookPreviewChannel() is { } previewChannel
+            && previewChannel.TryGetLatest(nowMs, out outlookPreview)
+            && outlookPreview.IsValid
+            && outlookPreview.CastTimeMs > 0
+            && outlookPreview.TargetObjectId == (frame.CurrentTarget.ObjectId ?? 0UL))
+        {
+            hasOutlookPreview = true;
+        }
+        LastHasOutlookCastPreview = hasOutlookPreview;
+        LastOutlookCastPreview = hasOutlookPreview ? outlookPreview : default;
+
         var castTotalSec = 0f;
         if (isCasting && FrameQuery.TryFindEntity(frame, frame.Player.ObjectId, out var selfEnt) && selfEnt.CastTotalMs is { } totMs && totMs > 0)
             castTotalSec = totMs / 1000f;
@@ -1478,10 +1561,15 @@ public sealed partial class CombatObjectiveBuilder
             EffectiveGcdSec = effectiveGcdSec,
             ValueZones = effectiveCombatValue.IsActive ? effectiveCombatValue.ValueZones : baseValueZones,
             CurrentCastTotalSec = castTotalSec,
-            NextCastDurationSec = hasCommitment ? Math.Max(0, commitment.PlannedNextCastMs) / 1000f : null,
+            NextCastDurationSec = hasCommitment
+                ? Math.Max(0, commitment.PlannedNextCastMs) / 1000f
+                : hasOutlookPreview ? outlookPreview.CastTimeMs / 1000f : null,
+            NextCastSlidecastEligible = hasCommitment && commitment.RequestSlidecastAdvance,
             StopFlushMarginSec = hasCommitment && commitment.StopFlushMarginMs > 0
                 ? commitment.StopFlushMarginMs / 1000f
-                : 0f,
+                : hasOutlookPreview && outlookPreview.StopFlushMarginMs > 0
+                    ? outlookPreview.StopFlushMarginMs / 1000f
+                    : 0f,
             TraversalState = traversalState
         };
 
@@ -1577,7 +1665,10 @@ public sealed partial class CombatObjectiveBuilder
             IsMovementCancellingChannelActive = isMovementCancellingChannelActive,
             MeleePositionalFeedback = meleePositionalFeedback,
             PositionalExecutionState = positionalState,
-            MechanicsWillWalkWhenDue = mechanicsWillWalkWhenDue
+            MechanicsWillWalkWhenDue = mechanicsWillWalkWhenDue,
+            FacingGate = _facingGate,
+            HasOutlookCastPreview = hasOutlookPreview,
+            OutlookCastPreview = hasOutlookPreview ? outlookPreview : default
         };
     }
 

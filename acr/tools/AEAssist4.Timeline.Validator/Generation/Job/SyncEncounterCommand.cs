@@ -260,15 +260,15 @@ public static class SyncEncounterCommand
 
     internal static string? DiscoverRepoJobsDirectory(string fullEncounterPath)
     {
-        var cursor = Path.GetDirectoryName(fullEncounterPath);
+        // 包布局感知：官方包时间轴为 <pack>/timeline/{encounters,jobs}/...（运行时 Packs/_official 或源码 data/packs/_official）。
+        // 从 encounter 文件所在目录向上找到同时含 encounters/ 与 jobs/ 的 timeline 根，返回其 jobs 目录。
+        var cursor = Path.GetDirectoryName(Path.GetFullPath(fullEncounterPath));
         while (!string.IsNullOrEmpty(cursor))
         {
-            var manifestPath = Path.Combine(cursor, TimelineRepositoryLayout.ManifestFileName);
-            var encountersDir = Path.Combine(cursor, TimelineRepositoryLayout.EncountersFolderName);
-            var jobsDir = Path.Combine(cursor, TimelineRepositoryLayout.JobsFolderName);
-
-            if (File.Exists(manifestPath) || (Directory.Exists(encountersDir) && Directory.Exists(jobsDir)))
-                return Directory.Exists(jobsDir) ? jobsDir : null;
+            var encountersDir = Path.Combine(cursor, "encounters");
+            var jobsDir = Path.Combine(cursor, "jobs");
+            if (Directory.Exists(encountersDir) && Directory.Exists(jobsDir))
+                return jobsDir;
 
             cursor = Path.GetDirectoryName(cursor);
         }

@@ -1,0 +1,23 @@
+﻿{
+    "schemaVersion":  1,
+    "note":  "B04 legacy binary fixtures: precompiled once against B01-frozen old Contracts DLLs; never rebuild against current Contracts.",
+    "builtFromCommit":  "fe6b3abaf65227319721225df63e66a2ee26e6a4",
+    "v1":  {
+               "contractsSource":  "artifacts/collaboration/packages/v1-bard-20251120/AEAssist4.CombatRoutine.Contracts.dll",
+               "contractsSha256":  "4246e4872a6eb5ea13e874eec77d184de7d86be99549abdcd178a30168a9f4a1",
+               "contractsBytes":  339456,
+               "packageAssembly":  "LegacyV1Package/LegacyV1Package.dll",
+               "packageSha256":  "52129b2101a9cc9d1148423ada21f9b1923987a825872dfd32931111f56fdb16",
+               "packageBytes":  6656,
+               "declaration":  "[assembly: CombatRoutinePackage(\"test.legacy.v1\")] (no ContractVersion named argument)"
+           },
+    "v2":  {
+               "contractsSource":  "artifacts/collaboration/packages/v2-release/host/AEAssist4.CombatRoutine.Contracts.dll",
+               "contractsSha256":  "10b9f66b6aae231fe547c9e3f018d0bea0225bcda70251c17c8c00ae4ca7b341",
+               "contractsBytes":  699392,
+               "packageAssembly":  "LegacyV2Package/LegacyV2Package.dll",
+               "packageSha256":  "487970ce05a2d541516fd506079c60f6f34b7d7722983a07b3211c187c79915c",
+               "packageBytes":  7168,
+               "declaration":  "[assembly: CombatRoutinePackage(\"test.legacy.v2\", ContractVersion = 2)]"
+           }
+}

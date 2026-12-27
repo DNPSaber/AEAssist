@@ -2041,14 +2041,14 @@ public static partial class Program
     {
         Console.WriteLine("AEAssist4.DutyDataGen.Lumina - Standalone DawnContent & LGB 3D Flow extractor");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/duties>");
-        Console.WriteLine("  sync-cfc --game <ffxiv-game-dir> --data <data/duties> --inventory <json> [--tiers <normal_pve,high_end,other|all>] [--exclude-cfcs <id1,id2>] [--extra-special-cfcs <id:key,...>]");
-        Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
-        Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
-        Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/duties>]");
-        Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/duties>] [--max-sgb-depth <0..8>]");
-        Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
-        Console.WriteLine("  import-autoduty --game <ffxiv-game-dir> --data <data/duties> --autoduty-dir <dir> [--territories 838,898,...] [--report <json>]");
+        Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/packs/_official/duties>");
+        Console.WriteLine("  sync-cfc --game <ffxiv-game-dir> --data <data/packs/_official/duties> --inventory <json> [--tiers <normal_pve,high_end,other|all>] [--exclude-cfcs <id1,id2>] [--extra-special-cfcs <id:key,...>]");
+        Console.WriteLine("  sync-localized-names --data <data/packs/_official/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
+        Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/packs/_official/duties> [--skip-territories 1040] [--report <json>]");
+        Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/packs/_official/duties>]");
+        Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/packs/_official/duties>] [--max-sgb-depth <0..8>]");
+        Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/packs/_official/duties> --trust-dir <dir> --audit <json> [--report <json>]");
+        Console.WriteLine("  import-autoduty --game <ffxiv-game-dir> --data <data/packs/_official/duties> --autoduty-dir <dir> [--territories 838,898,...] [--report <json>]");
     }
 
     private sealed record CfcNameRow(string Name, uint TerritoryId);

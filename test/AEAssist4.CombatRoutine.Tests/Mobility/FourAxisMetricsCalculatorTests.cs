@@ -749,7 +749,7 @@ public sealed class FourAxisMetricsCalculatorTests
     [Fact]
     public void TriEngineReplayRunner_AutoDiscoversBaselineEncounterTimeline()
     {
-        // 绝未来 (FRU) 区域 ID 为 1238，应在 acr/config/timelines/_baseline/encounters 下被自动探测。
+        // 绝未来 (FRU) 区域 ID 为 1238，应在官方内容包 data/packs/_official/timeline/encounters 下被自动探测。
         var path = TriEngineReplayRunner.ResolveAutoEncounterTimelinePath(1238u);
         Assert.NotNull(path);
         Assert.EndsWith(".encounter.json", path, StringComparison.OrdinalIgnoreCase);

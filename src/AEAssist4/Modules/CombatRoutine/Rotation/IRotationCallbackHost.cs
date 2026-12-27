@@ -85,4 +85,25 @@ public interface IRotationCallbackHost : IDisposable, IAoeTargetingProvider
     /// <summary>从当前 rotation 命名事实读取主动预报的近战身位（0=无, 1=背, 2=侧, 3=正）；未上报或无效时返回 null。</summary>
     byte? TryReadDesiredPositional() => null;
     void OnSubmissionFailed(ActionCatalogKey actionKey, AEAssist4.CombatRoutine.Contracts.ErrorCode errorCode, ICombatFrame frame) { }    void OnExecutionEvent(ExecutionEvent executionEvent, ICombatFrame frame) { }
+
+    // ── v3 协作能力（仅声明契约版本 3 且显式注册的包启用；旧包默认实现保持不支持）──
+
+    /// <summary>包显式声明的契约 ABI 版本（未标版本按 1）；仅版本 3 可启用协作回调。</summary>
+    int ContractVersion => CombatRoutineContractVersion.MinSupported;
+    /// <summary>指定 resolver 键是否启用了 v3 候选路径（声明 v3 且候选构建/受理回调均已注册）。</summary>
+    bool SupportsCandidates(string resolverKey) => false;
+    /// <summary>是否声明并启用了 v3 纯前瞻回调。</summary>
+    bool SupportsOutlook => false;
+    /// <summary>
+    /// 调用候选构建回调（供 B09 调度候选路径）：只读帧/视图并写入预分配槽，不切目标、不提交动作、不写资源。
+    /// 非候选键返回 <see cref="CandidateBuildOutcome.Unsupported"/>；旧键继续走 <see cref="Resolve"/>。
+    /// </summary>
+    CandidateBuildResult BuildCandidates(ICombatFrame frame, string resolverKey, long epoch) => CandidateBuildResult.Unsupported;
+    /// <summary>
+    /// 通知某 resolver 键的获选候选已受理（请求受理且记账后由调度器调用一次）；返回回调是否成功执行。
+    /// 失败不撤销已发请求，也不得重发或重复通知。
+    /// </summary>
+    bool NotifyCandidateAccepted(string resolverKey, in AcceptedCandidate accepted) => false;
+    /// <summary>调用纯前瞻回调（有效决策时至多一次）；只读帧/视图并返回纯计划，不产生动作。</summary>
+    OutlookInvocationResult InvokeOutlook(ICombatFrame frame, long epoch) => OutlookInvocationResult.Unsupported;
 }

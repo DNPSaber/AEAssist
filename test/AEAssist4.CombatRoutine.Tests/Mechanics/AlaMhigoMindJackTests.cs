@@ -32,7 +32,7 @@ public sealed class AlaMhigoMindJackTests : IDisposable
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "data", "duties", "scripts", "d06ala_mhigo", "D06alaMhigoEncounterScript.cs");
+        var path = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "d06ala_mhigo", "D06alaMhigoEncounterScript.cs");
         var cache = Path.Combine(AppContext.BaseDirectory, "script-cache", nameof(AlaMhigoMindJackTests));
         _loaded = new EncounterScriptCompiler().CompileFromFile(path, cache);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);

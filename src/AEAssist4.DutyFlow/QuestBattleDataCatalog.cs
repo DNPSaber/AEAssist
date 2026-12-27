@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace AEAssist4.DutyFlow;
 
-/// <summary>单人任务战流程描述（映射自 <c>data/duties/quest-battles/quest-flows.json</c>）。</summary>
+/// <summary>单人任务战流程描述（映射自 <c>data/packs/_official/duties/quest-battles/quest-flows.json</c>）。</summary>
 public sealed class QuestBattleFlowDescriptor
 {
     /// <summary>任务战类名标识。</summary>

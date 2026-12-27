@@ -22,7 +22,7 @@ public sealed class DsrSanctityTests
     [InlineData("sch", 3_500)]
     public void FaithUnmovingDispatchesOnlyOnceForAnOutsidePlayerDuringTheJobWindow(string job, int maxRemainingMs)
     {
-        var baseline = Path.Combine(RepositoryRoots.Find(), "config/timelines/_baseline");
+        var baseline = RepositoryRoots.PackTimelineRoot;
         using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseline, "encounters/ultimate/dsr.encounter.json")));
         var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsr");
         const string scriptPath = "scripts/dsr/P01_P1.cs";
@@ -117,7 +117,7 @@ public sealed class DsrSanctityTests
     [Fact]
     public void DoorTimelineLeavesSecondFaithAndHoliestHallowingToMechanicHandling()
     {
-        var baseline = Path.Combine(RepositoryRoots.Find(), "config/timelines/_baseline");
+        var baseline = RepositoryRoots.PackTimelineRoot;
         using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseline, "encounters/ultimate/dsr.encounter.json")));
         var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsr");
         var door = schedule.PhaseGraph!.Phases.Single(phase => phase.Id == "p1-door");

@@ -172,9 +172,10 @@ internal static class PaladinOgcdRules
         return ResolverResult.NoDecision;
     }
 
+    // 厄运流转是自身 5 米圆形范围技能，必须按真实圆形命中范围判定，避免开启长臂猿后单体近战可达但超出 5 米空放。
     private static ResolverResult OgcdCircleOfScorn(in PaladinOgcdContext ctx)
     {
-        if (!ctx.HasUptime || !Ready(ctx.Frame, CircleOfScorn))
+        if (!ctx.HasCircleTarget || !Ready(ctx.Frame, CircleOfScorn))
             return ResolverResult.NoDecision;
 
         if (!ShouldHoldForFightOrFlight(in ctx))

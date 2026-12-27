@@ -171,52 +171,10 @@ if errorlevel 1 (
 )
 
 echo.
-echo === [2/2] Stage official timelines and declarative duty data ===
-if not exist "acr\config\timelines\_baseline\timeline-repo.json" (
-  echo [ERR] acr\config\timelines\_baseline\timeline-repo.json not found.
-  set "EXITCODE=1"
-  goto done
-)
-if not exist "Output\%CONFIG%\Timelines\_baseline" mkdir "Output\%CONFIG%\Timelines\_baseline"
-
-robocopy "acr\config\timelines\_baseline" "Output\%CONFIG%\Timelines\_baseline" "timeline-repo.json" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-if errorlevel 8 (
-  echo [ERR] baseline timeline-repo.json staging failed.
-  set "EXITCODE=1"
-  goto done
-)
-robocopy "acr\config\timelines\_baseline\encounters" "Output\%CONFIG%\Timelines\_baseline\encounters" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-if errorlevel 8 (
-  echo [ERR] baseline encounters staging failed.
-  set "EXITCODE=1"
-  goto done
-)
-robocopy "acr\config\timelines\_baseline\i18n" "Output\%CONFIG%\Timelines\_baseline\i18n" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-if errorlevel 8 (
-  echo [ERR] baseline i18n staging failed.
-  set "EXITCODE=1"
-  goto done
-)
-if exist "acr\config\timelines\_baseline\jobs" (
-  robocopy "acr\config\timelines\_baseline\jobs" "Output\%CONFIG%\Timelines\_baseline\jobs" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-  if errorlevel 8 (
-    echo [ERR] baseline jobs staging failed.
-    set "EXITCODE=1"
-    goto done
-  )
-) else (
-  if exist "Output\%CONFIG%\Timelines\_baseline\jobs" rmdir /s /q "Output\%CONFIG%\Timelines\_baseline\jobs"
-)
-
-if exist "data\duties\manifest.json" (
-  robocopy "data\duties" "Output\%CONFIG%\Duties" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-  if errorlevel 8 (
-    echo [ERR] dev Duties staging failed.
-    set "EXITCODE=1"
-    goto done
-  )
-) else (
-  echo [ERR] data\duties\manifest.json not found.
+echo === [2/2] Stage official content pack ===
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
+if errorlevel 1 (
+  echo [ERR] content pack staging failed.
   set "EXITCODE=1"
   goto done
 )
@@ -226,8 +184,7 @@ echo ============================================================
 echo  fast build finished ^(scope=%FAST_SCOPE%^)
 if /i not "%FAST_SCOPE%"=="acr" echo    plugin  Output\%CONFIG%\AEAssist4\  ^(AEAssist4.dll + AEAssist4.json + AEAssist4.deps.json^)
 if /i not "%FAST_SCOPE%"=="host" echo    ACR     Output\%CONFIG%\ACR\  ^(23 built-in ACR packages + BaseClassAI^)
-echo    axes    Output\%CONFIG%\Timelines\_baseline\
-echo    duties  Output\%CONFIG%\Duties\
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline^)
 echo    skip    tests, tools ^(Simulator/Studio/TimelineSkills^), export-api, smoke, zips
 echo            ^(pass "full" to run the complete release build and package zips^)
 echo ============================================================
@@ -320,24 +277,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo === [3/4] Stage official timelines and declarative duty data ===
+echo === [3/4] Stage official content pack ===
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
 if errorlevel 1 (
   echo.
-  echo [ERR] dev Timelines staging failed.
-  set "EXITCODE=1"
-  goto done
-)
-
-if exist "data\duties\manifest.json" (
-  robocopy "data\duties" "Output\%CONFIG%\Duties" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-  if errorlevel 8 (
-    echo [ERR] dev Duties staging failed.
-    set "EXITCODE=1"
-    goto done
-  )
-) else (
-  echo [ERR] data\duties\manifest.json not found.
+  echo [ERR] content pack staging failed.
   set "EXITCODE=1"
   goto done
 )
@@ -364,8 +308,7 @@ echo ============================================================
 echo  release build finished
 echo    plugin  Output\%CONFIG%\AEAssist4\
 echo    ACR     Output\%CONFIG%\ACR\
-echo    axes    Output\%CONFIG%\Timelines\_baseline\
-echo    duties  Output\%CONFIG%\Duties\
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline^)
 echo    skills  Output\%CONFIG%\TimelineSkills\
 echo    zip     Output\%CONFIG%\AEAssist4.zip
 echo    tools   Output\%CONFIG%\AEAssist4-Tools.zip
@@ -479,24 +422,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo === [4/5] Stage official timelines and declarative duty data ===
+echo === [4/5] Stage official content pack ===
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
 if errorlevel 1 (
   echo.
-  echo [ERR] dev Timelines staging failed.
-  set "EXITCODE=1"
-  goto done
-)
-
-if exist "data\duties\manifest.json" (
-  robocopy "data\duties" "Output\%CONFIG%\Duties" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-  if errorlevel 8 (
-    echo [ERR] dev Duties staging failed.
-    set "EXITCODE=1"
-    goto done
-  )
-) else (
-  echo [ERR] data\duties\manifest.json not found.
+  echo [ERR] content pack staging failed.
   set "EXITCODE=1"
   goto done
 )
@@ -523,8 +453,7 @@ echo ============================================================
 echo  build finished
 echo    plugin  Output\%CONFIG%\AEAssist4\  ^(AEAssist4.dll + AEAssist4.json + AEAssist4.deps.json^)
 echo    ACR     Output\%CONFIG%\ACR\  ^(23 built-in ACR packages^)
-echo    axes    Output\%CONFIG%\Timelines\_baseline\  ^(also used by the Simulator^)
-echo    duties  Output\%CONFIG%\Duties\  ^(declarative mechanics/strategies/waymarks/flows^)
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline; also used by the Simulator^)
 echo    skills  Output\%CONFIG%\TimelineSkills\
 echo    zip     Output\%CONFIG%\AEAssist4.zip  ^(flat Dalamud custom repo package^)
 echo    tools   Output\%CONFIG%\AEAssist4-Tools.zip  ^(standalone Timeline Studio + AEAssist4.Studio bundle^)

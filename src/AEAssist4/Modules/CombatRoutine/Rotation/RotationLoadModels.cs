@@ -106,6 +106,8 @@ public sealed class LoadedRotation
     public int MaxLevel => Rotation.MaxLevel;
     public string Kind => Rotation.Kind;
     public RotationContentKind ContentKind => Rotation.ContentKind;
+    /// <summary>包显式声明的契约 ABI 版本（未标版本/测试兼容无特性按 1）。</summary>
+    public int ContractVersion => Rotation.ContractVersion;
     // 内置 ACR 仅显示名称，第三方 ACR 保留作者以便区分同名循环。
     public string DisplayName => string.IsNullOrWhiteSpace(Rotation.Author) || Rotation.Author == "AEAssist4"
         ? Rotation.Name

@@ -37,7 +37,7 @@ internal static class BmrExtrasExporter
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  export-bmr-extras --bmr-dir <path-to-BossmodReborn> --data <data/duties>");
+        Console.WriteLine("  export-bmr-extras --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties>");
     }
 
     internal static int Run(string[] args)

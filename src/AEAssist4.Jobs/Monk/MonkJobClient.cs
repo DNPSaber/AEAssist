@@ -50,8 +50,9 @@ public sealed class MonkJobClient : IJobClient
         if (gauge.Kind != JobGaugeKind.Monk || gauge.Monk is not { } reading)
             return false;
 
-        foreach (var metadata in Fields)
+        for (var index = 0; index < Fields.Count; index++)
         {
+            var metadata = Fields[index];
             if (!string.Equals(field, metadata.Name, StringComparison.Ordinal))
                 continue;
             value = Read(reading, metadata.Slot);

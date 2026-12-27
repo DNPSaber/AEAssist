@@ -52,7 +52,7 @@ public sealed class DutyDataValidationReport
 }
 
 /// <summary>
-/// Strict offline validator for <c>data/duties/</c>:
+/// Strict offline validator for <c>data/packs/_official/duties/</c>:
 /// verifies manifest/metadata parity, strategies/waymarks parity, DutyFlow graphs,
 /// flow-script pre-scan checks, and parallel SHA-256 cached Roslyn compilation +
 /// <see cref="ScriptSafetyPolicy.CreateTrustEcsPolicy"/> semantic validation +

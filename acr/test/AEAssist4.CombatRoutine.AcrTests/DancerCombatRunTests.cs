@@ -1134,7 +1134,7 @@ public sealed class DancerCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             Assert.True(ui.SetSetting("saber-dance-threshold", SettingValue.FromOptionKey("85")));
             ui.PublishFrame();
-            combat.SelectTimeline("dnc-esprit.job");
+            combat.SelectTimeline("dnc-esprit");
             world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
             world.PutOnRecast(CascadeId, 1_000);
             combat.IsBurstEnabled = true;
@@ -1151,7 +1151,7 @@ public sealed class DancerCombatRunTests
                 Assert.Equal("85", ui.ContractSettings["saber-dance-threshold"].Text);
             }
 
-            Assert.Equal("dnc-esprit.job", combat.ActiveTimelineName);
+            Assert.Equal("dnc-esprit", combat.ActiveTimelineName);
             Assert.Equal(new[] { SaberDanceId, CascadeId },
                 world.UseLog.Where(a => a.ActionId is SaberDanceId or CascadeId).Select(a => a.ActionId).Take(2));
             return 0;
@@ -3420,7 +3420,11 @@ public sealed class DancerCombatRunTests
     {
         var pack = JobCatalog.For(JobId.Dancer)!;
         using var directory = new TemporaryDirectory();
-        prepareTimeline?.Invoke(Path.Combine(directory.Path, "Timelines"));
+        if (prepareTimeline is not null)
+        {
+            prepareTimeline(Path.Combine(TimelinePackTestFixture.TimelineRoot(directory.Path)));
+            TimelinePackTestFixture.EnsureIndex(directory.Path);
+        }
         var host = new MockDalamudHost(world, directory.Path);
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);

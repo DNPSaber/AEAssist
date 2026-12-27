@@ -263,6 +263,7 @@ public static class TimelineL1Validator
             ValidatePositionalLocks(schedule, scheduleOrigin, findings);
             if (encRoot is not null)
                 ValidateTargetFocusOverlap(schedule, scheduleOrigin, findings);
+            ValidateForecastCompanion(schedule, encounterOrigin, encounterId, findings);
         }
 
         var context = new ParsedValidationContext(schedule, encRoot, jobRoot, encounterId, acrId)
@@ -275,6 +276,111 @@ public static class TimelineL1Validator
         };
 
         return (findings, context);
+    }
+
+    /// <summary>
+    /// 自动发现可选同目录同名 <c>&lt;slug&gt;.forecast.json</c> 并按 L1 口径校验：
+    /// 格式/未知字段/范围/未知阶段或槽位/哈希失配/重复 ID 为 Error；合法 v4 无 forecast 不产生任何 finding。
+    /// 不改变 <see cref="TimelineScheduleHash"/>，也不把注解当作轴候选。
+    /// </summary>
+    private static void ValidateForecastCompanion(
+        TimelineSchedule schedule,
+        string? encounterOrigin,
+        string? encounterId,
+        List<ValidationFinding> findings)
+    {
+        if (string.IsNullOrWhiteSpace(encounterOrigin) || !File.Exists(encounterOrigin))
+            return;
+
+        var directory = Path.GetDirectoryName(encounterOrigin);
+        var fileName = Path.GetFileName(encounterOrigin);
+        if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
+            return;
+        var slash = fileName.IndexOf(".encounter.json", StringComparison.OrdinalIgnoreCase);
+        var slug = slash > 0 ? fileName[..slash] : Path.GetFileNameWithoutExtension(fileName);
+        if (slug.Length == 0)
+            return;
+        var forecastPath = Path.Combine(directory, slug + ".forecast.json");
+        if (!File.Exists(forecastPath))
+            return;
+
+        string json;
+        try
+        {
+            var info = new FileInfo(forecastPath);
+            if (info.Length > 2 * 1024 * 1024)
+            {
+                findings.Add(new ValidationFinding(
+                    ValidationLevel.L1,
+                    ValidationSeverity.Error,
+                    "L1-FORECAST-READ",
+                    $"forecast file exceeds size limit: '{forecastPath}'.",
+                    forecastPath));
+                return;
+            }
+
+            json = File.ReadAllText(forecastPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            findings.Add(new ValidationFinding(
+                ValidationLevel.L1,
+                ValidationSeverity.Error,
+                "L1-FORECAST-READ",
+                $"forecast file read failed: '{forecastPath}': {ex.Message}",
+                forecastPath));
+            return;
+        }
+
+        if (!EncounterForecastDocument.TryParse(json, out var annotation, out var parseIssues, forecastPath) || annotation is null)
+        {
+            foreach (var issue in parseIssues)
+            {
+                findings.Add(new ValidationFinding(
+                    ValidationLevel.L1,
+                    issue.IsError ? ValidationSeverity.Error : ValidationSeverity.Warning,
+                    "L1-" + issue.Code,
+                    issue.Message,
+                    forecastPath));
+            }
+
+            if (parseIssues.Count == 0)
+            {
+                findings.Add(new ValidationFinding(
+                    ValidationLevel.L1,
+                    ValidationSeverity.Error,
+                    "L1-FORECAST-SCHEMA",
+                    "forecast annotation rejected without diagnostic detail.",
+                    forecastPath));
+            }
+
+            return;
+        }
+
+        var expectedEncounterId = encounterId ?? slug;
+        var expectedDutyKey = expectedEncounterId;
+        var bindingIssues = EncounterForecastDocument.Bind(
+            annotation,
+            expectedDutyKey,
+            expectedEncounterId,
+            TimelineScheduleHash.Of(schedule),
+            schedule,
+            strategyId: null,
+            out _);
+        foreach (var issue in bindingIssues)
+        {
+            findings.Add(new ValidationFinding(
+                ValidationLevel.L1,
+                issue.IsError ? ValidationSeverity.Error : ValidationSeverity.Warning,
+                "L1-" + issue.Code,
+                issue.Message,
+                forecastPath,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["encounterId"] = expectedEncounterId,
+                    ["encounterHash"] = TimelineScheduleHash.Of(schedule),
+                }));
+        }
     }
 
     /// <summary>

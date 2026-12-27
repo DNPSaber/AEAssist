@@ -211,7 +211,7 @@ public sealed class M10StrategyTests
         bool mch,
         bool disableDelayPrison = false)
     {
-        using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "_baseline/encounters/savage/m10s.encounter.json")));
+        using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters/savage/m10s.encounter.json")));
         var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "m10s");
         var job = mch ? "mch" : "bard";
         var jobDir = Path.Combine(Root, "tools/specs/savage", $"m10s.{job}");

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * Synchronizes the bilingual (zh-CN + en) FFXIV game dictionary for Timeline Studio & Host UI:
- *   acr/config/timelines/_baseline/i18n/game-dict.json
+ *   data/packs/_official/timeline/i18n/game-dict.json
  *
  * Sources:
  *   - EN: XIVAPI v2 (https://v2.xivapi.com/api) + config/game-facts-snapshot.json
- *   - zh-CN: ffxiv-datamining-cn (The Waking Sands official CN client CSVs) + _baseline encounters + Cafemaker fallback
+ *   - zh-CN: ffxiv-datamining-cn (The Waking Sands official CN client CSVs) + pack timeline encounters + Cafemaker fallback
  *
  * Usage:
  *   node tools/sync-timeline-i18n-dict.mjs [--out <path>] [--check] [--verbose]
@@ -13,6 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 
 const XIVAPI_BASE = "https://v2.xivapi.com/api";
 const CN_CSV_BASE = "https://raw.githubusercontent.com/thewakingsands/ffxiv-datamining-cn/master";
@@ -21,8 +22,9 @@ const CAFEMAKER_BASE = "https://cafemaker.wakingsands.com";
 const BATCH_SIZE = 80;
 const CONCURRENCY = 4;
 
-const DEFAULT_OUT = "acr/config/timelines/_baseline/i18n/game-dict.json";
-const ENCOUNTERS_DIR = "acr/config/timelines/_baseline/encounters";
+const DEFAULT_OUT = "data/packs/_official/timeline/i18n/game-dict.json";
+const PACK_INDEX_PATH = "data/packs/_official/pack.json";
+const ENCOUNTERS_DIR = "data/packs/_official/timeline/encounters";
 const GAME_FACTS_PATH = "config/game-facts-snapshot.json";
 const JOB_PROFILES_DIR = "acr/config/job-profiles";
 const JOBS_SRC_DIR = "src/AEAssist4.Jobs";
@@ -502,7 +504,7 @@ async function main() {
     if (opts.verbose) console.log(...a);
   };
 
-  console.log("Collecting IDs from _baseline encounters, game-facts-snapshot.json, and AEAssist4.Jobs...");
+  console.log("Collecting IDs from pack timeline encounters, game-facts-snapshot.json, and AEAssist4.Jobs...");
   const baseline = collectBaselineData();
   const { playerActionIds, snapshotEnByActionId } = collectPlayerActionIds();
   const allActionIds = new Set([...baseline.bossActionIds, ...playerActionIds]);
@@ -765,6 +767,7 @@ async function main() {
     if (a !== b) {
       fail(`--check failed: ${opts.out} is out of date. Run node tools/sync-timeline-i18n-dict.mjs to update.`);
     }
+    assertPackIndexTracksDictionary(opts.out);
     console.log(`OK: ${opts.out} is up to date.`);
     return;
   }
@@ -772,7 +775,25 @@ async function main() {
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   const serialized = JSON.stringify(outputDoc, null, 2) + "\n";
   fs.writeFileSync(opts.out, serialized, "utf8");
+  assertPackIndexTracksDictionary(opts.out);
   console.log(`Wrote ${opts.out} (${Buffer.byteLength(serialized, "utf8")} bytes).`);
+}
+
+// The official content-pack index embeds the game-dict SHA-256. After regenerating the dictionary the
+// index must be regenerated too; otherwise packaging/validation would ship a stale index. Custom --out
+// targets are left untouched so auxiliary dictionaries can still be generated offline.
+function assertPackIndexTracksDictionary(outPath) {
+  if (path.resolve(outPath) !== path.resolve(DEFAULT_OUT)) return;
+  if (!fs.existsSync(PACK_INDEX_PATH)) return;
+  const index = JSON.parse(fs.readFileSync(PACK_INDEX_PATH, "utf8"));
+  const entry = (index.entries || []).find((item) => item.role === "static" && item.variant === "timeline/game-dict");
+  if (!entry || entry.root !== "bundle" || entry.path !== "timeline/i18n/game-dict.json") {
+    fail(`Content pack index ${PACK_INDEX_PATH} has no bundle static entry 'timeline/game-dict' -> 'timeline/i18n/game-dict.json'. Regenerate it with DutyDataGen index --pack data/packs/_official.`);
+  }
+  const actual = createHash("sha256").update(fs.readFileSync(outPath)).digest("hex");
+  if (String(entry.sha256) !== actual) {
+    fail(`Content pack index ${PACK_INDEX_PATH} is stale for 'timeline/game-dict' (pack=${entry.sha256}, file=${actual}). Regenerate it with DutyDataGen index --pack data/packs/_official.`);
+  }
 }
 
 main().catch((err) => {

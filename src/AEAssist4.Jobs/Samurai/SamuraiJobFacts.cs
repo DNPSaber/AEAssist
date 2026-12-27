@@ -8,7 +8,7 @@ public static class SamuraiJobFacts
     /// <summary>
     /// 稳定事实指纹：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "49389bcb0ea032e40b2f806884104095c3fd76b0221f616f4e2247106ea597c6";
+    public const string FactsHash = "fc95d4017144e2c5fdd984cb60319568ddd74e84314d28b3f06f257e58e9fd89";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -23,6 +23,12 @@ public static class SamuraiJobFacts
     public const byte ZanshinCost = 50;
     public const byte IkishotenKenkiGain = 50;
     public const byte HagakureKenkiPerSen = 10;
+
+    // ── 默想（7497 / 状态 1231）每跳事实：15s 内每 3s 一跳，每跳 +10 剑气、+1 剑压（剑压最多 3，剑气最多 5 跳 50） ──
+    public const long MeditateTickIntervalMs = 3_000L;
+    public const int MeditateMaxTicks = 5;
+    public const byte MeditateKenkiPerTick = 10;
+    public const byte MeditateMeditationPerTick = 1;
 
     // ── 解锁与特性等级 ──
     public const byte JinpuLevel = 4;

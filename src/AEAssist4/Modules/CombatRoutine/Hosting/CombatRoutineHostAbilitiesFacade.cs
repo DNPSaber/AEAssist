@@ -122,7 +122,8 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         if (channel.StartsWith("AEAssist4.", StringComparison.OrdinalIgnoreCase)
-            || channel.StartsWith("BossMod.", StringComparison.OrdinalIgnoreCase))
+            || channel.StartsWith("BossMod.", StringComparison.OrdinalIgnoreCase)
+            || channel.StartsWith("BossModReborn.", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException($"IPC channel '{channel}' is reserved by the host.", nameof(channel));
         }

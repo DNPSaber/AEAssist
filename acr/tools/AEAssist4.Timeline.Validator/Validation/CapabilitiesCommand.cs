@@ -158,8 +158,7 @@ public static class CapabilitiesCommand
             try
             {
                 var asm = alc.LoadFromAssemblyPath(entryDll);
-                var pkgAttr = asm.GetCustomAttribute<CombatRoutinePackageAttribute>();
-                var contractVersion = pkgAttr?.ContractVersion ?? CombatRoutineContractVersion.Current;
+                var contractVersion = ResolveDeclaredContractVersion(asm);
                 var packageTypes = asm.GetTypes()
                     .Where(static t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface)
                     .ToArray();
@@ -223,6 +222,28 @@ public static class CapabilitiesCommand
         }
 
         return exported;
+    }
+
+    // 与宿主 DLL 校验（RotationCandidateValidator）同口径：读取程序集自定义特性的命名参数。
+    // 未写 ContractVersion 的旧包按 v1（不能用实例化特性的属性初值 Current=3，否则旧包会被误报成新契约）。
+    private static int ResolveDeclaredContractVersion(Assembly assembly)
+    {
+        foreach (var attribute in assembly.GetCustomAttributesData())
+        {
+            if (attribute.AttributeType != typeof(CombatRoutinePackageAttribute))
+                continue;
+            foreach (var named in attribute.NamedArguments)
+            {
+                if (string.Equals(named.MemberName, nameof(CombatRoutinePackageAttribute.ContractVersion), StringComparison.Ordinal)
+                    && named.TypedValue.Value is int declaredVersion)
+                    return declaredVersion;
+            }
+
+            return 1;
+        }
+
+        // 无特性（测试兼容动态程序集）与 DLL 校验一致按 v1。
+        return 1;
     }
 
     private static IReadOnlyDictionary<string, uint>? ExtractActionKeyMap(ActionCatalog? catalog)

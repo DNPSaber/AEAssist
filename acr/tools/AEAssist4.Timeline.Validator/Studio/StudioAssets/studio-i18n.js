@@ -229,7 +229,7 @@
       reloadScripts: ['从磁盘重载并解析', '放弃内存中的未保存脚本改动，重新从磁盘读取 .job.json 与 scripts/*.cs 并刷新投影。'],
       validate: ['离线多级校验（快速 / 完整）', '顶栏按钮默认执行「快速校验 (L1–L5)」，运行 L1–L4 与 L5 主正常轨迹以加速日常反馈；可在「⋯」菜单或「校验报告」页随时运行「完整多路径校验 (L1–L5)」。仅副本轴模式运行 L1–L2。'],
       save: ['保存并自动重载解析 (Ctrl+S)', '原地覆写磁盘文件（自动生成 .bak 备份），并立即从磁盘重载脚本、重新解析监听投影与更新甘特图/明细表。'],
-      deploy: ['保存 vs 部署到本体', '「保存」覆盖当前正在编辑的磁盘文件（自动生成 .bak 备份）；「部署」会将副本轴与职业轴规范归档到游戏配置 Timelines/ 目录供插件直接加载。'],
+      deploy: ['保存 vs 部署到内容包', '「保存」覆盖当前正在编辑的磁盘文件（自动生成 .bak 备份）；「部署」会将副本轴与职业轴规范归档到用户内容包 Packs/local/timeline/ 目录供插件直接加载。'],
       moreMenu: ['更多操作与快捷键', '包含完整多路径校验、原始 JSON 编辑器、encounterHash 自动同步选项与快捷键速查表。'],
       validateFull: ['完整多路径校验 (L1–L5)', '遍历全部杀速预设与乱序分支轨迹，执行完整的 L1–L5 回归检验。'],
       rawJson: ['原始 JSON 编辑器', '查看或手工编辑底层 .encounter.json / .job.json 清单内容并应用回工作区。'],
@@ -280,7 +280,7 @@
       reloadScripts: ['Reload Scripts from Disk', 'Discard unsaved in-memory script edits and reload .job.json and scripts/*.cs from disk.'],
       validate: ['Offline Validation (Fast / Full)', 'Header Validate defaults to Fast Validation (L1–L4 + L5 Normal trajectory) for quick feedback. Run Full Multi-Path Validation from "⋯" or the Validation tab. Encounter mode runs L1–L2.'],
       save: ['Save & Auto-Reload (Ctrl+S)', 'Write changes in place (creating .bak backups), automatically reload scripts from disk, re-parse projections, and refresh the Gantt & table.'],
-      deploy: ['Save vs Deploy', 'Save overwrites the current file on disk (creating a .bak backup). Deploy installs timelines cleanly into the plugin Timelines/ folder for live use.'],
+      deploy: ['Save vs Deploy', 'Save overwrites the current file on disk (creating a .bak backup). Deploy installs timelines cleanly into the user content pack Packs/local/timeline/ folder for live use.'],
       moreMenu: ['More Actions & Shortcuts', 'Access Full Multi-Path Validation, Raw JSON Editor, encounterHash sync option, and keyboard shortcuts.'],
       validateFull: ['Full Multi-Path Validation (L1–L5)', 'Run all kill-speed presets and branch trajectories through the full L1–L5 pipeline.'],
       rawJson: ['Raw JSON Editor', 'Inspect or directly edit the underlying .encounter.json / .job.json manifests and apply changes.'],
@@ -331,7 +331,7 @@
       reloadScripts: ['ディスクから再読込', '未保存の編集を破棄し、ディスク上の .job.json と scripts/*.cs を再読み込みして解析します。'],
       validate: ['オフライン検証（高速 / 完全）', '上部ボタンは「高速検証 (L1–L5)」（L1–L4＋L5通常ルートのみ）を即時実行します。「⋯」または検証タブから「完全マルチパス検証 (L1–L5)」も実行可能です。コンテンツ軸のみでは L1–L2 を実行します。'],
       save: ['保存＆自動再読込解析 (Ctrl+S)', 'ディスクへ保存（.bak 作成）した直後に自動でスクリプトを再読み込み・再解析し、ガントチャートを更新します。'],
-      deploy: ['保存 vs 配備', '「保存」は現在のファイルを上書き保存（.bak バックアップ作成）し、「配備」はプラグインの Timelines/ フォルダへ正式配置します。'],
+      deploy: ['保存 vs 配備', '「保存」は現在のファイルを上書き保存（.bak バックアップ作成）し、「配備」はユーザー内容パック Packs/local/timeline/ フォルダへ正式配置します。'],
       moreMenu: ['詳細メニュー＆ショートカット', '完全マルチパス検証、生 JSON エディタ、encounterHash 自動同期、ショートカット一覧を開きます。'],
       validateFull: ['完全マルチパス検証 (L1–L5)', 'すべての討伐速度と分岐パスに対して L1–L5 の完全検証を実行します。'],
       rawJson: ['生 JSON エディタ', '.encounter.json / .job.json マニフェストを直接編集して反映します。'],
@@ -578,7 +578,6 @@
       'toast.reparsedErr': '脚本解析存在 {0} 个错误',
       'toast.reloadedOk': '已从磁盘重载脚本并完成解析',
       'toast.copiedSnippet': '已复制 OnMechanic C# 片段到剪贴板',
-      'confirm.managedRepoOverwrite': '此文件属于远端托管时间轴仓库「{0}」，后续更新该仓库时会覆盖原位修改（旧版本会备份到 .backups/）。建议改用「部署」保存到 local 仓库。\n\n确定仍要原位覆盖吗？',
       'busy.init': '正在初始化 Studio 工作区…',
       'busy.initHint': '正在扫描时间轴并解析已加载的脚本…',
       'busy.loadingJob': '正在加载职业轴并编译 C# 脚本…',
@@ -866,7 +865,6 @@
       'toast.reparsedErr': 'Script parse reported {0} error(s)',
       'toast.reloadedOk': 'Reloaded scripts from disk & re-parsed',
       'toast.copiedSnippet': 'Copied OnMechanic C# snippet to clipboard',
-      'confirm.managedRepoOverwrite': 'This file belongs to remote-managed timeline repository "{0}". Future repository updates will overwrite in-place edits (backups are kept in .backups/). Deploying to "local" is recommended.\n\nOverwrite in place anyway?',
       'busy.init': 'Initializing Studio workspace…',
       'busy.initHint': 'Scanning timelines and parsing loaded scripts…',
       'busy.loadingJob': 'Loading job timeline & compiling C# scripts…',
@@ -1154,7 +1152,6 @@
       'toast.reparsedErr': 'スクリプト解析で {0} 件のエラー',
       'toast.reloadedOk': 'ディスクから再読込し再解析しました',
       'toast.copiedSnippet': 'OnMechanic C# スニペットをコピーしました',
-      'confirm.managedRepoOverwrite': 'このファイルは外部管理リポジトリ「{0}」に属しています。今後の更新で上書きされます（旧版は .backups/ に退避）。「local」への配備を推奨します。\n\nこのまま上書き保存しますか？',
       'busy.init': 'Studio ワークスペースを初期化中…',
       'busy.initHint': 'タイムラインを検索しスクリプトを解析中…',
       'busy.loadingJob': 'ジョブ軸を読込・C# スクリプトをコンパイル中…',
@@ -1277,8 +1274,7 @@
       'STUDIO-INVALID-SAVE-MODE': '无效的保存模式',
       'STUDIO-MISSING-SAVE-TARGET': '缺少待保存的目标文件',
       'STUDIO-SAVE-VALIDATION-FAILED': '部署前校验未通过，请查看校验报告',
-      'STUDIO-READONLY-BUNDLED': '内置只读时间轴禁止原位覆盖，请使用「部署」保存到 local 仓库',
-      'STUDIO-MANAGED-REPO-INPLACE': '该时间轴属于远端托管仓库「{repoId}」，更新仓库时会覆盖原位修改，建议部署到 local 仓库'
+      'STUDIO-READONLY-PACK': '只读内容包（内置 Packs 或官方 _official）禁止原位覆盖，请使用「部署」保存到 local 包'
     },
     'en': {
       'STUDIO-FORBIDDEN-HOST': 'Forbidden host header',
@@ -1313,8 +1309,7 @@
       'STUDIO-INVALID-SAVE-MODE': 'Invalid save mode',
       'STUDIO-MISSING-SAVE-TARGET': 'No target file specified to save',
       'STUDIO-SAVE-VALIDATION-FAILED': 'Pre-deploy validation failed — see the Validation tab',
-      'STUDIO-READONLY-BUNDLED': 'Read-only bundled timelines cannot be overwritten in place; deploy to "local" instead',
-      'STUDIO-MANAGED-REPO-INPLACE': 'Timeline belongs to managed repository "{repoId}"; updates will overwrite in-place edits. Deploy to "local" instead'
+      'STUDIO-READONLY-PACK': 'Read-only content packs (bundled Packs or official _official) cannot be overwritten in place; deploy to the "local" pack instead'
     },
     'ja': {
       'STUDIO-FORBIDDEN-HOST': '許可されていないホストです',
@@ -1349,8 +1344,7 @@
       'STUDIO-INVALID-SAVE-MODE': '無効な保存モードです',
       'STUDIO-MISSING-SAVE-TARGET': '保存対象ファイルが指定されていません',
       'STUDIO-SAVE-VALIDATION-FAILED': '配備前の検証に失敗しました。検証タブを確認してください',
-      'STUDIO-READONLY-BUNDLED': '同梱の読み取り専用タイムラインは上書きできません。「local」へ配備してください',
-      'STUDIO-MANAGED-REPO-INPLACE': '外部管理リポジトリ「{repoId}」のファイルです。更新時に上書きされるため「local」への配備を推奨します'
+      'STUDIO-READONLY-PACK': '読み取り専用の内容パック（同梱 Packs または公式 _official）は上書きできません。「local」パックへ配備してください'
     }
   };
 

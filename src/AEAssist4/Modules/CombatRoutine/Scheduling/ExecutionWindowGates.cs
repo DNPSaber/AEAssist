@@ -2,6 +2,7 @@ using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
+using AEAssist4.Mechanics;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -58,9 +59,27 @@ internal static class ExecutionWindowGates
 }
 
 // 在候选选择及最终提交时检查新的读条与位置锁定技能。瞬发与无锁动作不受影响。
-internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs, SchedulerDiagnostics? diagnostics = null, long atMs = 0, bool forceCancelCast = false, float? slackToDeadlineSec = null)
+// 已知纯驻留预算时按 MotionConstraintBudget 同源规则判定：滑步信用只授予确认可滑步的实际动作，
+// 位置锁/引导/热病不享信用；实测仍在移动或旧保守回退时仍拦截读条。
+internal readonly struct CastSubmissionGate(
+    bool holdCasts,
+    long? maxCastTimeMs,
+    SchedulerDiagnostics? diagnostics = null,
+    long atMs = 0,
+    bool forceCancelCast = false,
+    float? slackToDeadlineSec = null,
+    long? maxStationaryMs = null,
+    long startDelayMs = 0,
+    long? externalHardCapMs = null,
+    bool measuredMoving = false)
 {
-    public bool IsRestricted => holdCasts || forceCancelCast || maxCastTimeMs.HasValue || slackToDeadlineSec.HasValue;
+    // 确认可滑步动作的默认滑步窗口（与求解器/运动仲裁 450ms 口径一致）。
+    internal const long DefaultSlidecastWindowMs = 450L;
+
+    private bool HasStationaryBudget => maxStationaryMs.HasValue;
+
+    public bool IsRestricted => holdCasts || forceCancelCast || maxCastTimeMs.HasValue || slackToDeadlineSec.HasValue
+        || maxStationaryMs.HasValue || measuredMoving;
 
     public bool Blocks(ICombatFrame frame, in ActionIntent intent)
     {
@@ -74,10 +93,80 @@ internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs,
     {
         if (kind is not (ActionKind.Gcd or ActionKind.Ogcd))
             return false;
+        if (!EvaluateBlock(kind, castTimeMs, actionId, out _, out var movement))
+            return false;
+        diagnostics?.NoteCastBlock(key, actionId, castTimeMs ?? 0L, maxCastTimeMs, movement, atMs, forceCancelCast);
+        return true;
+    }
+
+    // 纯只读预览：与正式提交门同源判定，但不写诊断/寄存器；供候选预检区分已知读条冲突与等待。
+    public bool TryPreviewBlock(ActionKind kind, long? castTimeMs, uint? actionId, out MotionCastBlockReason reason)
+    {
+        reason = MotionCastBlockReason.None;
+        if (kind is not (ActionKind.Gcd or ActionKind.Ogcd))
+            return false;
+        return EvaluateBlock(kind, castTimeMs, actionId, out reason, out _);
+    }
+
+    private bool EvaluateBlock(ActionKind kind, long? castTimeMs, uint? actionId,
+        out MotionCastBlockReason reason, out bool movement)
+    {
+        reason = MotionCastBlockReason.None;
+        movement = false;
+        if (kind is not (ActionKind.Gcd or ActionKind.Ogcd))
+            return false;
+
+        // 实测仍在移动：读条会被移动打断，不能因起步锁存到期或旧采样而放行。
+        if (measuredMoving && castTimeMs is > 0)
+        {
+            reason = MotionCastBlockReason.MeasuredMovement;
+            movement = true;
+            return true;
+        }
+
+        if (HasStationaryBudget)
+        {
+            var effectiveExternalCap = forceCancelCast ? 0L : externalHardCapMs;
+            var snapshot = MotionConstraintBudget.FromStationary(
+                maxStationaryMs!.Value,
+                startDelayMs,
+                effectiveExternalCap,
+                holdCasts,
+                hardBlocked: forceCancelCast);
+            var positionLockMs = actionId is > 0 and var resolvedId
+                ? ActionPositionLockCatalog.GetPositionLockMs(resolvedId)
+                : 0L;
+            var query = new MotionConstraintCastQuery
+            {
+                CastTimeMs = castTimeMs ?? 0L,
+                SlidecastEligible = castTimeMs is > 0 && positionLockMs == 0L,
+                VerifiedSlideMs = DefaultSlidecastWindowMs,
+                PositionLockMs = positionLockMs
+            };
+            var decision = MotionConstraintBudget.EvaluateCast(in snapshot, in query);
+            if (decision.Allowed)
+            {
+                // 旧保守上限仍保留为额外硬约束：位置锁/引导与纯驻留均不得越过旧上限。
+                if (slackToDeadlineSec is { } legacySlack && actionId is > 0 and var legacyId
+                    && IsActionLockedByDeadline(legacyId, legacySlack))
+                {
+                    reason = MotionCastBlockReason.LegacyLimit;
+                    movement = holdCasts;
+                    return true;
+                }
+
+                return false;
+            }
+
+            reason = decision.BlockReason;
+            movement = holdCasts || decision.BlockReason == MotionCastBlockReason.HoldCasts;
+            return true;
+        }
 
         if (slackToDeadlineSec is { } slack && actionId is > 0 and var id && IsActionLockedByDeadline(id, slack))
         {
-            diagnostics?.NoteCastBlock(key, actionId, castTimeMs ?? 0L, maxCastTimeMs, holdCasts, atMs, forceCancelCast);
+            reason = MotionCastBlockReason.LegacyLimit;
+            movement = holdCasts;
             return true;
         }
 
@@ -85,7 +174,10 @@ internal readonly struct CastSubmissionGate(bool holdCasts, long? maxCastTimeMs,
             || !holdCasts && !forceCancelCast && !(castTimeMs > maxCastTimeMs))
             return false;
 
-        diagnostics?.NoteCastBlock(key, actionId, castTimeMs.Value, maxCastTimeMs, holdCasts, atMs, forceCancelCast);
+        reason = forceCancelCast ? MotionCastBlockReason.HardDanger
+            : holdCasts ? MotionCastBlockReason.HoldCasts
+            : MotionCastBlockReason.LegacyLimit;
+        movement = holdCasts;
         return true;
     }
 

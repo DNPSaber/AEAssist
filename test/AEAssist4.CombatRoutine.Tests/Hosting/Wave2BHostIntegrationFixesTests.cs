@@ -638,11 +638,13 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         // 1. 当前已在读条时：绝不强行打断正在进行的读条（ForceCancelCast == false）。
         var castRes = world.TryUseAction(HardcastSpellId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(BossObjectId));
         Assert.True(castRes.Succeeded);
+        // 先让读条接近完成，再从本次起步观察开始计 800ms 上限：同一次起步只建立一次，不得刷新。
+        world.Advance(1_500);
         StepCombatFrame(provider, world, routine, advanceMs: 50);
         Assert.Equal(HardcastSpellId, world.CastingActionId);
 
-        // 2. 当前读条完成后：P5 暂缓新硬读条，留出起跑窗打破活锁。
-        world.Advance(2100);
+        // 2. 当前读条完成后（仍在同一次 800ms 起步机会内）：P5 暂缓新硬读条，留出起跑窗打破活锁。
+        world.Advance(600);
         Assert.Equal(0u, world.CastingActionId);
         StepCombatFrame(provider, world, routine, advanceMs: 50);
         Assert.Empty(routine.Snapshot.Attempts);

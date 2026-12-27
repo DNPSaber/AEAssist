@@ -3,7 +3,9 @@ param(
     [ValidateSet("auto", "claude", "antigravity", "codex", "cursor", "all")]
     [string]$Target = "auto",
     [string]$ProjectDir = "",
-    [string]$TimelinesDir = "",
+    # 用户可写 Packs 根目录（`<packsDir>/<packId>/timeline/...`）；保留旧参数名别名仅作调用兼容。
+    [Alias("TimelinesDir")]
+    [string]$PacksDir = "",
     [bool]$IncludeAcrAuthor = $true,
     [switch]$NoPause,
     [switch]$RequireDotNet
@@ -48,17 +50,17 @@ function Get-UserConfigPath {
     return (Join-Path $homeDir ".config\aeassist4\timeline-cli.json")
 }
 
-function Get-DetectedTimelinesDir([string]$ScriptRoot) {
+function Get-DetectedPacksDir([string]$ScriptRoot) {
     $appData = [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData)
     if ([string]::IsNullOrWhiteSpace($appData)) {
         $appData = $env:APPDATA
     }
 
-    $cnDir = Join-Path $appData "XIVLauncherCN\pluginConfigs\AEAssist4\Timelines"
-    $globalDir = Join-Path $appData "XIVLauncher\pluginConfigs\AEAssist4\Timelines"
+    $cnDir = Join-Path $appData "XIVLauncherCN\pluginConfigs\AEAssist4\Packs"
+    $globalDir = Join-Path $appData "XIVLauncher\pluginConfigs\AEAssist4\Packs"
 
     # In production Dalamud installs (`installedPlugins/AEAssist4/<version>/TimelineSkills`),
-    # user-authored timelines must go to persistent `pluginConfigs/AEAssist4/Timelines` rather than
+    # user-authored content packs must go to persistent `pluginConfigs/AEAssist4/Packs` rather than
     # the versioned plugin folder (which Dalamud replaces on every update).
     if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) {
         $parentDir = Split-Path -Parent $ScriptRoot
@@ -67,9 +69,9 @@ function Get-DetectedTimelinesDir([string]$ScriptRoot) {
             if (-not $isInstalledPluginDir) {
                 $hasDevRoot = (Test-Path (Join-Path $parentDir "AEAssist4.dll")) -or
                               (Test-Path (Join-Path $parentDir "AEAssist4\AEAssist4.dll")) -or
-                              (Test-Path (Join-Path $parentDir "Timelines"))
+                              (Test-Path (Join-Path $parentDir "Packs"))
                 if ($hasDevRoot) {
-                    return (Join-Path $parentDir "Timelines")
+                    return (Join-Path $parentDir "Packs")
                 }
             }
         }
@@ -128,7 +130,7 @@ if ($SkillDirs.Count -eq 0) {
 
 $RepoRoot = Resolve-RepoRootFromScript $ScriptRoot
 
-# 3. Resolve CLI, job-profiles, capabilities, scripts, and timelinesDir.
+# 3. Resolve CLI, job-profiles, capabilities, scripts, and packsDir.
 $CliDllPath = ""
 $BundledCli = Join-Path $ScriptRoot "cli\AEAssist4.Timeline.Validator.dll"
 if (Test-Path $BundledCli) {
@@ -187,13 +189,13 @@ if (Test-Path $UserConfigPath) {
     }
 }
 
-$EffectiveTimelinesDir = ""
-if (-not [string]::IsNullOrWhiteSpace($TimelinesDir)) {
-    $EffectiveTimelinesDir = [System.IO.Path]::GetFullPath($TimelinesDir)
-} elseif ($ExistingConfig.Contains("timelinesDir") -and -not [string]::IsNullOrWhiteSpace([string]$ExistingConfig["timelinesDir"])) {
-    $EffectiveTimelinesDir = [string]$ExistingConfig["timelinesDir"]
+$EffectivePacksDir = ""
+if (-not [string]::IsNullOrWhiteSpace($PacksDir)) {
+    $EffectivePacksDir = [System.IO.Path]::GetFullPath($PacksDir)
+} elseif ($ExistingConfig.Contains("packsDir") -and -not [string]::IsNullOrWhiteSpace([string]$ExistingConfig["packsDir"])) {
+    $EffectivePacksDir = [string]$ExistingConfig["packsDir"]
 } else {
-    $EffectiveTimelinesDir = Get-DetectedTimelinesDir -ScriptRoot $ScriptRoot
+    $EffectivePacksDir = Get-DetectedPacksDir -ScriptRoot $ScriptRoot
 }
 
 # 4. Determine target skill roots.
@@ -272,7 +274,7 @@ foreach ($destRoot in $UniqueRoots) {
         cliDllPath      = $CliDllPath
         jobProfilesDir  = $JobProfilesDir
         capabilitiesDir = $CapabilitiesDir
-        timelinesDir    = $EffectiveTimelinesDir
+        packsDir        = $EffectivePacksDir
         scriptsDir      = $installedScriptsDir
         installedAtUtc  = [DateTime]::UtcNow.ToString("o")
     }
@@ -281,14 +283,14 @@ foreach ($destRoot in $UniqueRoots) {
     Write-Host "OK   installed $($SkillDirs.Count) skills -> $fullDestRoot"
 }
 
-# 6. Update %LocalAppData%\AEAssist4\timeline-cli.json preserving FFLogs credentials & custom timelinesDir.
+# 6. Update %LocalAppData%\AEAssist4\timeline-cli.json preserving FFLogs credentials & custom packsDir.
 $MergedConfig = [ordered]@{}
 foreach ($key in @("fflogsClientId", "fflogsClientSecret", "fflogsRealm")) {
     if ($ExistingConfig.Contains($key) -and -not [string]::IsNullOrWhiteSpace([string]$ExistingConfig[$key])) {
         $MergedConfig[$key] = $ExistingConfig[$key]
     }
 }
-$MergedConfig["timelinesDir"] = $EffectiveTimelinesDir
+$MergedConfig["packsDir"] = $EffectivePacksDir
 if (-not [string]::IsNullOrWhiteSpace($CliDllPath)) {
     $MergedConfig["cliDllPath"] = $CliDllPath
 } elseif ($ExistingConfig.Contains("cliDllPath") -and -not [string]::IsNullOrWhiteSpace([string]$ExistingConfig["cliDllPath"])) {

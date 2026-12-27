@@ -2,12 +2,12 @@ import glob, json, os, re
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-BASELINE_DIR = TOOLS_DIR.parent / '_baseline'
+AUTHOR_DIR = TOOLS_DIR.parent
 REPO_ROOT = TOOLS_DIR.parents[3]
 
-ENC = str(BASELINE_DIR / 'encounters')
-JOBS = str(BASELINE_DIR / 'jobs')
-OUT = str(BASELINE_DIR / 'reports')
+ENC = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters')
+JOBS = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'jobs')
+OUT = str(AUTHOR_DIR / 'reports')
 LUMINA = REPO_ROOT / 'artifacts' / 'timeline-gen' / 'lumina.json'
 
 JOB_CN = {
@@ -79,7 +79,7 @@ def render(enc_path):
             spans = '、'.join(f"{mmss(w.get('startMs'))}–{mmss(w.get('endMs'))}" for w in allowed)
             lines.append(f"爆发/药水窗口：{spans}")
         guide = f"guides/{acr}.md"
-        if (BASELINE_DIR / guide).exists():
+        if (AUTHOR_DIR / guide).exists():
             lines.append('')
             lines.append(f"职业攻略：[{guide}](../{guide})")
         lines.append('')

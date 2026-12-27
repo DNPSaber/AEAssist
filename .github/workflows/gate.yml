@@ -11,6 +11,9 @@
 # 本机等价物是 `tools/gate/gate-run.ps1 -Subset host|acr|all|auto`（默认 all = 两个 job 的并集）。
 # 门禁命令的权威清单在 docs/combat-routine-release-baseline.md「发布门禁」；
 # 步骤清单、顺序与取舍只在那份文档的「CI」一节，本文件不抄。
+# 内容包接入（S1a）：host job 校验内容包索引（DutyDataGen validate-pack，中立清单），acr job 校验索引/预报/旧轴
+# 分层绑定（Timeline.Validator validate --level=all --pack data/packs/_official）；两侧各自上传报告，
+# 但顶层尚未对两份报告做跨侧对账，因此仍保留旧根校验，不切换到“仅索引”门禁。
 #
 # runner 前置：装过 XIVLauncherCN、%AppData%\XIVLauncherCN\addon\Hooks\dev\ 里有
 # Dalamud / Lumina / ImGui dev DLL 的 Windows x64 自建 runner（标签 dalamud-dev）。
@@ -169,6 +172,17 @@ jobs:
           }
           Write-Host 'Plugin output layout OK: Output/Release/AEAssist4'
 
+      # 内容包索引校验（宿主侧/中立清单）：索引完整性、路径/哈希、交叉引用。只读校验，不改写索引。
+      # 输入覆盖：data/packs/**（全量迁移后唯一运行时内容根：duties + timeline + i18n + 索引）。
+      - name: Content pack index validate
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path 'artifacts\content-pack' | Out-Null
+          $output = & dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official 2>&1
+          $code = $LASTEXITCODE
+          $output | Tee-Object -FilePath 'artifacts\content-pack\host-validate-pack.log'
+          exit $code
+
       # 第 3 条：宿主测试。CombatRoutine.Tests 走分片 runner（与 tools/gate/gate-run.ps1 同口径）；
       # 下一步 Perf & GC gate 会单独跑 RuntimePerfGateTests，此处排除 gate=perf 避免重复执行。
       - name: Test host
@@ -190,6 +204,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate=perf"
           exit $LASTEXITCODE
+
+      # 内容包校验报告（宿主侧）：缺报告时顶层不得切换为仅索引门禁。
+      - name: Upload content pack report (host)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-pack-host
+          path: artifacts/content-pack/host-validate-pack.log
+          if-no-files-found: warn
 
   acr:
     if: ${{ (github.event.inputs.subset || 'all') != 'host' }}
@@ -270,10 +293,31 @@ jobs:
         shell: powershell
         run: python acr/config/timelines/tools/test_apply_sync_overrides.py
 
+      - name: Timeline audit legacy tests
+        shell: powershell
+        run: python acr/config/timelines/tools/test_audit_legacy.py
+
+      # 规划源位置矩阵审计（plans/*.pos-plan.json 与 tools/audit_pos_matrix.py）。
+      - name: Timeline pos-plan audit
+        shell: powershell
+        run: python acr/config/timelines/tools/audit_pos_matrix.py --slug m10s
+
       # 离线校验现行 boss 副本轴夹具目录（共享 schema v4 校验器）。
       - name: Timeline schema verify
         shell: powershell
         run: dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
+
+      # 内容包分层校验（ACR 侧）：索引 L1-L3（含 forecast L1/L2/L3、timeline 轴哈希绑定）+ encounter 轴 L1/L2 + job 轴 L1。
+      # 输入覆盖：data/packs/**（含 timeline/encounters、timeline/jobs、*.forecast.json、timeline/i18n/game-dict.json）。
+      # 只读校验，不改写；旧独立 Duties/Timelines 运行时根已退役。
+      - name: Timeline content pack validate
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path 'artifacts\content-pack' | Out-Null
+          $output = & dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official 2>&1
+          $code = $LASTEXITCODE
+          $output | Tee-Object -FilePath 'artifacts\content-pack\acr-timeline-pack.log'
+          exit $code
 
       # ACR 测试走分片 runner（与 tools/gate/gate-run.ps1 同一入口）：按类/方法起多个进程。
       - name: Test ACR
@@ -302,3 +346,12 @@ jobs:
           name: benchmark-results
           path: artifacts/CombatRoutineBenchmarks
           if-no-files-found: ignore
+
+      # 内容包校验报告（ACR 侧）：缺报告时顶层不得切换为仅索引门禁。
+      - name: Upload content pack report (acr)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-pack-acr
+          path: artifacts/content-pack/acr-timeline-pack.log
+          if-no-files-found: warn

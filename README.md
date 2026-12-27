@@ -42,12 +42,12 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **职业循环（ACR）** | 内置全 23 个战斗职业循环包。战斗中依据技能冷却、职业量谱、状态效果与目标信息实时决策下一技能，由宿主统一调度执行；同时支持通过独立仓库扩展外部 ACR。 |
+| **职业循环（ACR）** | 内置全 23 个战斗职业循环包。战斗中依据技能冷却、职业量谱、状态效果与目标信息实时决策下一技能，由宿主统一调度执行；并支持加载放在 `ACR/` 目录中的外部 ACR 包。 |
 | **副本与职业时间轴** | 用副本轴标注首领机制与时间节点，用职业轴编排减伤、爆发与指定技能；两类轴既可独立维护也可合并为单文件，并支持通过 C# 脚本处理多阶段分支。 |
 | **自动选敌** | 针对副本、临危受命（FATE）、狩猎与木桩练习等场景提供独立选敌策略。选敌开关与职业循环解耦，暂停循环时仍可维持自动选敌。 |
 | **浮岛界面与快捷控制** | 采用浮岛风格的状态胶囊与快捷面板，同时支持在 Dalamud 服务器信息栏直接操控——左键启动、暂停或恢复循环，<kbd>Shift</kbd> + 左键停止循环，右键独立切换自动选敌。 |
 | **离线战斗模拟** | 无需启动游戏即可在本地模拟战斗并运行职业循环，支持图形界面调试、单职业冒烟测试与批量加载校验，策略改动可即时验证。 |
-| **Dalamud 自定义插件库** | 标准 Dalamud 插件形态，支持通过 GitHub Releases 与自定义插件库一键安装和自动更新；外部 ACR、第三方时间轴与日志持久化在插件配置目录，升级不丢数据。 |
+| **Dalamud 自定义插件库** | 标准 Dalamud 插件形态，支持通过 GitHub Releases 与自定义插件库一键安装和自动更新；外部 ACR 与日志持久化在插件配置目录，官方内容包随安装目录分发，升级不丢数据。 |
 
 ## 快速开始
 
@@ -133,7 +133,7 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
    ```
 
 3. **游戏内加载**：在 `/xlsettings` → **Experimental → Dev Plugin Locations** 中添加插件的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.dll`。
-4. **准备时间轴数据**：开发构建不包含时间轴数据，可运行 `powershell -File tools/stage-dev-timelines.ps1 -Configuration Debug`（或直接从 `acr/config/timelines/_baseline/` 复制到 `Output/Debug/Timelines/_baseline/`）。
+4. **准备内容包数据**：开发构建不包含运行时内容，可运行 `powershell -File tools/stage-dev-timelines.ps1 -Configuration Debug`（把 `data/packs/_official/` 镜像到 `Output/Debug/Packs/_official/`）。
 
 **已知限制**
 
@@ -181,8 +181,8 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 | 方向 | 入口与参考文档 |
 | --- | --- |
 | **内置职业循环** | [现有职业包](acr/src/) · [ACR 文档索引](acr/docs/README.md) · [职业动作与量谱契约](docs/contracts/jobs.md) |
-| **外部 ACR 开发** | [外部 ACR 起步模板](templates/ExternalAcr/README.md) · [ACR 编写指南](docs/combat-routine-package-authoring.md) · [外部 ACR 仓库规范](docs/contracts/external-acr-repo-v1.md) |
-| **战斗时间轴** | [时间轴格式说明](docs/combat-routine-timeline-format.md) · [时间轴仓库规范](docs/contracts/timeline-repository-v1.md) |
+| **外部 ACR 开发** | [外部 ACR 起步模板](templates/ExternalAcr/README.md) · [ACR 编写指南](docs/combat-routine-package-authoring.md) · [外部 ACR 仓库规范（已退役·历史）](docs/contracts/external-acr-repo-v1.md) |
+| **战斗时间轴** | [时间轴格式说明](docs/combat-routine-timeline-format.md) · [时间轴仓库规范（已退役·历史）](docs/contracts/timeline-repository-v1.md) · [内容包与数据分发](docs/content-packs.md) |
 | **宿主架构与界面** | [宿主架构](docs/architecture.md) · [浮岛界面指南](docs/ui-islands.md) · [宿主文档索引](docs/README.md) |
 | **选敌与真机排障** | [自动选敌规则](docs/target-selector.md) · [真机排障指南](docs/field-testing.md) |
 
@@ -202,13 +202,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1
 <details>
 <summary><strong>维护者：构建 Release 与发布新版本</strong></summary>
 
-仅需本地快速构建宿主与内置 ACR（含 `Timelines/_baseline/` 与 `Duties/`，跳过测试、工具与 zip）时运行 `.\build-release.bat`；需完整构建与打包时运行：
+仅需本地快速构建宿主与内置 ACR（含 `Packs/_official/` 内容包 staging，跳过测试、工具与 zip）时运行 `.\build-release.bat`；需完整构建与打包时运行：
 
 ```powershell
 .\build-release.bat full
 ```
 
-打包结果位于 `Output/Release/AEAssist4.zip`（含插件本体、23 个内置 ACR、`Timelines/_baseline/`、`Duties/` 与 `TimelineSkills/` 的扁平 Dalamud 包）及 `Output/Release/pluginmaster.json`。
+打包结果位于 `Output/Release/AEAssist4.zip`（含插件本体、23 个内置 ACR、`Packs/_official/` 内容包与 `TimelineSkills/` 的扁平 Dalamud 包）及 `Output/Release/pluginmaster.json`。
 
 正式发布前请先安装并登录 GitHub CLI（`gh auth login`），再按版本号递增方式运行对应脚本（加 `-DryRun` 可仅预演而不改动 git/GitHub）：
 

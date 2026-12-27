@@ -26,6 +26,9 @@ public sealed class Rotation
     private IReadOnlyList<ICustomUiTab>? _customUiTabs;
     private IReadOnlyList<IAcrStandalonePanel>? _standalonePanels;
     private IReadOnlyList<RotationFactDeclaration>? _facts;
+    private readonly List<CandidateDeclaration> _candidateDeclarations = [];
+    private OutlookCallback? _outlook;
+    private bool _outlookDeclared;
     private bool _frozen;
 
     private Rotation() { }
@@ -61,6 +64,32 @@ public sealed class Rotation
         _resolvers.Add(new(key, lane));
         return this;
     }
+
+    /// <summary>
+    /// v3：为同键已声明的普通 Gcd/Ogcd resolver 附加候选能力（键形如 "Gcd:Name"/"Ogcd:Name"）。
+    /// 每键最多一次；悬空键、错误 lane、空回调、重复声明在 <see cref="Freeze"/> 时整批拒绝（抛 <see cref="InvalidOperationException"/>）。
+    /// 未附加候选的旧键仍走原 handler；附加后是否走候选路径由宿主按声明版本与调度阶段决定。
+    /// </summary>
+    public Rotation WithCandidates(ResolverLane lane, string name, CandidateBuildCallback build, CandidateAcceptedCallback accepted)
+    {
+        EnsureMutable();
+        _candidateDeclarations.Add(new(lane, name, build, accepted));
+        return this;
+    }
+
+    /// <summary>
+    /// v3：声明纯前瞻回调（每次有效决策至多调用一次，输出只读未来计划/偏好，不产生动作）。
+    /// 仅允许配置一次；空回调在 <see cref="Freeze"/> 时拒绝。
+    /// </summary>
+    public Rotation WithOutlook(OutlookCallback callback)
+    {
+        EnsureMutable();
+        if (_outlookDeclared) throw new InvalidOperationException("Outlook is already configured.");
+        _outlookDeclared = true;
+        _outlook = callback;
+        return this;
+    }
+
     /// <summary>逐声明注册一个 named command 及其 handler。重复 handler 抛异常。诊断名从 handler.Method.Name 自动派生。</summary>
     public Rotation Command(NamedCommandCallback handler) => Command(handler, null);
 
@@ -187,6 +216,9 @@ public sealed class Rotation
             || InvalidKeys(standalonePanels.Select(p => p.PanelKey)))
             throw new InvalidOperationException("Invalid standalone panel declaration.");
         var facts = Array.AsReadOnly((_facts ?? []).ToArray());
+        var candidateRegistrations = BuildCandidateRegistrations();
+        if (_outlookDeclared && _outlook is null)
+            throw new InvalidOperationException("Outlook callback is required.");
         _frozen = true;
         return new(resolvers, new Dictionary<string, ResolverCallback>(_resolverHandlers, StringComparer.Ordinal), _ui, plans, Array.AsReadOnly(commands), new Dictionary<string, NamedCommandCallback>(_commandHandlers, StringComparer.Ordinal), _onEnter, _onExit, _onUpdate, _events, _dispose, _catalog ?? Contracts.ActionCatalog.Empty, customTabs, facts)
         {
@@ -195,8 +227,42 @@ public sealed class Rotation
             TankBusterMitigation = _tankBusterMitigation,
             IncludePartyTankBusterTargets = _includePartyTankBusterTargets,
             ManagesAutoTrueNorth = _managesAutoTrueNorth,
-            StandalonePanels = standalonePanels
+            StandalonePanels = standalonePanels,
+            CandidateRegistrations = candidateRegistrations,
+            Outlook = _outlook
         };
+    }
+
+    private IReadOnlyList<CandidateRegistration> BuildCandidateRegistrations()
+    {
+        if (_candidateDeclarations.Count == 0)
+            return [];
+
+        var registrations = new CandidateRegistration[_candidateDeclarations.Count];
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < _candidateDeclarations.Count; index++)
+        {
+            var declaration = _candidateDeclarations[index];
+            // 仅允许普通 Gcd/Ogcd 键；错误 lane、空白/含冒号名、空回调都使整批候选发布无效。
+            if (declaration.Lane is not (ResolverLane.Gcd or ResolverLane.Ogcd)
+                || string.IsNullOrWhiteSpace(declaration.Name)
+                || declaration.Name.Contains(':')
+                || declaration.Build is null
+                || declaration.Accepted is null)
+            {
+                throw new InvalidOperationException("Invalid candidate declaration: candidates require a Gcd/Ogcd resolver name and non-null build/accepted callbacks.");
+            }
+
+            var key = $"{declaration.Lane}:{declaration.Name}";
+            // 悬空声明（同键 resolver 不存在）整批拒绝。
+            if (!_resolverHandlers.ContainsKey(key))
+                throw new InvalidOperationException($"Candidate declaration references undeclared resolver key '{key}'.");
+            if (!keys.Add(key))
+                throw new InvalidOperationException($"Duplicate candidate declaration for resolver key '{key}'.");
+            registrations[index] = new(key, declaration.Lane, declaration.Build, declaration.Accepted);
+        }
+
+        return Array.AsReadOnly(registrations);
     }
 
     private static void ValidateCommandSpecs(ReadOnlySpan<Command> commands)
@@ -339,6 +405,9 @@ public sealed class Rotation
         _dispose = null;
         _customUiTabs = null;
         _standalonePanels = null;
+        _candidateDeclarations.Clear();
+        _outlook = null;
+        _outlookDeclared = false;
     }
     private static bool InvalidKeys(IEnumerable<string> keys) { var values = keys.ToArray(); return values.Any(string.IsNullOrWhiteSpace) || values.Distinct(StringComparer.Ordinal).Count() != values.Length; }
     /// <summary>从 handler 方法名派生诊断名；编译器生成名回退为 fallback（如 "Gcd#3"）。</summary>
@@ -348,6 +417,17 @@ public sealed class Rotation
         name.StartsWith('<') || name.Contains(">b__", StringComparison.Ordinal) || name.Contains(">g__", StringComparison.Ordinal);
     private void SetOnce<T>(ref T? field, T value, string capability) where T : class { EnsureMutable(); if (field is not null) throw new InvalidOperationException($"{capability} is already configured."); field = value ?? throw new ArgumentNullException(capability); }
     private void EnsureMutable() { if (_frozen) throw new InvalidOperationException("Rotation is frozen."); }
+
+    // 构建期候选声明；在 Freeze 时统一校验并生成冻结注册。
+    private readonly record struct CandidateDeclaration(
+        // 目标 lane。
+        ResolverLane Lane,
+        // 诊断名。
+        string? Name,
+        // 候选构建回调。
+        CandidateBuildCallback? Build,
+        // 候选受理回调。
+        CandidateAcceptedCallback? Accepted);
 }
 
 /// <summary>冻结后的循环定义快照，宿主按此派发与清理。</summary>
@@ -383,6 +463,10 @@ public sealed class FrozenRotation(IReadOnlyList<ResolverRegistration> resolvers
     public IReadOnlyList<IAcrStandalonePanel> StandalonePanels { get; internal set; } = [];
     /// <summary>声明的命名事实；可能为空。</summary>
     public IReadOnlyList<RotationFactDeclaration> Facts { get; } = facts;
+    /// <summary>v3 候选注册（按声明顺序；仅含附加到已声明普通 Gcd/Ogcd 键的合法注册）。</summary>
+    public IReadOnlyList<CandidateRegistration> CandidateRegistrations { get; internal set; } = [];
+    /// <summary>v3 纯前瞻回调；未声明时为 null。</summary>
+    public OutlookCallback? Outlook { get; internal set; }
     public void ClearDelegates()
     {
         // 清空全部委托根，确保 collectible ALC 可回收。resolver/command handler 表、plan callback 与 custom UI tab 一并清。
@@ -391,5 +475,6 @@ public sealed class FrozenRotation(IReadOnlyList<ResolverRegistration> resolvers
         Enter = null; Exit = null; Update = null; Events = null; AoeTargeting = null; Mitigation = null; TankBusterMitigation = null; Dispose = null;
         CustomUiTabs = [];
         StandalonePanels = [];
+        CandidateRegistrations = [];
+        Outlook = null;
     }}
-

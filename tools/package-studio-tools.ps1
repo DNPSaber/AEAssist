@@ -22,7 +22,7 @@ $PluginSrcDir = Join-Path $ConfigurationDir "AEAssist4"
 $TimelineSkillsSrcDir = Join-Path $ConfigurationDir "TimelineSkills"
 $ValidatorToolsDir = Join-Path $RepoRoot "Output\Tools\Timeline.Validator"
 $StudioToolsDir = Join-Path $RepoRoot "Output\Tools\Studio"
-$DutiesSrcDir = Join-Path $ConfigurationDir "Duties"
+$PacksRootDir = Join-Path $ConfigurationDir "Packs"
 $VersionFile = if ([string]::IsNullOrWhiteSpace($env:AEAssistVersionFile)) { Join-Path $RepoRoot "version.json" } else { $env:AEAssistVersionFile }
 
 foreach ($required in @(
@@ -271,16 +271,28 @@ if (-not $SkipSmoke) {
     if (-not $SkipTimelineStudioSmoke) {
         $TimelineCli = Join-Path $SkillsDest "cli\AEAssist4.Timeline.Validator.dll"
         $TimelinePort = Get-Random -Minimum 54100 -Maximum 54500
-        Test-HttpStudio -Name "Timeline Studio" -ArgList @("`"$TimelineCli`"", "studio", "--no-open", "--port", "$TimelinePort")
+        $TimelinePacksRoot = if (Test-Path -LiteralPath (Join-Path $PacksRootDir "_official\pack.json")) { $PacksRootDir } else { Join-Path $RepoRoot "data\packs" }
+        $TimelineUserPacks = Join-Path ([System.IO.Path]::GetTempPath()) ("ae4-tools-smoke-packs-" + [System.Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Force -Path $TimelineUserPacks | Out-Null
+        try {
+            Test-HttpStudio -Name "Timeline Studio" -ArgList @("`"$TimelineCli`"", "studio", "--no-open", "--port", "$TimelinePort", "--packs-dir", "`"$TimelineUserPacks`"", "--bundled-packs-dir", "`"$TimelinePacksRoot`"")
+        } finally {
+            if (Test-Path -LiteralPath $TimelineUserPacks) { Remove-Item -LiteralPath $TimelineUserPacks -Recurse -Force -ErrorAction SilentlyContinue }
+        }
     }
 
     $StudioDll = Join-Path $StudioDest "AEAssist4.Studio.dll"
     $StudioPort = Get-Random -Minimum 54501 -Maximum 54900
-    $StudioArgs = @("`"$StudioDll`"", "--no-browser", "--port", "$StudioPort")
-    if (Test-Path -LiteralPath (Join-Path $DutiesSrcDir "manifest.json")) {
-        $StudioArgs += @("--duties-dir", "`"$DutiesSrcDir`"")
+    $StudioPacksRoot = if (Test-Path -LiteralPath (Join-Path $PacksRootDir "_official\pack.json")) { $PacksRootDir } else { Join-Path $RepoRoot "data\packs" }
+    $StudioUserPacks = Join-Path ([System.IO.Path]::GetTempPath()) ("ae4-tools-smoke-dutypacks-" + [System.Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $StudioUserPacks | Out-Null
+    try {
+        # 全量迁移：Studio 只从 Packs 布局读取（用户可写 Packs 根 + 只读内置 Packs 根），不再传旧 duty 选项。
+        $StudioArgs = @("`"$StudioDll`"", "--no-browser", "--port", "$StudioPort", "--packs-dir", "`"$StudioUserPacks`"", "--bundled-packs-dir", "`"$StudioPacksRoot`"")
+        Test-HttpStudio -Name "AEAssist4.Studio" -ArgList $StudioArgs
+    } finally {
+        if (Test-Path -LiteralPath $StudioUserPacks) { Remove-Item -LiteralPath $StudioUserPacks -Recurse -Force -ErrorAction SilentlyContinue }
     }
-    Test-HttpStudio -Name "AEAssist4.Studio" -ArgList $StudioArgs
 
     if ($SkipTimelineStudioSmoke) {
         Write-Host "OK   tools smoke: AEAssist4.Studio responded HTTP 200 standalone (Timeline Studio already smoked)"

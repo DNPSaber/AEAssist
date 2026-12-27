@@ -214,8 +214,9 @@ public sealed class BardTimelineIntegrationTests
         try
         {
             // 构建受控 C# ITimelineJobScript + v4 .encounter/.job.json，验证宿主编译、装载并实时控制 BardAI。
-            encountersDir = Path.Combine(App.TimelinesDirectory, "encounters", "default");
-            jobDir = Path.Combine(App.TimelinesDirectory, "jobs", "default", "ai.bard");
+            var timelineRoot = Path.Combine(App.OfficialPackDirectory, "timeline");
+            encountersDir = Path.Combine(timelineRoot, "encounters", "default");
+            jobDir = Path.Combine(timelineRoot, "jobs", "default", "ai.bard");
             scriptsDir = Path.Combine(jobDir, "scripts");
             Directory.CreateDirectory(encountersDir);
             Directory.CreateDirectory(scriptsDir);
@@ -265,6 +266,7 @@ public sealed class BardTimelineIntegrationTests
             File.WriteAllText(
                 Path.Combine(jobDir, "bard-script-e2e.job.json"),
                 JobTimelineSerializer.Serialize(jobDoc));
+            TimelinePackTestFixture.EnsureIndex(directory.Path);
 
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;
@@ -276,7 +278,7 @@ public sealed class BardTimelineIntegrationTests
             Assert.True(manager.SelectRotationByKey(RotationKey));
 
             var combat = App.Resolve<ICombatRoutineService>();
-            combat.SelectTimeline("bard-script-e2e.job");
+            combat.SelectTimeline("bard-script-e2e");
             world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
             // 首帧保留 1000ms GCD 余量让脚本 OnFightStart 在出第一发战技前先落盘 dots.off。
             world.PutOnRecast(BardActionIds.BurstShot, 1_500);
@@ -299,7 +301,7 @@ public sealed class BardTimelineIntegrationTests
                 }
             }
 
-            Assert.Equal("bard-script-e2e.job", combat.ActiveTimelineName);
+            Assert.Equal("bard-script-e2e", combat.ActiveTimelineName);
             // SetBurstHold(true) 阻止猛者；ApplyMutation("dots.off") 阻止风毒；InvokeCommand("mit.party.troubadour") 下发行吟。
             Assert.DoesNotContain(BardActionIds.RagingStrikes, submittedActions);
             Assert.DoesNotContain(BardActionIds.Stormbite, submittedActions);
@@ -354,8 +356,9 @@ public sealed class BardTimelineIntegrationTests
         string? scriptsDir = null;
         try
         {
-            encountersDir = Path.Combine(App.TimelinesDirectory, "encounters", "default");
-            jobDir = Path.Combine(App.TimelinesDirectory, "jobs", "default", "ai.bard");
+            var timelineRoot = Path.Combine(App.OfficialPackDirectory, "timeline");
+            encountersDir = Path.Combine(timelineRoot, "encounters", "default");
+            jobDir = Path.Combine(timelineRoot, "jobs", "default", "ai.bard");
             scriptsDir = Path.Combine(jobDir, "scripts");
             Directory.CreateDirectory(encountersDir);
             Directory.CreateDirectory(scriptsDir);
@@ -443,6 +446,7 @@ public sealed class BardTimelineIntegrationTests
             File.WriteAllText(
                 Path.Combine(jobDir, "bard-param-e2e.job.json"),
                 JobTimelineSerializer.Serialize(jobDoc));
+            TimelinePackTestFixture.EnsureIndex(directory.Path);
 
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;
@@ -454,7 +458,7 @@ public sealed class BardTimelineIntegrationTests
             Assert.True(manager.SelectRotationByKey(RotationKey));
 
             var combat = App.Resolve<ICombatRoutineService>();
-            combat.SelectTimeline("bard-param-e2e.job");
+            combat.SelectTimeline("bard-param-e2e");
             world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
             world.PutOnRecast(BardActionIds.BurstShot, 1_500);
             combat.IsEnabled = true;

@@ -6,7 +6,7 @@
 
 - `CoreVersionInfo`（`CoreVersionInfo.cs`）— 主窗口版本展示及实际运行版本号。
 - `ReleaseNotes` / `ReleaseNote`（`ReleaseNotes.cs`）— 读取内嵌发布历史及旧版升级快照；`Windows/ReleaseNotesPage` 在主窗口展示后保存已读版本。
-- `RuntimePathLayout`（`RuntimePathLayout.cs`）— 统一解析安装目录与持久化用户数据目录（`ACR/`、`Timelines/`、`Duties/`、`Tools/`、`Log/`，支持 `Configuration.DataRootOverride` 覆盖与双层 `Bundled*` 基线；开发布局兼容 `Output/<Cfg>/`）。
+- `RuntimePathLayout`（`RuntimePathLayout.cs`）— 统一解析安装目录与持久化用户数据目录（`ACR/`、`Packs/`（`BundledPacksDirectory`/`OfficialPackDirectory`/`OfficialDutiesDirectory`/`OfficialTimelineDirectory`）、`Tools/`、`Log/`，支持 `Configuration.DataRootOverride` 覆盖与双层 `Bundled*` 基线；开发布局兼容 `Output/<Cfg>/`）；旧 `Timelines/`、`Duties/` 字段已删除。
 
 ## 直属子目录
 

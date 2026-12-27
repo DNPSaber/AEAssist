@@ -7,7 +7,7 @@ namespace AEAssist4.DutyDataGen.Bmr;
 /// <summary>
 /// CLI subcommand <c>import-bmr</c>: parses BossModReborn C# modules using Roslyn,
 /// joins <c>GroupType == CFC</c> (or Foray buckets for <see cref="DutyContentType.Special"/>)
-/// against <c>data/duties/metadata/duties.json</c>,
+/// against <c>data/packs/_official/duties/metadata/duties.json</c>,
 /// emits clean <c>IEncounterScript</c> files, updates <c>manifest.json</c>, and writes a wave-grouped report.
 /// </summary>
 internal static class BmrTranspilerCommand
@@ -19,7 +19,7 @@ internal static class BmrTranspilerCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--preserve-hand-authored[=true|false]] [--force-overwrite] [--update-manifest]");
+        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--preserve-hand-authored[=true|false]] [--force-overwrite] [--update-manifest]");
     }
 
     internal static bool IsHandAuthoredScriptFile(string filePath)
@@ -303,7 +303,7 @@ internal static class BmrTranspilerCommand
         sb.AppendLine();
         sb.AppendLine("| Wave | Scope | Duties with TODOs |");
         sb.AppendLine("|---|---|---:|");
-        sb.AppendLine($"| **Wave A** | Existing 49 `data/duties/flows/*.flow.json` | {waveA.Count} |");
+        sb.AppendLine($"| **Wave A** | Existing 49 `data/packs/_official/duties/flows/*.flow.json` | {waveA.Count} |");
         sb.AppendLine($"| **Wave B** | Remaining DawnContent (no flow yet) | {waveB.Count} |");
         sb.AppendLine($"| **Wave C** | Other normal content | {waveC.Count} |");
         sb.AppendLine($"| **Wave D** | High-end (Extreme/Unreal/Savage/Ultimate/Chaotic/Quantum) | {waveD.Count} |");

@@ -126,6 +126,8 @@ public sealed partial class HybridAvoidanceSolver
         public float MoveDemandCvarGcds { get; init; }
         public float StationDwellProb { get; init; }
         public float ExpectedInstantDemandMeanGcds { get; init; }
+        /// <summary>参与随机需求计算的各分支有效区间的共同可证视界（毫秒；0 表示未知/无有效窗口，保守不得放行）。</summary>
+        public int HorizonMs { get; init; }
     }
 
     /// <summary>执行单帧避险与目标协同求解（零堆分配）。</summary>
@@ -1044,6 +1046,19 @@ public sealed partial class HybridAvoidanceSolver
                 mustInterrupt = true;
                 timeUntilMove = 0f;
             }
+            else if (CanDelayMoveForKnownNextCast(in player, planNeedsMove, slackSec, slideWin))
+            {
+                // 有限死线的 R2：已知下一发可信读条（可滑步动作才计信用）能放进纯驻留预算时改为延迟移动，
+                // 先完成读条再走；即时移动策略、强制脱离、越界与当前读条来不及仍走上面的逃生/即时分支。
+                // 旧字段 TimeUntilMandatoryMoveSec 只发布纯驻留（不含滑步信用），旧包不会因此获得额外位置锁许可。
+                regime = CasterMovementRegime.TurretHold;
+                movePermittedNow = false;
+                needsMove = false;
+                mustInterrupt = false;
+                timeUntilMove = float.IsFinite(effectiveDeadlineSec)
+                    ? MathF.Max(0f, slackSec)
+                    : float.PositiveInfinity;
+            }
             else
             {
                 // R2 PlannedInstant：宽裕非负但不适合滑步棘轮，规划瞬发 GCD/位移。
@@ -1117,6 +1132,7 @@ public sealed partial class HybridAvoidanceSolver
             StochasticMoveDemandCvarGcds = stochastic.MoveDemandCvarGcds,
             StochasticStationDwellProb = stochastic.StationDwellProb,
             ExpectedInstantDemandMeanGcds = stochastic.ExpectedInstantDemandMeanGcds,
+            StochasticWindowHorizonMs = stochastic.HorizonMs,
             TargetPoint = target,
             NextWaypoint = needsMove ? nextWp : player.Position,
             WaypointCount = needsMove ? wpCount : 0,
@@ -1183,6 +1199,24 @@ public sealed partial class HybridAvoidanceSolver
         var effDist = MathF.Max(0f, pathDistance - config.ArrivalDeadbandYalms);
         var timeLeft = MathF.Max(0f, earliestThreatSec - nowSec - budgetSec);
         return (effDist / speed) > timeLeft && (effDist / config.SprintSpeedYalmsPerSec) <= timeLeft;
+    }
+
+    // 有限死线的 R2 延迟判据：只有可信下一发读条（并由承诺声明可滑步时才计滑步信用）能放进纯驻留预算才允许等待。
+    private static bool CanDelayMoveForKnownNextCast(
+        in SolverPlayerState player,
+        bool planNeedsMove,
+        float slackSec,
+        float slideWin)
+    {
+        if (!planNeedsMove || player.IsCasting)
+            return false;
+        if (!float.IsFinite(slackSec) || slackSec < 0f)
+            return false;
+        if (player.NextCastDurationSec is not { } nextCastSec || !(nextCastSec > 0f))
+            return false;
+        var credit = player.NextCastSlidecastEligible ? MathF.Max(0f, slideWin) : 0f;
+        var requiredStill = MathF.Max(0f, nextCastSec - credit);
+        return requiredStill <= slackSec;
     }
 
     private static float ComputeStepReach(

@@ -48,6 +48,10 @@ if (GCSettings.IsServerGC)
 if (Environment.Is64BitProcess is false)
     throw new InvalidOperationException("Benchmarks require an x64 process.");
 
+// B14 协作新增热路径交错耗时专档：独立模式，不改变默认 40 档分配基准与基线。
+if (args.Contains("--collaboration-perf", StringComparer.Ordinal))
+    return AEAssist4.CombatRoutine.Benchmarks.CollaborationPerfBenchmark.Run(args);
+
 // 开关解析与仓库根定位必须排在 profiles 数组之前：数组初始化就跑完预热 + 测量，先跑它的话
 // `--max-regresion` 要等整轮跑完才报。`options =` 在 try 外声明，Run 看得见、return 2 不会被挡。
 BenchmarkOptions options;
@@ -243,6 +247,8 @@ static BenchmarkProfile Profile(string name, Func<IFrameScenario> create)
     var warmup = WarmupFrames();
     var measurement = MeasurementFrames();
     for (var i = 0; i < warmup; i++) scenario.Frame();
+    if (scenario is RotationDecisionScenario attributionScenario)
+        attributionScenario.ResetAttribution();
     var samples = new long[measurement];
     // 高压帧单列：不能用大量 idle 帧降低 p99，也不能把每 250ms 一次的重规划摊进所有帧。
     // 场景自己声明"这一帧是不是高压帧"，两套分布分开统计；没声明的档高压集合为空。
@@ -267,6 +273,8 @@ static BenchmarkProfile Profile(string name, Func<IFrameScenario> create)
     var gen0 = Math.Max(0, GC.CollectionCount(0) - gen0Before);
     var gen1 = Math.Max(0, GC.CollectionCount(1) - gen1Before);
     var gen2 = Math.Max(0, GC.CollectionCount(2) - gen2Before);
+    if (scenario is RotationDecisionScenario attributionReport)
+        attributionReport.PrintAttribution(name);
     Array.Sort(samples);
     var heavySamples = heavy.ToArray();
     Array.Sort(heavySamples);
@@ -854,6 +862,14 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
     private readonly Action<CombatFrame> _publish;
     private readonly LifecycleContext _lifecycleContext;
     private readonly (ResolverLane Lane, ResolverCallback Handler, IResolverContext Context)[] _resolvers;
+    private readonly string[] _resolverKeys;
+    private readonly bool _attributeEnabled = Environment.GetEnvironmentVariable("AE4_BENCH_ATTRIBUTE") == "1";
+    private readonly long[] _attrResolver;
+    private long _attrFrames;
+    private long _attrTotal;
+    private long _attrPreamble;
+    private long _attrView;
+    private long _attrUpdate;
 
     private long _frames;
     private long _heavyCalls;
@@ -897,6 +913,11 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
                     settings,
                     factStore)))
             .ToArray();
+        _resolverKeys = _rotation.Resolvers
+            .Where(registration => registration.Lane is ResolverLane.Always or ResolverLane.Gcd or ResolverLane.Ogcd)
+            .Select(static registration => registration.Key)
+            .ToArray();
+        _attrResolver = new long[_resolvers.Length];
 
         _harness.NowMs = 3_000;
         _harness.ConfigureActions([.. _rotation.ActionCatalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry)]);
@@ -1213,12 +1234,17 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
     {
         _frames++;
         _harness.NowMs += 16;
+        var before = _attributeEnabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
         if (_harness.Publish(_publish) is false)
             throw new InvalidOperationException($"the benchmark harness refused to publish frame {_frames}.");
+        if (_attributeEnabled)
+            _attrTotal += GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     private void Publish(CombatFrame frame)
     {
+        var attribute = _attributeEnabled;
+        var before = attribute ? GC.GetAllocatedBytesForCurrentThread() : 0;
         var phase = _frames % GcdFramesPerCycle;
         _heavy = phase == 0;
         var ready = frame with
@@ -1246,8 +1272,26 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
                 ClosedForCycle = false,
             },
         };
+        if (attribute)
+        {
+            var now = GC.GetAllocatedBytesForCurrentThread();
+            _attrPreamble += now - before;
+            before = now;
+        }
         _view.Update(in ready);
+        if (attribute)
+        {
+            var now = GC.GetAllocatedBytesForCurrentThread();
+            _attrView += now - before;
+            before = now;
+        }
         _rotation.Update?.Invoke(_view, _lifecycleContext);
+        if (attribute)
+        {
+            var now = GC.GetAllocatedBytesForCurrentThread();
+            _attrUpdate += now - before;
+            before = now;
+        }
 
         var decidedGcd = false;
         var decidedOgcd = false;
@@ -1256,7 +1300,11 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
             var (lane, handler, context) = _resolvers[index];
             if (lane == ResolverLane.Gcd && !_heavy)
                 continue;
+            if (attribute)
+                before = GC.GetAllocatedBytesForCurrentThread();
             var outcome = handler(_view, context).Outcome;
+            if (attribute)
+                _attrResolver[index] += GC.GetAllocatedBytesForCurrentThread() - before;
             if (outcome != ResolverOutcome.Execute)
                 continue;
             if (lane == ResolverLane.Gcd)
@@ -1276,6 +1324,36 @@ sealed class RotationDecisionScenario : IFrameScenario, IScenarioReport, IScenar
 
         if (decidedOgcd)
             _ogcdDecisions++;
+        if (attribute)
+            _attrFrames++;
+    }
+
+    // 分配归因（AE4_BENCH_ATTRIBUTE=1，仅探索用）：按帧阶段累计测量窗口内的当前线程分配。
+    public void ResetAttribution()
+    {
+        if (!_attributeEnabled)
+            return;
+        _attrFrames = 0;
+        _attrTotal = 0;
+        _attrPreamble = 0;
+        _attrView = 0;
+        _attrUpdate = 0;
+        Array.Clear(_attrResolver, 0, _attrResolver.Length);
+    }
+
+    public void PrintAttribution(string name)
+    {
+        if (!_attributeEnabled || _attrFrames == 0)
+            return;
+        var frames = (double)_attrFrames;
+        long resolverSum = 0;
+        foreach (var bytes in _attrResolver)
+            resolverSum += bytes;
+        var other = _attrTotal - _attrPreamble - _attrView - _attrUpdate - resolverSum;
+        Console.WriteLine($"[attr] {name}: total={_attrTotal / frames:F2} B/frame preamble={_attrPreamble / frames:F2} view={_attrView / frames:F2} update={_attrUpdate / frames:F2} other={other / frames:F2}");
+        for (var index = 0; index < _resolvers.Length; index++)
+            if (_attrResolver[index] > 0)
+                Console.WriteLine($"[attr]   {_resolverKeys[index]}={_attrResolver[index] / frames:F2} B/frame");
     }
 
     public void Dispose()

@@ -561,7 +561,7 @@ public sealed class RotationManager : IDisposable
 
             var assembly = context.LoadManagedFile(assemblyPath);
             _localization.RegisterTranslations(folderName, assembly);
-            var declaredPackageId = RotationCandidateValidator.ValidatePackageAttribute(assembly);
+            var declaredPackageId = RotationCandidateValidator.ValidatePackageAttribute(assembly, out var declaredContractVersion);
             var entryTypes = assembly.GetTypes().Where(type => !type.IsAbstract && !type.IsInterface && typeof(IRoutinePackage).IsAssignableFrom(type)).ToArray();
             entry = entryTypes.Length == 1 ? Activator.CreateInstance(entryTypes[0]) as IRoutinePackage : null;
             if (entry is null)
@@ -587,6 +587,8 @@ public sealed class RotationManager : IDisposable
                 try { frozen = rotation.Freeze(); }
                 catch (InvalidOperationException) { throw new RotationCandidateValidator.CandidateException(PackageResultReason.InvalidDefinition); }
                 rotations.Add((rotation, frozen));
+                // v1/v2 包声明 v3 协作能力（WithCandidates/WithOutlook）整目录拒绝：不降级启用，也不静默忽略声明。
+                RotationCandidateValidator.ValidateCollaborationCapabilities(frozen, declaredContractVersion);
                 var resolverRegistrations = frozen.Resolvers.ToArray();
                 var plans = frozen.Plans.ToArray();
                 var namedCommands = frozen.Commands.ToArray();
@@ -610,6 +612,7 @@ public sealed class RotationManager : IDisposable
                 var metadata = new RotationMetadata(identity, definition.Name, definition.Author, definition.SupportedJobs.ToArray(), definition.MinLevel, definition.MaxLevel, definition.Kind, resolverRegistrations, plans, namedCommands, frozen.ActionCatalog)
                 {
                     ContentKind = definition.ContentKind,
+                    ContractVersion = declaredContractVersion,
                 };
                 // 构造时就把设置值塞进去：OnEnter 可能早于第一帧 RunFrame，那时候读设置不能是空的。
                 var actionsApi = _services.GetService(typeof(AEAssist4.Framework.MemApi.IMemApiAction)) as AEAssist4.Framework.MemApi.IMemApiAction;
@@ -704,12 +707,23 @@ public sealed class RotationManager : IDisposable
             Action<IAcrPanelContext> draw = panel.Draw;
             standalonePanelCallbacks![panel.PanelKey] = _registry.Register(sessionKey, PackageCallbackKind.StandalonePanel, draw);
         }
+        // v3：候选 build/accepted 与纯前瞻各用独立 cell kind（独立 owner/kind 复核、异常隔离与关闭排空）。
+        var candidateBuilds = new Dictionary<string, CallbackId>(StringComparer.Ordinal);
+        var candidateAccepted = new Dictionary<string, CallbackId>(StringComparer.Ordinal);
+        for (var index = 0; index < rotation.CandidateRegistrations.Count; index++)
+        {
+            var candidate = rotation.CandidateRegistrations[index];
+            candidateBuilds[candidate.ResolverKey] = _registry.Register(sessionKey, PackageCallbackKind.CandidateBuild, candidate.Build);
+            candidateAccepted[candidate.ResolverKey] = _registry.Register(sessionKey, PackageCallbackKind.CandidateAccepted, candidate.Accepted);
+        }
+        CallbackId? outlook = rotation.Outlook is null ? null : _registry.Register(sessionKey, PackageCallbackKind.Outlook, rotation.Outlook);
         return new PackageCallbackMap { Resolvers = resolvers, Commands = commands, Plans = plans, Enter = enter, Exit = exit, Update = update,
             ExecutionEvent = executionEvent, AoeTargeting = targeting, Mitigation = mitigation, TankBusterMitigation = tankBusterMitigation,
             IncludePartyTankBusterTargets = rotation.IncludePartyTankBusterTargets,
             ManagesAutoTrueNorth = rotation.ManagesAutoTrueNorth,
             CustomUiTabKeys = customUiTabKeys, CustomUiTabs = customUiTabs,
-            StandalonePanels = standalonePanels, StandalonePanelCallbacks = standalonePanelCallbacks };
+            StandalonePanels = standalonePanels, StandalonePanelCallbacks = standalonePanelCallbacks,
+            CandidateBuilds = candidateBuilds, CandidateAccepted = candidateAccepted, Outlook = outlook };
     }
 
     public static uint[] CollectDeclaredActionIds(IEnumerable<RotationMetadata> rotations)

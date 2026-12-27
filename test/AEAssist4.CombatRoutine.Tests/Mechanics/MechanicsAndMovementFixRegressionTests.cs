@@ -29,13 +29,13 @@ public sealed class MechanicsAndMovementFixRegressionTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "duties");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (File.Exists(Path.Combine(candidate, "manifest.json")))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Unable to locate data/duties/manifest.json.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/manifest.json.");
     }
 
     private sealed class OrigenicsVoidzoneTestModule : EncounterModule

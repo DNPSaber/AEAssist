@@ -58,7 +58,7 @@ public sealed record TriEngineReplayOptions
     /// <summary>Trust 机制模块键名。</summary>
     public string? ModuleKey { get; init; }
 
-    /// <summary>副本纯数据目录（默认自动探测 <c>data/duties</c>）。</summary>
+    /// <summary>副本纯数据目录（默认自动探测 <c>data/packs/_official/duties</c>）。</summary>
     public string? DutiesDirectory { get; init; }
 
     /// <summary>可选本地 FFXIV sqpack 目录（供离线填充真实 Lumina 敌方动作几何）。</summary>

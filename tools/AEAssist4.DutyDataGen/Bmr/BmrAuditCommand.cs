@@ -24,7 +24,7 @@ internal static class BmrAuditCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--duty <k1,k2>] [--skip-ultimates] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
+        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--duty <k1,k2>] [--skip-ultimates] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
     }
 
     internal static int Run(string[] args)

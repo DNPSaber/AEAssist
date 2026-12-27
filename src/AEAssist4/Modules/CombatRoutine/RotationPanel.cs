@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.CombatRoutine.Repository;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework;
@@ -24,7 +23,7 @@ using Dalamud.Plugin;
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>
-/// CombatRoutine 主面板：顶部状态与浮窗快捷发射器 + 单层 4 页签（概览与时间轴 / 时间轴仓库 / ACR 仓库 / 开发者）。
+/// CombatRoutine 主面板：顶部状态与浮窗快捷发射器 + 单层 3 页签（概览与时间轴 / 当前 ACR / 开发者）。
 /// </summary>
 internal sealed partial class RotationPanel
 {
@@ -35,7 +34,6 @@ internal sealed partial class RotationPanel
     [
         "combat.tab_overview",     // 概览与时间轴
         "combat.tab_current_acr",  // 当前 ACR
-        "combat.tab_repositories", // 仓库管理
         "combat.tab_dev",          // 开发者
     ];
 
@@ -48,8 +46,6 @@ internal sealed partial class RotationPanel
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly HotkeyCapture _hotkeyCapture;
     private readonly IMemApiIcon _icons;
-    private readonly AcrRepositoryService? _repositoryService;
-    private readonly TimelineRepositoryService? _timelineRepositoryService;
     private readonly IRotationUiService? _uiService;
     private readonly IClock? _clock;
     private readonly RuntimePathLayout? _pathLayout;
@@ -58,8 +54,6 @@ internal sealed partial class RotationPanel
     private readonly SettingsDrawer _embeddedDrawer;
     private string _acrSearchQuery = string.Empty;
     private bool _acrOnlyModified;
-    private int _repoSubTab;
-    private readonly string[] _repoSubTabLabels = new string[2];
     private UiToastState _recapCopyToast;
     private IReadOnlyList<TimelineOptionDefinition>? _cachedTimelineOptions;
     private string[] _cachedOptionControlIds = [];
@@ -79,9 +73,8 @@ internal sealed partial class RotationPanel
     public RotationPanel(ICombatRoutineService combatRoutine, RotationManager rotationManager,
         IBindingDispatcher bindingDispatcher, Configuration configuration,
         IDalamudPluginInterface pluginInterface, HotkeyCapture hotkeyCapture, IMemApiIcon icons,
-        AcrRepositoryService? repositoryService = null, IRotationUiService? uiService = null,
+        IRotationUiService? uiService = null,
         IClock? clock = null, RuntimePathLayout? pathLayout = null,
-        TimelineRepositoryService? timelineRepositoryService = null,
         ILocalization? localization = null,
         StudioToolsService? studioTools = null,
         HudEditModeService? hudEditMode = null)
@@ -93,8 +86,6 @@ internal sealed partial class RotationPanel
         _pluginInterface = pluginInterface;
         _hotkeyCapture = hotkeyCapture;
         _icons = icons;
-        _repositoryService = repositoryService;
-        _timelineRepositoryService = timelineRepositoryService;
         _uiService = uiService;
         _clock = clock;
         _pathLayout = pathLayout;
@@ -330,28 +321,6 @@ internal sealed partial class RotationPanel
                 }
             },
         }.Draw();
-    }
-
-    /// <summary>绘制合并后的「仓库管理」页签（子分段切换时间轴仓库与外部 ACR）。</summary>
-    public void DrawCombinedRepositories()
-    {
-        if (SettingSearch.Seeking && SettingSearch.Target is { } target)
-        {
-            if (target.StartsWith("combat.timeline_repo_", StringComparison.Ordinal))
-                _repoSubTab = 0;
-            else if (target.StartsWith("combat.repo_", StringComparison.Ordinal))
-                _repoSubTab = 1;
-        }
-
-        _repoSubTabLabels[0] = App.Loc("combat.tab_timeline_repositories"); // 时间轴仓库
-        _repoSubTabLabels[1] = App.Loc("combat.repo_subtab_acr");             // 外部 ACR
-        SegmentedTabs.Draw("##combat-repo-subtabs", _repoSubTabLabels, ref _repoSubTab);
-        UiLayout.Spacer();
-        using var page = UiLayout.PageEnter("##combat-repo-page", _repoSubTab);
-        if (_repoSubTab == 0)
-            DrawTimelineRepositories();
-        else
-            DrawRepositories();
     }
 
     internal static bool HasNonEmptyPaneKind(IReadOnlyList<OverlayPane> panes, OverlayPaneKind kind)
@@ -944,9 +913,7 @@ internal sealed partial class RotationPanel
 
     private void OpenTimelineStudio(TimelineRuntimeStatus status)
     {
-        var timelinesDir = !string.IsNullOrWhiteSpace(status.TimelinesRootDirectory)
-            ? status.TimelinesRootDirectory
-            : _pathLayout?.TimelinesDirectory ?? App.TimelinesDirectory;
+        var packsDir = _pathLayout?.PacksDirectory;
 
         string? encounter = null;
         string? job = null;
@@ -958,11 +925,11 @@ internal sealed partial class RotationPanel
                 job = status.ActiveFilePath;
         }
 
-        OpenTimelineStudioDirectory(timelinesDir, encounter, job);
+        OpenTimelineStudioDirectory(packsDir, encounter, job);
     }
 
-    // 以指定时间轴目录启动编辑器；第三方仓库把仓库目录作为根，副本轴/职业轴都在其子目录里被发现。
-    private void OpenTimelineStudioDirectory(string? timelinesDir, string? encounterPath, string? jobPath)
+    // 以用户 Packs 根目录启动编辑器；包时间轴在 <packsRoot>/<packId>/timeline/ 下被发现。
+    private void OpenTimelineStudioDirectory(string? packsDir, string? encounterPath, string? jobPath)
     {
         _studioLaunchError = null;
         var skillsDir = !string.IsNullOrEmpty(_pathLayout?.TimelineSkillsDirectory)
@@ -978,8 +945,8 @@ internal sealed partial class RotationPanel
 
         try
         {
-            if (!string.IsNullOrWhiteSpace(timelinesDir))
-                Directory.CreateDirectory(timelinesDir);
+            if (!string.IsNullOrWhiteSpace(packsDir))
+                Directory.CreateDirectory(packsDir);
 
             ProcessStartInfo startInfo;
             if (!string.IsNullOrEmpty(cliDll) && File.Exists(cliDll))
@@ -1015,12 +982,12 @@ internal sealed partial class RotationPanel
 
             var userAcrDir = _rotationManager.AcrRootDirectory;
             var bundledAcrDir = _rotationManager.BundledAcrRootDirectory;
-            var bundledTimelinesDir = _pathLayout?.BundledTimelinesDirectory;
+            var bundledPacksDir = _pathLayout?.BundledPacksDirectory;
 
             AppendTimelineStudioArguments(
                 startInfo.ArgumentList,
-                timelinesDir,
-                bundledTimelinesDir,
+                packsDir,
+                bundledPacksDir,
                 !string.IsNullOrWhiteSpace(userAcrDir) && Directory.Exists(userAcrDir) ? userAcrDir : null,
                 !string.IsNullOrWhiteSpace(bundledAcrDir) && Directory.Exists(bundledAcrDir) ? bundledAcrDir : null,
                 !string.IsNullOrWhiteSpace(encounterPath) && File.Exists(encounterPath) ? encounterPath : null,
@@ -1036,21 +1003,21 @@ internal sealed partial class RotationPanel
         }
     }
 
-    // 纯函数：拼装传给 Timeline Studio CLI 的命令行参数（兼容单目录签名）。
+    // 纯函数：拼装传给 Timeline Studio CLI 的命令行参数（单根目录签名）。
     internal static void AppendTimelineStudioArguments(
         IList<string> args,
-        string? timelinesDir,
+        string? packsDir,
         string? acrDir,
         string? encounterPath,
         string? jobPath,
         string? uiLanguage)
-        => AppendTimelineStudioArguments(args, timelinesDir, bundledTimelinesDir: null, acrDir, bundledAcrDir: null, encounterPath, jobPath, uiLanguage);
+        => AppendTimelineStudioArguments(args, packsDir, bundledPacksDir: null, acrDir, bundledAcrDir: null, encounterPath, jobPath, uiLanguage);
 
     // 纯函数：拼装传给 Timeline Studio CLI 的双根目录命令行参数（含当前宿主语言 `--lang`），供无头单元测试直接验证。
     internal static void AppendTimelineStudioArguments(
         IList<string> args,
-        string? timelinesDir,
-        string? bundledTimelinesDir,
+        string? packsDir,
+        string? bundledPacksDir,
         string? acrDir,
         string? bundledAcrDir,
         string? encounterPath,
@@ -1060,16 +1027,16 @@ internal sealed partial class RotationPanel
         args.Add("--lang");
         args.Add(TimelineLocale.Normalize(uiLanguage));
 
-        if (!string.IsNullOrWhiteSpace(timelinesDir))
+        if (!string.IsNullOrWhiteSpace(packsDir))
         {
-            args.Add("--timelines-dir");
-            args.Add(timelinesDir);
+            args.Add("--packs-dir");
+            args.Add(packsDir);
         }
 
-        if (!string.IsNullOrWhiteSpace(bundledTimelinesDir))
+        if (!string.IsNullOrWhiteSpace(bundledPacksDir))
         {
-            args.Add("--bundled-timelines-dir");
-            args.Add(bundledTimelinesDir);
+            args.Add("--bundled-packs-dir");
+            args.Add(bundledPacksDir);
         }
 
         if (!string.IsNullOrWhiteSpace(acrDir))

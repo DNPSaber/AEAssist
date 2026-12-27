@@ -2,6 +2,9 @@
 
 这些脚本把 `acr/config/timelines/` 下的数据从 FFLogs 与国服游戏数据重新生成。**从仓库根目录执行**。
 
+> 迁移后布局：运行时副本轴/职业轴在 `data/packs/_official/timeline/{encounters,jobs}/`（随内容包一起发布）；
+> 离线作者资产在 `acr/config/timelines/{plans,guides,reports,fights.*,tools}/`，工具本身仍留在 `tools/` 下。
+
 ## 前置
 
 1. 构建校验器：`dotnet build acr/tools/AEAssist4.Timeline.Validator -c Release -p:Platform=x64`（产物 `Output/Tools/Timeline.Validator/`）。
@@ -34,7 +37,7 @@ python acr/config/timelines/tools/apply-sync-overrides.py --encounter <生成或
 python acr/config/timelines/tools/apply-sync-overrides.py --check
 ```
 
-`--encounter` 可重复指定，并使用各文件内的副本 ID 查找覆盖（覆盖表里没有的副本跳过）。省略该参数时默认处理基准 `_baseline/encounters` 中全部副本轴，也可用 `--encounters-dir` 指向另一个具有分类子目录的副本轴根。`--check` 在覆盖缺失或无法应用时以非零退出码报告。`regenerate.sh` 会在校验副本轴前对生成结果逐个应用覆盖，并在收尾以 `--check` 复查。应用后执行校验和独立回放。归档校验通过的副本轴后，先以 `sync-encounter --encounter <已归档副本轴> --dry-run` 验证职业轴绑定，再去掉 `--dry-run` 同步职业清单哈希。
+`--encounter` 可重复指定，并使用各文件内的副本 ID 查找覆盖（覆盖表里没有的副本跳过）。省略该参数时默认处理 `data/packs/_official/timeline/encounters` 中全部副本轴，也可用 `--encounters-dir` 指向另一个具有分类子目录的副本轴根。`--check` 在覆盖缺失或无法应用时以非零退出码报告。`regenerate.sh` 会在校验副本轴前对生成结果逐个应用覆盖，并在收尾以 `--check` 复查。应用后执行校验和独立回放。归档校验通过的副本轴后，先以 `sync-encounter --encounter <已归档副本轴> --dry-run` 验证职业轴绑定，再去掉 `--dry-run` 同步职业清单哈希。
 
 `specs/` 是作者输入，随仓库保存以便复核阶段划分依据；它不参与运行时加载。
 
@@ -56,7 +59,7 @@ python acr/config/timelines/tools/replay-baselines.py --cache-dir artifacts/time
 python acr/config/timelines/tools/replay-baselines.py --cache-dir artifacts/timeline-gen/migration --set holdout m9s m12s
 ```
 
-默认跑所有非空样本组，先原样回放，再逐个屏蔽主读条。`--normal-only` 只跑原样，`--joined-only` 只查 M12S 连续路径。M12S 将 104、105 分别回放以检查前半和检查点重开，再按组内顺序配对、重编号演员、串接两段真实读条以检查连续路径。拼接不是同场击杀，不计入实战样本；不推断中场时长。当前结果和局限见[汇总](../_baseline/reports/summary.md)。
+默认跑所有非空样本组，先原样回放，再逐个屏蔽主读条。`--normal-only` 只跑原样，`--joined-only` 只查 M12S 连续路径。M12S 将 104、105 分别回放以检查前半和检查点重开，再按组内顺序配对、重编号演员、串接两段真实读条以检查连续路径。拼接不是同场击杀，不计入实战样本；不推断中场时长。当前结果和局限见[汇总](../reports/summary.md)。
 
 #### 单本示例（UWU：7 个主阶段 + 3 个退场节点）
 
@@ -65,7 +68,7 @@ python acr/config/timelines/tools/replay-baselines.py --cache-dir artifacts/time
 ```powershell
 $cli = 'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll'
 $oracle = 'acr/config/timelines/tools/specs/ultimate/uwu.replay.json'
-$enc = 'acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json'
+$enc = 'data/packs/_official/timeline/encounters/ultimate/uwu.encounter.json'
 dotnet $cli validate --level=all --encounter $enc
 if ($LASTEXITCODE) { throw 'validation failed' }
 foreach ($set in 'training','holdout','confirmation') {
@@ -114,7 +117,7 @@ foreach ($set in 'training','holdout','confirmation') {
 $tools = 'acr/config/timelines/tools'
 $out = 'artifacts/strategy'
 $cli = 'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll'
-$enc = 'acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json'
+$enc = 'data/packs/_official/timeline/encounters/savage/m10s.encounter.json'
 # 可选：只统计本地导出，源数据与报告均不进仓库。默认七个场地，固定数据快照有预期计数。
 python -B "$tools/audit-legacy.py" --meta ../AEAssist3.CloudTriggerline.json --links ../AEAssist3.CloudTriggerlineLinkData.json --out "$out/legacy.json"
 python -B "$tools/test_audit_legacy.py"

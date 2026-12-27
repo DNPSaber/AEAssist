@@ -1,9 +1,12 @@
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
@@ -1069,67 +1072,243 @@ public static class TimelineL5Simulator
         IReadOnlyList<TimelineScriptSource> resolvedEncounterScriptSources,
         string? jobOrigin)
     {
-        var timelinesRoot = Path.Combine(tempConfigDir, EncounterTimelineLoader.TimelinesFolderName);
-        string targetJobDir;
+        // S2 全量 bundle：时间轴只从官方内容包（Packs/_official）发现；把本次校验的 encounter/job 与脚本
+        // staging 成临时 bundle 包并生成合法 pack.json，再由真实宿主链经 ContentPackResolver 整包校验后加载。
+        var packDir = Path.Combine(tempConfigDir, "Packs", "_official");
+        var timelineRoot = Path.Combine(packDir, "timeline");
+        var encDir = Path.Combine(timelineRoot, "encounters", "default");
+        var jobDir = Path.Combine(timelineRoot, "jobs", "default", acrId);
+
+        var jobEncounterId = ReadJsonString(jobJson, "encounterId");
+        var fallbackId = ReadJsonString(encounterJson, "id") ?? "encounter";
+        var encName = string.IsNullOrWhiteSpace(encounterId) ? fallbackId : encounterId!;
+        var resolveEncounterId = string.IsNullOrWhiteSpace(jobEncounterId) ? encName : jobEncounterId!;
+
+        string? encRelative = null;
         if (encounterJson is not null)
         {
-            var encDir = Path.Combine(timelinesRoot, "encounters", "default");
-            targetJobDir = Path.Combine(timelinesRoot, "jobs", "default", acrId);
-            Directory.CreateDirectory(encDir);
-            Directory.CreateDirectory(targetJobDir);
+            encRelative = $"timeline/encounters/default/{encName}.encounter.json";
+            WritePackTextFile(packDir, encRelative, encounterJson);
+            StageScriptSources(encDir, resolvedEncounterScriptSources);
+        }
 
-            var encName = string.IsNullOrWhiteSpace(encounterId) ? "encounter" : encounterId;
-            File.WriteAllText(Path.Combine(encDir, $"{encName}.encounter.json"), encounterJson);
-            File.WriteAllText(Path.Combine(targetJobDir, $"{encName}.job.json"), jobJson);
+        var jobRelative = $"timeline/jobs/default/{acrId}/{encName}.job.json";
+        WritePackTextFile(packDir, jobRelative, jobJson);
+        if (resolvedScriptSources.Count > 0)
+            StageScriptSources(jobDir, resolvedScriptSources);
+        else
+            CopyReferencedScripts(jobJson, jobOrigin, jobDir);
 
-            if (resolvedEncounterScriptSources.Count > 0)
+        var entries = new List<JsonObject>();
+        if (encRelative is not null)
+            entries.Add(BuildEncounterAxisEntry(packDir, encRelative, encounterJson!, resolveEncounterId));
+        entries.AddRange(BuildJobEntries(packDir, $"timeline/jobs/default/{acrId}", jobRelative, jobJson, acrId, resolveEncounterId));
+        WritePackIndex(packDir, entries);
+    }
+
+    private static void StageScriptSources(string targetDirectory, IReadOnlyList<TimelineScriptSource> sources)
+    {
+        Directory.CreateDirectory(targetDirectory);
+        var targetWithSep = targetDirectory.EndsWith(Path.DirectorySeparatorChar)
+            ? targetDirectory
+            : targetDirectory + Path.DirectorySeparatorChar;
+        foreach (var source in sources)
+        {
+            if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(source.RelativePath, out var normalized, out _))
+                continue;
+
+            var dstPath = Path.GetFullPath(Path.Combine(targetDirectory, normalized));
+            if (!dstPath.StartsWith(targetWithSep, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var dstDir = Path.GetDirectoryName(dstPath);
+            if (!string.IsNullOrEmpty(dstDir))
+                Directory.CreateDirectory(dstDir);
+            File.WriteAllText(dstPath, source.SourceText);
+        }
+    }
+
+    private static JsonObject BuildEncounterAxisEntry(string packDir, string relativePath, string encounterJson, string encounterId)
+    {
+        uint territoryId = 1u;
+        uint cfcId = 1u;
+        try
+        {
+            using var doc = JsonDocument.Parse(encounterJson);
+            var root = doc.RootElement;
+            if (TryGetUInt(root, "territoryId", out var territory) && territory > 0)
+                territoryId = territory;
+            if (TryGetUInt(root, "contentId", out var content) && content > 0)
+                cfcId = content;
+        }
+        catch (JsonException)
+        {
+            // L1 已报告 JSON 错误；这里保持最小合法条目，交由 L5 走原有失败路径。
+        }
+
+        var absolutePath = Path.Combine(packDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        return new JsonObject
+        {
+            ["dutyKey"] = encounterId,
+            ["role"] = ContentPackRoles.EncounterAxis,
+            ["variant"] = encounterId,
+            ["root"] = "bundle",
+            ["path"] = relativePath,
+            ["sha256"] = ContentPackPathPolicy.Sha256File(absolutePath),
+            ["encounterId"] = encounterId,
+            ["territoryId"] = territoryId,
+            ["cfcId"] = cfcId,
+        };
+    }
+
+    /// <summary>
+    /// 生成 jobAxis 及其闭合的 jobScript 条目：jobAxis.scripts[] 与 jobScript.path 均为 bundle 相对路径
+    /// （<c>timeline/jobs/default/&lt;acrId&gt;/&lt;脚本相对路径&gt;</c>），jobScript variant 为 <c>&lt;acrId&gt;/&lt;stem&gt;</c>；
+    /// 每个脚本必须存在可哈希文件（未 stage 的引用文件写占位符，真实缺失由 L1 报告）。
+    /// </summary>
+    private static List<JsonObject> BuildJobEntries(
+        string packDir,
+        string jobDirectoryRelative,
+        string jobRelativePath,
+        string jobJson,
+        string acrId,
+        string encounterId)
+    {
+        var scriptRels = new List<string>();
+        try
+        {
+            using var doc = JsonDocument.Parse(jobJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == JsonValueKind.Array)
             {
-                var encDirWithSep = encDir.EndsWith(Path.DirectorySeparatorChar) ? encDir : encDir + Path.DirectorySeparatorChar;
-                foreach (var source in resolvedEncounterScriptSources)
+                foreach (var script in scriptsEl.EnumerateArray())
                 {
-                    if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(source.RelativePath, out var normalized, out _))
-                        continue;
-
-                    var dstPath = Path.GetFullPath(Path.Combine(encDir, normalized));
-                    if (!dstPath.StartsWith(encDirWithSep, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    var dstDir = Path.GetDirectoryName(dstPath);
-                    if (!string.IsNullOrEmpty(dstDir))
-                        Directory.CreateDirectory(dstDir);
-                    File.WriteAllText(dstPath, source.SourceText);
+                    if (script.ValueKind == JsonValueKind.String
+                        && script.GetString() is { } raw
+                        && TimelineDocumentValidator.TryValidateRelativeScriptPath(raw, out var normalized, out _))
+                    {
+                        scriptRels.Add(normalized);
+                    }
                 }
             }
         }
-        else
+        catch (JsonException)
         {
-            targetJobDir = Path.Combine(timelinesRoot, "default");
-            Directory.CreateDirectory(targetJobDir);
-            File.WriteAllText(Path.Combine(targetJobDir, "timeline.json"), jobJson);
         }
+        if (scriptRels.Count == 0)
+            scriptRels.Add("scripts/placeholder.cs");
 
-        if (resolvedScriptSources.Count > 0)
+        var encounterHash = ReadJsonString(jobJson, "encounterHash");
+        if (encounterHash is null || encounterHash.Length != 16 || !encounterHash.All(Uri.IsHexDigit))
+            encounterHash = "0000000000000000";
+
+        var entries = new List<JsonObject>();
+        var axisScripts = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rel in scriptRels)
         {
-            var targetDirWithSep = targetJobDir.EndsWith(Path.DirectorySeparatorChar) ? targetJobDir : targetJobDir + Path.DirectorySeparatorChar;
-            foreach (var source in resolvedScriptSources)
+            if (!seen.Add(rel))
+                continue;
+            var bundleRelative = $"{jobDirectoryRelative}/{rel}";
+            var absolutePath = Path.Combine(packDir, bundleRelative.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(absolutePath))
             {
-                if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(source.RelativePath, out var normalized, out _))
-                    continue;
-
-                var dstPath = Path.GetFullPath(Path.Combine(targetJobDir, normalized));
-                if (!dstPath.StartsWith(targetDirWithSep, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var dstDir = Path.GetDirectoryName(dstPath);
-                if (!string.IsNullOrEmpty(dstDir))
-                    Directory.CreateDirectory(dstDir);
-                File.WriteAllText(dstPath, source.SourceText);
+                var dir = Path.GetDirectoryName(absolutePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(absolutePath, "// L5 placeholder for a script missing from the validation inputs.\n");
             }
+
+            var stem = Path.GetFileNameWithoutExtension(rel);
+            entries.Add(new JsonObject
+            {
+                ["dutyKey"] = encounterId,
+                ["role"] = ContentPackRoles.JobScript,
+                ["variant"] = $"{acrId}/{stem}",
+                ["root"] = "bundle",
+                ["path"] = bundleRelative,
+                ["sha256"] = ContentPackPathPolicy.Sha256File(absolutePath),
+                ["encounterId"] = encounterId,
+                ["acrId"] = acrId,
+            });
+            axisScripts.Add(bundleRelative);
         }
-        else
+
+        var jobAbsolutePath = Path.Combine(packDir, jobRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        entries.Insert(0, new JsonObject
         {
-            CopyReferencedScripts(jobJson, jobOrigin, targetJobDir);
+            ["dutyKey"] = encounterId,
+            ["role"] = ContentPackRoles.JobAxis,
+            ["variant"] = acrId,
+            ["root"] = "bundle",
+            ["path"] = jobRelativePath,
+            ["sha256"] = ContentPackPathPolicy.Sha256File(jobAbsolutePath),
+            ["encounterId"] = encounterId,
+            ["acrId"] = acrId,
+            ["encounterHash"] = encounterHash,
+            ["scripts"] = axisScripts,
+        });
+        return entries;
+    }
+
+    private static void WritePackIndex(string packDir, List<JsonObject> entries)
+    {
+        Directory.CreateDirectory(packDir);
+        var entryArray = new JsonArray();
+        foreach (var entry in entries)
+            entryArray.Add(entry);
+        var document = new JsonObject
+        {
+            ["schema"] = "aeassist4-content-pack-v1",
+            ["schemaVersion"] = 1,
+            ["packId"] = "_official",
+            ["origin"] = "official",
+            ["sourceId"] = "_official",
+            ["version"] = "1.0.0",
+            ["priority"] = 0,
+            ["entries"] = entryArray,
+        };
+        File.WriteAllText(
+            Path.Combine(packDir, "pack.json"),
+            document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    private static void WritePackTextFile(string packDir, string relativePath, string content)
+    {
+        var fullPath = Path.Combine(packDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+        File.WriteAllText(fullPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    private static string? ReadJsonString(string? json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var value)
+                && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
         }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetUInt(JsonElement root, string propertyName, out uint value)
+    {
+        value = 0u;
+        return root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(propertyName, out var element)
+            && element.ValueKind == JsonValueKind.Number
+            && element.TryGetUInt32(out value);
     }
 
     private static void CopyReferencedScripts(string jobJson, string? jobOrigin, string targetJobDir)

@@ -1175,10 +1175,11 @@ internal sealed class DutyFlowModule : IModule
 
         var lang = _localization?.CurrentLanguage ?? _configuration.UiLanguage ?? "zh-CN";
         var logsDir = !string.IsNullOrWhiteSpace(_pathLayout?.LogDirectory) ? _pathLayout.LogDirectory : App.LogDirectory;
-        var (bundledDutiesDir, userDutiesDir) = _service.ResolveDutiesDirectories();
+        var packsDir = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory) ? _pathLayout.PacksDirectory : App.PacksDirectory;
+        var bundledPacksDir = _pathLayout?.BundledPacksDirectory;
         var acrDir = _pathLayout?.BundledAcrRootDirectory ?? _pathLayout?.AcrRootDirectory;
         var userAcrDir = _pathLayout?.BundledAcrRootDirectory is not null ? _pathLayout.AcrRootDirectory : null;
-        var res = _studioLauncher.Launch(bundledDutiesDir, userDutiesDir, logsDir, acrDir, lang, openDuty, userAcrDir);
+        var res = _studioLauncher.Launch(packsDir, bundledPacksDir, logsDir, acrDir, lang, openDuty, userAcrDir);
         _studioLaunchError = res.Succeeded
             ? null
             : App.Loc("dutyflow.studio_launch_failed", res.ErrorMessage); // 打开流程编辑器失败：{0}

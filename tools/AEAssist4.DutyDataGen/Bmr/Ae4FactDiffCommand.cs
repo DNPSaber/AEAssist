@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyDataGen.Bmr;
 
 /// <summary>
-/// CLI 子命令 <c>diff-facts</c>：跨版本对比两个 <c>data/duties</c> 目录的元数据与全部 Boss 阶段基础事实，
+/// CLI 子命令 <c>diff-facts</c>：跨版本对比两个 <c>data/packs/_official/duties</c> 目录的元数据与全部 Boss 阶段基础事实，
 /// 防止架构重构意外丢失或篡改技能 ID、范围参数、原点策略、状态极性、场地边界或协同提示。
 /// </summary>
 internal static class Ae4FactDiffCommand
@@ -18,7 +18,7 @@ internal static class Ae4FactDiffCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  diff-facts --base <base-data/duties> --head <head-data/duties> [--duty <k1,k2>] [--json <out.json>] [--fail-on-regression]");
+        Console.WriteLine("  diff-facts --base <base-data/packs/_official/duties> --head <head-data/packs/_official/duties> [--duty <k1,k2>] [--json <out.json>] [--fail-on-regression]");
     }
 
     internal static int Run(string[] args)

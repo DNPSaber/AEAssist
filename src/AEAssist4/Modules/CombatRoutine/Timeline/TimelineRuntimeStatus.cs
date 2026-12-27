@@ -38,7 +38,10 @@ public sealed record TimelineRuntimeStatus(
     string? ActiveRepositoryDisplayName = null,
     IReadOnlyDictionary<string, string>? ActiveRepositoryDisplayNameI18n = null)
 {
-    /// <summary>按指定界面语言解析当前时间轴的展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="ActiveName"/>）。</summary>
+    /// <summary>
+    /// 按指定界面语言解析当前时间轴的展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="ActiveName"/>）。
+    /// 时间轴只来自官方内容包，不再附加第三方仓库后缀；<see cref="ActiveRepositoryId"/> 等字段保留用于状态/UI 兼容。
+    /// </summary>
     public string? GetDisplayName(string? lang)
     {
         if (string.IsNullOrWhiteSpace(ActiveName)
@@ -52,15 +55,7 @@ public sealed record TimelineRuntimeStatus(
         if (string.IsNullOrWhiteSpace(resolved))
             return ActiveName;
 
-        if (string.IsNullOrWhiteSpace(ActiveRepositoryId)
-            || TimelineRepositoryLayout.IsBaselineRepositoryId(ActiveRepositoryId))
-        {
-            return resolved;
-        }
-
-        var repoLabel = TimelineLocale.Resolve(ActiveRepositoryDisplayNameI18n, ActiveRepositoryDisplayName, lang);
-        var suffix = string.IsNullOrWhiteSpace(repoLabel) ? ActiveRepositoryId : repoLabel;
-        return $"{resolved} (@{suffix})";
+        return resolved;
     }
 
     /// <summary>按指定界面语言解析当前阶段展示名（优先 <c>phase.nameI18n</c> → <c>phase.name</c> → <see cref="CurrentPhaseId"/>）。</summary>

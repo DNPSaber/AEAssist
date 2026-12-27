@@ -45,6 +45,206 @@ public sealed partial class CombatObjectiveBuilder
         return count;
     }
 
+    /// <summary>
+    /// 构造本帧有效方向约束快照：多眼/反向凝视/非眼同向、薄冰/强制移动/显式锁向/定向格挡/全局禁向各自保留原因与时窗，
+    /// 同一观测的同心/宽窄表示按实际生效窗去重（同观测只计一次）；关联不明时保持独立。
+    /// </summary>
+    private void BeginFacingGate(
+        in CombatFrame frame,
+        EncounterMechanicSink sink,
+        Vector2 playerXZ,
+        float nowSec,
+        int localPlayerSlot,
+        in LatencyBudgetModel budget,
+        ReadOnlySpan<ForbiddenFacingArc> gazeArcs,
+        ReadOnlySpan<ForbiddenFacingArc> sinkArcs,
+        bool thinIceLocked,
+        float thinIceFacingRad,
+        bool forcedMarchLocked,
+        float forcedMarchFacingRad,
+        bool temporalAnchorLocked,
+        float temporalAnchorFacingRad)
+    {
+        _ = forcedMarchFacingRad;
+        _ = temporalAnchorFacingRad;
+        _facingGate.Begin(nowSec, available: true);
+        var runId = frame.Header.RuntimeSessionId;
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: false);
+        var returnPreLockSec = budget.ComputeFacingPreLockSec(isReturnStun: true);
+
+        // 1. 凝视规约构出的弧：每条规约一个观测身份（同来源同动作同判定同正反向才视为同一次观测）。
+        var gazes = sink.Gazes;
+        var gazeCount = Math.Min(gazeArcs.Length, gazes.Length);
+        for (var i = 0; i < gazeCount; i++)
+        {
+            ref readonly var spec = ref gazes[i];
+            ref readonly var arc = ref gazeArcs[i];
+            var reverse = spec.ExtraParam != 0;
+            _facingGate.TryAddArc(new FacingArcObservation
+            {
+                CenterAngleRad = arc.CenterAngleRad,
+                HalfAngleRad = arc.HalfAngleRad,
+                ActivateAtSec = arc.ActivateAtSec,
+                ExpireAtSec = arc.ExpireAtSec,
+                IsReturnStun = false,
+                Reason = reverse ? FacingConstraintReason.ReverseGaze : FacingConstraintReason.Gaze,
+                ObservationKey = MakeObservationKey(runId, spec.SourceEntityId, spec.ActionId, spec.EndSec, reverse ? 1UL : 0UL)
+            });
+        }
+
+        // 2. 显式提交的禁向弧：能唯一回连到自动凝视规约的视为同一观测（不重复计禁令）；其余独立保留。
+        for (var i = 0; i < sinkArcs.Length; i++)
+        {
+            ref readonly var arc = ref sinkArcs[i];
+            var matchedKey = MatchGazeObservationKey(runId, gazes, playerXZ, in arc, out var matchedReason);
+            _facingGate.TryAddArc(new FacingArcObservation
+            {
+                CenterAngleRad = arc.CenterAngleRad,
+                HalfAngleRad = arc.HalfAngleRad,
+                ActivateAtSec = arc.ActivateAtSec,
+                ExpireAtSec = arc.ExpireAtSec,
+                IsReturnStun = arc.IsReturnStun,
+                Reason = matchedKey != 0UL ? matchedReason : FacingConstraintReason.ExplicitLock,
+                ObservationKey = matchedKey
+            });
+        }
+
+        // 3. 必保持朝向约束：薄冰/强制移动/时间回返锚点各自保留原因与时窗；同一观测的重复表示去重。
+        var forcedMarches = sink.ForcedMarches;
+        for (var i = 0; i < forcedMarches.Length; i++)
+        {
+            ref readonly var fm = ref forcedMarches[i];
+            if (!float.IsFinite(fm.DirectionRad))
+                continue;
+            if (!fm.TargetPartyMask.IsEmpty && !fm.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+            var untimed = fm.EndSec <= 0f || !float.IsFinite(fm.EndSec);
+            var start = untimed ? nowSec : fm.EndSec - preLockSec;
+            var end = untimed ? nowSec + 0.50f : fm.EndSec + 0.25f;
+            _facingGate.TryAddLock(new FacingLockObservation
+            {
+                RequiredFacingRad = fm.DirectionRad,
+                ToleranceRad = FacingPreLockToleranceRad,
+                StartSec = start,
+                EndSec = end,
+                Reason = FacingConstraintReason.ForcedMove,
+                ObservationKey = MakeObservationKey(runId, fm.SourceEntityId, fm.ActionId, untimed ? 0f : fm.EndSec, 0UL)
+            });
+        }
+
+        var thinIces = sink.ThinIces;
+        for (var i = 0; i < thinIces.Length; i++)
+        {
+            ref readonly var ti = ref thinIces[i];
+            if (!thinIceLocked)
+                break;
+            if (!ti.TargetPartyMask.IsEmpty && !ti.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+            var untimed = ti.EndSec <= 0f || !float.IsFinite(ti.EndSec);
+            if (!untimed && (nowSec < ti.EndSec - preLockSec || nowSec > ti.EndSec + 0.25f))
+                continue;
+            var start = untimed ? nowSec : ti.EndSec - preLockSec;
+            var end = untimed ? nowSec + 0.50f : ti.EndSec + 0.25f;
+            _facingGate.TryAddLock(new FacingLockObservation
+            {
+                RequiredFacingRad = thinIceFacingRad,
+                ToleranceRad = FacingPreLockToleranceRad,
+                StartSec = start,
+                EndSec = end,
+                Reason = FacingConstraintReason.ThinIce,
+                ObservationKey = MakeObservationKey(runId, ti.SourceEntityId, ti.ActionId, untimed ? 0f : ti.EndSec, 0UL)
+            });
+        }
+
+        var anchors = sink.TemporalAnchors;
+        for (var i = 0; i < anchors.Length; i++)
+        {
+            ref readonly var anchor = ref anchors[i];
+            if (!temporalAnchorLocked || !anchor.HasFacingLock || !float.IsFinite(anchor.LockFacingRad))
+                continue;
+            var deadline = anchor.FreezeBeforeSec > 0f && float.IsFinite(anchor.FreezeBeforeSec)
+                ? anchor.FreezeBeforeSec
+                : anchor.ReturnAtSec;
+            var untimed = deadline <= 0f || !float.IsFinite(deadline);
+            if (!untimed && (nowSec < deadline - returnPreLockSec || nowSec > deadline + 0.25f))
+                continue;
+            var start = untimed ? nowSec : deadline - returnPreLockSec;
+            var end = untimed ? nowSec + 0.50f : deadline + 0.25f;
+            _facingGate.TryAddLock(new FacingLockObservation
+            {
+                RequiredFacingRad = anchor.LockFacingRad,
+                ToleranceRad = FacingPreLockToleranceRad,
+                StartSec = start,
+                EndSec = end,
+                Reason = FacingConstraintReason.ExplicitLock,
+                ObservationKey = MakeObservationKey(runId, anchor.RuleId, 0u, untimed ? 0f : deadline, 2UL)
+            });
+        }
+
+        if (sink.LockedFacingRad is { } lockedFacing
+            && float.IsFinite(lockedFacing)
+            && !forcedMarchLocked
+            && !thinIceLocked
+            && !temporalAnchorLocked)
+        {
+            _facingGate.TryAddLock(new FacingLockObservation
+            {
+                RequiredFacingRad = lockedFacing,
+                ToleranceRad = FacingPreLockToleranceRad,
+                StartSec = nowSec,
+                EndSec = nowSec + 0.35f,
+                Reason = FacingConstraintReason.ExplicitLock,
+                ObservationKey = 0UL
+            });
+        }
+    }
+
+    /// <summary>将显式提交的禁向弧按中心角、失效时刻与回返标志唯一回连到自动凝视规约；不唯一时返回 0（保持独立）。</summary>
+    private static ulong MatchGazeObservationKey(
+        ulong runId,
+        ReadOnlySpan<KinematicsSpec> gazes,
+        Vector2 playerXZ,
+        in ForbiddenFacingArc arc,
+        out FacingConstraintReason reason)
+    {
+        reason = FacingConstraintReason.ExplicitLock;
+        ulong foundKey = 0UL;
+        var matches = 0;
+        for (var i = 0; i < gazes.Length; i++)
+        {
+            ref readonly var gaze = ref gazes[i];
+            var toOrigin = gaze.OriginXZ - playerXZ;
+            var angleToOrigin = toOrigin.LengthSquared() > 1e-6f
+                ? MathF.Atan2(toOrigin.X, toOrigin.Y)
+                : (float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f);
+            var reverse = gaze.ExtraParam != 0;
+            var center = reverse
+                ? MechanicsMath.WrapAngleRad(angleToOrigin + MathF.PI)
+                : MechanicsMath.WrapAngleRad(angleToOrigin);
+            if (MathF.Abs(MechanicsMath.WrapAngleRad(center - arc.CenterAngleRad)) > 1e-3f)
+                continue;
+            if (MathF.Abs((gaze.EndSec + 0.25f) - arc.ExpireAtSec) > 1e-3f)
+                continue;
+            matches++;
+            foundKey = MakeObservationKey(runId, gaze.SourceEntityId, gaze.ActionId, gaze.EndSec, reverse ? 1UL : 0UL);
+            reason = reverse ? FacingConstraintReason.ReverseGaze : FacingConstraintReason.Gaze;
+        }
+        return matches == 1 && foundKey != 0UL ? foundKey : 0UL;
+    }
+
+    private static ulong MakeObservationKey(ulong runId, ulong sourceEntityId, uint actionId, float judgmentAtSec, ulong extra)
+    {
+        if (sourceEntityId == 0UL && actionId == 0u)
+            return 0UL;
+        var h = 1469598103934665603UL;
+        h = (h ^ runId) * 1099511628211UL;
+        h = (h ^ sourceEntityId) * 1099511628211UL;
+        h = (h ^ actionId) * 1099511628211UL;
+        h = (h ^ unchecked((ulong)BitConverter.SingleToInt32Bits(judgmentAtSec))) * 1099511628211UL;
+        h = (h ^ extra) * 1099511628211UL;
+        return h == 0UL ? 1UL : h;
+    }
+
     /// <summary>评估多阶段组合槽位并输出主目标与后续阶段前瞻锚点（零堆分配）。</summary>
     internal bool EvaluateSlotsForSpecs(
         ReadOnlySpan<SlotAssignmentSpec> specs,

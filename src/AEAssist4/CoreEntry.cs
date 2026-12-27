@@ -49,7 +49,8 @@ public class CoreEntry : IDisposable
                 layout.CoreDirectory,
                 layout.ResourcesDirectory,
                 layout.TimelineSkillsDirectory,
-                layout.TimelinesDirectory);
+                layout.PacksDirectory,
+                layout.OfficialPackDirectory);
             _appInitialized = true;
 
             // 模块统一从容器收集（各 IModuleStartup / [Module] 已注册自身为 IModule）。

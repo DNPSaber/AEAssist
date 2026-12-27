@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
@@ -92,6 +93,8 @@ public sealed class EncounterHost : IDisposable
     private uint _lastLoggedMissTerritoryId;
     private PendingCompileLog? _pendingCompileLog;
     private bool _disposed;
+    private ContentPackResolver? _contentPackResolver;
+    private bool _contentPackResolverInitialized;
 
     private sealed record PendingCompileLog(string DutyKey, bool Succeeded, double ElapsedMs, int DiagnosticCount, string? Error);
 
@@ -208,9 +211,7 @@ public sealed class EncounterHost : IDisposable
         }
 
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
-        var report = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
-            ? _catalog.LoadFromDirectories(_bundledDutiesDirectory, _dutiesDirectory)
-            : _catalog.LoadFromDirectory(_dutiesDirectory!);
+        var report = LoadDutyCatalog();
         var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
         CombatLog.TrustLoad(
             "declarative_catalog",
@@ -236,9 +237,7 @@ public sealed class EncounterHost : IDisposable
             return new DutyCatalogLoadReport();
 
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
-        var report = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
-            ? _catalog.LoadFromDirectories(_bundledDutiesDirectory, _dutiesDirectory)
-            : _catalog.LoadFromDirectory(_dutiesDirectory!);
+        var report = LoadDutyCatalog();
         var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
         CombatLog.TrustLoad(
             "declarative_catalog",
@@ -441,6 +440,8 @@ public sealed class EncounterHost : IDisposable
         _worldTracker.Reset();
         _deepDungeonMechanics.ClearTraps();
         _runState.ResetRun();
+        _contentPackResolver = null;
+        _contentPackResolverInitialized = false;
         _catalogInitialized = false;
     }
 
@@ -495,8 +496,12 @@ public sealed class EncounterHost : IDisposable
 
         bundle.EnsureAssetsLoaded();
         _activeDutyKey = bundle.DutyKey;
-        _activeStrategies = bundle.Strategies;
-        _activeWaymarks = bundle.Waymarks;
+        var strategies = bundle.Strategies;
+        var waymarks = bundle.Waymarks;
+        // 策略/标点缺省时经官方内容包索引读取（已由 package catalog 绑定的结果保持不变）。
+        TryLoadMissingPackAssets(bundle.DutyKey, ref strategies, ref waymarks);
+        _activeStrategies = strategies;
+        _activeWaymarks = waymarks;
         var defaultArenaDto = bundle.Metadata.DefaultArena;
         if (defaultArenaDto is not null)
         {
@@ -548,6 +553,149 @@ public sealed class EncounterHost : IDisposable
         return null;
     }
 
+    private ContentPackResolver? GetContentPackResolver()
+    {
+        if (_contentPackResolverInitialized)
+            return _contentPackResolver;
+
+        _contentPackResolverInitialized = true;
+        if (ContentPackLocator.TryCreate(_dutiesDirectory, _bundledDutiesDirectory, out var resolver))
+            _contentPackResolver = resolver;
+        return _contentPackResolver;
+    }
+
+    private static bool SameDirectory(string? left, string? right)
+        => !string.IsNullOrWhiteSpace(left)
+            && !string.IsNullOrWhiteSpace(right)
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 包内 static 的 <c>duties/manifest</c> 与 <c>duties/metadata</c> 同时解析为同一 duties 根时返回该根；
+    /// 任一缺失、无效、不同根或文件不存在返回 null（调用方回退官方包 duties 物理目录）。
+    /// </summary>
+    private string? TryResolvePackDutiesRoot()
+    {
+        var resolver = GetContentPackResolver();
+        if (resolver is null)
+            return null;
+        if (!resolver.TryResolve("@global", ContentPackRoles.Static, "duties/manifest", out var manifestResolution)
+            || manifestResolution.Kind != ContentPackResolutionKind.Pack
+            || string.IsNullOrWhiteSpace(manifestResolution.AbsolutePath))
+            return null;
+        if (!resolver.TryResolve("@global", ContentPackRoles.Static, "duties/metadata", out var metadataResolution)
+            || metadataResolution.Kind != ContentPackResolutionKind.Pack
+            || string.IsNullOrWhiteSpace(metadataResolution.AbsolutePath))
+            return null;
+
+        var root = Path.GetDirectoryName(Path.GetFullPath(manifestResolution.AbsolutePath));
+        if (string.IsNullOrWhiteSpace(root))
+            return null;
+        var metadataPath = Path.GetFullPath(metadataResolution.AbsolutePath);
+        var expectedMetadataPath = Path.GetFullPath(Path.Combine(root, "metadata", "duties.json"));
+        if (!string.Equals(metadataPath, expectedMetadataPath, StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!File.Exists(Path.Combine(root, "manifest.json")) || !File.Exists(metadataPath))
+            return null;
+        return root;
+    }
+
+    /// <summary>
+    /// 读取 manifest/metadata：官方包 static 根可用时以包声明根为内置基础；CustomDutiesDirectory 非空时整体替代官方根。
+    /// 包缺失、无效、未命中或读取失败时回退官方包 duties 物理目录（旧 Duties/Timelines 根已退役）。
+    /// overworld 仍只按旧目录的可选层加载，不经内容包条目激活。
+    /// </summary>
+    private DutyCatalogLoadReport LoadDutyCatalog()
+    {
+        var customDuties = _configuration.Mechanics.CustomDutiesDirectory;
+        var userDir = _dutiesDirectory;
+        var bundledDir = _bundledDutiesDirectory;
+        var packRoot = TryResolvePackDutiesRoot();
+        var usePackRoot = packRoot is not null
+            && (string.IsNullOrWhiteSpace(customDuties) || SameDirectory(packRoot, customDuties))
+            && (string.IsNullOrWhiteSpace(bundledDir)
+                || SameDirectory(packRoot, bundledDir)
+                || !SameDirectory(packRoot, userDir));
+        if (usePackRoot)
+        {
+            DutyCatalogLoadReport? packReport = null;
+            try
+            {
+                packReport = _catalog.LoadFromDirectory(packRoot!);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                CoreLogger.Warning($"Duties catalog pack root load failed: dir='{packRoot}', error='{ex.Message}'; falling back to legacy roots.");
+            }
+
+            if (packReport is { IsSuccess: true })
+                return packReport;
+        }
+
+        return !string.IsNullOrWhiteSpace(bundledDir)
+            ? _catalog.LoadFromDirectory(bundledDir)
+            : _catalog.LoadFromDirectory(userDir!);
+    }
+
+    private void TryLoadMissingPackAssets(string dutyKey, ref DutyStrategyCatalog strategies, ref DutyWaymarksDocument? waymarks)
+    {
+        if (strategies.HasStrategies && waymarks is not null)
+            return;
+        var resolver = GetContentPackResolver();
+        if (resolver is null)
+            return;
+
+        if (!strategies.HasStrategies)
+        {
+            foreach (var entry in resolver.Entries
+                         .Where(e => e.Role == ContentPackRoles.Strategy && string.Equals(e.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.Strategy, entry.Variant, sourceId: entry.SourceId, out var resolution)
+                    || resolution.Kind != ContentPackResolutionKind.Pack
+                    || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                    continue;
+                try
+                {
+                    var document = JsonSerializer.Deserialize(File.ReadAllText(resolution.AbsolutePath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+                    if (document?.Strategies is { Count: > 0 })
+                    {
+                        strategies = new DutyStrategyCatalog(document.Strategies);
+                        break;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // 包文件异常时保持旧载荷，不中断切换。
+                }
+            }
+        }
+
+        if (waymarks is null)
+        {
+            var entry = resolver.Entries
+                .Where(e => e.Role == ContentPackRoles.Waymark && string.Equals(e.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (entry is not null
+                && resolver.TryResolve(entry.DutyKey, ContentPackRoles.Waymark, entry.Variant, sourceId: entry.SourceId, out var resolution)
+                && resolution.Kind == ContentPackResolutionKind.Pack
+                && !string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+            {
+                try
+                {
+                    waymarks = JsonSerializer.Deserialize(File.ReadAllText(resolution.AbsolutePath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // 保持旧载荷。
+                }
+            }
+        }
+    }
+
     private void ScheduleScriptPrewarm(
         uint territoryId,
         string dutyKey,
@@ -563,7 +711,27 @@ public sealed class EncounterHost : IDisposable
         }
 
         string[] scriptPaths = [];
-        if (!string.IsNullOrWhiteSpace(writableDutiesDir))
+        // 常规内置脚本组优先经官方内容包索引解析（包命中→逐文件复核哈希）；包缺失/无效/未命中回退官方包 duties 物理目录。
+        // 用户自定义 Duties 目录（CustomDutiesDirectory）整体替代官方根并最先读取（无旧根回退）。
+        var hasUserOverride = !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory);
+        var defaultScriptDirectory = string.Equals(
+            (effectiveScriptDir ?? string.Empty).Replace('\\', '/').TrimEnd('/'),
+            $"scripts/{dutyKey}",
+            StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(effectiveScriptDir);
+        if (hasUserOverride && !string.IsNullOrWhiteSpace(writableDutiesDir))
+            scriptPaths = ResolveScriptFiles(writableDutiesDir, dutyKey, effectiveScriptDir);
+        if (scriptPaths.Length == 0
+            && defaultScriptDirectory
+            && GetContentPackResolver() is { } contentPackResolver
+            && contentPackResolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var packResolution)
+            && packResolution.Kind == ContentPackResolutionKind.Pack
+            && packResolution.Entry is { } packEntry
+            && contentPackResolver.TryResolveEntryFiles(packEntry, out var packFiles))
+        {
+            scriptPaths = packFiles.ToArray();
+        }
+
+        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(writableDutiesDir))
             scriptPaths = ResolveScriptFiles(writableDutiesDir, dutyKey, effectiveScriptDir);
         if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledDutiesDir))
             scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey, effectiveScriptDir);
@@ -824,23 +992,8 @@ public sealed class EncounterHost : IDisposable
         if (layout is null)
             return (null, null);
 
-        var userDir = !string.IsNullOrWhiteSpace(layout.DutiesDirectory)
-            ? layout.DutiesDirectory
-            : !string.IsNullOrWhiteSpace(layout.RuntimeRoot)
-                ? RuntimePathLayout.ResolveDutiesDirectory(layout.RuntimeRoot)
-                : null;
-        var bundledDir = layout.BundledDutiesDirectory;
-        if (!string.IsNullOrWhiteSpace(bundledDir)
-            && !string.IsNullOrWhiteSpace(userDir)
-            && string.Equals(
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundledDir)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDir)),
-                StringComparison.OrdinalIgnoreCase))
-        {
-            bundledDir = null;
-        }
-
-        return (bundledDir, userDir);
+        // 官方内容只来自当前官方包的 duties/；显式 CustomDutiesDirectory 已在上方作为完全替代。
+        return (layout.OfficialDutiesDirectory, null);
     }
 
     /// <summary>

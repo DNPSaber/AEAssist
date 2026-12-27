@@ -13,6 +13,11 @@ internal static class SamuraiSettings
     public const string AutoThirdEyeForKenki = "auto-third-eye-kenki";
     public const string TrashHiganbanaHpMultiple = "trash-higanbana-hp-multiple";
 
+    // B15b 独立实验开关（默认关闭；每项独立，失败可单独关闭）。
+    public const string ExperimentKaeshiReserve = "experiment-kaeshi-reserve";
+    public const string ExperimentMeditate = "experiment-meditate";
+    public const string ExperimentYaten = "experiment-yaten";
+
     public const int DefaultTrashHiganbanaHpMultiple = 5;
     public const int MinTrashHiganbanaHpMultiple = 2;
     public const int MaxTrashHiganbanaHpMultiple = 20;
@@ -84,6 +89,24 @@ internal static class SamuraiSettings
                 defaultValue: true,
                 sectionKey: "ai.sam.section.combat", // 战斗控制
                 descriptionKey: "ai.sam.hold_gyoten_moving_hint")
+            .AddToggleSetting(
+                ExperimentKaeshiReserve,
+                "ai.sam.experiment_kaeshi_reserve", // 实验：脱离前预留回返
+                defaultValue: false,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.experiment_kaeshi_reserve_hint")
+            .AddToggleSetting(
+                ExperimentMeditate,
+                "ai.sam.experiment_meditate", // 实验：无目标窗口自动默想
+                defaultValue: false,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.experiment_meditate_hint")
+            .AddToggleSetting(
+                ExperimentYaten,
+                "ai.sam.experiment_yaten", // 实验：5y 内安全自动夜天
+                defaultValue: false,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.experiment_yaten_hint")
             .AddOverlayHotkey(
                 HotkeyFeint,
                 "ai.sam.hotkey.feint", // 牵制

@@ -7,7 +7,7 @@ namespace AEAssist4.Timeline.Validator.Studio;
 
 /// <summary>
 /// Studio 多语言游戏词典与内置职业动作键映射加载器：
-/// 优先从工作区 <c>Timelines/_baseline/i18n/game-dict.json</c> 与 <c>Timelines/i18n/game-dict.json</c> 读取，
+/// 优先从内容包 <c>Packs/_official/timeline/i18n/game-dict.json</c> 与其他包 <c>Packs/&lt;packId&gt;/timeline/i18n/game-dict.json</c> 读取，
 /// 缺失时回退工具目录旁副本及内嵌资源 <c>AEAssist4.Timeline.Validator.Studio.game-dict.json</c>；
 /// 同时从 <see cref="JobCatalog"/> 所属程序集扫描各职业 <see cref="ActionCatalog"/> 提供零 ACR 目录依赖的动作键映射。
 /// </summary>
@@ -51,21 +51,12 @@ internal static class StudioGameDictionaryLoader
     private static readonly Lazy<StudioGameDictionary?> EmbeddedDict = new(LoadEmbeddedDictionary);
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyDictionary<string, uint>>> BuiltinActionKeys = new(ScanBuiltinJobActionKeys);
 
-    /// <summary>按工作区优先级加载 <c>game-dict.json</c>（用户目录 → 内置基线目录 → 程序集目录 → 内嵌副本）。</summary>
-    public static StudioGameDictionary? Load(string? timelinesDir = null, string? bundledTimelinesDir = null)
+    /// <summary>按内容包优先级加载 <c>game-dict.json</c>（用户 Packs → 内置 Packs → 程序集目录 → 内嵌副本）。</summary>
+    public static StudioGameDictionary? Load(string? packsDir = null, string? bundledPacksDir = null)
     {
         var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(timelinesDir))
-        {
-            candidates.Add(Path.Combine(timelinesDir, TimelineRepositoryLayout.BaselineRepositoryId, "i18n", "game-dict.json"));
-            candidates.Add(Path.Combine(timelinesDir, "i18n", "game-dict.json"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(bundledTimelinesDir))
-        {
-            candidates.Add(Path.Combine(bundledTimelinesDir, TimelineRepositoryLayout.BaselineRepositoryId, "i18n", "game-dict.json"));
-            candidates.Add(Path.Combine(bundledTimelinesDir, "i18n", "game-dict.json"));
-        }
+        AddPackDictionaryCandidates(candidates, packsDir);
+        AddPackDictionaryCandidates(candidates, bundledPacksDir);
 
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "i18n", "game-dict.json"));
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "game-dict.json"));
@@ -86,6 +77,31 @@ internal static class StudioGameDictionaryLoader
         }
 
         return EmbeddedDict.Value;
+    }
+
+    private static void AddPackDictionaryCandidates(List<string> candidates, string? packsRoot)
+    {
+        if (string.IsNullOrWhiteSpace(packsRoot))
+            return;
+
+        // 官方包优先，其后按名称枚举用户/其他包；每个包的时间轴词典位于 <pack>/timeline/i18n/。
+        candidates.Add(Path.Combine(StudioPackLayout.GetTimelineDirectory(packsRoot, StudioPackLayout.OfficialPackId), StudioPackLayout.I18nFolderName, "game-dict.json"));
+        try
+        {
+            if (Directory.Exists(packsRoot))
+            {
+                foreach (var packDir in Directory.EnumerateDirectories(packsRoot).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+                {
+                    var packId = Path.GetFileName(packDir);
+                    if (string.IsNullOrEmpty(packId) || packId.StartsWith('.') || StudioPackLayout.IsOfficialPackId(packId))
+                        continue;
+                    candidates.Add(Path.Combine(StudioPackLayout.GetTimelineDirectory(packsRoot, packId), StudioPackLayout.I18nFolderName, "game-dict.json"));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>返回从 <c>AEAssist4.Jobs</c> 内置 <c>*Actions.Catalog</c> 扫描出的 <c>acrId → actionKey → canonicalActionId</c> 映射。</summary>

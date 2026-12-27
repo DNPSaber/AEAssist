@@ -49,4 +49,10 @@ public readonly record struct RotationMetadata(
 
     /// <summary>适用内容类型；默认 Both（日常与高难通用）。</summary>
     public RotationContentKind ContentKind { get; init; } = RotationContentKind.Both;
+
+    /// <summary>
+    /// 包显式声明的契约 ABI 版本（由宿主从程序集特性命名参数解析；未标版本与测试兼容无特性按 1）。
+    /// 仅版本 3 且显式注册的能力启用 v3 候选/纯前瞻回调；缺省值 1 表示不启用。
+    /// </summary>
+    public int ContractVersion { get; init; } = CombatRoutineContractVersion.MinSupported;
 }

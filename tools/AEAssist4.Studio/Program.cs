@@ -17,8 +17,9 @@ public static class Program
     public static async Task<int> Main(string[] args)
     {
         var port = StudioOptions.DefaultCliPort;
-        string? dutiesDir = null;
-        string? userDutiesDir = null;
+        string? packsDir = null;
+        string? bundledPacksDir = null;
+        var packId = "local";
         string? overridesDir = null;
         string? logsDir = null;
         string? cacheDir = null;
@@ -45,14 +46,17 @@ public static class Program
                         return 2;
                     }
                     break;
-                case "--duties-dir":
-                case "--scripts-dir":
+                case "--packs-dir":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
-                    dutiesDir = args[++i];
+                    packsDir = args[++i];
                     break;
-                case "--user-duties-dir":
+                case "--bundled-packs-dir":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
-                    userDutiesDir = args[++i];
+                    bundledPacksDir = args[++i];
+                    break;
+                case "--pack-id":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
+                    packId = args[++i];
                     break;
                 case "--overrides-dir":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
@@ -100,10 +104,10 @@ public static class Program
         var pointer = TryLoadRuntimePathsPointer();
         if (pointer is not null)
         {
-            if (string.IsNullOrWhiteSpace(dutiesDir) && !string.IsNullOrWhiteSpace(pointer.BundledDutiesDir) && Directory.Exists(pointer.BundledDutiesDir))
-                dutiesDir = pointer.BundledDutiesDir;
-            if (string.IsNullOrWhiteSpace(userDutiesDir) && !string.IsNullOrWhiteSpace(pointer.DutiesDir))
-                userDutiesDir = pointer.DutiesDir;
+            if (string.IsNullOrWhiteSpace(packsDir) && !string.IsNullOrWhiteSpace(pointer.PacksDir))
+                packsDir = pointer.PacksDir;
+            if (string.IsNullOrWhiteSpace(bundledPacksDir) && !string.IsNullOrWhiteSpace(pointer.BundledPacksDir) && Directory.Exists(pointer.BundledPacksDir))
+                bundledPacksDir = pointer.BundledPacksDir;
             if (string.IsNullOrWhiteSpace(acrDir) && !string.IsNullOrWhiteSpace(pointer.BundledAcrDir) && Directory.Exists(pointer.BundledAcrDir))
                 acrDir = pointer.BundledAcrDir;
             if (string.IsNullOrWhiteSpace(userAcrDir) && !string.IsNullOrWhiteSpace(pointer.AcrDir) && Directory.Exists(pointer.AcrDir))
@@ -126,11 +130,18 @@ public static class Program
             allowedAcrDirs.TryAdd("default", fullUserAcr);
         }
 
+        if (!StudioWorkspace.TryValidateUserPackId(packId, out var packIdError))
+        {
+            Console.Error.WriteLine($"[Studio] Invalid --pack-id: {packIdError}");
+            return 2;
+        }
+
         var options = new StudioOptions
         {
             Port = port,
-            ScriptsDirectory = dutiesDir,
-            UserDutiesDirectory = userDutiesDir,
+            PacksDirectory = packsDir,
+            BundledPacksDirectory = bundledPacksDir,
+            PackId = packId,
             OverridesDirectory = overridesDir,
             CombatLogsDirectory = logsDir,
             CacheDirectory = cacheDir,
@@ -151,9 +162,11 @@ public static class Program
         };
 
         Console.WriteLine($"[Studio] Listening on {server.BaseUri}");
-        Console.WriteLine($"[Studio] Duties   : {server.Workspace.ScriptsDirectory}");
-        if (!string.IsNullOrWhiteSpace(server.Workspace.UserDutiesDirectory))
-            Console.WriteLine($"[Studio] UserData : {server.Workspace.UserDutiesDirectory}");
+        Console.WriteLine($"[Studio] Packs    : {server.Workspace.PacksDirectory}");
+        if (!string.IsNullOrWhiteSpace(server.Workspace.BundledPacksDirectory))
+            Console.WriteLine($"[Studio] Bundled  : {server.Workspace.BundledPacksDirectory}");
+        Console.WriteLine($"[Studio] UserPack : {server.Workspace.UserDutiesDirectory}");
+        Console.WriteLine($"[Studio] Official : {server.Workspace.OfficialDutiesDirectory}");
         Console.WriteLine($"[Studio] Overrides: {server.Workspace.OverridesDirectory}");
         Console.WriteLine($"[Studio] Indexed  : {server.Workspace.DutyCatalog.Count} duties, {server.Workspace.FlowCatalog.Documents.Count} flows loaded.");
         Console.WriteLine("[Studio] Press Ctrl+C to stop.");
@@ -180,8 +193,9 @@ public static class Program
         Console.WriteLine("AEAssist4 Studio (Loopback Pure-JSON Duty / Flow / 2D Replay Tool)");
         Console.WriteLine("Usage: dotnet AEAssist4.Studio.dll [options]");
         Console.WriteLine("  --port <0..65535>       Loopback port (default: 39480, 0 = auto)");
-        Console.WriteLine("  --duties-dir <path>      Directory containing baseline data/duties/manifest.json");
-        Console.WriteLine("  --user-duties-dir <path> Writable user Duties directory (saved flows go here)");
+        Console.WriteLine("  --packs-dir <path>          Writable user Packs root (packs at <packsDir>/<packId>/{duties,timeline})");
+        Console.WriteLine("  --bundled-packs-dir <path>  Read-only bundled Packs root (production install; default: auto)");
+        Console.WriteLine("  --pack-id <id>              Writable user pack id for saved flows/overrides (default: local; _official is read-only)");
         Console.WriteLine("  --overrides-dir <path>   Directory for user script/waymark overrides");
         Console.WriteLine("  --logs-dir <path>       Allowed directory for local combat-log-v1 .jsonl files");
         Console.WriteLine("  --cache-dir <path>      Roslyn compile cache directory for optional .cs overrides");
@@ -215,9 +229,11 @@ public static class Program
                 var candidate = Path.Combine(cursor, "runtime-paths.json");
                 if (File.Exists(candidate))
                 {
-                    return System.Text.Json.JsonSerializer.Deserialize<RuntimePathsPointer>(
+                    var pointer = System.Text.Json.JsonSerializer.Deserialize<RuntimePathsPointer>(
                         File.ReadAllText(candidate),
                         PointerJsonOptions);
+                    // 全量迁移：只接受 v2 指针（packsDir/bundledPacksDir）。
+                    return pointer is { SchemaVersion: 2 } ? pointer : null;
                 }
 
                 var next = Path.GetDirectoryName(cursor);
@@ -240,15 +256,13 @@ public static class Program
 
     internal sealed record RuntimePathsPointer
     {
-        public int SchemaVersion { get; init; } = 1;
+        public int SchemaVersion { get; init; } = 2;
         public string? InstallDir { get; init; }
         public string? DataRootDir { get; init; }
-        public string? BundledTimelinesDir { get; init; }
+        public string? PacksDir { get; init; }
+        public string? BundledPacksDir { get; init; }
         public string? BundledAcrDir { get; init; }
-        public string? BundledDutiesDir { get; init; }
-        public string? TimelinesDir { get; init; }
         public string? AcrDir { get; init; }
-        public string? DutiesDir { get; init; }
         public string? LogDir { get; init; }
     }
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
 
 namespace AEAssist4.Framework.Modules;
 
@@ -28,12 +29,13 @@ public readonly record struct WorldHintsFrameOutput(
     ulong TankBusterPlayersMask = 0,
     long? ForbiddenDirectionsNextInMs = null,
     bool HasActiveModule = false,
-    bool IsExclusive = false)
+    bool IsExclusive = false,
+    FacingConstraintSnapshot? FacingGate = null)
 {
     private bool IsEmpty =>
         !WorldHints.IsAvailable && !HasActiveModule && !HoldCasts
         && !ForceCancelCast && !SuppressActions && !SuppressTargetFacingActions
-        && !MaxCastTimeMs.HasValue && !RaidwideAtMs.HasValue
+        && !MaxCastTimeMs.HasValue && !WorldHints.MaxStationaryMs.HasValue && !RaidwideAtMs.HasValue
         && !TankBusterAtMs.HasValue && !KnockbackAtMs.HasValue
         && !ForbiddenDirectionsNextInMs.HasValue
         && ShouldCleanseMask == 0 && TankBusterPlayersMask == 0;
@@ -61,6 +63,7 @@ public readonly record struct WorldHintsFrameOutput(
         {
             IsAvailable = pHints.IsAvailable || sHints.IsAvailable,
             MaxCastTimeMs = mergedMaxCast,
+            MaxStationaryMs = MinNullable(pHints.MaxStationaryMs, sHints.MaxStationaryMs),
             NextDowntimeInMs = MinNullable(pHints.NextDowntimeInMs, sHints.NextDowntimeInMs),
             NextDowntimeEndInMs = MinNullable(pHints.NextDowntimeEndInMs, sHints.NextDowntimeEndInMs),
             NextVulnerableInMs = MinNullable(pHints.NextVulnerableInMs, sHints.NextVulnerableInMs),
@@ -90,7 +93,8 @@ public readonly record struct WorldHintsFrameOutput(
             TankBusterPlayersMask: primary.TankBusterPlayersMask | secondary.TankBusterPlayersMask,
             ForbiddenDirectionsNextInMs: MinNullable(primary.ForbiddenDirectionsNextInMs, secondary.ForbiddenDirectionsNextInMs),
             HasActiveModule: primary.HasActiveModule || secondary.HasActiveModule,
-            IsExclusive: false);
+            IsExclusive: false,
+            FacingGate: primary.FacingGate ?? secondary.FacingGate);
     }
 
     private static long? MinNullable(long? left, long? right) => (left, right) switch

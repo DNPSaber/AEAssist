@@ -223,7 +223,7 @@ public static class TimelineDocumentValidator
                 return false;
             }
 
-            if (TimelineRepositoryLayout.IsReservedDeviceName(seg))
+            if (IsReservedDeviceName(seg))
             {
                 reason = "script path contains a reserved device name";
                 return false;
@@ -389,5 +389,20 @@ public static class TimelineDocumentValidator
         }
 
         return false;
+    }
+
+    // 脚本路径段保留设备名检查（与 Windows 保留设备名一致，含带扩展名变体）；本校验器自持，不依赖已退役的 TimelineRepositoryLayout。
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    private static bool IsReservedDeviceName(ReadOnlySpan<char> segment)
+    {
+        var dot = segment.IndexOf('.');
+        var stem = dot >= 0 ? segment[..dot] : segment;
+        return stem.Length > 0 && ReservedDeviceNames.Contains(stem.ToString());
     }
 }

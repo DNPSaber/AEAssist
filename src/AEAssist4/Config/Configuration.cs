@@ -140,8 +140,6 @@ public class Configuration : IPluginConfiguration
         CombatRoutine.LastReloadFolder ??= string.Empty;
         CombatRoutine.PotionChoices ??= new();
         CombatRoutine.JobPartyPositions ??= new();
-        CombatRoutine.ExternalAcrSources ??= [];
-        CombatRoutine.TimelineRepositorySources ??= [];
         TargetSelector ??= new();
         DutyActions ??= new();
         DutyActions.DisabledOccultCrescentActions ??= [];

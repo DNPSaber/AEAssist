@@ -15,6 +15,9 @@ internal static class BlackMageSettings
     public const string AutoMobility = "auto-mobility";
     public const string SavePolyglot = "save-polyglot";
 
+    // B15b 独立实验开关（默认关闭；独立于默认循环，失败可单独关闭）。
+    public const string ExperimentDoubleLeyLines = "experiment-double-ley-lines";
+
     public const string MutAutoLeyLinesOn = "mut.auto_ley_lines.on";
     public const string MutAutoLeyLinesOff = "mut.auto_ley_lines.off";
     public const string MutAutoRetraceOn = "mut.auto_retrace.on";
@@ -92,6 +95,12 @@ internal static class BlackMageSettings
                 defaultValue: false,
                 sectionKey: "ai.blm.section.mobility", // 瞬发与位移
                 descriptionKey: "ai.blm.save_polyglot_hint")
+            .AddToggleSetting(
+                ExperimentDoubleLeyLines,
+                "ai.blm.experiment_double_ley_lines", // 实验：双锚点黑魔纹
+                defaultValue: false,
+                sectionKey: "ai.blm.section.burst", // 爆发与魔纹
+                descriptionKey: "ai.blm.experiment_double_ley_lines_hint")
             .AddBoolMutations(
                 MutAutoLeyLinesOn,
                 MutAutoLeyLinesOff,

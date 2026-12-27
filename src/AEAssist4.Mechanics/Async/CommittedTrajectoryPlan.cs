@@ -87,6 +87,8 @@ public sealed class CommittedTrajectoryPlan
     public float StochasticStationDwellProb;
     /// <summary>未来随机窗均值瞬发 GCD 当量需求。</summary>
     public float ExpectedInstantDemandMeanGcds;
+    /// <summary>随机先验的共同可证视界（毫秒；0 表示未知/无有效窗口，不得据此放宽保守）。</summary>
+    public int StochasticWindowHorizonMs;
     /// <summary>特殊模式标记位。</summary>
     public TacticalSpecialModeFlags SpecialModeFlags;
     /// <summary>静止时间窗。</summary>
@@ -184,6 +186,7 @@ public sealed class CommittedTrajectoryPlan
         StochasticMoveDemandCvarGcds = 0f;
         StochasticStationDwellProb = 0f;
         ExpectedInstantDemandMeanGcds = 0f;
+        StochasticWindowHorizonMs = 0;
         SpecialModeFlags = TacticalSpecialModeFlags.None;
         StillnessWindow = default; Tier = SolveTier.None; WantAntiKnockback = false; WantSprint = false;
         MustInterruptCast = false; SolvedAtSec = 0f; CommitAtSec = 0f; Epoch = 0; Generation = 0;
@@ -229,6 +232,7 @@ public sealed class CommittedTrajectoryPlan
         StochasticMoveDemandCvarGcds = source.StochasticMoveDemandCvarGcds;
         StochasticStationDwellProb = source.StochasticStationDwellProb;
         ExpectedInstantDemandMeanGcds = source.ExpectedInstantDemandMeanGcds;
+        StochasticWindowHorizonMs = source.StochasticWindowHorizonMs;
         SpecialModeFlags = source.SpecialModeFlags; StillnessWindow = source.StillnessWindow;
         Tier = source.Tier; WantAntiKnockback = source.WantAntiKnockback; WantSprint = source.WantSprint;
         MustInterruptCast = source.MustInterruptCast; SolvedAtSec = source.SolvedAtSec; CommitAtSec = source.CommitAtSec;

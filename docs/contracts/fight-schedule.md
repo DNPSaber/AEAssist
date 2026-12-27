@@ -6,7 +6,7 @@
 
 | 路径 | 类型 | 职责 |
 |---|---|---|
-| `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineSchedule.cs` | `TimelineSchedule` | 纯值时间轴：总长、全局窗口、DoT 黑名单、目标表、爆发时段与可选 `ResponsePayload` |
+| `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineSchedule.cs` | `TimelineSchedule` | 纯值时间轴：总长、全局窗口、DoT 黑名单、目标表、爆发时段与可选 `ResponsePayload` / `EarlyPolicies` |
 | `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineScheduleReader.cs` | `TimelineScheduleReader` | 解析 `schedule` 段（Core、Simulation 与离线校验器共用） |
 | `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineResponsePayload.cs` | `TimelineResponsePayload` | 职业无关原始应对轴载荷（`RawJson` / `ScheduleHash` / `Origin`） |
 | `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineResponseWindows.cs` | `TimelineResponseWindows` | 核对副本轴哈希、提取通用 `burstWindows` 并挂载 `ResponsePayload`（`SchemaVersion = 1`） |
@@ -15,7 +15,10 @@
 | `src/AEAssist4.CombatRoutine.Contracts/Timeline/ICombatTimeline.cs` | `ICombatTimeline` | ACR 只读门面：`TimelineSchedule? Current` 与 `TimelinePhaseState PhaseState` |
 | `src/AEAssist4.CombatRoutine.Contracts/CombatFrame/Events.cs` | `CombatEventKind` / `CombatEvent` | 战斗事件种类（含 `CastFinished`、`Headmarker`、`Tether`、`TetherBroken`、`MapEffect`、`DirectorUpdate`、`PlayActionTimeline`、`EventObjectState`、`EventObjectAnimation`、`NpcYell`）与可选 `AuxiliaryValue` |
 | `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelinePhaseGraph.cs` | `TimelinePhaseGraph` | 阶段图模型：`TimelinePhase`（含可选 `ExpectedDurationMs`）、`TimelinePhaseScript`、`TimelinePhaseTrigger`（含 `TimelineCastStage` 与扩展触发器）、`TimelinePhaseTransition`、`TimelinePhaseSyncPoint` |
+| `src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineEarlyPolicy.cs` | `TimelineEarlyPolicy*` | 早期静态阶段策略：`TimelineEarlyPolicyInputKind` / `EffectKind` / `TargetPreference`、`Condition` / `Effect` / `Declaration`、`RejectionReason` / `Diagnostic` |
+| `src/AEAssist4.CombatRoutine.Contracts/Timeline/ForecastAnnotation.cs` | `ForecastAnnotation*` / `EncounterForecastAnnotation` / `EncounterForecastDocument` | 可选 `<slug>.forecast.json` v1 预报伴随文件的解析、绑定与内容修订 |
 | `src/AEAssist4/Modules/CombatRoutine/Timeline/EncounterTimelineLoader.cs` | `EncounterTimelineLoader` | 宿主侧加载副本轴并经 `TimelineResponseWindows.Bind` 绑定应对轴 |
+| `src/AEAssist4/Modules/CombatRoutine/Timeline/EncounterForecastLoader.cs`、`EncounterForecastProjector.cs`、`EncounterForecastSourceCollector.cs`、`EncounterForecastRuntime.cs` | `EncounterForecastLoader` / `EncounterForecastProjector` / `EncounterForecastSourceCollector` / `EncounterForecastRuntime` | 预报伴随发现/整份隔离、来源收集、只读投影与标量缓存运行时 |
 | `src/AEAssist4/Modules/CombatRoutine/Timeline/EncounterSensorHost.cs` | `EncounterSensorHost` | 宿主侧独立托管可选副本感知脚本（`ITimelineEncounterScript`）并执行独立熔断隔离 |
 | `src/AEAssist4/Modules/CombatRoutine/Timeline/CombatTimelineService.cs` | `CombatTimelineService` | Core 内当前快照的唯一写入面 |
 | `src/AEAssist4/Modules/CombatRoutine/Timeline/CombatTimelineProvider.cs` | `CombatTimelineProvider` | 向 ACR 暴露 `ICombatTimeline` |
@@ -43,6 +46,7 @@
 | `schedule.burstWindows` | — | **禁止出现**；爆发时段属于应对轴，副本轴声明该字段直接报错 |
 | `schedule.events[]` | object[] | 可选，全局机制事件表（`TimelineEncounterEvent`），按 `offsetMs` 升序 |
 | `schedule.phaseGraph` | object | 可选，阶段图定义（`{ initialPhaseId, phases[] }`，运行时由 `EncounterPhaseTracker` 推进并校准时钟）；缺省解析为 `null` |
+| `schedule.earlyPolicies[]` | object[] | 可选，早期静态阶段策略（`TimelineEarlyPolicyDeclaration`）：仅声明、无回调；装载期由宿主静态校验，非法策略停用并记 `TimelineEarlyPolicyDiagnostic`，不影响整轴；不参与 `TimelineScheduleHash`。语法与规则见 [earlyPolicies](#earlypolicies) |
 | `scripts[]` | string[] | 可选（`.encounter.json` 专用），受控副本感知 `.cs` 相对路径列表，格式与限制见 [combat-routine-timeline-format.md](../combat-routine-timeline-format.md) |
 | `layout` | object | 可选，仅 Simulation 侧使用：`{ dummyHost?, tracks[] }`。每条 track 为 `{ targetId, keyframes: [[atMs, x, z], ...] }`，`targetId` 与 `dummyHost` 必须在 `schedule.targets` 中声明，`atMs ≥ 0` 严格升序，阶梯保持（早于首帧取首帧）；缺省保持原点 |
 | `evidence[]` | object[] | 必填且至少 1 条；`kind` ∈ `fflogs\|code\|probe\|external` |
@@ -91,6 +95,56 @@
 - `windows[]`（object[]，可选，对应 `TimelinePhase.Windows` / `TimelinePhaseScript[]`）：每项含 `offsetMs`（long，`≥ 0`）、`durationMs`（long，`> 0`）、`window`（`+` 组合标志）、可选 `targetId`（string?，缺省为全局窗口）；同 `targetId` 下须按 `offsetMs` 升序不重叠。
 - `events[]`（object[]，可选，对应 `TimelinePhase.Events`）：阶段内机制事件表（`TimelineEncounterEvent[]`）。
 
+### `earlyPolicies[]`
+
+`schedule.earlyPolicies` 可选，声明选敌前生效的静态阶段策略（`TimelineEarlyPolicyDeclaration`）。它只声明数据、不携带任何脚本回调，由宿主在自动选敌前求值并应用；旧 `.cs` 监听仍在原时点（选后）派发。
+
+- 每个策略为 `{ id, phaseId, conditions[], effects[] }`：`id` 非空且唯一；`phaseId` 非空且必须存在于 `phaseGraph.phases`；`conditions` 全部成立（AND）时策略生效，缺省为空表示仅按阶段生效；`effects` 至少声明 1 条。整轴最多 `64` 条策略，每条最多 `16` 个条件与 `8` 个效果；同一输出种类每条策略只可声明一次。
+- 装载期行为：`TimelineScheduleReader` 宽松解析并保留结构错误（`ParseError`）；宿主 `TimelineInterpreter.Publish` 做静态校验，非法声明只停用该策略并把原因写入 `EarlyPolicyDiagnostics`（`TimelineEarlyPolicyDiagnostic`，`Reason == None` 表示启用），不拒绝整份时间轴，旧监听与旧调度保持原样。运行期应用/撤销异常会停用该策略（`RuntimeFailure`）并撤销其输出，回退旧调度。
+
+JSON 示例：
+
+```json
+"earlyPolicies": [
+  {
+    "id": "p2-nearest-add",
+    "phaseId": "p2",
+    "conditions": [
+      { "kind": "phaseTimeWindow", "offsetMs": 3000, "windowMs": 5000 },
+      { "kind": "partySlot", "slots": ["MT", "ST"] },
+      { "kind": "perceivedObject", "dataId": 273, "targetable": true, "isBoss": false }
+    ],
+    "effects": [
+      { "kind": "targetPreference", "preference": "nearest" },
+      { "kind": "prePosition", "x": 100.0, "z": 100.0, "toleranceYalms": 1.5, "ttlMs": 10000, "phaseBound": true }
+    ]
+  }
+]
+```
+
+#### 条件（`conditions[]`）
+
+| `kind`（别名） | 参数 | 语义 |
+|---|---|---|
+| `phase` | 可选 `phaseId`（须等于策略 `phaseId`） | 当前阶段与策略阶段匹配；条件 `phaseId` 与策略不同即 `InvalidCondition` |
+| `phaseTimeWindow`（`phaseTime` / `timeWindow` / `window`） | `offsetMs`（long，`≥ 0`，默认 `0`）、`windowMs`（long，`> 0`，默认 `1`） | 阶段流逝时间落在 `[offsetMs, offsetMs + windowMs)` |
+| `partySlot`（`partySlots` / `slot` / `slots`） | `slots` 或 `partySlots`：`MT`/`ST`/`H1`/`H2`/`D1`/`D2`/`D3`/`D4` 数组，或 `|`、`,`、空格分隔字符串（可写 `all`） | 本地玩家当前队内位置命中掩码；不允许空集合（`InvalidCondition`） |
+| `perceivedObject`（`perceivedObjects` / `perceivedEnemy` / `object`） | `dataId`（uint?）、`bnpcNameId`（uint?）、`objectId`（ulong?）、`targetable`（bool，默认 `true`）、`isBoss`（bool，缺省不限） | 当前帧存在匹配的感知对象；跳过自己/死亡/无敌/1HP；未给出标识过滤时仅接受可攻击的敌对目标 |
+
+禁止输入（`ForbiddenInput`）：`selectedTarget`（`postSelectionTarget` / `targetAfterSelection` / `selected-target`）、`jobFact`、`command`、`hotkey`、`settingWrite`（`mutation`）、`runtimeCallback`（`callback` / `run` / `poll`），即选后目标、职业事实、命令、热键、设置写入与任意运行期回调；未知输入为 `UnsupportedInput`。
+
+#### 效果（`effects[]`）
+
+| `kind`（别名） | 参数 | 语义 |
+|---|---|---|
+| `targetPreference`（`targetPriority` / `preferTarget`） | `preference`（必填非默认）：`nearest` / `highestMaxHp` / `lowestMaxHp` / `highestCurrentHp` / `lowestCurrentHp` | 选敌优先级偏好；选前生效并阶段绑定 |
+| `suppressAutoTarget`（`suspendAutoTarget` / `holdAutoTarget`） | `suppress` 或 `suppressAutoTarget`（bool，默认 `true`） | 暂缓自动选敌；只能为 `true`（`false` 为 `InvalidEffect`），条件解除即恢复 |
+| `prePosition`（`preposition`） | `x` / `z`（有限坐标，雅尔姆）、`toleranceYalms`（默认 `1.5`，`> 0`）、`maxDetourYalms`（默认 `0`，`≥ 0`）、`ttlMs`（默认 `10000`，`> 0`）、`phaseBound`（默认 `true`，必须为 `true`）、`anchorAtPerceivedObject`（默认 `false`，为真时须有 `perceivedObject` 条件） | 向炮台引导通道写入可撤销预站位；TTL 到期、条件解除或切阶段即撤销 |
+
+禁止输出（`ForbiddenOutput`）：`command`、`hotkey`、`settingWrite`（`mutation`）、`runtimeCallback`（`callback` / `run` / `poll`）；未知输出为 `UnsupportedOutput`。拒绝原因还包括 `ParseError`、`MissingId`、`DuplicateId`、`MissingPhase`、`PhaseNotDeclared`、`InvalidCondition`、`InvalidEffect`、`TooManyPolicies` / `TooManyConditions` / `TooManyEffects`、`EmptyPolicy`、`RuntimeFailure`。
+
+> `earlyPolicies` 不参与 `TimelineScheduleHash.Of`：新增或修改该字段不改变副本轴指纹与 `.job.json` 的 `encounterHash`。
+
 ## 副本轴与应对轴分离
 
 副本轴只描述 Boss 与怪物事实；爆发时段与职业专属排班存放在同目录 `responses/<id>.json`（通用信封 `schemaVersion = 1`）。
@@ -98,9 +152,9 @@
 ```text
 Schedules/m1s.json                       副本轴（schema 4，不含 burstWindows）
 Schedules/responses/m1s.json             应对轴（通用信封 burstWindows/scheduleHash + 职业专属字段）
-Timelines/<repo>/encounters/{territoryId}/      独立副本轴（*.encounter.json；<repo> 见 timeline-repository-v1.md）
-Timelines/<repo>/jobs/{territoryId}/{acrId}/    双文件职业轴（*.job.json，通过 encounterId + encounterHash 绑定）+ 可选 scripts/*.cs
-Timelines/_baseline/                            官方仓库，其余子目录为第三方仓库
+Packs/_official/timeline/encounters/{territoryId|category}/   官方副本轴（*.encounter.json；唯一运行时内容根）
+Packs/_official/timeline/jobs/{territoryId|category}/{acrId}/ 职业对策轴（*.job.json，通过 encounterId + encounterHash 绑定）+ scripts/*.cs
+data/packs/_official/timeline/...                             仓库源码布局（运行时 Packs/_official/；旧 Timelines/<repo>/ 已退役）
 ```
 
 1. **宿主与加载方（职业无关）**：`FightScheduleFile.Load`、`EncounterTimelineLoader.Load` 等调用 `TimelineResponseWindows.Bind(schedule, json, origin)`：
@@ -120,9 +174,81 @@ Timelines/_baseline/                            官方仓库，其余子目录�
   - `TimelineScheduleReader` 与 `SetSchedule` 双重校验同刻可选中 `focus` 数量不超过 2。
 - **宿主与 ACR**：`CombatRoutineService` 在帧中换轴后将不可变 `TimelineSchedule` 写入 `CombatTimelineService`，ACR 通过 `AcrTimelineView.Refresh(ICombatTimeline)` 按 `ICombatTimeline.Current` 引用变化惰性重建内部 `CombatTimeline`（或自行包装 `CombatTimeline.FromSchedule(schedule)`），下一帧生效，不重建 rotation。
 
+## 可选预报伴随文件（`<slug>.forecast.json` v1）
+
+与副本轴同目录、同 slug 的可选只读预报注解（`EncounterForecastAnnotation`，`ForecastAnnotation.cs`）；`slug` 为 `.encounter.json` 文件名去掉 `.encounter.json`（无该后缀时取文件名去扩展名）。它只补充预报证据与覆盖声明，不是时间轴候选，不参与 `TimelineScheduleHash`，不改变 `.job.json` 的 `encounterHash`；缺失时按旧轴运行。
+
+### 发现、绑定与隔离
+
+- 运行时 `EncounterForecastLoader.LoadCompanion` 只读同目录 `<slug>.forecast.json`；`BindCandidates` 接受候选路径。多候选 `ContentRevision` 相同则去重，内容不同按歧义整份隔离。内容包索引的 `role=forecast` 候选（`manifestCandidates`）尚未接入运行时（当前无调用方传入，未验证）；宿主不会把 `.forecast.json` 当作时间轴候选。内容包索引（`data/packs/_official/pack.json`）可登记 `role=forecast` 条目（`encounterId` + `encounterHash` 必填），由 `validate --level=all --pack` 校验条目/伴随注解/实际 `TimelineScheduleHash` 三方一致；当前基线无真实 `.forecast.json`（索引 `forecast=0`），仅以合成夹具验证 L1/L2/L3，详见 [content-packs.md](../content-packs.md)。
+- 绑定口径（`EncounterForecastDocument.Bind`）：`dutyKey` 须匹配所选副本键（运行时取 `encounterId`）、`encounterId` 须匹配、`encounterHash` 须等于 `TimelineScheduleHash.Of(schedule)`；`coverage[]`/`windows[]` 的 `phaseId` 必须存在于 `phaseGraph.phases`；`slots` 在解析期校验。
+- `strategyId`（可选、非空字符串）仅在 `AppliesToStrategy(strategyId)` 时生效。当前运行时装载器未传入所选攻略 ID，带 `strategyId` 的注解按不适用处理（非错误、非隔离，`Annotation = null`）；运行时攻略选择接线未验证。L1 校验同样以 `strategyId: null` 绑定，给出 `L1-FORECAST-STRATEGY-MISMATCH` 警告（非 Error）。
+- 解析失败、文件不可读或超过 2 MB、哈希/身份/阶段失配、歧义 → **整份隔离**：`Annotation` 置空并保留来源与 `ForecastIsolationReason`（宿主记 Warning）；v4 轴、脚本与旧调度/现场提示照常加载，不被拒绝。
+- 内容修订 `ForecastContentRevision` 由副本轴哈希与注解内容 SHA-256 稳定混合（无注解时仍由副本轴哈希派生），与帧/代次无关，用于投影缓存键。
+- 只读：注解不声明脚本/命令/热键/设置写入或任何回调；`EncounterForecastView` 的查询与投影**不提交动作、不提交减伤、不修改帧**。时间轴事件的伤害/减伤归属仅投影为只读 `Damage` 窗口（仅 `Knockback` 映射为 `Move`），不产生减伤请求；完整减伤归属未验证。v3 `WithOutlook` 的只读停步预告已由宿主调度（B12/B13；`OutlookCastPreview`/`IOutlookCastPreviewChannel`），独立于本预报注解：不改变预报/`CanHardcastAt` 语义与提交授权，不证明停稳、不建冻结、不授滑步信用；详见 [combat-routine-package-authoring.md](../combat-routine-package-authoring.md) 的 Outlook 条目。
+
+### Schema
+
+顶层对象仅允许：`schemaVersion`（必填，必须为 `1`）、`dutyKey`（必填非空）、`encounterId`（必填非空）、`encounterHash`（必填非空，16 位小写 SHA-256）、`coverage`（必填数组）、`windows`（必填数组）、`strategyId`（可选非空）。未知顶层字段、未知嵌套字段或未知版本直接报错；任何字段类型/范围/重复错误整份拒绝。
+
+```json
+{
+  "schemaVersion": 1,
+  "dutyKey": "m10s",
+  "encounterId": "m10s",
+  "encounterHash": "0123456789abcdef",
+  "coverage": [
+    { "phaseId": "p1", "kind": "move", "slots": ["D4"], "startMs": 0, "endMs": 60000 }
+  ],
+  "windows": [
+    { "id": "cross", "phaseId": "p1", "kind": "move", "slots": ["D4"], "startMs": 16000, "endMs": 21000, "deadlineMs": 19000, "distanceYalms": 8, "continuous": true },
+    { "id": "leave", "phaseId": "p1", "kind": "disengage", "slots": ["D4"], "startMs": 25000, "endMs": 28000, "minRangeYalms": 4, "maxRangeYalms": 8, "targetKey": "boss" },
+    { "id": "stay", "phaseId": "p1", "kind": "station", "slots": ["*"], "startMs": 30000, "endMs": 34000, "anchorKey": "safe" }
+  ]
+}
+```
+
+`startMs` / `endMs` / `deadlineMs` 为相对**所在阶段入口**的毫秒偏移，窗口与覆盖区间均左闭右开。`slots` 为非空字符串数组，元素为 `MT` / `ST` / `H1` / `H2` / `D1`–`D4` 或 `"*"`（全部槽位）。
+
+#### `coverage[]`
+
+声明“该阶段/槽位/时间段的计划需求已有注解”，**不代表几何安全**。允许字段：`id`（白名单接受但未使用）、`phaseId`、`kind`、`slots`、`startMs`、`endMs`；必填 `phaseId` / `kind` / `slots` / `startMs` / `endMs`。`kind` 为 `move` / `disengage` / `station`；`station` 映射 `Station` 分区，其余映射 `Movement` 分区。只有覆盖区间在查询时点已生效（`StartOffsetMs <= 0 < EndOffsetMs`）才使分区 `Known`；证据期限截到投影视界。
+
+#### `windows[]`
+
+公共字段：`id`（阶段内唯一非空）、`phaseId`（须存在）、`kind`（`move` / `disengage` / `station`）、`slots`、`startMs`、`endMs`（`0 ≤ startMs < endMs`）。按 `kind` 附加字段：
+
+| kind | 必填附加字段 | 约束与语义 |
+|---|---|---|
+| `move` | `deadlineMs`（long）、`distanceYalms`（float）、`continuous`（bool） | `startMs ≤ deadlineMs < endMs`；`distanceYalms` 有限且 `≥ 0` |
+| `disengage` | `minRangeYalms`、`maxRangeYalms`（float）、`targetKey`（string） | 两距离有限、`≥ 0` 且 `minRangeYalms ≤ maxRangeYalms`；`targetKey` 非空 |
+| `station` | `anchorKey`（string） | `anchorKey` 非空 |
+
+`targetKey` / `anchorKey` 是不透明映射键，需宿主解析为目标/锚点稳定 ID；当前 `EncounterForecastRuntime.Resolve` 的 `targetKeys` / `anchorKeys` 由调用方提供，但 `CombatRoutineService.ResolveDecisionForecast` 尚未传入（未接线/未验证）→ 解析不到的 `disengage` / `station` 窗口被跳过（不产生正向或否定证据）。
+
+### L1 校验错误（`TimelineL1Validator.ValidateForecastCompanion`）
+
+L1 自动发现同目录 `<slug>.forecast.json` 并按同一 `EncounterForecastDocument` 口径校验；`L1-` 前缀加下列 issue code。缺失伴随文件不产生 finding；不改 `TimelineScheduleHash`，不把注解当候选。
+
+| 阶段 | code | 说明 |
+|---|---|---|
+| 读取 | `L1-FORECAST-READ` | 文件不可读或超过 2 MB |
+| 解析 | `L1-FORECAST-EMPTY`、`L1-FORECAST-JSON`、`L1-FORECAST-SCHEMA`、`L1-FORECAST-UNKNOWN-FIELD`、`L1-FORECAST-UNKNOWN-VERSION`、`L1-FORECAST-RANGE`、`L1-FORECAST-INVALID-SLOT`、`L1-FORECAST-DUPLICATE-ID` | Error；重复 `id` 按 `(phaseId, id)` 判定 |
+| 绑定 | `L1-FORECAST-DUTY-MISMATCH`、`L1-FORECAST-ENCOUNTER-MISMATCH`、`L1-FORECAST-HASH-MISMATCH`、`L1-FORECAST-UNKNOWN-PHASE` | Error |
+| 攻略 | `L1-FORECAST-STRATEGY-MISMATCH` | Warning（不适用，非 Error）；L1 以 `strategyId: null` 绑定 |
+
+### 运行时投影、缓存与唤醒
+
+- `EncounterForecastRuntime`（配 `EncounterForecastSourceCollector` 与 `EncounterForecastProjector`）在 `PublishObservation` 之后由 `CombatRoutineService.IEncounterForecastSource.ResolveDecisionForecast` 以 `CombatTimelineService` 快照（轴/阶段/停手预报/注解/内容修订）按需投影；`PackageRotationProxy` 把结果注入 `DecisionView.Forecast` / `Constraints`。无可投影来源或会话故障时保留未知默认（`IsAvailable=false`）；视图/约束只读，不得跨回调保存。
+- 收集器把 v4 阶段窗口/事件、现场读条、`WorldHints`（含 `MovementPlan` / 停手 / 特殊模式 / 机动提示）、HP 退场边、当前目标不可选中与注解合成输入，并保持停手、目标无敌、行动锁与普通危险分类；`Mechanics` / `SiteBranch` 来源枚举保留但当前采集器未产出（未验证）。投影器按事件键（`dutyKey` / run / 阶段访问代次 / 事件 ID / occurrence / kind / affectedSubject）去重（现场/显式来源优先），窗口上限 64、每组现场分支 8；溢出只截断投影并把受影响分区标 `Truncated`，不截断原护栏输入。
+- 视界：短期几何 6s、计划 60s、移动/驻留默认预算 30s。`ForecastLimits` 常量与 `EncounterForecastView.Query` / `CanHardcastAt` / `IsTargetableAt` 的未知/允许/受限语义见 `ForecastViews`；**未知不得当允许**；命中硬禁止窗口优先返回 `Blocked`（即使覆盖未知）。当前采集器未产出 `Hazard` 覆盖声明（注解只声明 Movement/Station，Targetable 由 `MovementPlan.HorizonMs` 提供），因此 `HazardCoverage` 保守保持 `Unknown` / `Truncated`；`CanHardcastAt` 仅当 Hazard 完整 `Known` 覆盖读条结束且 `≤ 6s` 时才可 `Allowed`（保守实现，未验证边界）。
+- **与当前运动约束的边界（B08）**：`coverage`/`windows`（`move`/`disengage`/`station`）、`MovementPlan` 与 `MovementPlanIntent` 都是未来停步意图/计划需求，不构成当前运动约束，也不授权提交；当前读条/定身预算与实测停稳由 `MotionConstraintBudget`/`WorldHints.MaxStationaryMs`（纯驻留、无滑步信用；旧 `MaxCastTimeMs` 保守）、800ms `MovementStartLatch` 与 `CastSubmissionGate` 另行裁决。滑步信用仅对确认可滑步的动作单独计算（设计/单测 400ms，求解器默认 450ms 窗口），位置锁/引导不享信用；`CanHardcastAt` 只回答预报视界内的可读条性，不等于提交许可。
+- 缓存键为标量 `(ContentRevision, RunGeneration, PhaseVisit, TargetId, PartySlot, ResourceSignature, NextWakeAtMs)`（资源签名为职业 + 当前 MP + 是否有量谱）；无轴、run 变化、时钟回退以及换包/团灭/换轴时清空会话缓存。
+- **31→30s 唤醒**：`Move` / `Disengage` / `Station` 窗口起点超过 `MovementBudgetMs`（30s）时，`NextWakeAtMs` 取 `StartOffsetMs − 30s`；并同时考虑窗口起止、证据到期与短期视界兜底。即使没有新事件，到达 `NextWakeAtMs` 后缓存必然失效并重算（如 31s 处需求在 1s 后唤醒进入 30s 预算）。
+
 ## 校验与注册规则
 
-- 格式、schema 版本、字段越界或未知字段均抛出 `InvalidDataException` / `FormatException`（带 `origin`），不返回部分解析结果；非 `4` 版本直接拒绝。
+- 格式、schema 版本、字段越界或未知字段均抛出 `InvalidDataException` / `FormatException`（带 `origin`），不返回部分解析结果；非 `4` 版本直接拒绝。例外：`schedule.earlyPolicies` 宽松解析，结构错误保留在 `TimelineEarlyPolicyDeclaration.ParseError`，由宿主装载期静态校验逐条停用并报告（不拒绝整轴）。
 - `FightSchedules.LoadDirectory(path)` 按文件名 ordinal 顺序加载 `*.json` 并注册。
 - `FightSchedules.Register` 幂等：同 `id` 且总长、窗口、目标、黑名单、爆发时段完全一致为 no-op，内容不同或与内置预设名（`free`/`none`/`demo`/`immune`/`mix1..mix8`/`death-burst`/`death-song`/`death-empty`）冲突时抛异常。
 - `FightSchedules.Resolve` 优先匹配内置名，再查小写化后的文件注册表；`TryGetFile` 仅查文件注册表。
@@ -131,10 +257,11 @@ Timelines/_baseline/                            官方仓库，其余子目录�
 
 - **离线阶段规格 C# DSL（`compose-encounter --phase-script`）**：`AEAssist4.Timeline.Validator` 支持使用强类型 C# 阶段规格脚本（`*.phases.cs`）替代手写 `*.phases.json`。`PhaseSpecScriptCompiler` 编译并执行实现 `IEncounterPhaseSpecScript` 的脚本，通过 `EncounterPhaseSpecBuilder` 声明阶段与锚点，并借助 `TriggerSpec` 工厂方法（如 `TriggerSpec.Retire`、`TriggerSpec.GuardedRetire`、`TriggerSpec.PacketWithFallback` 等）构建防漏退场组合与带技能回退的封包触发器，由 `compose-encounter` 结合 `analyze-encounter` 分析结果机械合成为 `.encounter.json` 并执行 L1+L2 校验。
 - **可选副本感知脚本边界（`scripts[]`）**：`.encounter.json` 可选携带 `scripts[]` 指向受控 `ITimelineEncounterScript` 脚本（仅编译于 `TimelineScriptKind.Encounter` 模式）。脚本严格职业无关，仅用于声明有限离散变量（`DeclareVariable`）并在 `EncounterSensorHost` 中响应战斗帧更新变量供 `TimelinePhaseTriggerKind.Variable` 求值；不得包含职业技能、命令、设置变更、热键或爆发时段。
-- **级联哈希同步（`sync-encounter`）**：修改 `.encounter.json` 的 `schedule`（含 `phaseGraph`）后，`TimelineScheduleHash.Of(schedule)` 随之改变。通过 `AEAssist4.Timeline.Validator` 的 `sync-encounter` 子命令（`SyncEncounterCommand`）可级联更新引用该 `encounterId` 的 `.job.json` 中的 `encounterHash`，并执行 L1–L3 校验拦截失效的阶段或机制引用。
+- **级联哈希同步（`sync-encounter`）**：修改 `.encounter.json` 的 `schedule` 中参与哈希的字段（如 `phaseGraph`、`events`、`positionalLocks`；`earlyPolicies` 除外）后，`TimelineScheduleHash.Of(schedule)` 随之改变。通过 `AEAssist4.Timeline.Validator` 的 `sync-encounter` 子命令（`SyncEncounterCommand`）可级联更新引用该 `encounterId` 的 `.job.json` 中的 `encounterHash`，并执行 L1–L3 校验拦截失效的阶段或机制引用。
 
 ## 相关测试
 
 - `test/AEAssist4.CombatRoutine.Tests/Contracts/TimelineDocumentValidatorTests.cs` — schema v4 校验、双格式、条件与阶段图解析规则。
+- `test/AEAssist4.CombatRoutine.Tests/Mechanics/EncounterForecastFusionTests.cs` — forecast v1 解析/绑定/隔离、阶段访问与原子观测、多来源融合、容量截断、缓存唤醒与 `DecisionView` 注入。
 - `test/AEAssist4.CombatRoutine.Tests/SimulatedCombatWorldTimelineTests.cs` — 目标生命周期、逐目标可选中、双 `focus` DoT、DoT 黑名单与 `dataId` 绑定。
 - `test/AEAssist4.CombatRoutine.Tests/SimulatedAoeSplashAndLayoutTests.cs` — 站位轨迹 `layout` 与 AoE 命中几何。

@@ -52,9 +52,9 @@ flowchart TB
         R6 -.-> PDB
     end
 
-    subgraph TLFALL["外部 timeline：归主工程，按仓库 + 场景 + acrId 选"]
+    subgraph TLFALL["官方内容包 timeline（只读 Packs/_official）"]
         direction LR
-        T1["{插件配置目录}/Timelines/<br/>仓库目录：_baseline/ 优先，其次 {repoId}/<br/>内含 encounters/{territoryId|分类}/*.encounter.json +<br/>jobs/{territoryId|分类}/{acrId}/*.job.json 与 scripts/*.cs<br/>（缺则回退 default/；兼容旧式扁平布局）"] --> T2["按仓库顺序扫描，按 territoryId、acrId 与<br/>encounterId / encounterHash 匹配候选"] --> T3["多份时用用户的临时选择<br/>否则取排序最前的一份"] --> T4["未找到<br/>该帧不评估 timeline"]
+        T1["Packs/_official/timeline/（仓库源码 data/packs/_official/timeline/）<br/>encounters/{territoryId|分类}/*.encounter.json +<br/>jobs/{territoryId|分类}/{acrId}/*.job.json 与 scripts/*.cs<br/>（pack.json 索引：全部 root=bundle；旧 Timelines/&lt;repo&gt; 已退役）"] --> T2["EncounterTimelineLoader 只从官方包列候选：jobAxis 条目 + 未被职业轴覆盖的 encounterAxis，<br/>按 territoryId、acrId 与 encounterId / encounterHash 匹配"] --> T3["多份时用用户的临时选择<br/>否则取排序最前的一份"] --> T4["未找到<br/>该帧不评估 timeline"]
         TLNOTE["重解析只在 territory / rotation / 用户选择变化时触发，<br/>不在热路径上；ACR 包里没有时间轴数据"]
         T4 -.-> TLNOTE
     end

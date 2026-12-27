@@ -208,15 +208,19 @@ loader SHALL 只接受由 Contracts 拥有、经无参 `Rotation.Create()` deleg
 - **THEN** 全部 fluent 与冻结过的委托根都被清空，它的可回收 ALC 能被回收
 
 ### Requirement: 包声明只校验稳定身份
-包通过程序集级的 `[CombatRoutinePackage]` attribute 声明 package id。宿主 SHALL 校验它与入口 `IRoutinePackage.PackageId` 一致；SHALL NOT 引入 ABI/契约版本号，也 SHALL NOT 据此拒绝加载。契约兼容性由宿主共享的唯一 Contracts 类型身份、共享源码、编译期与表面快照测试保证。
+包通过程序集级 `[CombatRoutinePackage]` 声明 package id。宿主 SHALL 校验其与入口 `IRoutinePackage.PackageId` 一致。版本不参与稳定身份；加载资格独立校验声明的契约版本，协作版宿主支持 1 至 3（含端点）。超范围 SHALL 以 `IncompatibleContractVersion` 拒绝；仅版本为 3 且显式注册能力的包启用对应新回调。
 
 #### Scenario: 声明的 package id 与入口不一致
 - **WHEN** attribute 声明的 package id 与 `IRoutinePackage.PackageId` 不同
 - **THEN** 整个目录候选以 `InvalidDefinition` 拒绝
 
 #### Scenario: 不存在版本协商
-- **WHEN** 任意候选被加载
-- **THEN** 宿主不读取、不比较任何 ABI/契约版本号，也不产生版本诊断
+- **WHEN** 加载声明版本为 1、2、3 或超出范围的候选
+- **THEN** 只按声明与支持区间判定，不把高版本包降成旧版本调用；版本不改变已有身份偏好
+
+#### Scenario: 旧特性未显式指定版本
+- **WHEN** 包声明了稳定身份但未指定契约版本命名参数
+- **THEN** 按版本 1 检查，不因宿主版本提高自动获得新能力
 
 ### Requirement: 重载只由主工程响应用户操作驱动
 作者在 ACR 代码里请求重载的通道 SHALL NOT 存在；重载 SHALL 只能由主工程响应用户操作驱动，即游戏内 ImGui 的「重载全部 ACR」/「重载指定 ACR」按钮。启动时 SHALL NOT 自动加载。
@@ -270,23 +274,23 @@ loader SHALL 只接受由 Contracts 拥有、经无参 `Rotation.Create()` deleg
 - **THEN** 该 timeline 在加载期被拒绝且不发布，rotation 本身照常运行
 
 ### Requirement: 契约演化只做加法
-`AEAssist4.CombatRoutine.Contracts` 由宿主 ALC 按 simple name 共享**唯一类型身份**，因此已编译的 ACR DLL 在运行期绑定到的就是宿主的当前契约；契约没有 ABI 版本号，也没有版本门禁或版本协商。契约 SHALL 因此只允许**加法**演化：新增类型、新增枚举值、新增静态方法与重载、给宿主实现而作者只消费的接口（`ICombatFrame` / `ICombatRoutineHostAbilities` / `ICallbackContext` 等）加成员、给作者只读的形状加具名 `init` 属性，SHALL NOT 要求 ACR 状态类实现新的接口成员。
+`AEAssist4.CombatRoutine.Contracts` 由宿主 ALC 按 simple name 共享唯一类型身份，已编译包绑定宿主当前契约。支持区间内 SHALL 只允许加法演化：新增类型、枚举值、静态方法与重载；给作者只消费的接口提供有兼容默认值的成员；给作者只读的形状添加具名 `init` 属性。版本检查 SHALL NOT 代替二进制兼容。
 
-契约 SHALL NOT：删除或修改任何既有公开成员的签名；改动 delegate 的 `Invoke` 签名；给作者实现的接口（`IRoutinePackage` / `ICombatRoutinePackageHost` / `ICustomUiTab`）增加抽象成员；改动作者会构造的值的**主构造器**；改动既有枚举成员的值。给作者只读的形状补字段 SHALL 用不进主构造器的具名 `init` 属性，使旧的构造函数与生成的 `Deconstruct` 签名保持不变。
+契约 SHALL NOT 删除或修改既有公开成员签名、delegate 的 `Invoke`、既有枚举值、作者会构造的值的主构造器或 `Deconstruct`，也不得给 `IRoutinePackage`、`ICombatRoutinePackageHost`、`ICustomUiTab` 等作者实现的接口增加抽象成员。旧通道仍可读取和发布，未注册新能力不改变旧路径。
 
-仓库 SHALL 用一条可执行的表面快照测试守住这条规则：它反射契约程序集的公开成员（含 record 生成的 `Deconstruct`、`Equals`、`PrintMembers`、相等运算符）并与入库的基线逐行比对。删除、改签名或改动主构造器 SHALL 使该测试失败；纯加法 SHALL 要求显式更新基线，使"扩大了 ABI 面"这件事在 diff 里可见。
+仓库 SHALL 用可执行表面快照测试反射公开成员，包括 record 生成的 `Deconstruct`、`Equals`、`PrintMembers` 和相等运算符，逐行对比基线。删除或改签名使测试失败，增加表面须显式更新基线。另以不重编的旧包验证实际装载和热重载。
 
 #### Scenario: 加法改动后旧包照常加载
-- **WHEN** 宿主把新契约（新增类型、枚举值与作者只读形状上的具名 init 属性）与一份按旧契约编译的 ACR DLL 一起加载
-- **THEN** 旧包照常完成加载与回调派发，其未引用的新成员不产生任何影响
+- **WHEN** 新宿主分别加载未重编的 v1、v2 包以及没有声明候选能力的 v3 包
+- **THEN** 原回调和已有通道可用，切包、卸载、重载后没有旧会话计划或回调泄漏
 
 #### Scenario: 破坏性改动被表面快照阻断
-- **WHEN** 有人删除一个公开成员、改动签名，或把某个作者只读形状的具名 init 属性挪成主构造参数
-- **THEN** 表面快照测试失败并指出具体缺了哪一行（含"主构造器变了所以 `Deconstruct` 跟着变"这种形态），改动必须在同一提交里被显式确认
+- **WHEN** 删除公开成员、改变签名或把具名属性挪为主构造参数
+- **THEN** 快照测试指出包括 `Deconstruct` 在内的变化，不能仅凭提高当前版本放行
 
 #### Scenario: 给作者实现的接口加成员被判定为破坏
-- **WHEN** 有人给 `IRoutinePackage` 这类由 ACR 实现的接口增加抽象成员
-- **THEN** 该改动被视为破坏性演化，必须按 major 升版并在变更说明里登记，因为按旧契约编译的包会在宿主枚举类型时抛 `TypeLoadException` 并导致整目录加载失败
+- **WHEN** 给 `IRoutinePackage` 等由 ACR 实现的接口增加抽象成员
+- **THEN** 判为不允许的破坏性演化，需另行 major 变更并在变更说明登记，不得在本次支持范围内发布
 
 ### Requirement: 快照的每个分区都原子发布
 

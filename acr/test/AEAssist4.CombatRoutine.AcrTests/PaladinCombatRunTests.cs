@@ -603,6 +603,56 @@ public sealed class PaladinCombatRunTests
     }
 
     [Fact]
+    public void CircleOfScornRequiresTargetInsideFiveYalmCircleEvenWhenMeleeIsNativelyReachable()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var circleOfScorn = PaladinActions.CircleOfScorn;
+            var states = BuildActionStates(catalog, entry => entry.CanonicalId == circleOfScorn.CanonicalId
+                ? ((byte)1, (byte)1, 0L, true)
+                : ((byte)1, (byte)1, 30_000L, false));
+
+            // 模拟开启长臂猿：目标距玩家 6.0y（扣 0.5y 碰撞箱后为 5.5y > 5y），原生近战可达但超出厄运流转 5y 范围，不应空放。
+            var outOfCircleEnemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(6f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true
+            };
+            var outOfCircleFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [outOfCircleEnemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                ActionStates = states
+            };
+            var longArmFrame = new ReachabilityFrame(outOfCircleFrame, (action, targetId) =>
+                targetId == Enemy && action.Value == "fast-blade" ? true : null);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(longArmFrame, ogcdKey, 1).Outcome);
+
+            var longArmNoAoeFrame = new ReachabilityFrame(outOfCircleFrame with { AoeDisabled = true }, (action, targetId) =>
+                targetId == Enemy && action.Value == "fast-blade" ? true : null);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(longArmNoAoeFrame, ogcdKey, 2).Outcome);
+
+            // 目标进入 5y 圆形边界（5.5y - 0.5y 碰撞箱 == 5.0y）后正常施放厄运流转。
+            var edgeEnemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(5.5f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true
+            };
+            var edgeFrame = new ReachabilityFrame(
+                BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [edgeEnemy]) with
+                {
+                    CurrentTarget = new(Enemy),
+                    ActionStates = states
+                },
+                (action, targetId) => targetId == Enemy && action.Value == "fast-blade" ? true : null);
+            var edgeResult = rotation.Resolve(edgeFrame, ogcdKey, 3);
+            Assert.Equal(ResolverOutcome.Execute, edgeResult.Outcome);
+            Assert.Equal(circleOfScorn.Key, edgeResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
     public void OutsideMeleeUsesShieldLobAndHoldsIntervene()
     {
         var world = World(distance: 12);
