@@ -27,6 +27,8 @@ internal static class ContentPackSchema
 {
     public const string Name = "aeassist4-content-pack-v1";
     public const int Version = 1;
+    public const string ShardSchemaName = "aeassist4-content-pack-shard-v1";
+    public const int ShardSchemaVersion = 1;
     public const string DutiesRootAlias = "duties";
     public const string TimelineRootAlias = "timeline";
     public const string BundleRootAlias = "bundle";
@@ -79,6 +81,37 @@ internal sealed class ContentPackIndexEntry
     public IReadOnlyList<ContentPackFileRef> Files { get; init; } = [];
 }
 
+/// <summary>根 <c>pack.json</c> 中声明的单个分片路由描述符。</summary>
+internal sealed class ContentPackShardDescriptor
+{
+    public string Id { get; init; } = string.Empty;
+    public string Path { get; init; } = string.Empty;
+    public string Sha256 { get; init; } = string.Empty;
+    public int EntryCount { get; init; }
+    public IReadOnlyList<string> Roles { get; init; } = [];
+    public IReadOnlyList<string> DutyKeys { get; init; } = [];
+    public IReadOnlyList<uint> TerritoryIds { get; init; } = [];
+    public IReadOnlyList<string> EncounterIds { get; init; } = [];
+    public IReadOnlyList<string> AcrIds { get; init; } = [];
+}
+
+/// <summary>分片清单文件内容（写为 <c>shards/.../*.shard.json</c>）。</summary>
+internal sealed class ContentPackShardDocument
+{
+    public string Schema { get; init; } = ContentPackSchema.ShardSchemaName;
+    public int SchemaVersion { get; init; } = ContentPackSchema.ShardSchemaVersion;
+    public string PackId { get; init; } = string.Empty;
+    public string SourceId { get; init; } = string.Empty;
+    public string ShardId { get; init; } = string.Empty;
+    public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
+}
+
+/// <summary>已序列化的分片产物（供自检与原子落盘）。</summary>
+internal sealed record ContentPackShardFile(
+    ContentPackShardDescriptor Descriptor,
+    ContentPackShardDocument Document,
+    string Json);
+
 /// <summary>生成出的完整逻辑索引文档（写为 <c>pack.json</c>）。</summary>
 internal sealed class ContentPackIndexDocument
 {
@@ -89,7 +122,9 @@ internal sealed class ContentPackIndexDocument
     public string SourceId { get; init; } = string.Empty;
     public string Version { get; init; } = "1.0.0";
     public int Priority { get; init; }
+    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; init; } = [];
     public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
+    public IReadOnlyList<ContentPackShardFile> ShardFiles { get; init; } = [];
 }
 
 /// <summary>工具侧校验问题（带条目定位）。</summary>
@@ -101,13 +136,26 @@ internal sealed record ContentPackIssue(
     string? Role = null,
     string? Variant = null,
     string? Path = null,
-    string? PackId = null)
+    string? PackId = null,
+    string? ShardId = null)
 {
     public string Format()
     {
-        var location = EntryIndex is { } index
-            ? $"entries[{index}] (packId={PackId ?? "-"}, dutyKey={DutyKey ?? "-"}, role={Role ?? "-"}, variant={Variant ?? "-"}, path={Path ?? "-"})"
-            : $"pack (packId={PackId ?? "-"})";
+        string location;
+        if (EntryIndex is { } index)
+        {
+            var shardPrefix = string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"shard={ShardId} ";
+            location = $"{shardPrefix}entries[{index}] (packId={PackId ?? "-"}, dutyKey={DutyKey ?? "-"}, role={Role ?? "-"}, variant={Variant ?? "-"}, path={Path ?? "-"})";
+        }
+        else if (!string.IsNullOrWhiteSpace(ShardId))
+        {
+            location = $"shard={ShardId} (packId={PackId ?? "-"}, path={Path ?? "-"})";
+        }
+        else
+        {
+            location = $"pack (packId={PackId ?? "-"})";
+        }
+
         return $"{location}: {Code}: {Message}";
     }
 }
@@ -145,7 +193,8 @@ internal sealed class ContentPackPackValidationResult
         string? version,
         int? priority,
         IReadOnlyList<ContentPackIndexEntry> entries,
-        IReadOnlyList<ContentPackIssue> issues)
+        IReadOnlyList<ContentPackIssue> issues,
+        IReadOnlyList<ContentPackShardDescriptor>? shards = null)
     {
         Schema = schema;
         SchemaVersion = schemaVersion;
@@ -156,6 +205,7 @@ internal sealed class ContentPackPackValidationResult
         Priority = priority;
         Entries = entries;
         Issues = issues;
+        Shards = shards ?? [];
     }
 
     public string? Schema { get; }
@@ -165,6 +215,7 @@ internal sealed class ContentPackPackValidationResult
     public string? SourceId { get; }
     public string? Version { get; }
     public int? Priority { get; }
+    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; }
     public IReadOnlyList<ContentPackIndexEntry> Entries { get; }
     public IReadOnlyList<ContentPackIssue> Issues { get; }
     public bool IsValid => Issues.Count == 0;

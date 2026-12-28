@@ -1,6 +1,8 @@
 # 发布新的 GitHub Release 后，自动向配置的 Discord 中/英文频道推送更新日志。
 #
 # - 触发：release.published 自动触发；也支持 workflow_dispatch 手动补发/预览。
+# - 过滤：仅推送正式版本 Release（tag 匹配 vX.Y.Z 且非 draft、非 prerelease）；
+#   忽略 discord-issue-attachments 等非版本用途的辅助 Release。
 # - Secrets：DISCORD_WEBHOOK_ZH（中文频道）、DISCORD_WEBHOOK_EN（英文频道），均可选；
 #   未配置的频道会自动跳过，支持带 ?thread_id= 的论坛/子区 Webhook URL。
 # - 双语文案：中文优先采用 GitHub Release 正文；英文直接读取本地 generate-release-notes
@@ -45,7 +47,14 @@ jobs:
   notify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name == 'workflow_dispatch' || github.event.release.draft != true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.release.draft != true &&
+        github.event.release.prerelease != true &&
+        startsWith(github.event.release.tag_name, 'v') &&
+        github.event.release.tag_name != 'discord-issue-attachments'
+      )
     steps:
       - name: Checkout
         uses: actions/checkout@v4

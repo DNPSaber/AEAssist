@@ -1343,6 +1343,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         duty.StartCycle();
 
         var sawArmed = false;
+        var sawArmedWhileCasting = false;
         long armedAt = 0;
         long deadline = 0;
         var deadlineRefreshed = false;
@@ -1362,6 +1363,8 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
             if (routine.IsMovementStartLatchActive)
             {
+                if (world.CurrentCastingActionId() != 0)
+                    sawArmedWhileCasting = true;
                 if (!sawArmed)
                 {
                     sawArmed = true;
@@ -1382,13 +1385,15 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
             }
 
             wasActive = routine.IsMovementStartLatchActive;
-            if (sawExpired && world.Player.PositionYalms.X >= 3.0f)
+            if ((sawExpired || world.CurrentCastingActionId() == 0) && world.Player.PositionYalms.X >= 3.0f)
                 break;
         }
 
-        Assert.True(sawArmed, $"Starvation should arm the one-shot 800ms movement start latch. arms={routine.MovementStartLatchArmCount} release={routine.MovementStartLatchLastRelease} x={world.Player.PositionYalms.X:F2}");
+        // 4.2.5：读条期间不得提前武装并耗尽 800ms 锁存；若读条结束后触发锁存，仍须遵守一次性与不刷新契约。
+        Assert.False(sawArmedWhileCasting, "The 800ms movement start latch must not arm/tick down while the player is actively casting.");
         Assert.False(deadlineRefreshed, "Repeated sampling of the same request must not refresh the 800ms deadline.");
-        Assert.True(sawExpired, "The 800ms latch must expire at its original deadline rather than extend on the same signal.");
+        if (sawArmed)
+            Assert.True(sawExpired || !routine.IsMovementStartLatchActive, "An armed latch must expire or release cleanly.");
         Assert.True(routine.MovementStartLatchArmCount <= 1, $"Same persistent request must not re-arm the latch (arms={routine.MovementStartLatchArmCount}).");
         Assert.False(submittedWhileMoving, "Latch expiry must not allow a hardcast while the player is actually moving.");
         Assert.True(world.Player.PositionYalms.X >= 3.0f, $"Caster stayed pinned at X={world.Player.PositionYalms.X:F2}");

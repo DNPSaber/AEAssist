@@ -419,6 +419,41 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
         Assert.True(mechanics.LatestMicroRequest.IsActive);
     }
 
+    [Theory]
+    [InlineData(25.71f, true, false, true)]
+    [InlineData(25.71f, false, false, false)]
+    [InlineData(25.71f, true, true, false)]
+    [InlineData(14f, true, false, false)]
+    public void RangedApproachRecoversSightOnlyForBlockedDungeonTrash(
+        float distance, bool autoApproach, bool boss, bool expectApproach)
+    {
+        var config = new Configuration();
+        config.DutyFlow.Enabled = false;
+        config.Mechanics.Enabled = config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = autoApproach;
+        config.Mechanics.AsyncSolverEnabled = false;
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var mechanics = new MechanicsCoordinator(config, host, new AutoHazardSensor(new EmptyGeometryData()),
+            dispatcher, new MechanicsWorldHintsChannel(), new MechanicsUnplannedHitTracker());
+
+        Assert.False(Approach(10_000, BossId + 1, 10_400));
+        Assert.Equal(expectApproach, Approach(10_020, BossId, 10_420));
+        Assert.False(Approach(10_420, BossId, 10_420));
+
+        bool Approach(long now, ulong blocked, long expires)
+        {
+            var frame = MakeCombatFrame(now, 9962u, JobId.BlackMage, JobRole.MagicDps,
+                new Vector3(0f, 0f, distance), 1.2f, inBossBattle: boss, isBoss: boss) with
+            {
+                BlockedTargets = new[] { new BlockedTarget(blocked, expires) }
+            };
+            mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+            return mechanics.LatestMicroRequest.IsActive;
+        }
+    }
+
     [Fact]
     public void BuildResultFromPlan_CastingSamuraiIaijutsuInsideImminentHazard_TriggersEmergencyCastCancel()
     {

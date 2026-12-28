@@ -222,9 +222,6 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     TargetPartyMask = PartyBitMask.All8
                 });
 
-                if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _popEndSec - world.NowSec)))
-                    return;
-
                 var aim = SafeAim(_popOrigin);
                 var stand = _popOrigin + aim * StandOffset;
                 sink.SubmitGoal(new GoalHintSpec
@@ -237,7 +234,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     StartSec = world.NowSec,
                     EndSec = _popEndSec,
                     DeadbandYalms = 0.5f,
-                    IsMandatory = true
+                    IsMandatory = true,
+                    KnockbackDependent = true
                 });
             }
 
@@ -1828,8 +1826,6 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
 
                 var origin = _landings[_numCasts];
                 var nextAct = _firstActivationSec + 2.1f * _numCasts;
-                if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, nextAct - world.NowSec)))
-                    return;
 
                 Vector2 dir;
                 if (_numCasts + 1 < _landingCount)
@@ -1847,7 +1843,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                         Weight = 6f,
                         StartSec = world.NowSec,
                         EndSec = nextAct,
-                        IsMandatory = true
+                        IsMandatory = true,
+                        KnockbackDependent = true
                     });
                     return;
                 }
@@ -1866,7 +1863,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     StartSec = world.NowSec,
                     EndSec = nextAct,
                     DeadbandYalms = 0.4f,
-                    IsMandatory = true
+                    IsMandatory = true,
+                    KnockbackDependent = true
                 });
             }
         }
@@ -4412,9 +4410,6 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     TargetPartyMask = PartyBitMask.All8
                 });
 
-                if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _nextSec - world.NowSec)))
-                    return;
-
                 var aim = SafeAim();
                 var stand = ArenaCenterXZ + aim * StandOffset;
                 sink.SubmitGoal(new GoalHintSpec
@@ -4427,7 +4422,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     StartSec = world.NowSec,
                     EndSec = _nextSec,
                     DeadbandYalms = 0.5f,
-                    IsMandatory = true
+                    IsMandatory = true,
+                    KnockbackDependent = true
                 });
             }
 

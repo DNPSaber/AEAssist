@@ -118,6 +118,9 @@ public sealed class EncounterTimelineLoader
     private readonly IDalamudPluginInterface? _pluginInterface;
     private readonly RuntimePathLayout? _pathLayout;
 
+    /// <summary>最近一次候选发现或加载时官方内容包的校验失败摘要（无问题为 null），供 UI 状态呈现。</summary>
+    public string? LastPackLoadDiagnostic { get; private set; }
+
     /// <summary>无参构造（供离线校验器与单元测试直接使用）。</summary>
     public EncounterTimelineLoader()
         : this(null, null)
@@ -168,15 +171,23 @@ public sealed class EncounterTimelineLoader
                 && (resolvedPack = _pathLayout.OfficialPackDirectory) is not null))
             packDirectory = resolvedPack;
         if (packDirectory is null)
+        {
+            LastPackLoadDiagnostic = null;
             return candidates;
+        }
 
-        var resolver = ContentPackResolver.Load([new ContentPackSource(packDirectory)]);
+        if (!ContentPackLocator.TryCreate(packDirectory, out var resolver))
+        {
+            LastPackLoadDiagnostic = null;
+            return candidates;
+        }
+
+        LastPackLoadDiagnostic = resolver.LoadIssues.Count > 0
+            ? resolver.FormatLoadIssuesSummary()
+            : null;
         var jobCandidates = new List<TimelineCandidate>();
         var coveredEncounters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in resolver.Entries
-                     .Where(e => e.Role == ContentPackRoles.JobAxis
-                         && string.Equals(e.AcrId, rotationId, StringComparison.OrdinalIgnoreCase)
-                         && (territoryId == 0u || e.TerritoryId is null or 0u || e.TerritoryId == territoryId)))
+        foreach (var entry in resolver.GetJobAxes(rotationId, territoryId))
         {
             if (string.IsNullOrWhiteSpace(entry.EncounterId)
                 || !resolver.TryResolveJobAxis(entry.EncounterId, entry.AcrId!, out var resolution)
@@ -209,9 +220,7 @@ public sealed class EncounterTimelineLoader
 
         // 独立副本轴（无对应职业轴）：按 territory 匹配 encounterAxis 条目；已被职业轴覆盖的 encounterId 不重复列出。
         var encounterCandidates = new List<TimelineCandidate>();
-        foreach (var entry in resolver.Entries
-                     .Where(e => e.Role == ContentPackRoles.EncounterAxis
-                         && (territoryId == 0u || e.TerritoryId is null or 0u || e.TerritoryId == territoryId)))
+        foreach (var entry in resolver.GetEncounterAxes(territoryId))
         {
             var encounterId = entry.EncounterId ?? entry.Variant;
             if (string.IsNullOrWhiteSpace(encounterId) || coveredEncounters.Contains(encounterId))
@@ -351,6 +360,8 @@ public sealed class EncounterTimelineLoader
         string[]? encounterScriptPaths = null;
         string? encounterFilePath = null;
         string? encounterId = null;
+        string? resolvedEncounterDutyKey = null;
+        ContentPackResolver? packResolver = null;
         bool isEncounterOnly;
 
         using (document)
@@ -411,6 +422,8 @@ public sealed class EncounterTimelineLoader
                         out schedule,
                         out encounterFilePath,
                         out encounterScriptPaths,
+                        out packResolver,
+                        out resolvedEncounterDutyKey,
                         out var encOutcome,
                         out var encDiagnostic))
                 {
@@ -470,11 +483,22 @@ public sealed class EncounterTimelineLoader
             forecastContentRevision = MixForecastRevision(schedule, annotation: null);
             if (encounterFilePath is not null && !string.IsNullOrEmpty(encounterId))
             {
+                if (packResolver is null
+                    && Path.GetDirectoryName(encounterFilePath) is { Length: > 0 } encounterDir
+                    && ContentPackLocator.TryCreate(encounterDir, out var encounterPackResolver))
+                {
+                    packResolver = encounterPackResolver;
+                    LastPackLoadDiagnostic = encounterPackResolver.LoadIssues.Count > 0
+                        ? encounterPackResolver.FormatLoadIssuesSummary()
+                        : null;
+                }
+
+                var canonicalDutyKey = ResolveCanonicalDutyKey(packResolver, encounterId, resolvedEncounterDutyKey);
                 var forecastResult = new EncounterForecastLoader().LoadCompanion(
                     encounterFilePath,
                     schedule,
                     encounterId,
-                    expectedDutyKey: encounterId);
+                    expectedDutyKey: canonicalDutyKey);
                 forecastAnnotation = forecastResult.Annotation;
                 forecastSourcePath = forecastResult.SourcePath;
                 forecastIsolationReason = forecastResult.IsolationReason;
@@ -514,6 +538,7 @@ public sealed class EncounterTimelineLoader
                     encounterFilePath!,
                     encounterScriptPaths!,
                     TimelineScriptKind.Encounter,
+                    packResolver,
                     out encounterCompileRequest,
                     out var encScriptOutcome,
                     out var encScriptDiagnostic))
@@ -529,6 +554,7 @@ public sealed class EncounterTimelineLoader
                     filePath,
                     scriptPaths!,
                     TimelineScriptKind.Job,
+                    packResolver,
                     out jobCompileRequest,
                     out var scriptOutcome,
                     out var scriptDiagnostic))
@@ -703,6 +729,7 @@ public sealed class EncounterTimelineLoader
         string timelineFilePath,
         string[] scriptPaths,
         TimelineScriptKind kind,
+        ContentPackResolver? packResolver,
         out TimelineScriptCompileRequest? compileRequest,
         out EncounterTimelineLoadOutcome failureOutcome,
         out string failureDiagnostic)
@@ -723,6 +750,9 @@ public sealed class EncounterTimelineLoader
         var timelineDirWithSep = timelineDir.EndsWith(Path.DirectorySeparatorChar)
             ? timelineDir
             : timelineDir + Path.DirectorySeparatorChar;
+
+        if (kind == TimelineScriptKind.Job && packResolver is null)
+            ContentPackLocator.TryCreate(timelineDir, out packResolver);
 
         var sources = new List<TimelineScriptSource>(scriptPaths.Length);
         for (var i = 0; i < scriptPaths.Length; i++)
@@ -747,7 +777,8 @@ public sealed class EncounterTimelineLoader
             var effectivePath = candidatePath;
             string? packScriptPath = null;
             var packResolved = kind == TimelineScriptKind.Job
-                && TryResolvePackJobScriptPath(timelineFilePath, normalizedRel, out packScriptPath)
+                && packResolver is not null
+                && TryResolvePackJobScriptPath(packResolver, timelineFilePath, normalizedRel, out packScriptPath)
                 && !string.IsNullOrWhiteSpace(packScriptPath);
             if (packResolved)
                 effectivePath = packScriptPath!;
@@ -799,14 +830,16 @@ public sealed class EncounterTimelineLoader
         return true;
     }
 
-    /// <summary>按 job JSON 内相对路径（scripts/...）在官方内容包中定位 jobScript 条目并返回复核后的绝对路径。</summary>
-    private static bool TryResolvePackJobScriptPath(string timelineFilePath, string normalizedRel, out string? resolvedPath)
+    /// <summary>按 job JSON 内相对路径（scripts/...）在已解析的官方内容包中定位 jobScript 条目并返回复核后的绝对路径。</summary>
+    private static bool TryResolvePackJobScriptPath(
+        ContentPackResolver resolver,
+        string timelineFilePath,
+        string normalizedRel,
+        out string? resolvedPath)
     {
         resolvedPath = null;
         var timelineDir = Path.GetDirectoryName(Path.GetFullPath(timelineFilePath));
         if (string.IsNullOrEmpty(timelineDir))
-            return false;
-        if (!ContentPackLocator.TryCreate(timelineDir, out var resolver))
             return false;
         var combined = Path.GetFullPath(Path.Combine(timelineDir, normalizedRel)).Replace('\\', '/');
         const string marker = "/jobs/";
@@ -814,17 +847,7 @@ public sealed class EncounterTimelineLoader
         if (index < 0)
             return false;
         var rootRelative = combined[(index + 1)..];
-        var matches = resolver.Entries
-            .Where(e => e.Role == ContentPackRoles.JobScript
-                && (string.Equals(e.Path, rootRelative, StringComparison.OrdinalIgnoreCase)
-                    || e.Path.EndsWith("/" + rootRelative, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(e => e.SourceId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(e => e.PackId, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (matches.Count != 1)
-            return false;
-        var entry = matches[0];
-        if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.JobScript, entry.Variant, sourceId: entry.SourceId, out var resolution)
+        if (!resolver.TryResolveJobScriptByRelativePath(rootRelative, out var resolution)
             || resolution.Kind != ContentPackResolutionKind.Pack
             || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
             return false;
@@ -1243,18 +1266,36 @@ public sealed class EncounterTimelineLoader
             : "Timeline script compilation failed.";
     }
 
+    private static string ResolveCanonicalDutyKey(
+        ContentPackResolver? packResolver,
+        string encounterId,
+        string? resolvedDutyKey)
+    {
+        if (!string.IsNullOrWhiteSpace(resolvedDutyKey))
+            return resolvedDutyKey;
+        if (packResolver is not null
+            && packResolver.TryResolveEncounterAxis(encounterId, out var resolution)
+            && !string.IsNullOrWhiteSpace(resolution.DutyKey))
+            return resolution.DutyKey;
+        return encounterId;
+    }
+
     private bool TryResolveEncounterSchedule(
         string jobFilePath,
         string encounterId,
         out TimelineSchedule? schedule,
         out string? encounterFilePath,
         out string[]? encounterScriptPaths,
+        out ContentPackResolver? packResolver,
+        out string? encounterDutyKey,
         out EncounterTimelineLoadOutcome outcome,
         out string diagnostic)
     {
         schedule = null;
         encounterFilePath = null;
         encounterScriptPaths = null;
+        packResolver = null;
+        encounterDutyKey = null;
         outcome = EncounterTimelineLoadOutcome.None;
         diagnostic = string.Empty;
 
@@ -1267,16 +1308,34 @@ public sealed class EncounterTimelineLoader
 
         // encounterAxis 只从同一官方内容包解析（bundle-only，无旧根回退）。
         string? encounterPath = null;
-        if (ContentPackLocator.TryCreate(timelinesRoot, out var contentPackResolver)
-            && contentPackResolver.TryResolveEncounterAxis(encounterId, out var packEncounterResolution)
-            && packEncounterResolution.Kind == ContentPackResolutionKind.Pack
-            && !string.IsNullOrWhiteSpace(packEncounterResolution.AbsolutePath))
+        if (ContentPackLocator.TryCreate(timelinesRoot, out var contentPackResolver))
         {
-            encounterPath = packEncounterResolution.AbsolutePath;
+            packResolver = contentPackResolver;
+            LastPackLoadDiagnostic = contentPackResolver.LoadIssues.Count > 0
+                ? contentPackResolver.FormatLoadIssuesSummary()
+                : null;
+            if (contentPackResolver.TryResolveEncounterAxis(encounterId, out var packEncounterResolution)
+                && packEncounterResolution.Kind == ContentPackResolutionKind.Pack
+                && !string.IsNullOrWhiteSpace(packEncounterResolution.AbsolutePath))
+            {
+                encounterPath = packEncounterResolution.AbsolutePath;
+                encounterDutyKey = packEncounterResolution.DutyKey;
+            }
+        }
+        else
+        {
+            LastPackLoadDiagnostic = null;
         }
 
         if (encounterPath is null)
         {
+            if (packResolver is { LoadIssues.Count: > 0 })
+            {
+                outcome = EncounterTimelineLoadOutcome.InvalidJson;
+                diagnostic = $"Official content pack failed validation for encounter '{encounterId}': {packResolver.FormatLoadIssuesSummary()}";
+                return false;
+            }
+
             outcome = EncounterTimelineLoadOutcome.InvalidReference;
             diagnostic = $"Referenced encounter '{encounterId}' is not present in the official content pack.";
             return false;

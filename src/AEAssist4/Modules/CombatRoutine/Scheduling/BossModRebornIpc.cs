@@ -106,6 +106,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     private readonly IDalamudPluginInterface _plugins;
     private readonly BossModRebornReflectionFallback _reflectionFallback;
+    private readonly ulong[] _bmrPartySlotIds = new ulong[16];
     private int _bmrLoadedState;
     private int _ipcPrefixState;
     private long _nextLoadedRecheckAtMs = long.MinValue;
@@ -323,7 +324,17 @@ internal sealed class BossModRebornIpc : IDisposable
         var nextDowntimeEndInMs = NormalizeSecondsToMs(rawDowntimeEndIn);
         var nextVulnerableInMs = NormalizeSecondsToMs(rawVulnerableIn);
         var nextVulnerableEndInMs = NormalizeSecondsToMs(rawVulnerableEndIn);
-        var shouldCleanseMask = Read(ref _shouldCleansePlayers, "Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) ?? 0UL;
+        var rawShouldCleanseMask = Read(ref _shouldCleansePlayers, "Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) ?? 0UL;
+        var bmrSlotCount = -1;
+        var shouldCleanseMask = 0UL;
+        if (rawShouldCleanseMask != 0UL)
+        {
+            bmrSlotCount = frame.Party.IsEmpty ? 0 : _reflectionFallback.TryReadPartySlotEntityIds(_bmrPartySlotIds, now);
+            shouldCleanseMask = RemapPartyMaskToFrame(
+                rawShouldCleanseMask,
+                in frame,
+                bmrSlotCount > 0 ? _bmrPartySlotIds.AsSpan(0, bmrSlotCount) : default);
+        }
         var shouldCleansePlayers = shouldCleanseMask != 0UL;
         var forbiddenDirectionsActive = Read(ref _forbiddenDirectionsCount, "Hints.ForbiddenDirectionsCount", ChannelForbiddenDirectionsCount) > 0;
         var isPositionSafe = frame.Player.PositionYalms is { } playerPos
@@ -483,11 +494,20 @@ internal sealed class BossModRebornIpc : IDisposable
         {
             var rawTbMask = Read(ref _nextTankbusterDamagePlayers, "Hints.NextTankbusterDamagePlayers", ChannelNextTankbusterDamagePlayers)
                 ?? _reflectionFallback.TryReadNextTankbusterDamagePlayers(now);
-            tankBusterPlayersMask = rawTbMask ?? 0UL;
-            if (tankBusterPlayersMask == 0UL && nextDamageType == DamageTypeTankbuster
+            var unresolvedTbMask = rawTbMask ?? 0UL;
+            if (unresolvedTbMask == 0UL && nextDamageType == DamageTypeTankbuster
                 && nextDamageIn is > 0f && nextDamageIn <= tankBusterLeadMs / 1000f)
             {
-                tankBusterPlayersMask = Read(ref _predictedDamagePlayers, "Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
+                unresolvedTbMask = Read(ref _predictedDamagePlayers, "Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
+            }
+            if (unresolvedTbMask != 0UL)
+            {
+                if (bmrSlotCount < 0)
+                    bmrSlotCount = frame.Party.IsEmpty ? 0 : _reflectionFallback.TryReadPartySlotEntityIds(_bmrPartySlotIds, now);
+                tankBusterPlayersMask = RemapPartyMaskToFrame(
+                    unresolvedTbMask,
+                    in frame,
+                    bmrSlotCount > 0 ? _bmrPartySlotIds.AsSpan(0, bmrSlotCount) : default);
             }
         }
         var nextRaidwideInMs = RemainingFromImpact(raidwide, now);
@@ -1824,6 +1844,95 @@ internal sealed class BossModRebornIpc : IDisposable
             return null;
         var ms = Math.Round(value * 1000d);
         return ms >= long.MaxValue ? null : (long)ms;
+    }
+
+    /// <summary>
+    /// 将 BossModReborn (<c>PartyState</c>) 槽位掩码重映射到 <c>frame.Party</c> 坐标系（bit = <c>member.Slot - 1</c>）。
+    /// 优先使用反射读取的 BMR <c>WorldState.Party</c> 实体 ID 表精确对齐；无反射表时按 BMR 固定本地玩家在 bit 0、
+    /// 其余队友按入队顺序排在 bit 1..N 的确定性规则重映射。
+    /// </summary>
+    internal static ulong RemapPartyMaskToFrame(
+        ulong bmrMask,
+        in CombatFrame frame,
+        ReadOnlySpan<ulong> bmrSlotEntityIds = default)
+    {
+        if (bmrMask == 0UL || frame.Party.IsEmpty)
+            return bmrMask;
+
+        var party = frame.Party.Span;
+        var hasNonZeroReflectionSlot = false;
+        for (var i = 0; i < bmrSlotEntityIds.Length; i++)
+        {
+            if (bmrSlotEntityIds[i] != 0UL)
+            {
+                hasNonZeroReflectionSlot = true;
+                break;
+            }
+        }
+
+        if (hasNonZeroReflectionSlot)
+        {
+            var remapped = 0UL;
+            var limit = Math.Min(64, bmrSlotEntityIds.Length);
+            for (var bit = 0; bit < limit; bit++)
+            {
+                if (((bmrMask >> bit) & 1UL) == 0UL)
+                    continue;
+                var entityId = bmrSlotEntityIds[bit];
+                if (entityId == 0UL)
+                    continue;
+
+                var found = false;
+                for (var i = 0; i < party.Length; i++)
+                {
+                    ref readonly var member = ref party[i];
+                    if (member.ObjectId != entityId)
+                        continue;
+                    found = true;
+                    if (member.Slot is >= 1 and <= 64)
+                        remapped |= 1UL << (member.Slot - 1);
+                    break;
+                }
+
+                if (!found && entityId == frame.Player.ObjectId)
+                    remapped |= 1UL;
+            }
+            return remapped;
+        }
+
+        var selfId = frame.Player.ObjectId;
+        if (selfId == 0UL)
+            return bmrMask;
+
+        byte selfSlot = 0;
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == selfId)
+            {
+                selfSlot = party[i].Slot;
+                break;
+            }
+        }
+
+        if (selfSlot == 0 || selfSlot == 1)
+            return bmrMask;
+
+        var mapped = 0UL;
+        if (selfSlot <= 64 && (bmrMask & 1UL) != 0UL)
+            mapped |= 1UL << (selfSlot - 1);
+
+        var bmrSlot = 1;
+        for (var i = 0; i < party.Length && bmrSlot < 64; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (member.ObjectId == 0UL || member.ObjectId == selfId)
+                continue;
+            if (((bmrMask >> bmrSlot) & 1UL) != 0UL && member.Slot is >= 1 and <= 64)
+                mapped |= 1UL << (member.Slot - 1);
+            bmrSlot++;
+        }
+
+        return mapped;
     }
 
     private static long Normalize(float? seconds, long leadMs) =>

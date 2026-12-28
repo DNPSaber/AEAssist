@@ -1408,9 +1408,20 @@ public sealed class BossModRebornIpcTests
         public readonly FakePredictedDamageType Type = type;
     }
 
+    private sealed class FakeActor(ulong instanceId)
+    {
+        public readonly ulong InstanceID = instanceId;
+    }
+
+    private sealed class FakePartyState
+    {
+        public FakeActor?[] _actors = new FakeActor?[8];
+    }
+
     private sealed class FakeWorldState
     {
         public DateTime CurrentTime { get; set; }
+        public FakePartyState Party { get; } = new();
     }
 
     private sealed class FakeAIHints
@@ -1726,6 +1737,114 @@ public sealed class BossModRebornIpcTests
         Assert.Null(status.ActivePresetName);
         Assert.Equal("M8S", status.ActiveModuleName);
         Assert.Equal("BossMod.Dawntrail.Savage.M08S", status.ActiveModuleType);
+    }
+
+    [Fact]
+    public void RemapPartyMaskAlignsBmrPlayerSlotZeroWhenLocalPlayerIsNotSlotOne()
+    {
+        var party = new PartyMemberSnapshot[]
+        {
+            new(1, 101UL, JobId.Pictomancer, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.MagicDps, IsTargetable = true },
+            new(2, 202UL, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true },
+            new(3, 303UL, JobId.Monk, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.MeleeDps, IsTargetable = true },
+            new(4, 404UL, JobId.Scholar, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Healer, IsTargetable = true }
+        };
+        var frame = DutyFrame() with
+        {
+            Header = new(2_000, 1, 1),
+            Player = default(PlayerSnapshot) with { ObjectId = 202UL, JobId = JobId.Warrior, Role = JobRole.Tank, IsDead = false },
+            Party = party
+        };
+
+        var tbMask = 0b0001UL;
+        var cleanseMask = 0b0001UL;
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        using var harness = CreateIpc(
+            plugin,
+            Gate(() => false),
+            Gate(() => float.MaxValue),
+            Gate(() => float.MaxValue),
+            shouldCleansePlayers: Gate(() => cleanseMask),
+            tankPrediction: Gate(() => 2.0f),
+            nextTankbusterDamagePlayers: Gate(() => tbMask));
+
+        // BMR bit 0 代表本地玩家（frame.Party 中 Slot 2 -> bit 1）。
+        var selfHints = harness.Ipc.Read(in frame);
+        Assert.Equal(1UL << 1, selfHints.TankBusterPlayersMask);
+        Assert.Equal(1UL << 1, selfHints.ShouldCleanseMask);
+
+        // BMR bit 1 代表首个非本地队友（frame.Party 中 Slot 1 DPS 101 -> bit 0）。
+        tbMask = 0b0010UL;
+        var allyHints = harness.Ipc.Read(frame with { Header = new(2_100, 1, 1) });
+        Assert.Equal(1UL << 0, allyHints.TankBusterPlayersMask);
+    }
+
+    [Fact]
+    public void ReflectionFallbackRemapsPartyMaskByWorldStatePartyEntityIds()
+    {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+        var fakeWs = new FakeWorldState { CurrentTime = now };
+        // BMR PartyState 含空槽且与 frame.Party 顺序不同：slot 0 = 202(WAR)，slot 1 = null，slot 2 = 404(SCH)，slot 3 = 101(PCT)。
+        fakeWs.Party._actors[0] = new FakeActor(202UL);
+        fakeWs.Party._actors[2] = new FakeActor(404UL);
+        fakeWs.Party._actors[3] = new FakeActor(101UL);
+
+        var fakeHints = new FakeAIHints();
+        fakeHints.PredictedDamage.Add(new FakeDamagePrediction(new FakeBitMask((1UL << 0) | (1UL << 2)), now.AddSeconds(2.0), FakePredictedDamageType.Tankbuster));
+        FakeActionManagerEx.Instance = new FakeActionManagerEx(fakeHints, fakeWs);
+        try
+        {
+            var fallback = new BossModRebornReflectionFallback(
+                assemblyProvider: static () => [typeof(BossModRebornIpcTests).Assembly],
+                actionManagerExTypeName: typeof(FakeActionManagerEx).FullName!,
+                filterByBossModAssemblyName: false);
+
+            var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+            {
+                "get_InternalName" => "BossMod",
+                "get_IsLoaded" => true,
+                _ => DispatchProxyStub.Default(method.ReturnType)
+            });
+            var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
+            {
+                "get_InstalledPlugins" => new[] { plugin },
+                "GetIpcSubscriber" => (string)args![0]! switch
+                {
+                    "BossMod.Timeline.NextTankbusterIn" => Gate(() => 2.0f),
+                    "BossMod.Hints.ShouldCleansePlayers" => Gate(() => 1UL << 3),
+                    _ => CreateMissingSubscriberStub(method.GetGenericArguments())
+                },
+                _ => DispatchProxyStub.Default(method.ReturnType)
+            });
+
+            var party = new PartyMemberSnapshot[]
+            {
+                new(1, 101UL, JobId.Pictomancer, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.MagicDps, IsTargetable = true },
+                new(2, 202UL, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true },
+                new(4, 404UL, JobId.Scholar, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Healer, IsTargetable = true }
+            };
+            var frame = DutyFrame() with
+            {
+                Header = new(2_000, 1, 1),
+                Player = default(PlayerSnapshot) with { ObjectId = 202UL, JobId = JobId.Warrior, Role = JobRole.Tank, IsDead = false },
+                Party = party
+            };
+
+            using var ipc = new BossModRebornIpc(plugins, fallback);
+            var hints = ipc.Read(in frame);
+            // BMR bit 0 (202) -> Slot 2 (bit 1)；BMR bit 2 (404) -> Slot 4 (bit 3)；BMR bit 3 (101) -> Slot 1 (bit 0)。
+            Assert.Equal((1UL << 1) | (1UL << 3), hints.TankBusterPlayersMask);
+            Assert.Equal(1UL << 0, hints.ShouldCleanseMask);
+        }
+        finally
+        {
+            FakeActionManagerEx.Instance = null;
+        }
     }
 
     [Fact]

@@ -15,16 +15,23 @@ internal static class ContentPackPackValidator
     /// <summary>本实现支持的清单 schema 版本。</summary>
     public const int ExpectedSchemaVersion = 1;
 
-    /// <summary>校验包目录下的 <c>pack.json</c>。</summary>
+    /// <summary>本实现支持的分片清单 schema 字符串。</summary>
+    public const string ExpectedShardSchema = "aeassist4-content-pack-shard-v1";
+
+    /// <summary>本实现支持的分片清单 schema 版本。</summary>
+    public const int ExpectedShardSchemaVersion = 1;
+
+    /// <summary>校验包目录下的 <c>pack.json</c> 及全部声明分片。</summary>
     public static ContentPackPackValidationResult Validate(string packDirectory, ContentPackRootMap roots, string? expectedSourceId = null)
     {
         var issues = new List<ContentPackIssue>();
         var entries = new List<ContentPackIndexEntry>();
+        var shards = new List<ContentPackShardDescriptor>();
         var packPath = Path.Combine(packDirectory, "pack.json");
         if (!File.Exists(packPath))
         {
             issues.Add(new ContentPackIssue("PACK_NOT_FOUND", $"pack.json not found under '{packDirectory}'."));
-            return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues);
+            return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
         }
 
         JsonDocument document;
@@ -35,7 +42,7 @@ internal static class ContentPackPackValidator
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             issues.Add(new ContentPackIssue("PACK_INVALID_JSON", $"pack.json cannot be parsed: {ex.Message}"));
-            return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues);
+            return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
         }
 
         using (document)
@@ -44,7 +51,7 @@ internal static class ContentPackPackValidator
             if (rootElement.ValueKind != JsonValueKind.Object)
             {
                 issues.Add(new ContentPackIssue("PACK_INVALID_JSON", "pack.json root must be a JSON object."));
-                return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues);
+                return new ContentPackPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
             }
 
             var schema = GetString(rootElement, "schema");
@@ -84,25 +91,262 @@ internal static class ContentPackPackValidator
             if (!rootElement.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
             {
                 PackIssue("PACK_FIELD_INVALID", "entries must be an array.");
-                return new ContentPackPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues);
+                return new ContentPackPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, shards);
             }
 
             // bundle 物理根即该包目录（未显式传入 BundleRoot 时）。
             var effectiveRoots = string.IsNullOrWhiteSpace(roots.BundleRoot)
                 ? new ContentPackRootMap(Path.GetFullPath(packDirectory))
                 : roots;
-            var overworldKeys = LoadOverworldKeys(roots.DutiesRoot);
+            var overworldKeys = LoadOverworldKeys(effectiveRoots.DutiesRoot);
             var index = 0;
             foreach (var element in entriesElement.EnumerateArray())
             {
-                var parsed = ParseEntry(element, index, packId ?? string.Empty, sourceId ?? string.Empty, effectiveRoots, overworldKeys, issues);
+                var parsed = ParseEntry(element, index, packId ?? string.Empty, sourceId ?? string.Empty, effectiveRoots, overworldKeys, issues, shardId: null);
                 if (parsed is not null)
                     entries.Add(parsed);
                 index++;
             }
 
+            if (rootElement.TryGetProperty("shards", out var shardsElement))
+            {
+                ParseAndValidateShards(
+                    shardsElement,
+                    packDirectory,
+                    packId ?? string.Empty,
+                    sourceId ?? string.Empty,
+                    effectiveRoots,
+                    overworldKeys,
+                    shards,
+                    entries,
+                    issues);
+            }
+
             ValidateCrossEntryRules(entries, issues, packId);
-            return new ContentPackPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues);
+            return new ContentPackPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, shards);
+        }
+    }
+
+    private static void ParseAndValidateShards(
+        JsonElement shardsElement,
+        string packDirectory,
+        string packId,
+        string sourceId,
+        ContentPackRootMap effectiveRoots,
+        HashSet<string> overworldKeys,
+        List<ContentPackShardDescriptor> shards,
+        List<ContentPackIndexEntry> entries,
+        List<ContentPackIssue> issues)
+    {
+        if (shardsElement.ValueKind != JsonValueKind.Array)
+        {
+            issues.Add(new ContentPackIssue("PACK_FIELD_INVALID", "shards must be an array when present.", PackId: packId));
+            return;
+        }
+
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var shardIndex = 0;
+        foreach (var element in shardsElement.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                issues.Add(new ContentPackIssue("SHARD_INVALID", $"shards[{shardIndex}] must be a JSON object.", PackId: packId));
+                shardIndex++;
+                continue;
+            }
+
+            var id = GetString(element, "id") ?? string.Empty;
+            var path = GetString(element, "path") ?? string.Empty;
+            var sha256 = GetString(element, "sha256") ?? string.Empty;
+            var entryCount = GetInt(element, "entryCount");
+            void ShardIssue(string code, string message) =>
+                issues.Add(new ContentPackIssue(code, message, Path: path, PackId: packId, ShardId: string.IsNullOrWhiteSpace(id) ? $"shards[{shardIndex}]" : id));
+
+            var descriptorValid = true;
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                ShardIssue("SHARD_INVALID", "shard id is required.");
+                descriptorValid = false;
+            }
+            else if (!seenIds.Add(id))
+            {
+                ShardIssue("SHARD_DUPLICATE", $"duplicate shard id '{id}'.");
+                descriptorValid = false;
+            }
+
+            if (!ContentPackPathPolicy.TryValidateRelativePath(path, out var pathCode, out var pathMessage))
+            {
+                ShardIssue(pathCode, pathMessage);
+                descriptorValid = false;
+            }
+            else if (!path.StartsWith("shards/", StringComparison.Ordinal))
+            {
+                ShardIssue("SHARD_INVALID", $"shard path '{path}' must start with 'shards/'.");
+                descriptorValid = false;
+            }
+            else if (!seenPaths.Add(path))
+            {
+                ShardIssue("SHARD_DUPLICATE", $"duplicate shard path '{path}'.");
+                descriptorValid = false;
+            }
+
+            if (!ContentPackPathPolicy.IsSha256Hex(sha256))
+            {
+                ShardIssue("HASH_INVALID", "shard sha256 must be 64 lowercase hexadecimal characters.");
+                descriptorValid = false;
+            }
+
+            if (entryCount is null or < 0)
+            {
+                ShardIssue("SHARD_INVALID", "shard entryCount must be a non-negative integer.");
+                descriptorValid = false;
+            }
+
+            var roles = ReadStringArray(element, "roles", ShardIssue);
+            if (roles.Count == 0)
+            {
+                ShardIssue("SHARD_INVALID", "shard roles[] must be non-empty.");
+                descriptorValid = false;
+            }
+            else
+            {
+                foreach (var role in roles)
+                {
+                    if (!ContentPackRoleIds.IsKnown(role))
+                    {
+                        ShardIssue("ROLE_UNKNOWN", $"shard declares unknown role '{role}'.");
+                        descriptorValid = false;
+                    }
+                }
+            }
+
+            var dutyKeys = ReadStringArray(element, "dutyKeys", ShardIssue);
+            var territoryIds = ReadUIntArray(element, "territoryIds", ShardIssue);
+            var encounterIds = ReadStringArray(element, "encounterIds", ShardIssue);
+            var acrIds = ReadStringArray(element, "acrIds", ShardIssue);
+
+            var descriptor = new ContentPackShardDescriptor
+            {
+                Id = id,
+                Path = path,
+                Sha256 = sha256,
+                EntryCount = entryCount ?? 0,
+                Roles = roles,
+                DutyKeys = dutyKeys,
+                TerritoryIds = territoryIds,
+                EncounterIds = encounterIds,
+                AcrIds = acrIds,
+            };
+            shards.Add(descriptor);
+
+            if (!descriptorValid)
+            {
+                shardIndex++;
+                continue;
+            }
+
+            // 分片文件本身始终位于 packDirectory（index 自检时 stagingDir 与 roots.BundleRoot 不同）。
+            if (!ContentPackPathPolicy.TryResolveWithinRoot(packDirectory, path, out var shardFull, out var resolveCode, out var resolveMessage))
+            {
+                ShardIssue(resolveCode, resolveMessage);
+                shardIndex++;
+                continue;
+            }
+
+            if (!File.Exists(shardFull))
+            {
+                ShardIssue("SHARD_NOT_FOUND", $"shard file not found: {path}");
+                shardIndex++;
+                continue;
+            }
+
+            var actualHash = ContentPackPathPolicy.Sha256File(shardFull);
+            if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+            {
+                ShardIssue("SHARD_HASH_MISMATCH", $"shard hash mismatch (expected {sha256}, actual {actualHash}).");
+                shardIndex++;
+                continue;
+            }
+
+            JsonDocument shardDocument;
+            try
+            {
+                shardDocument = JsonDocument.Parse(File.ReadAllText(shardFull));
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                ShardIssue("SHARD_INVALID_JSON", $"shard cannot be parsed: {ex.Message}");
+                shardIndex++;
+                continue;
+            }
+
+            using (shardDocument)
+            {
+                var shardRoot = shardDocument.RootElement;
+                if (shardRoot.ValueKind != JsonValueKind.Object)
+                {
+                    ShardIssue("SHARD_INVALID_JSON", "shard root must be a JSON object.");
+                    shardIndex++;
+                    continue;
+                }
+
+                var shardSchema = GetString(shardRoot, "schema");
+                var shardSchemaVersion = GetInt(shardRoot, "schemaVersion");
+                var shardPackId = GetString(shardRoot, "packId");
+                var shardSourceId = GetString(shardRoot, "sourceId");
+                var shardId = GetString(shardRoot, "shardId");
+                if (!string.Equals(shardSchema, ExpectedShardSchema, StringComparison.Ordinal))
+                    ShardIssue("SCHEMA_UNSUPPORTED", $"shard schema must be '{ExpectedShardSchema}', got '{shardSchema ?? "<missing>"}'.");
+                if (shardSchemaVersion != ExpectedShardSchemaVersion)
+                    ShardIssue("SCHEMA_UNSUPPORTED", $"shard schemaVersion must be {ExpectedShardSchemaVersion}, got '{shardSchemaVersion?.ToString() ?? "<missing>"}'.");
+                if (!string.Equals(shardPackId, packId, StringComparison.Ordinal))
+                    ShardIssue("SHARD_SCOPE_MISMATCH", $"shard packId '{shardPackId}' does not match pack '{packId}'.");
+                if (!string.Equals(shardSourceId, sourceId, StringComparison.OrdinalIgnoreCase))
+                    ShardIssue("SHARD_SCOPE_MISMATCH", $"shard sourceId '{shardSourceId}' does not match pack sourceId '{sourceId}'.");
+                if (!string.Equals(shardId, id, StringComparison.Ordinal))
+                    ShardIssue("SHARD_SCOPE_MISMATCH", $"shard shardId '{shardId}' does not match descriptor id '{id}'.");
+
+                if (!shardRoot.TryGetProperty("entries", out var shardEntriesElement) || shardEntriesElement.ValueKind != JsonValueKind.Array)
+                {
+                    ShardIssue("SHARD_INVALID", "shard entries must be an array.");
+                    shardIndex++;
+                    continue;
+                }
+
+                var roleSet = new HashSet<string>(roles, StringComparer.Ordinal);
+                var dutyKeySet = dutyKeys.Count > 0 ? new HashSet<string>(dutyKeys, StringComparer.OrdinalIgnoreCase) : null;
+                var territorySet = territoryIds.Count > 0 ? new HashSet<uint>(territoryIds) : null;
+                var encounterSet = encounterIds.Count > 0 ? new HashSet<string>(encounterIds, StringComparer.OrdinalIgnoreCase) : null;
+                var acrSet = acrIds.Count > 0 ? new HashSet<string>(acrIds, StringComparer.OrdinalIgnoreCase) : null;
+
+                var localIndex = 0;
+                foreach (var entryElement in shardEntriesElement.EnumerateArray())
+                {
+                    var parsed = ParseEntry(entryElement, localIndex, packId, sourceId, effectiveRoots, overworldKeys, issues, shardId: id);
+                    if (parsed is not null)
+                    {
+                        if (!roleSet.Contains(parsed.Role))
+                            issues.Add(new ContentPackIssue("SHARD_SCOPE_MISMATCH", $"entry role '{parsed.Role}' is not declared in shard roles[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, id));
+                        if (dutyKeySet is not null && !dutyKeySet.Contains(parsed.DutyKey))
+                            issues.Add(new ContentPackIssue("SHARD_SCOPE_MISMATCH", $"entry dutyKey '{parsed.DutyKey}' is not declared in shard dutyKeys[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, id));
+                        if (territorySet is not null && parsed.TerritoryId is { } tid && tid != 0 && !territorySet.Contains(tid))
+                            issues.Add(new ContentPackIssue("SHARD_SCOPE_MISMATCH", $"entry territoryId {tid} is not declared in shard territoryIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, id));
+                        if (encounterSet is not null && !string.IsNullOrWhiteSpace(parsed.EncounterId) && !encounterSet.Contains(parsed.EncounterId))
+                            issues.Add(new ContentPackIssue("SHARD_SCOPE_MISMATCH", $"entry encounterId '{parsed.EncounterId}' is not declared in shard encounterIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, id));
+                        if (acrSet is not null && !string.IsNullOrWhiteSpace(parsed.AcrId) && !acrSet.Contains(parsed.AcrId))
+                            issues.Add(new ContentPackIssue("SHARD_SCOPE_MISMATCH", $"entry acrId '{parsed.AcrId}' is not declared in shard acrIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, id));
+                        entries.Add(parsed);
+                    }
+
+                    localIndex++;
+                }
+
+                if (localIndex != descriptor.EntryCount)
+                    ShardIssue("SHARD_COUNT_MISMATCH", $"shard entryCount mismatch (declared {descriptor.EntryCount}, actual {localIndex}).");
+            }
+
+            shardIndex++;
         }
     }
 
@@ -113,11 +357,12 @@ internal static class ContentPackPackValidator
         string packSourceId,
         ContentPackRootMap roots,
         HashSet<string> overworldKeys,
-        List<ContentPackIssue> issues)
+        List<ContentPackIssue> issues,
+        string? shardId)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
-            issues.Add(new ContentPackIssue("ENTRY_INVALID", "entry must be a JSON object.", index, PackId: packId));
+            issues.Add(new ContentPackIssue("ENTRY_INVALID", "entry must be a JSON object.", index, PackId: packId, ShardId: shardId));
             return null;
         }
 
@@ -130,7 +375,7 @@ internal static class ContentPackPackValidator
         var sourceId = GetString(element, "sourceId") ?? packSourceId;
 
         void Issue(string code, string message) =>
-            issues.Add(new ContentPackIssue(code, message, index, dutyKey, role, variant, path, packId));
+            issues.Add(new ContentPackIssue(code, message, index, dutyKey, role, variant, path, packId, shardId));
 
         if (string.IsNullOrWhiteSpace(dutyKey))
             Issue("ENTRY_INVALID", "dutyKey is required.");
@@ -202,8 +447,8 @@ internal static class ContentPackPackValidator
         var phaseIds = ReadStringArray(element, "phaseIds", Issue);
         var branchTargets = ReadStringArray(element, "branchTargets", Issue);
         var axisScripts = role == ContentPackRoleIds.JobAxis ? ReadRawStringArray(element, "scripts", Issue) : [];
-        var files = ReadFiles(element, index, dutyKey, role, variant, path, packId, issues);
-        var scriptNodes = ReadScriptNodes(element, index, dutyKey, role, variant, path, packId, issues);
+        var files = ReadFiles(element, index, dutyKey, role, variant, path, packId, issues, shardId);
+        var scriptNodes = ReadScriptNodes(element, index, dutyKey, role, variant, path, packId, issues, shardId);
 
         // 角色关联键与哈希/文件检查
         string? resolvedRootDirectory = null;
@@ -721,10 +966,14 @@ internal static class ContentPackPackValidator
             if (!File.Exists(registry))
                 return keys;
             using var document = JsonDocument.Parse(File.ReadAllText(registry));
-            if (!document.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("entries", out var entries)
+                || entries.ValueKind != JsonValueKind.Array)
                 return keys;
             foreach (var entry in entries.EnumerateArray())
             {
+                if (entry.ValueKind != JsonValueKind.Object)
+                    continue;
                 var key = GetString(entry, "entryKey");
                 if (!string.IsNullOrWhiteSpace(key))
                     keys.Add(key);
@@ -818,6 +1067,31 @@ internal static class ContentPackPackValidator
         return result;
     }
 
+    private static List<uint> ReadUIntArray(JsonElement element, string name, Action<string, string> issue)
+    {
+        var result = new List<uint>();
+        if (!element.TryGetProperty(name, out var value))
+            return result;
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            issue("SHARD_INVALID", $"{name} must be an array of unsigned integers.");
+            return result;
+        }
+
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetUInt32(out var number))
+            {
+                issue("SHARD_INVALID", $"{name} must contain unsigned integers only.");
+                continue;
+            }
+
+            result.Add(number);
+        }
+
+        return result;
+    }
+
     private static List<ContentPackFileRef> ReadFiles(
         JsonElement element,
         int index,
@@ -826,14 +1100,15 @@ internal static class ContentPackPackValidator
         string variant,
         string path,
         string packId,
-        List<ContentPackIssue> issues)
+        List<ContentPackIssue> issues,
+        string? shardId)
     {
         var result = new List<ContentPackFileRef>();
         if (!element.TryGetProperty("files", out var value))
             return result;
         if (value.ValueKind != JsonValueKind.Array)
         {
-            issues.Add(new ContentPackIssue("FILES_INVALID", "files must be an array.", index, dutyKey, role, variant, path, packId));
+            issues.Add(new ContentPackIssue("FILES_INVALID", "files must be an array.", index, dutyKey, role, variant, path, packId, shardId));
             return result;
         }
 
@@ -841,14 +1116,14 @@ internal static class ContentPackPackValidator
         {
             if (item.ValueKind != JsonValueKind.Object)
             {
-                issues.Add(new ContentPackIssue("FILES_INVALID", "files[] entry must be an object.", index, dutyKey, role, variant, path, packId));
+                issues.Add(new ContentPackIssue("FILES_INVALID", "files[] entry must be an object.", index, dutyKey, role, variant, path, packId, shardId));
                 continue;
             }
 
             var filePath = GetString(item, "path") ?? string.Empty;
             var fileHash = GetString(item, "sha256") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(filePath))
-                issues.Add(new ContentPackIssue("FILES_INVALID", "files[] entry requires path.", index, dutyKey, role, variant, path, packId));
+                issues.Add(new ContentPackIssue("FILES_INVALID", "files[] entry requires path.", index, dutyKey, role, variant, path, packId, shardId));
             result.Add(new ContentPackFileRef(filePath, fileHash));
         }
 
@@ -863,14 +1138,15 @@ internal static class ContentPackPackValidator
         string variant,
         string path,
         string packId,
-        List<ContentPackIssue> issues)
+        List<ContentPackIssue> issues,
+        string? shardId)
     {
         var result = new List<ContentPackFlowNode>();
         if (!element.TryGetProperty("scriptNodes", out var value))
             return result;
         if (value.ValueKind != JsonValueKind.Array)
         {
-            issues.Add(new ContentPackIssue("ROLE_KEY_MISMATCH", "scriptNodes must be an array.", index, dutyKey, role, variant, path, packId));
+            issues.Add(new ContentPackIssue("ROLE_KEY_MISMATCH", "scriptNodes must be an array.", index, dutyKey, role, variant, path, packId, shardId));
             return result;
         }
 
@@ -878,7 +1154,7 @@ internal static class ContentPackPackValidator
         {
             if (item.ValueKind != JsonValueKind.Object)
             {
-                issues.Add(new ContentPackIssue("ROLE_KEY_MISMATCH", "scriptNodes[] entry must be an object.", index, dutyKey, role, variant, path, packId));
+                issues.Add(new ContentPackIssue("ROLE_KEY_MISMATCH", "scriptNodes[] entry must be an object.", index, dutyKey, role, variant, path, packId, shardId));
                 continue;
             }
 

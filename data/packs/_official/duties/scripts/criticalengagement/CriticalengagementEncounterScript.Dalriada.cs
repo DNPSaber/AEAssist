@@ -742,7 +742,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
                 if (status.StatusId is SidRightUnseen or SidLeftUnseen or SidBackUnseen)
                 {
@@ -755,7 +755,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == _activeStatusId)
+                if (actor.IsLocalPlayer && status.StatusId == _activeStatusId)
                     _activeStatusId = 0u;
             }
 
@@ -1517,7 +1517,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
                 float offset;
                 switch (status.StatusId)
@@ -1548,7 +1548,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
+                if (actor.IsLocalPlayer && _active && status.StatusId == _activeStatusId)
                 {
                     _active = false;
                     _activeStatusId = 0u;
@@ -1633,13 +1633,13 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidGelatinous)
+                if (actor.IsLocalPlayer && status.StatusId == SidGelatinous)
                     _isGelatinous = true;
             }
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidGelatinous)
+                if (actor.IsLocalPlayer && status.StatusId == SidGelatinous)
                     _isGelatinous = false;
             }
 
@@ -2664,7 +2664,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer || status.StatusId != SidAccelerationBomb)
+                if (!actor.IsLocalPlayer || status.StatusId != SidAccelerationBomb)
                     return;
                 _active = true;
                 _expireSec = nowSec + MathF.Max(0.5f, status.RemainingSec);
@@ -2672,7 +2672,7 @@ public sealed partial class CriticalengagementEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidAccelerationBomb)
+                if (actor.IsLocalPlayer && status.StatusId == SidAccelerationBomb)
                     _active = false;
             }
 

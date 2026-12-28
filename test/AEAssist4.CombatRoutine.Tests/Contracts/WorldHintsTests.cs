@@ -106,6 +106,40 @@ public sealed class WorldHintsTests
         Assert.Equal(default(WorldHints), view.WorldHints);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PackageFrameExposesAndClearsMarkersAndPartyCooldowns(bool clearReferences)
+    {
+        var position = new System.Numerics.Vector3(10, 2, 12);
+        var frame = new CombatFrame
+        {
+            FieldWaymarks = default(FieldWaymarkSnapshot).With(FieldWaymarkSlot.A, position),
+            TargetSigns = default(TargetSignSnapshot).With(TargetSignSlot.Attack8, 99UL),
+            NextPartyRaidBuffInMs = 32_100L,
+            AnyPartyInterruptReady = true
+        };
+        var view = new FrameView();
+        ICombatFrame package = view;
+        view.Update(in frame);
+
+        Assert.True(package.FieldWaymarks.TryGet(FieldWaymarkSlot.A, out var waymark));
+        Assert.Equal(position, waymark);
+        Assert.True(package.TargetSigns.TryGetTarget(TargetSignSlot.Attack8, out var marked));
+        Assert.Equal(99UL, marked);
+        Assert.Equal(32_100L, package.NextPartyRaidBuffInMs);
+        Assert.True(package.AnyPartyInterruptReady);
+
+        if (clearReferences)
+            view.ClearFrameReferences();
+        else
+            view.Update(default);
+        Assert.False(package.FieldWaymarks.IsActive(FieldWaymarkSlot.A));
+        Assert.False(package.TargetSigns.IsActive(TargetSignSlot.Attack8));
+        Assert.Null(package.NextPartyRaidBuffInMs);
+        Assert.False(package.AnyPartyInterruptReady);
+    }
+
     [Fact]
     public void V3CollaborationViewsDoNotAlterOldWorldHintsOrFrameContract()
     {

@@ -259,17 +259,18 @@ internal static class DarkKnightOgcdRules
         && HasStatus(ctx.Frame, SaltedEarthStatus)
         && Ready(ctx.Frame, SaltAndDarkness);
 
+    // 腐秽大地为自身 5 米圆形范围技，必须按真实圆形命中范围判定，避免开启长臂猿后在 5 米外空放。
     private static ResolverResult OgcdSaltedEarth(in DarkKnightOgcdContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 3)) != 0)
             return ResolverResult.NoDecision;
 
-        if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
+        if (!ctx.Frame.BurstDisabled && ctx.HasCircleTarget && !ctx.NeedInitialDarkside
             && !ctx.HoldBurstForDyingTrash && !ctx.TimelineBurstHold
             && ctx.DowntimeInMs > 3 * ctx.GcdMs
             && ctx.FightRemainingMs > 3_000
             && (!ctx.IsDungeonTrash || ctx.IsSettled)
-            && Ready(ctx.Frame, SaltedEarth) && ctx.HasSplashTarget
+            && Ready(ctx.Frame, SaltedEarth)
             && (ctx.DumpBeforeFightEnd || ctx.BurstClock.RemainingMs > 0 || !ctx.ExpectedSoon))
         {
             return SelfOgcd(SaltedEarth);

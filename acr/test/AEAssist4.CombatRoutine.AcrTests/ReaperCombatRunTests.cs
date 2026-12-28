@@ -3554,6 +3554,120 @@ public sealed class ReaperCombatRunTests
             null, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: dummy),
             $"Actor {id}");
 
+    [Fact]
+    public void HardcastHarpeYieldsToMechanicsAutoApproachWhilePreservingForcedDisengageAndEnhancedHarpe()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        static ActionStateSnapshot DisableUnsetProcs(ActionStateSnapshot state) =>
+            state.CanonicalId is PerfectioId or PlentifulHarvestId or HarvestMoonId
+                ? state with { IsUsable = false }
+                : state;
+
+        var baseFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 10f,
+            moving: false,
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: DisableUnsetProcs);
+
+        // 1. 机制避险正在自动步行贴近近战圈（IsMoveToAddOnly + RequiredMoveDistanceYalms > 0.35y）-> 让出静止读条勾刃。
+        var autoApproachFrame = baseFrame with
+        {
+            WorldHints = new WorldHints
+            {
+                IsAvailable = true,
+                IsPositionSafe = true,
+                CasterMobility = new CasterMobilityHints
+                {
+                    Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.IsMoveToAddOnly,
+                    RequiredMoveDistanceYalms = 7.0f,
+                    RequiredMoveDurationMs = 1_167
+                }
+            }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(autoApproachFrame, ctx).Outcome);
+
+        // 2. MovementPlan 首段标记 IsAddRangeOnly 贴近移动 -> 同样让出静止读条勾刃。
+        var planApproachFrame = baseFrame with
+        {
+            WorldHints = new WorldHints
+            {
+                IsAvailable = true,
+                IsPositionSafe = true,
+                MovementPlan = MovementPlanIntent.Create(
+                    nextUntargetableInMs: -1,
+                    nextUntargetableDurationMs: 0,
+                    horizonMs: 15_000,
+                    targetabilityFlags: TargetabilityFlags.HasValidTarget,
+                    intentFlags: MovementIntentFlags.IsAvailable,
+                    segments:
+                    [
+                        new MovementSegment
+                        {
+                            StartEarliestMs = 0,
+                            DeadlineMs = 1_200,
+                            DistanceYalms = 7.0f,
+                            MaxSingleStopMs = 15_000,
+                            Probability = 1.0f,
+                            Flags = MovementSegmentFlags.IsAddRangeOnly
+                        }
+                    ])
+            }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(planApproachFrame, ctx).Outcome);
+
+        // 3. 自动贴近期间持有瞬发强化勾刃（2845）-> 仍允许瞬发，不中断走位。
+        var approachWithEnhancedHarpe = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 10f,
+            moving: false,
+            statuses:
+            [
+                new StatusSnapshot(1, EnhancedHarpeStatus, 1, 8_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: DisableUnsetProcs) with
+        {
+            WorldHints = autoApproachFrame.WorldHints
+        };
+        var enhancedDecision = gcd(approachWithEnhancedHarpe, ctx);
+        Assert.Equal(ResolverOutcome.Execute, enhancedDecision.Outcome);
+        Assert.Equal("harpe", enhancedDecision.Intent.ActionKey.Value);
+
+        // 4. 真实强制远离（活跃机制期间站在场外安全点，IsMoveToAddOnly=false 且无需走位）-> 保持允许读条勾刃。
+        var forcedDisengageFrame = baseFrame with
+        {
+            WorldHints = new WorldHints
+            {
+                IsAvailable = true,
+                IsPositionSafe = true,
+                CasterMobility = new CasterMobilityHints
+                {
+                    Flags = CasterMobilityFlags.IsAvailable,
+                    RequiredMoveDistanceYalms = 0f,
+                    RequiredMoveDurationMs = 0
+                }
+            }
+        };
+        var disengageDecision = gcd(forcedDisengageFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, disengageDecision.Outcome);
+        Assert.Equal("harpe", disengageDecision.Intent.ActionKey.Value);
+
+        // 5. Boss 即将停手上天（<= 2s）-> 允许抢拍读条勾刃。
+        var imminentDowntimeFrame = autoApproachFrame with
+        {
+            WorldHints = autoApproachFrame.WorldHints with { NextDowntimeInMs = 1_500 }
+        };
+        var flushDecision = gcd(imminentDowntimeFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, flushDecision.Outcome);
+        Assert.Equal("harpe", flushDecision.Intent.ActionKey.Value);
+    }
+
     private sealed class ProbeSink : IJobProbeSink
     {
         public List<string> Rows { get; } = [];

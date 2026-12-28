@@ -164,7 +164,7 @@ public static class BardTargetAnalyzer
         if (timeline.FightEndMs is { } fightEnd && fightEnd - timelineNowMs < MinDotLifeRemainingMs)
             return true;
 
-        if (timeline.TargetDespawnMs(entity.DataId) is { } despawn && despawn - timelineNowMs < MinDotLifeRemainingMs)
+        if (timeline.TargetDespawnMs(entity.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < MinDotLifeRemainingMs)
             return true;
 
         if (!TargetQuery.IsBossOrHighEndTarget(frame, in entity) && FrameQuery.HpPercent(in entity) is <= DyingHpPercentThreshold)

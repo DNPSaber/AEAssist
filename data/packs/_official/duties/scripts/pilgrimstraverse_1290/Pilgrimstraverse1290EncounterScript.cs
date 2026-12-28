@@ -82,7 +82,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidChains)
+            if (actor.IsLocalPlayer && status.StatusId == SidChains)
             {
                 _statusActive = true;
                 _statusStartSec = nowSec;
@@ -92,7 +92,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidChains)
+            if (actor.IsLocalPlayer && status.StatusId == SidChains)
             {
                 _statusActive = false;
                 _castActive = false;

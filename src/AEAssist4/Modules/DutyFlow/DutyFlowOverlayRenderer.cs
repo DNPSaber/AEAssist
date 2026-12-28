@@ -19,7 +19,7 @@ namespace AEAssist4.DutyFlow;
 /// 可选副本内精简浮岛状态卡片（受 <see cref="DutyFlowSettings.ShowInDutyOverlay"/> 控制，默认关闭零开销）。
 /// </summary>
 [Service(typeof(IUiOverlayRenderer))]
-public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
+public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
 {
     private const uint OverlayFadeId = 0x4446_4F56u; // "DFOV"
     private const float PanelRadius = 12f;
@@ -33,18 +33,41 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
     private readonly DutyFlowService _service;
     private readonly MovementArbiter _movementArbiter;
     private readonly IMemApiDuty _duty;
+    private readonly HudEditModeService? _hudEditMode;
+    private bool _resetPositionPending;
 
     /// <summary>构造副本流程精简浮层渲染器。</summary>
     public DutyFlowOverlayRenderer(
         Configuration configuration,
         DutyFlowService service,
         MovementArbiter movementArbiter,
-        IMemApiDuty duty)
+        IMemApiDuty duty,
+        HudEditModeService? hudEditMode = null)
     {
         _configuration = configuration;
         _service = service;
         _movementArbiter = movementArbiter;
         _duty = duty;
+        _hudEditMode = hudEditMode;
+        if (_hudEditMode is not null)
+            _hudEditMode.ResetAllRequested += OnHudEditResetAll;
+    }
+
+    /// <summary>注销 HUD 布局编辑器的重置事件订阅。</summary>
+    public void Dispose()
+    {
+        if (_hudEditMode is not null)
+            _hudEditMode.ResetAllRequested -= OnHudEditResetAll;
+    }
+
+    internal bool IsResetPositionPending => _resetPositionPending;
+
+    private void OnHudEditResetAll() => _resetPositionPending = true;
+
+    internal static Vector2 ComputeDefaultWindowPos(Vector2 viewportWorkPos, float scale)
+    {
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        return new Vector2(viewportWorkPos.X + 24f * safeScale, viewportWorkPos.Y + 180f * safeScale);
     }
 
     /// <inheritdoc />
@@ -71,7 +94,11 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
             Shadow: true);
         using var theme = IslandTheme.Push(fadeId: OverlayFadeId);
         using var windowStyle = IslandPanel.PushWindowStyle(style);
-        ImGui.SetNextWindowPos(new Vector2(24f * scale, 180f * scale), ImGuiCond.FirstUseEver);
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(
+            ComputeDefaultWindowPos(viewport.WorkPos, scale),
+            _resetPositionPending ? ImGuiCond.Always : ImGuiCond.FirstUseEver);
+        _resetPositionPending = false;
 
         using var window = UiWindow.Begin(
             "###ae4_dutyflow_overlay",

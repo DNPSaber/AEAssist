@@ -81,6 +81,18 @@ internal readonly struct CastSubmissionGate(
     public bool IsRestricted => holdCasts || forceCancelCast || maxCastTimeMs.HasValue || slackToDeadlineSec.HasValue
         || maxStationaryMs.HasValue || measuredMoving;
 
+    // 角色站稳且仅因未知地面采样限制读条时，对手动热栏同时解除 maxCastTimeMs 与 maxStationaryMs 拦截；保留移动保持、强制断条、外部硬上限与位置锁。
+    public CastSubmissionGate ForManualHotbar(in CombatFrame frame, in ExecutionHostState state)
+        => state.IsTerrainOnlyCastLimit
+            && maxCastTimeMs == 0L
+            && maxStationaryMs is null or 0L
+            && !externalHardCapMs.HasValue
+            && frame.Player.IsMoving == false
+            && !measuredMoving
+            ? new(holdCasts, null, diagnostics, atMs, forceCancelCast, slackToDeadlineSec,
+                maxStationaryMs: null, startDelayMs: startDelayMs, externalHardCapMs: externalHardCapMs, measuredMoving: measuredMoving)
+            : this;
+
     public bool Blocks(ICombatFrame frame, in ActionIntent intent)
     {
         if (!IsRestricted || intent.Kind is not (ActionKind.Gcd or ActionKind.Ogcd))
@@ -116,6 +128,14 @@ internal readonly struct CastSubmissionGate(
         if (kind is not (ActionKind.Gcd or ActionKind.Ogcd))
             return false;
 
+        var positionLockMs = actionId is > 0 and var posId
+            ? ActionPositionLockCatalog.GetPositionLockMs(posId)
+            : 0L;
+        var channelMs = actionId is > 0 and var chanId
+            ? GetChannelMs(chanId)
+            : 0L;
+        var isTrueInstant = castTimeMs is not > 0 && positionLockMs == 0L && channelMs == 0L;
+
         // 实测仍在移动：读条会被移动打断，不能因起步锁存到期或旧采样而放行。
         if (measuredMoving && castTimeMs is > 0)
         {
@@ -126,6 +146,9 @@ internal readonly struct CastSubmissionGate(
 
         if (HasStationaryBudget)
         {
+            if (isTrueInstant)
+                return false;
+
             var effectiveExternalCap = forceCancelCast ? 0L : externalHardCapMs;
             var snapshot = MotionConstraintBudget.FromStationary(
                 maxStationaryMs!.Value,
@@ -133,15 +156,13 @@ internal readonly struct CastSubmissionGate(
                 effectiveExternalCap,
                 holdCasts,
                 hardBlocked: forceCancelCast);
-            var positionLockMs = actionId is > 0 and var resolvedId
-                ? ActionPositionLockCatalog.GetPositionLockMs(resolvedId)
-                : 0L;
             var query = new MotionConstraintCastQuery
             {
                 CastTimeMs = castTimeMs ?? 0L,
-                SlidecastEligible = castTimeMs is > 0 && positionLockMs == 0L,
+                SlidecastEligible = castTimeMs is > 0 && positionLockMs == 0L && channelMs == 0L,
                 VerifiedSlideMs = DefaultSlidecastWindowMs,
-                PositionLockMs = positionLockMs
+                PositionLockMs = positionLockMs,
+                ChannelMs = channelMs
             };
             var decision = MotionConstraintBudget.EvaluateCast(in snapshot, in query);
             if (decision.Allowed)
@@ -163,6 +184,9 @@ internal readonly struct CastSubmissionGate(
             return true;
         }
 
+        if (isTrueInstant)
+            return false;
+
         if (slackToDeadlineSec is { } slack && actionId is > 0 and var id && IsActionLockedByDeadline(id, slack))
         {
             reason = MotionCastBlockReason.LegacyLimit;
@@ -170,16 +194,30 @@ internal readonly struct CastSubmissionGate(
             return true;
         }
 
-        if (castTimeMs is not > 0
-            || !holdCasts && !forceCancelCast && !(castTimeMs > maxCastTimeMs))
+        var castMs = castTimeMs ?? 0L;
+        if (!holdCasts && !forceCancelCast && !(castMs > maxCastTimeMs) && !(positionLockMs > maxCastTimeMs) && !(channelMs > maxCastTimeMs))
             return false;
 
         reason = forceCancelCast ? MotionCastBlockReason.HardDanger
             : holdCasts ? MotionCastBlockReason.HoldCasts
+            : positionLockMs > maxCastTimeMs && positionLockMs >= channelMs && positionLockMs >= castMs ? MotionCastBlockReason.PositionLock
+            : channelMs > maxCastTimeMs && channelMs >= castMs ? MotionCastBlockReason.Channel
             : MotionCastBlockReason.LegacyLimit;
         movement = holdCasts;
         return true;
     }
+
+    // 移动即打断类引导/定身技能的最小静止需求毫秒数（未收录返回 0）。
+    internal static long GetChannelMs(uint actionId) => actionId switch
+    {
+        SprintJobGuardrails.NinjaTenChiJinActionId => 3_200L,
+        SprintJobGuardrails.SamuraiMeditateActionId => 3_000L,
+        SprintJobGuardrails.MachinistFlamethrowerActionId => 1_000L,
+        SprintJobGuardrails.PaladinPassageOfArmsActionId => 1_000L,
+        SprintJobGuardrails.AstrologianCollectiveUnconsciousActionId => 1_000L,
+        SprintJobGuardrails.DancerImprovisationActionId => 1_000L,
+        _ => 0L
+    };
 
     /// <summary>
     /// 判断动作是否因位置锁定时间超过剩余安全裕度而被拦截（<c>SlackToDeadlineSec &lt; PositionLockSec</c>）。

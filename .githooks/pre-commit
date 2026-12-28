@@ -1,13 +1,14 @@
 #!/bin/sh
-# 仅在暂存区涉及 UI 本地化文件、校验器或增删了 Loc(/Translate( 调用的宿主 C# 文件时执行 check-ui-copy.mjs（及对应单测），避免影响无关提交。
+# 仅在暂存区涉及 UI 本地化文件、校验器、Loc(/Translate( 的宿主 C# 文件或官方内容包时执行轻量零 .NET 校验，避免影响无关提交。
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
-hit=$(printf '%s\n' "$staged" | grep -E '^(src/AEAssist4/Config/loc/.*\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$' || true)
-if [ -z "$hit" ]; then
+hit_copy=$(printf '%s\n' "$staged" | grep -E '^(src/AEAssist4/Config/loc/.*\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$' || true)
+if [ -z "$hit_copy" ]; then
     if git diff --cached -U0 --diff-filter=ACMR -- ':(glob)src/AEAssist4/**/*.cs' | grep -vE '^(---|\+\+\+) ' | grep -E '^[+-].*(Loc\(|Translate\()' >/dev/null 2>&1; then
-        hit="src/AEAssist4-cs-loc"
+        hit_copy="src/AEAssist4-cs-loc"
     fi
 fi
-if [ -z "$hit" ]; then exit 0; fi
+hit_pack=$(printf '%s\n' "$staged" | grep -E '^data/packs/_official/' || true)
+if [ -z "$hit_copy" ] && [ -z "$hit_pack" ]; then exit 0; fi
 runtime=node
 if ! command -v node >/dev/null 2>&1; then
     runtime=$(git config --local --get aeassist.nodePath)
@@ -16,7 +17,12 @@ if ! command -v node >/dev/null 2>&1; then
         exit 1
     fi
 fi
-"$runtime" tools/check-ui-copy.mjs || exit $?
-if printf '%s\n' "$staged" | grep -qE '^tools/check-ui-copy\.test\.mjs$'; then
-    exec "$runtime" --test tools/check-ui-copy.test.mjs
+if [ -n "$hit_pack" ]; then
+    "$runtime" tools/check-pack-hashes.mjs || exit $?
+fi
+if [ -n "$hit_copy" ]; then
+    "$runtime" tools/check-ui-copy.mjs || exit $?
+    if printf '%s\n' "$staged" | grep -qE '^tools/check-ui-copy\.test\.mjs$'; then
+        exec "$runtime" --test tools/check-ui-copy.test.mjs
+    fi
 fi

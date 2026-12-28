@@ -22,7 +22,11 @@ public readonly record struct JobMobilityEnvironmentState(
     bool HasLifeOfTheDragon = false,
     byte SamuraiKenki = 0,
     uint CurrentMp = 10_000u,
-    bool PlayerIsMoving = false);
+    bool PlayerIsMoving = false)
+{
+    /// <summary>本帧驯兽师的可用技力。</summary>
+    public byte BeastmasterTp { get; init; }
+}
 
 /// <summary>查询返回的单条可用位移能力候选（含静态画像、当前充能与授权仲裁结果）。</summary>
 public readonly record struct JobMobilityAbilityCandidate(

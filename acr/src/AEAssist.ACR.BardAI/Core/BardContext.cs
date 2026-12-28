@@ -216,7 +216,15 @@ public readonly ref struct BardContext
                 && forecastId == entry.CanonicalId;
         }
 
-        return ActionReadyQuery.TryReadyResolved(state, in entry, Frame.AoeDisabled, out var resolvedId)
+        var targetId = targetOverrideObjectId ?? (Targets.HasPrimary ? Targets.Primary.ObjectId : (ulong?)null);
+        return ActionReadyQuery.TryReadyResolved(
+                Frame,
+                state,
+                in entry,
+                Frame.AoeDisabled,
+                out var resolvedId,
+                targetObjectId: targetId,
+                ignoreGcdRetryDeferral: Forecast)
             && resolvedId == entry.CanonicalId
             && ActionReadyQuery.AcceptsNativeTarget(state, nativeTarget);
     }

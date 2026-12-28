@@ -945,6 +945,40 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             inventory->GetInventoryItemCount(baseItemId, true, false, false, 0));
     }
 
+    public unsafe bool TryCollectOwnedInventoryItemIds(ISet<uint> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        destination.Clear();
+
+        var inventory = ReadableInventoryManager();
+        if (inventory == null)
+            return false;
+
+        ReadOnlySpan<InventoryType> pages =
+        [
+            InventoryType.Inventory1,
+            InventoryType.Inventory2,
+            InventoryType.Inventory3,
+            InventoryType.Inventory4,
+        ];
+
+        for (var p = 0; p < pages.Length; p++)
+        {
+            var container = inventory->GetInventoryContainer(pages[p]);
+            if (container == null || !container->IsLoaded || container->Items == null || container->Size <= 0)
+                continue;
+
+            for (var i = 0; i < container->Size; i++)
+            {
+                var item = container->Items[i];
+                if (item.ItemId != 0 && item.Quantity > 0)
+                    destination.Add(ItemIdResolver.BaseItemId(item.ItemId));
+            }
+        }
+
+        return true;
+    }
+
     // 复唱组数量：对应 ActionManager 的定长 _cooldowns 数组，用来整表比对"哪个组刚被触发"。
     private const int RecastGroupCapacity = RecastAdvanceDetector.GroupCapacity;
 

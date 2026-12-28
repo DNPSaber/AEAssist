@@ -31,6 +31,7 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<uint, string?> _territoryDutyNameCache = new();
     private readonly Dictionary<uint, byte?> _territoryExVersionCache = new();
     private readonly Dictionary<byte, string?> _exVersionNameCache = new();
+    private readonly Dictionary<uint, FoodItemInfo?> _foodItemByIdCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private IReadOnlyList<FoodItemInfo>? _foodItems;
     private IReadOnlyList<StatusTextInfo>? _statusTexts;
@@ -229,6 +230,30 @@ internal sealed class MemApiData : IMemApiData
             return [];
         _foodItems = items;
         return items;
+    }
+
+    public FoodItemInfo? TryGetFoodItem(uint itemId)
+    {
+        if (itemId == 0)
+            return null;
+        if (_foodItemByIdCache.TryGetValue(itemId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<Item>() is not { } itemSheet)
+            return null;
+
+        FoodItemInfo? resolved = null;
+        if (itemSheet.TryGetRow(itemId, out var item)
+            && item.ItemUICategory.RowId == MealUiCategoryId
+            && item.ItemAction.TryGetValue(out var itemAction)
+            && itemAction.Data[0] == FoodStatusId)
+        {
+            var name = item.Name.ToString();
+            if (name.Length > 0)
+                resolved = new FoodItemInfo(item.RowId, name, item.LevelItem.RowId);
+        }
+
+        _foodItemByIdCache[itemId] = resolved;
+        return resolved;
     }
 
     private List<FoodItemInfo>? CollectFoodItems()

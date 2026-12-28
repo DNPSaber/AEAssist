@@ -343,6 +343,19 @@ function tryExtractVersionFromTag(tag) {
   }
 }
 
+export function isVersionReleaseTag(tag) {
+  const trimmed = String(tag ?? '').trim()
+  if (!/^v/i.test(trimmed)) return false
+  return tryExtractVersionFromTag(trimmed) !== null
+}
+
+export function shouldNotifyRelease({ tag = '', draft = false, prerelease = false } = {}) {
+  if (draft) return { eligible: false, reason: 'draft' }
+  if (prerelease) return { eligible: false, reason: 'prerelease' }
+  if (!isVersionReleaseTag(tag)) return { eligible: false, reason: 'non-version-tag' }
+  return { eligible: true, reason: null }
+}
+
 function loadNotesForVersion(repoRoot, version, logger = console) {
   if (!version) return undefined
   const seedPath = resolve(repoRoot, 'tools/release-notes.seed.json')
@@ -367,6 +380,8 @@ function resolveTargetChannels(channels) {
 export async function notifyRelease({
   repoRoot = defaultRepoRoot,
   tag = '',
+  draft = false,
+  prerelease = false,
   releaseUrl = '',
   releaseBody = '',
   channels = 'both',
@@ -378,6 +393,12 @@ export async function notifyRelease({
   delayMs = 500,
   logger = console,
 }) {
+  const eligibility = shouldNotifyRelease({ tag, draft, prerelease })
+  if (!eligibility.eligible) {
+    logger.log(`Release "${tag || '(empty)'}" is not eligible for Discord notification (${eligibility.reason}); skipping.`)
+    return { results: [], skipped: true, reason: eligibility.reason, failures: [] }
+  }
+
   const targetChannels = resolveTargetChannels(channels)
   const configuredChannels = targetChannels.filter(lang => Boolean(String(webhooks?.[lang] ?? '').trim()))
 
@@ -499,6 +520,8 @@ async function main() {
   const channels = cli.channels || process.env.INPUT_CHANNELS || 'both'
 
   let tag = cli.tag || process.env.INPUT_TAG || ''
+  let draft = false
+  let prerelease = false
   let releaseUrl = cli.releaseUrl || ''
   let releaseBody = ''
 
@@ -506,11 +529,9 @@ async function main() {
     const event = JSON.parse(readFileSync(eventPath, 'utf8'))
     const release = event?.release
     if (!release) throw new Error('Missing release payload in GITHUB_EVENT_PATH.')
-    if (release.draft) {
-      console.log('Release is a draft; skipping Discord notification.')
-      return
-    }
     tag = tag || release.tag_name || ''
+    draft = Boolean(release.draft)
+    prerelease = Boolean(release.prerelease)
     releaseUrl = releaseUrl || release.html_url || ''
     releaseBody = release.body || ''
   } else {
@@ -518,11 +539,9 @@ async function main() {
     const repository = process.env.GITHUB_REPOSITORY || ''
     if (token && repository) {
       const release = await fetchReleaseFromGitHubApi({ repository, token, tag })
-      if (release.draft) {
-        console.log(`Release ${release.tag_name || tag} is a draft; skipping Discord notification.`)
-        return
-      }
       tag = release.tag_name || tag
+      draft = Boolean(release.draft)
+      prerelease = Boolean(release.prerelease)
       releaseUrl = releaseUrl || release.html_url || ''
       releaseBody = release.body || ''
     } else if (!tag) {
@@ -530,9 +549,17 @@ async function main() {
     }
   }
 
+  const eligibility = shouldNotifyRelease({ tag, draft, prerelease })
+  if (!eligibility.eligible) {
+    console.log(`Release "${tag || '(empty)'}" is not eligible for Discord notification (${eligibility.reason}); skipping.`)
+    return
+  }
+
   const outcome = await notifyRelease({
     repoRoot: defaultRepoRoot,
     tag,
+    draft,
+    prerelease,
     releaseUrl,
     releaseBody,
     channels,

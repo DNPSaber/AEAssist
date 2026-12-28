@@ -1,5 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Jobs;
+using AEAssist4.Simulation;
 using Xunit;
 using ManualActionPress = AEAssist4.Framework.MemApi.ManualActionPress;
 using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
@@ -89,6 +91,88 @@ public sealed class ManualActionTests
         Assert.Equal(7ul, host.Requests[1].Target.ObjectId);
 
         void Run(long now, float gcd) => Execute(harness, scheduler, host, rotation, now, gcd);
+    }
+
+    [Theory]
+    [InlineData(141u, 1_990)]
+    [InlineData(142u, 1_990)]
+    [InlineData(25793u, 2_985)]
+    public void ManualCastWaitsForHardRestrictionsButIgnoresAnIsolatedFloorPrediction(uint id, int castMs)
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 23 });
+        world.DeclareRange([SimulatedActionSpec.Gcd(id, castMs: castMs, rangeYalms: 25)]);
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: world);
+        var harness = new HeadlessCombatHarness();
+        var host = new ManualHost();
+        var automatic = Intent(id, ActionLane.Gcd);
+        ActionStateSnapshot[] spells = [ItemState(automatic.ActionKey, 0) with { CastTimeMs = castMs, ResolvedId = id }];
+        using var rotation = new ScriptedRotation([new("spell", ResolverLane.Gcd)], [ResolverResult.Execute(automatic)]);
+
+        Run(100);
+        Assert.Empty(host.Requests);
+        var press = Press(id, true, 7) with { Job = JobId.BlackMage };
+        Assert.True(scheduler.TryQueueManualAction(press));
+        Run(150, suppressed: true);
+        Run(180);
+        Assert.Empty(host.Requests);
+
+        Assert.True(scheduler.TryQueueManualAction(press with { PressedAtMs = 180 }));
+        Run(200, terrainOnly: false);
+        Run(300, moving: true);
+        Run(400, moving: null);
+        Run(500, hold: true);
+        Run(600, forceCancel: true);
+        Run(700, maxCastMs: 500);
+        Run(800, gcd: 900);
+        host.ManualError = ErrorCode.OutOfRange;
+        Run(900);
+        Assert.Empty(host.Requests);
+
+        host.ManualError = ErrorCode.None;
+        Run(1_000);
+        Assert.Equal(id, Assert.Single(host.Requests).Id);
+        Assert.Equal("manual-hotbar", Assert.Single(scheduler.Attempts).Source);
+
+        void Run(long now, bool terrainOnly = true, bool? moving = false, bool hold = false,
+            bool forceCancel = false, bool suppressed = false, float gcd = 0, long maxCastMs = 0)
+        {
+            harness.NowMs = now;
+            Assert.True(harness.Publish(frame => scheduler.ExecuteFrame(
+                frame with { Player = frame.Player with { JobId = JobId.BlackMage, IsMoving = moving }, ActionStates = spells },
+                State(now, gcd) with
+                {
+                    ActorId = 1, ManualActionsEnabled = true, MaxCastTimeMs = maxCastMs,
+                    IsTerrainOnlyCastLimit = terrainOnly, HoldCasts = hold,
+                    ForceCancelCast = forceCancel, ActionsSuppressed = suppressed
+                },
+                host, rotation, enabled: true, paused: false)));
+        }
+    }
+
+    [Fact]
+    public void ManualFloorOverridePreservesPositionLocksAndRespectsExternalCapAndMovement()
+    {
+        var frame = new CombatFrame { Player = new PlayerSnapshot { IsMoving = false } };
+        var terrainState = State(100) with { IsTerrainOnlyCastLimit = true };
+
+        var legacyGate = new CastSubmissionGate(false, 0L, slackToDeadlineSec: 0f);
+        var legacyManual = legacyGate.ForManualHotbar(frame, terrainState);
+        Assert.True(legacyManual.Blocks(ActionKind.Ogcd, 0, new("jump"), 92u));
+        Assert.False(legacyManual.Blocks(ActionKind.Gcd, 1_990, new("blizzard"), 142u));
+
+        // B08 未知地面同时置 MaxStationaryMs = 0L：站稳手动热栏应放行，但外部硬上限与实测移动仍须拦截。
+        var stationaryGate = new CastSubmissionGate(false, 0L, maxStationaryMs: 0L);
+        var stationaryManual = stationaryGate.ForManualHotbar(frame, terrainState);
+        Assert.False(stationaryManual.Blocks(ActionKind.Gcd, 1_990, new("blizzard"), 142u));
+
+        var externalCapGate = new CastSubmissionGate(false, 0L, maxStationaryMs: 0L, externalHardCapMs: 500L);
+        var externalCapManual = externalCapGate.ForManualHotbar(frame, terrainState);
+        Assert.True(externalCapManual.Blocks(ActionKind.Gcd, 1_990, new("blizzard"), 142u));
+
+        var movingGate = new CastSubmissionGate(false, 0L, maxStationaryMs: 0L, measuredMoving: true);
+        var movingManual = movingGate.ForManualHotbar(frame, terrainState);
+        Assert.True(movingManual.Blocks(ActionKind.Gcd, 1_990, new("blizzard"), 142u));
     }
 
     [Theory]

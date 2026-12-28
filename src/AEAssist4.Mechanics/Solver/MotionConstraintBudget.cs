@@ -361,19 +361,9 @@ public static class MotionConstraintBudget
         var channel = Math.Max(0L, query.ChannelMs);
         var startDelay = snapshot.StartDelayMs;
 
-        if (castTime <= 0L && postLock <= 0L)
+        if (castTime <= 0L && postLock <= 0L && positionLock <= 0L && channel <= 0L)
         {
-            // 普通瞬发不受读条/驻留预算限制；仍保留硬阻塞与停手语义。
-            if (snapshot.IsHardBlocked || snapshot.HoldCasts)
-            {
-                return new MotionConstraintCastDecision
-                {
-                    Allowed = false,
-                    BlockReason = snapshot.IsHardBlocked ? MotionCastBlockReason.HardDanger : MotionCastBlockReason.HoldCasts,
-                    HasKnownStationaryBudget = snapshot.IsKnown
-                };
-            }
-
+            // 真瞬发且无位置锁/引导/读条后锁：不受 HoldCasts/IsHardBlocked/MaxStationaryMs 拦截；完整禁动由 ActionsSuppressed 表达。
             return new MotionConstraintCastDecision
             {
                 Allowed = true,

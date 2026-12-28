@@ -100,7 +100,7 @@ internal static class WarriorDefense
 
     public static ResolverResult? AllyEmergency(ICombatFrame frame, byte level)
     {
-        if (!frame.AutoMitigationEnabled || !CanUseNascentFlash(frame, level))
+        if (!frame.AutoMitigationEnabled || ShouldReserveShortCooldownForSelfBuster(frame) || !CanUseNascentFlash(frame, level))
             return null;
 
         PartyMemberSnapshot? target = null;
@@ -160,7 +160,7 @@ internal static class WarriorDefense
         var player = frame.Player.ObjectId;
         if (request.TargetObjectId is > 0 and var target && target != player)
         {
-            if (!CanUseNascentFlash(frame, level))
+            if (ShouldReserveShortCooldownForSelfBuster(frame) || !CanUseNascentFlash(frame, level))
                 return null;
             foreach (ref readonly var member in frame.Party.Span)
                 if (member.ObjectId == target && CanProtectAlly(frame, member, remaining))
@@ -185,6 +185,23 @@ internal static class WarriorDefense
         };
 
         return TankMitigationPlanner.SelectSelfTankBuster(frame, request, in selfSet);
+    }
+
+    private static bool ShouldReserveShortCooldownForSelfBuster(ICombatFrame frame)
+    {
+        if (!TankMitigationQuery.TryFindIncomingBossTankBuster(
+                frame,
+                TankMitigationQuery.DefaultBossBusterLeadMs,
+                out _,
+                out var selfRemainingMs))
+        {
+            return false;
+        }
+
+        // 自身已有覆盖到死刑命中的短减或无敌时，不再扣留原初的勇猛。
+        var playerId = frame.Player.ObjectId;
+        return !TankMitigationQuery.HasAnyStatusCoveringImpact(frame, playerId, ShortStatuses, selfRemainingMs)
+            && !TankMitigationQuery.HasAnyTankInvulnCovering(frame, playerId, selfRemainingMs);
     }
 
     private static bool CanUseNascentFlash(ICombatFrame frame, byte level) => level >= NascentFlashLevel

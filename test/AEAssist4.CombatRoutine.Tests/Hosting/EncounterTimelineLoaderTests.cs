@@ -512,6 +512,132 @@ public sealed class EncounterTimelineLoaderTests
         Assert.Null(result.CompiledScript);
     }
 
+    [Fact]
+    public void PackLocatorCachesUnchangedManifestAndInvalidatesOnChangeAndExplicitInvalidate()
+    {
+        using var dir = new TemporaryDirectory();
+        var hash = WriteEncounter(dir.Path, "default", "m2s");
+        var jobPath = WriteJobPackage(dir.Path, "jobs/1122/bard", "bard.job.json", "bard", "m2s", hash, DefaultScript);
+
+        Assert.True(ContentPackLocator.TryCreate(dir.Path, out var first));
+        Assert.True(ContentPackLocator.TryCreate(dir.Path, out var second));
+        Assert.Same(first, second);
+
+        var loader = new EncounterTimelineLoader();
+        var candidates = loader.FindCandidates(dir.Path, 1122, "bard");
+        Assert.Single(candidates);
+        var loaded = loader.Load(jobPath, PackageSessionKey.Create("bard"), MutKeys, CmdNames, HkKeys, ActionKeys, FactNames);
+        Assert.Equal(EncounterTimelineLoadOutcome.Loaded, loaded.Outcome);
+        loaded.CompiledScript?.Dispose();
+        Assert.True(ContentPackLocator.TryCreate(dir.Path, out var afterLoad));
+        Assert.Same(first, afterLoad);
+
+        // 修改 pack.json 内容与时间戳后缓存必须立即失效并重新校验。
+        var packPath = Path.Combine(PackRoot(dir.Path), "pack.json");
+        var content = File.ReadAllText(packPath) + " \n";
+        File.WriteAllText(packPath, content);
+        File.SetLastWriteTimeUtc(packPath, File.GetLastWriteTimeUtc(packPath).AddSeconds(2));
+        Assert.True(ContentPackLocator.TryCreate(dir.Path, out var afterEdit));
+        Assert.NotSame(first, afterEdit);
+
+        // 显式 InvalidateCache() 后即使文件未变更也必须重新校验。
+        ContentPackLocator.InvalidateCache();
+        Assert.True(ContentPackLocator.TryCreate(dir.Path, out var afterInvalidate));
+        Assert.NotSame(afterEdit, afterInvalidate);
+    }
+
+    [Fact]
+    public void CorruptedPackSurfacesLoadIssuesInLoaderDiagnostics()
+    {
+        using var dir = new TemporaryDirectory();
+        var hash = WriteEncounter(dir.Path, "default", "m2s");
+        var jobPath = WriteJobPackage(dir.Path, "jobs/1122/bard", "bard.job.json", "bard", "m2s", hash, DefaultScript);
+
+        var packPath = Path.Combine(PackRoot(dir.Path), "pack.json");
+        File.WriteAllText(packPath, "{ not valid json");
+        File.SetLastWriteTimeUtc(packPath, File.GetLastWriteTimeUtc(packPath).AddSeconds(2));
+
+        var loader = new EncounterTimelineLoader();
+        Assert.Empty(loader.FindCandidates(dir.Path, 1122, "bard"));
+        Assert.False(string.IsNullOrWhiteSpace(loader.LastPackLoadDiagnostic));
+        Assert.Contains("issue(s):", loader.LastPackLoadDiagnostic, StringComparison.Ordinal);
+
+        var loaded = loader.Load(jobPath, PackageSessionKey.Create("bard"), MutKeys, CmdNames, HkKeys, ActionKeys, FactNames);
+        Assert.Equal(EncounterTimelineLoadOutcome.InvalidJson, loaded.Outcome);
+        Assert.Contains("failed validation", loaded.Diagnostic, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("issue(s):", loaded.Diagnostic, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DsrEncounterResolvesCanonicalDutyKeyForCompanionForecast()
+    {
+        using var dir = new TemporaryDirectory();
+        const string dsrEncounterJson = """
+            {
+              "schemaVersion": 4,
+              "kind": "encounter",
+              "id": "dsr",
+              "territoryId": 968,
+              "schedule": {
+                "lengthMs": 120000,
+                "phaseGraph": {
+                  "initialPhaseId": "p1",
+                  "phases": [
+                    { "id": "p1", "events": [ { "id": "rw-1", "offsetMs": 10000, "kind": "Raidwide" } ] }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var encDir = Path.Combine(PackRoot(dir.Path), "timeline", "encounters", "ultimate");
+        Directory.CreateDirectory(encDir);
+        var encPath = Path.Combine(encDir, "dsr.encounter.json");
+        File.WriteAllText(encPath, dsrEncounterJson);
+
+        using var encDoc = JsonDocument.Parse(dsrEncounterJson);
+        var dsrHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
+
+        // 模拟官方 pack.json：encounterId/variant 为 dsr，但规范 dutyKey 为 dsw2。
+        UpsertEntries(dir.Path, "dsr", acrId: null,
+        [
+            ContentPackTestFixtures.Entry("dsw2", ContentPackRoles.EncounterAxis, "dsr", "bundle", "timeline/encounters/ultimate/dsr.encounter.json", ContentPackPathPolicy.Sha256File(encPath), e =>
+            {
+                e["encounterId"] = "dsr";
+                e["territoryId"] = 968u;
+                e["cfcId"] = 788u;
+            }),
+        ]);
+
+        var forecastPath = Path.Combine(encDir, "dsr.forecast.json");
+        File.WriteAllText(forecastPath, $$"""
+            {
+              "schemaVersion": 1,
+              "dutyKey": "dsw2",
+              "encounterId": "dsr",
+              "encounterHash": "{{dsrHash}}",
+              "coverage": [ { "phaseId": "p1", "kind": "move", "slots": ["D4"], "startMs": 0, "endMs": 60000 } ],
+              "windows": [ { "id": "w1", "phaseId": "p1", "kind": "move", "slots": ["D4"], "startMs": 8000, "endMs": 12000, "deadlineMs": 11000, "distanceYalms": 6, "continuous": false } ]
+            }
+            """);
+
+        // 1) 独立加载 encounter-only（dsr.encounter.json）应绑定 dutyKey=dsw2 的伴随 forecast。
+        var encLoaded = LoadFrom(dir.Path, encPath);
+        Assert.Equal(EncounterTimelineLoadOutcome.Loaded, encLoaded.Outcome);
+        Assert.Null(encLoaded.Publication?.ForecastIsolationReason);
+        Assert.NotNull(encLoaded.Publication?.ForecastAnnotation);
+        Assert.Equal("dsw2", encLoaded.Publication!.ForecastAnnotation!.DutyKey);
+
+        // 2) 加载引用 encounterId=dsr 的 job 时间轴也应解析到 dutyKey=dsw2。
+        var jobPath = WriteJobPackage(dir.Path, "jobs/ultimate/bard", "dsr.job.json", "bard", "dsr", dsrHash, DefaultScript);
+        var jobLoaded = LoadFrom(dir.Path, jobPath);
+        Assert.Equal(EncounterTimelineLoadOutcome.Loaded, jobLoaded.Outcome);
+        Assert.Null(jobLoaded.Publication?.ForecastIsolationReason);
+        Assert.NotNull(jobLoaded.Publication?.ForecastAnnotation);
+        Assert.Equal("dsw2", jobLoaded.Publication!.ForecastAnnotation!.DutyKey);
+        jobLoaded.CompiledScript?.Dispose();
+    }
+
     private static EncounterTimelineLoadResult LoadJobScript(string scriptSource)
     {
         using var dir = new TemporaryDirectory();

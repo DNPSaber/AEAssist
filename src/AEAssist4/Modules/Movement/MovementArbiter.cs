@@ -692,7 +692,8 @@ public sealed class MovementArbiter
             {
                 DriveWaypoint(nextWaypoint, step.IsFinalWaypoint, macro.Destination3D, stopDistance);
             }
-            else if (step.IsDegraded && !micro.RequiresVerifiedPath)
+            else if ((step.IsDegraded || ShouldFallbackStraightLineOnRepeatedNavexFailure(in step, playerPos3D, macro.Destination3D, stopDistance))
+                && !micro.RequiresVerifiedPath)
             {
                 _movement.MoveTowards(macro.Destination3D, stopDistance);
             }
@@ -743,6 +744,18 @@ public sealed class MovementArbiter
             RemainingHysteresisSec: 0f,
             FacingApplied: idleFaceApplied), idleFaceApplied ? MovementLockReason.ExternalFacing : MovementLockReason.Idle);
     }
+
+    private bool ShouldFallbackStraightLineOnRepeatedNavexFailure(
+        in MacroNavigationStep step,
+        Vector3 playerPos3D,
+        Vector3 destination3D,
+        float stopDistance) =>
+        step.Status == MacroNavigationStatus.Failed
+        && _macroController.ConsecutiveFailures >= 2
+        && IsFiniteVector3(playerPos3D)
+        && IsFiniteVector3(destination3D)
+        && MathF.Abs(destination3D.Y - playerPos3D.Y) <= MacroNavexController.MaxConnectedSlopeHeightDeltaYalms
+        && HorizontalDistance(playerPos3D, destination3D) > stopDistance;
 
     private static Vector3 ResolveMacroDeflectDirection(Vector3 playerPos3D, Vector3 rawDeflectDir, in MacroNavigationStep step)
     {

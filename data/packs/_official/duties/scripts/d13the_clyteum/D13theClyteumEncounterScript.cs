@@ -102,13 +102,13 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidMotionSensor)
+                if (actor.IsLocalPlayer && status.StatusId == SidMotionSensor)
                     _clearedBeamEntityId = 0UL;
             }
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidMotionSensor)
+                if (actor.IsLocalPlayer && status.StatusId == SidMotionSensor)
                 {
                     _clearedBeamEntityId = _beamEntityId;
                     _playerInBeam = false;

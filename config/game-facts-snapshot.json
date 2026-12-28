@@ -3687,6 +3687,17 @@
       "recastMs": 2500,
       "effectRange": 0
     },
+    "11401": {
+      "name": "Loom",
+      "classJob": "BLU",
+      "classJobCategory": "BLU",
+      "level": 1,
+      "isPvP": false,
+      "procStatusId": 0,
+      "castMs": 1000,
+      "recastMs": 2500,
+      "effectRange": 0
+    },
     "11406": {
       "name": "White Wind",
       "classJob": "BLU",

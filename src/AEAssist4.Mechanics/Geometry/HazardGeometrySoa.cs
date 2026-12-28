@@ -13,6 +13,8 @@ public readonly struct LoSMeta
     public bool SafeInsideHitbox { get; init; }
     /// <summary>遮挡体内部是否不可穿越。</summary>
     public bool BlockersImpassable { get; init; }
+    public byte SegmentBlockerCount { get; init; }
+    public LineOfSightSegmentBlockerBuffer8 SegmentBlockers { get; init; }
 }
 
 /// <summary>
@@ -30,6 +32,7 @@ public sealed class HazardGeometrySoa
     public const byte FlagSkipInWindowSdf = 1 << 1;
     /// <summary>是否反转安全区语义（形状内部安全、外部危险）。</summary>
     public const byte FlagInvertedSafeZone = 1 << 2;
+    private const byte FlagSuppressSpatialPreemptionJitter = 1 << 3;
 
     /// <summary>最大主危险槽容量。</summary>
     public readonly int Capacity;
@@ -85,6 +88,8 @@ public sealed class HazardGeometrySoa
     public readonly byte[] Certainty;
     /// <summary>击退逆像子模式。</summary>
     public readonly byte[] KbMode;
+    /// <summary>禁止瞬移穿越的屏障时间窗。</summary>
+    public readonly BlinkBarrier[] BlinkBarrier;
 
     // === 冷辅助池（仅 Polygon / LoS / KnockbackPreImage 占用）===
     /// <summary>多边形顶点池。</summary>
@@ -126,6 +131,7 @@ public sealed class HazardGeometrySoa
         StateCond = new HazardStateCondition[capacity];
         Certainty = new byte[capacity];
         KbMode = new byte[capacity];
+        BlinkBarrier = new BlinkBarrier[capacity];
 
         PolygonPool = polygonPoolCapacity > 0 ? new Vector2Buffer8[polygonPoolCapacity] : [];
         PolygonVertexCount = polygonPoolCapacity > 0 ? new byte[polygonPoolCapacity] : [];
@@ -167,11 +173,8 @@ public sealed class HazardGeometrySoa
 
         Vector2Buffer8 polyVerts = default;
         byte polyCount = 0;
-        LineOfSightMode losMode = default;
+        LoSMeta los = default;
         LineOfSightBlockerBuffer16 losBlockers = default;
-        byte losCount = 0;
-        var losSafeInside = false;
-        var losImpassable = false;
         var preImageArena = default(ArenaBounds);
 
         if (aux != NoAux)
@@ -183,11 +186,7 @@ public sealed class HazardGeometrySoa
             }
             else if (kind == HazardKind.LineOfSight && aux < LoSPoolCount)
             {
-                var meta = LoSMetas[aux];
-                losMode = meta.Mode;
-                losCount = meta.BlockerCount;
-                losSafeInside = meta.SafeInsideHitbox;
-                losImpassable = meta.BlockersImpassable;
+                los = LoSMetas[aux];
                 losBlockers = LoSPool[aux];
             }
             else if (kind == HazardKind.KnockbackPreImage && aux < PreImagePoolCount)
@@ -220,12 +219,16 @@ public sealed class HazardGeometrySoa
             DangerWeight = DangerWeight[index],
             StateCondition = StateCond[index],
             PreImageArena = preImageArena,
-            LoSMode = losMode,
+            SuppressSpatialPreemptionJitter = (Flags[index] & FlagSuppressSpatialPreemptionJitter) != 0,
+            LoSMode = los.Mode,
             LoSBlockers = losBlockers,
-            LoSBlockerCount = losCount,
-            LoSSafeInsideHitbox = losSafeInside,
-            LoSBlockersImpassable = losImpassable,
-            IsInvertedSafeZone = isInverted
+            LoSBlockerCount = los.BlockerCount,
+            LoSSegmentBlockers = los.SegmentBlockers,
+            LoSSegmentBlockerCount = los.SegmentBlockerCount,
+            LoSSafeInsideHitbox = los.SafeInsideHitbox,
+            LoSBlockersImpassable = los.BlockersImpassable,
+            IsInvertedSafeZone = isInverted,
+            BlinkBarrier = BlinkBarrier[index]
         };
     }
 
@@ -247,6 +250,8 @@ public sealed class HazardGeometrySoa
             flags |= FlagSkipInWindowSdf;
         if (h.IsInvertedSafeZone)
             flags |= FlagInvertedSafeZone;
+        if (h.SuppressSpatialPreemptionJitter)
+            flags |= FlagSuppressSpatialPreemptionJitter;
         Flags[index] = flags;
 
         Id[index] = h.Id;
@@ -259,6 +264,7 @@ public sealed class HazardGeometrySoa
         StateCond[index] = h.StateCondition;
         Certainty[index] = (byte)h.Certainty;
         KbMode[index] = (byte)h.KnockbackMode;
+        BlinkBarrier[index] = h.BlinkBarrier;
 
         var aux = NoAux;
         if (h.Kind == HazardKind.Polygon && PolygonPoolCount < PolygonPool.Length)
@@ -275,6 +281,8 @@ public sealed class HazardGeometrySoa
             {
                 Mode = h.LoSMode,
                 BlockerCount = h.LoSBlockerCount,
+                SegmentBlockerCount = h.LoSSegmentBlockerCount,
+                SegmentBlockers = h.LoSSegmentBlockers,
                 SafeInsideHitbox = h.LoSSafeInsideHitbox,
                 BlockersImpassable = h.LoSBlockersImpassable
             };

@@ -355,42 +355,9 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
     }
 
-    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs, long nextDowntimeInMs)
-    {
-        var remaining = nextDowntimeInMs;
-        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
-            return remaining;
-
-        for (var i = 0; i < targets.Count; i++)
-        {
-            var entry = targets[i];
-            var matched = entry.ObjectId != 0 ? entry.ObjectId == target.ObjectId : entry.DataId == target.DataId;
-            if (!matched)
-                continue;
-
-            if (entry.DespawnMs is { } despawn)
-                remaining = Math.Min(remaining, Math.Max(0L, despawn - nowMs));
-
-            var intervals = entry.Targetable;
-            if (intervals.Count > 0)
-            {
-                var windowEnd = 0L;
-                for (var j = 0; j < intervals.Count; j++)
-                {
-                    var interval = intervals[j];
-                    if (nowMs >= interval.StartMs && nowMs < interval.EndMs)
-                    {
-                        windowEnd = interval.EndMs - nowMs;
-                        break;
-                    }
-                }
-
-                remaining = Math.Min(remaining, windowEnd);
-            }
-        }
-
-        return remaining;
-    }
+    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs, long nextDowntimeInMs) =>
+        Math.Min(nextDowntimeInMs,
+            AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
 
     private void EnsureForecastMemoFrameConsistency(ICombatFrame frame, ICallbackContext? context)
     {
@@ -587,7 +554,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     internal static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, ulong? native = null, bool forecast = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var current, ignoreGcdRetryDeferral: forecast)
             && (action.RequiresReplacementResolution || current == action.CanonicalId)
             && ActionReadyQuery.AcceptsNativeTarget(state, native))
         {

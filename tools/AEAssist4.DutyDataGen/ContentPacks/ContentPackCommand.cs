@@ -76,12 +76,22 @@ internal static class ContentPackCommand
             var document = ContentPackIndexBuilder.Build(buildOptions);
             var json = ContentPackIndexCodec.Serialize(document);
 
-            // 写入前先对生成结果做完整自检（路径/哈希/交叉引用）；任何错误不落盘覆盖已有索引。
+            // 写入前先对生成结果（含全部分片）做完整自检（路径/哈希/作用域/交叉引用）；任何错误不落盘覆盖已有索引。
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             var stagingDir = Path.Combine(Path.GetTempPath(), $"ae4-pack-index-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
             try
             {
-                File.WriteAllText(Path.Combine(stagingDir, "pack.json"), json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.WriteAllText(Path.Combine(stagingDir, "pack.json"), json, utf8NoBom);
+                foreach (var shardFile in document.ShardFiles)
+                {
+                    var stagedShard = Path.Combine(stagingDir, shardFile.Descriptor.Path.Replace('/', Path.DirectorySeparatorChar));
+                    var stagedShardDir = Path.GetDirectoryName(stagedShard);
+                    if (!string.IsNullOrEmpty(stagedShardDir))
+                        Directory.CreateDirectory(stagedShardDir);
+                    File.WriteAllText(stagedShard, shardFile.Json, utf8NoBom);
+                }
+
                 var rootMap = new ContentPackRootMap(packDir);
                 var validation = ContentPackPackValidator.Validate(stagingDir, rootMap, expectedSourceId: null);
                 if (!validation.IsValid)
@@ -97,16 +107,31 @@ internal static class ContentPackCommand
                 try { Directory.Delete(stagingDir, recursive: true); } catch { /* Best-effort cleanup. */ }
             }
 
+            var generatedShardPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long totalShardBytes = 0;
+            foreach (var shardFile in document.ShardFiles)
+            {
+                var targetShard = Path.Combine(packDir, shardFile.Descriptor.Path.Replace('/', Path.DirectorySeparatorChar));
+                Program.WriteTextAtomic(targetShard, shardFile.Json);
+                generatedShardPaths.Add(Path.GetFullPath(targetShard));
+                totalShardBytes += new FileInfo(targetShard).Length;
+            }
+
+            CleanupStaleShards(Path.Combine(packDir, "shards"), generatedShardPaths);
+
             var packFile = Path.Combine(packDir, "pack.json");
             Program.WriteTextAtomic(packFile, json);
             var bytes = File.ReadAllBytes(packFile);
             var fileHash = ContentPackPathPolicy.Sha256File(packFile);
 
+            var allEntries = document.Entries.Concat(document.ShardFiles.SelectMany(s => s.Document.Entries)).ToList();
             Console.WriteLine($"[index] Pack        : {packFile}");
             Console.WriteLine($"[index] PackId      : {document.PackId} (origin={document.Origin}, sourceId={document.SourceId}, version={document.Version}, priority={document.Priority})");
             Console.WriteLine($"[index] Roots       : bundle={packDir} (duties={dutiesRoot}, timeline={timelineRoot})");
-            Console.WriteLine($"[index] Entries     : {document.Entries.Count}");
-            foreach (var group in document.Entries.GroupBy(e => e.Role).OrderBy(g => g.Key, StringComparer.Ordinal))
+            Console.WriteLine($"[index] RootEntries : {document.Entries.Count}");
+            Console.WriteLine($"[index] Shards      : {document.ShardFiles.Count} ({totalShardBytes} bytes)");
+            Console.WriteLine($"[index] Entries     : {allEntries.Count}");
+            foreach (var group in allEntries.GroupBy(e => e.Role).OrderBy(g => g.Key, StringComparer.Ordinal))
                 Console.WriteLine($"[index]   {group.Key,-16}: {group.Count()}");
             Console.WriteLine($"[index] Bytes       : {bytes.Length}");
             Console.WriteLine($"[index] SHA256      : {fileHash}");
@@ -163,6 +188,7 @@ internal static class ContentPackCommand
             Console.WriteLine($"[validate-pack] Schema      : {validation.Schema ?? "<missing>"} v{validation.SchemaVersion?.ToString() ?? "?"}");
             Console.WriteLine($"[validate-pack] PackId      : {validation.PackId ?? "<missing>"} (origin={validation.Origin ?? "?"}, sourceId={validation.SourceId ?? "?"}, version={validation.Version ?? "?"}, priority={validation.Priority?.ToString() ?? "?"})");
             Console.WriteLine($"[validate-pack] Roots       : bundle={packDir} (duties={dutiesRoot}, timeline={timelineRoot})");
+            Console.WriteLine($"[validate-pack] Shards      : {validation.Shards.Count}");
             Console.WriteLine($"[validate-pack] Entries     : {validation.Entries.Count} ({string.Join(", ", counts)})");
             Console.WriteLine($"[validate-pack] Errors      : {validation.Issues.Count}");
             var limit = showAll ? validation.Issues.Count : maxErrors;
@@ -208,5 +234,28 @@ internal static class ContentPackCommand
         }
 
         return null;
+    }
+
+    private static void CleanupStaleShards(string shardsRoot, HashSet<string> generatedShardPaths)
+    {
+        if (!Directory.Exists(shardsRoot))
+            return;
+
+        foreach (var file in Directory.EnumerateFiles(shardsRoot, "*.shard.json", SearchOption.AllDirectories).ToList())
+        {
+            if (!generatedShardPaths.Contains(Path.GetFullPath(file)))
+                File.Delete(file);
+        }
+
+        foreach (var dir in Directory.EnumerateDirectories(shardsRoot, "*", SearchOption.AllDirectories)
+                     .OrderByDescending(d => d.Length)
+                     .ToList())
+        {
+            if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                Directory.Delete(dir);
+        }
+
+        if (!Directory.EnumerateFileSystemEntries(shardsRoot).Any())
+            Directory.Delete(shardsRoot);
     }
 }

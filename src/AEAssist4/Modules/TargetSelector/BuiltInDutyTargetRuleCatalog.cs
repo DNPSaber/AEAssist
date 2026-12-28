@@ -4,15 +4,14 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.TargetSelector;
 
 /// <summary>
-/// 内置纯 C# 副本选敌规则目录（取代已下线的 5 份旧规则类与 JSON 事实表读取），
-/// 集中维护 6 项内置副本规则的作用域、实体/状态 ID 与展示元数据。
+/// 内置副本选敌规则与显示元数据目录。
 /// </summary>
 [Service]
 internal sealed class BuiltInDutyTargetRuleCatalog
 {
     private readonly IDutyTargetRule[] _rules = CreateAll();
 
-    /// <summary>全部 6 项内置副本选敌规则只读视图。</summary>
+    /// <summary>内置选敌规则只读列表。</summary>
     public IReadOnlyList<IDutyTargetRule> Rules => _rules;
 
     /// <summary>创建全部内置副本选敌规则实例。</summary>
@@ -20,6 +19,7 @@ internal sealed class BuiltInDutyTargetRuleCatalog
     [
         CreateWindurstAlexander(),
         CreateMesoTerminal(),
+        CreateHalatali(),
         CreatePilgrimsTraverse(),
         CreateMandragoraCrew(),
         CreateTitanHard(),
@@ -50,6 +50,7 @@ internal sealed class BuiltInDutyTargetRuleCatalog
                 DataId = 19804u, // 亚历山大
                 Priority = 0,
                 ExcludeIfTargetHasStatusId = 5376u,
+                ReplacementAddDataIds = [19805u],
             },
         ],
     });
@@ -79,6 +80,28 @@ internal sealed class BuiltInDutyTargetRuleCatalog
                 ProximityAddPriority = 1,
                 AllowProximityAddWhileTargetLocked = true,
                 BypassStatusDamageGateForMatched = true,
+            },
+        ],
+    });
+
+    /// <summary>Halatali: switch from Tangata to flames during Burning Ward.</summary>
+    public static IDutyTargetRule CreateHalatali() => new DeclarativeDutyTargetRule(new DutyTargetRuleSpec
+    {
+        Scopes = [new DutyTargetScope(1245u, 7u)],
+        Metadata = new DutyTargetRuleMetadata(
+            "halatali",
+            "target_selector.duty_rules.halatali.name",
+            "target_selector.duty_category.dungeon",
+            "target_selector.duty_rules.halatali.scope",
+            "target_selector.duty_rules.halatali.desc",
+            DisplayOrder: 25),
+        DataIdRules =
+        [
+            new DataIdTargetRule
+            {
+                DataId = 17989u,
+                ExcludeIfTargetHasStatusId = 4175u,
+                ReplacementAddDataIds = [17990u, 17991u],
             },
         ],
     });

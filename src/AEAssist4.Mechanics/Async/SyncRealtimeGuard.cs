@@ -103,6 +103,8 @@ public sealed class SyncRealtimeGuard
 {
     /// <summary>追踪偏差熔断阈值（yalms）。</summary>
     public const float MaxTrackingDeviationYalms = 0.60f;
+    /// <summary>沿当前步行折线超前时允许按垂距放行的最大点距上限（yalms；超出说明发生位移/瞬移跳变，必须立即重解）。</summary>
+    public const float MaxForwardLeadLineRelaxYalms = 1.40f;
     /// <summary>最大允许方案陈旧度（毫秒）。</summary>
     public const long MaxAllowedStalenessMs = 150L;
     /// <summary>轻超时最大允许点距拼接误差（yalms）。</summary>
@@ -622,7 +624,7 @@ public sealed class SyncRealtimeGuard
         Vector2 selfPosXZ)
     {
         var pointErr = Vector2.Distance(selfPosXZ, sample.PositionXZ);
-        if (pointErr <= MaxTrackingDeviationYalms)
+        if (pointErr <= MaxTrackingDeviationYalms || pointErr > MaxForwardLeadLineRelaxYalms)
             return pointErr;
 
         // 玩家在规划折线上略微超前（例如疾跑或起步更快）时，按当前段的垂距与端点距离放行，避免误熔断。

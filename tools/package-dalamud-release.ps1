@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
@@ -439,10 +439,11 @@ try {
     if ([string]$PackDoc.schema -ne "aeassist4-content-pack-v1") {
         throw "ZIP validation failed: unsupported content pack schema '$($PackDoc.schema)'."
     }
-    $PackEntries = @($PackDoc.entries)
-    if ($PackEntries.Count -lt 1) {
-        throw "ZIP validation failed: content pack index has no entries."
+    $PackEntries = New-Object System.Collections.Generic.List[object]
+    foreach ($rootEntry in @($PackDoc.entries)) {
+        [void]$PackEntries.Add($rootEntry)
     }
+    $PackShardCount = 0
     function Get-PackZipRelativePath {
         param($PackEntry, [string]$RelativePath)
         # 全量迁移：所有条目 root=bundle，path 相对包根且已含 duties/ 或 timeline/ 前缀。
@@ -472,6 +473,46 @@ try {
     }
     $PackSha256 = [System.Security.Cryptography.SHA256]::Create()
     try {
+        if ($PackDoc.PSObject.Properties["shards"]) {
+            foreach ($shard in @($PackDoc.shards)) {
+                $shardRel = [string]$shard.path
+                $shardId = [string]$shard.id
+                if ([string]::IsNullOrWhiteSpace($shardRel) -or -not $shardRel.StartsWith("shards/", [System.StringComparison]::Ordinal) -or $shardRel.Contains('\') -or $shardRel -match '(^|/)\.\.(/|$)') {
+                    throw "ZIP validation failed: unsafe content pack shard path '$shardRel'."
+                }
+                $shardZipRel = "Packs/_official/$shardRel"
+                $actualShardSha = Get-ZipEntrySha256 $VerifyArchive $shardZipRel "shard '$shardId'"
+                if ($actualShardSha -ne [string]$shard.sha256) {
+                    throw "ZIP validation failed: content pack shard '$shardId' sha256 mismatch (zip=$actualShardSha, index=$($shard.sha256))."
+                }
+                $shardZipEntry = $VerifyArchive.GetEntry($shardZipRel)
+                $shardStream = $shardZipEntry.Open()
+                $shardReader = New-Object System.IO.StreamReader($shardStream, [System.Text.Encoding]::UTF8)
+                try {
+                    $shardDoc = $shardReader.ReadToEnd() | ConvertFrom-Json
+                } finally {
+                    $shardReader.Dispose()
+                    $shardStream.Dispose()
+                }
+                if ([string]$shardDoc.schema -ne "aeassist4-content-pack-shard-v1" -or [int]$shardDoc.schemaVersion -ne 1) {
+                    throw "ZIP validation failed: unsupported content pack shard schema '$($shardDoc.schema)' in '$shardId'."
+                }
+                if ([string]$shardDoc.shardId -ne $shardId) {
+                    throw "ZIP validation failed: content pack shardId mismatch in '$shardRel' (expected '$shardId', actual '$($shardDoc.shardId)')."
+                }
+                $shardEntries = @($shardDoc.entries)
+                if ($shardEntries.Count -ne [int]$shard.entryCount) {
+                    throw "ZIP validation failed: content pack shard '$shardId' entryCount mismatch (declared=$([int]$shard.entryCount), actual=$($shardEntries.Count))."
+                }
+                foreach ($shardEntry in $shardEntries) {
+                    [void]$PackEntries.Add($shardEntry)
+                }
+                $PackShardCount++
+            }
+        }
+        if ($PackEntries.Count -lt 1) {
+            throw "ZIP validation failed: content pack index has no entries."
+        }
         foreach ($packEntry in $PackEntries) {
             $EntryContext = "'$($packEntry.dutyKey)/$($packEntry.role)/$($packEntry.variant)'"
             $expected = [string]$packEntry.sha256
@@ -495,7 +536,7 @@ try {
                 }
             }
         }
-        Write-Host ("OK   release ZIP content-pack readback: {0} entries verified (presence + sha256)" -f $PackEntries.Count)
+        Write-Host ("OK   release ZIP content-pack readback: {0} entries verified (presence + sha256; {1} shards)" -f $PackEntries.Count, $PackShardCount)
     } finally {
         $PackSha256.Dispose()
     }

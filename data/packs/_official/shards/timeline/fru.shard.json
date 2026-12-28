@@ -1,0 +1,1962 @@
+{
+  "schema": "aeassist4-content-pack-shard-v1",
+  "schemaVersion": 1,
+  "packId": "_official",
+  "sourceId": "_official",
+  "shardId": "timeline/fru",
+  "entries": [
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.ast",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/fru.job.json",
+      "sha256": "0f7e67d73f646821126b62eaa70a5b8b005e1d0d2c2baaed4f84f4948917e750",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "axisId": "astrologian-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.ast/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.ast/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.ast/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.ast/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.ast/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.bard",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/fru.job.json",
+      "sha256": "1a0945ee6e89592776ccca4177a062838d09bd7f398b24ddd68ed8822dba434c",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "axisId": "bard-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.bard/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.bard/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.bard/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.bard/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.bard/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.blm",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/fru.job.json",
+      "sha256": "eb829137ab4c3d634d1d76c6cc2c860d175f2b33d8489da0386cf59b940f52d4",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "axisId": "blackmage-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.blm/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.blm/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.blm/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.blm/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.blm/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.dnc",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/fru.job.json",
+      "sha256": "54ef2f514c23e0e8d45f18b079d3aa618d1dcf827822b19a7ec337e97e1979ae",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "axisId": "dancer-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.dnc/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.dnc/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.dnc/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.dnc/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.dnc/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.drg",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/fru.job.json",
+      "sha256": "cb7f3eb69d15330d777d89934c3db55d425d31685c3473be32f8963f5aba61ab",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "axisId": "dragoon-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.drg/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.drg/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.drg/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.drg/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.drg/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.drk",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/fru.job.json",
+      "sha256": "3a5db475afe8a119599d1a68d50d23c1642794a1518a20894c3a8ad8647e3356",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "axisId": "darkknight-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.drk/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.drk/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.drk/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.drk/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.drk/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.gnb",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/fru.job.json",
+      "sha256": "543a7d605f317e2be801f45416067b89dbb737f1dbd9688d028d14cc13f9f026",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "axisId": "gunbreaker-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.gnb/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.gnb/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.gnb/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.gnb/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.gnb/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.mch",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/fru.job.json",
+      "sha256": "a5433abf1cb0106e8eb9530954bb4b9f1163d1567d2bc512ecc45033b68be454",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "axisId": "machinist-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.mch/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.mch/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.mch/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.mch/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.mch/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.mnk",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/fru.job.json",
+      "sha256": "3b39a6db100fcd5b05af9d3d157c17f43fdfb0a1bdd14d4ccfc3f282f7588bd6",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "axisId": "monk-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.mnk/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.mnk/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.mnk/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.mnk/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.mnk/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.nin",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/fru.job.json",
+      "sha256": "cf2509ae8551e94220343669ddda6fd022708145651971a7e4b02167dcdc4bba",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "axisId": "ninja-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.nin/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.nin/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.nin/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.nin/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.nin/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.pct",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/fru.job.json",
+      "sha256": "cdcdac82f16289d25a57652267182ba0e67f342c5b28cb674c30c25628a32c62",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "axisId": "pictomancer-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.pct/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.pct/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.pct/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.pct/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.pct/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.pld",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/fru.job.json",
+      "sha256": "d20ff1864b053b5f15829c5f2bd90c2e129ed9b319d71a352023228e6c59dbe3",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "axisId": "paladin-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.pld/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.pld/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.pld/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.pld/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.pld/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.rdm",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/fru.job.json",
+      "sha256": "356ec03af68a183e4cb80f5537a0ddf2d03ac7aaa1373a0d7e5345bf45cc3698",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "axisId": "redmage-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.rdm/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.rdm/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.rdm/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.rdm/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.rdm/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.rpr",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/fru.job.json",
+      "sha256": "991a55261371e7f1b6778826c7214ee97c243662830454d6c8e23cddb214bd47",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "axisId": "reaper-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.rpr/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.rpr/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.rpr/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.rpr/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.rpr/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.sam",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/fru.job.json",
+      "sha256": "b7c8870d0e2e3b17e43929c0b0cbf30b1e3f8c0ecf7b2998a737ed75ec20951d",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "axisId": "samurai-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.sam/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.sam/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.sam/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.sam/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.sam/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.sch",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/fru.job.json",
+      "sha256": "022ce7d6a2b927942197b62840ee48971ca815ea65180783395018e2a3570dcc",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "axisId": "scholar-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.sch/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.sch/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.sch/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.sch/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.sch/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.sge",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/fru.job.json",
+      "sha256": "4e71fb4f4c9956feff063f408212a3d9c2a6335e178ce3cf9f374143c7e364e3",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "axisId": "sage-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.sge/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.sge/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.sge/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.sge/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.sge/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.smn",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/fru.job.json",
+      "sha256": "110f105d72f64513c7dd3c58d868af3a580ec32b8735c6966a7bee7b6c6951b2",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "axisId": "summoner-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.smn/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.smn/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.smn/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.smn/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.smn/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.vpr",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/fru.job.json",
+      "sha256": "83d32eea3d5e05f0d692e973ea51eff79b715c1611fa49f38172bd2a18139134",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "axisId": "viper-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.vpr/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.vpr/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.vpr/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.vpr/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.vpr/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.war",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/fru.job.json",
+      "sha256": "a7277dac03771576a7dbe828620c1824e779d82d9ddd48164851a76fb2f4a7cf",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "axisId": "warrior-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.war/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.war/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.war/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.war/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.war/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.whm",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/fru.job.json",
+      "sha256": "ab260f106b2e932625997b2442517cd9efad95764576d3ea472448191074ca9e",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "axisId": "whitemage-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "scripts": [
+        "timeline/jobs/ultimate/ai.whm/scripts/fru/P01_P1.cs",
+        "timeline/jobs/ultimate/ai.whm/scripts/fru/P02_P2.cs",
+        "timeline/jobs/ultimate/ai.whm/scripts/fru/P03_P3.cs",
+        "timeline/jobs/ultimate/ai.whm/scripts/fru/P04_P4.cs",
+        "timeline/jobs/ultimate/ai.whm/scripts/fru/P05_P5.cs"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.ast/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/scripts/fru/P01_P1.cs",
+      "sha256": "9f31429722e30e18491b5fc91056d6b3b387d5686c39a790956f93f4798932ab",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.ast/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/scripts/fru/P02_P2.cs",
+      "sha256": "6cf3b500e625eaff06ae89853cdae2b5bfe03abfe04b8bc613589a2779c5b5c1",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.ast/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/scripts/fru/P03_P3.cs",
+      "sha256": "9ea0f5023783efa5b3d41c6612d821a708b470d787003c594ff380b05546d2b6",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.ast/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/scripts/fru/P04_P4.cs",
+      "sha256": "dcfd107a7f150179b00d8d996b5ced05445ec8139799eeb1bd0656a585a494f7",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.ast/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.ast/scripts/fru/P05_P5.cs",
+      "sha256": "d271c8429b335e105998d9fbcb1eac847546a0ff55a2bea38871c12f3038f0a6",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.bard/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/scripts/fru/P01_P1.cs",
+      "sha256": "7d6972bfc08aa1885bf81a74e41ee07f9272a0f15458cd3835a3055b5588f502",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.bard/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/scripts/fru/P02_P2.cs",
+      "sha256": "ad1e62bfb6894b62a4002c8cc088deb9e82dc9395b3eca0e5325d19e4767713b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.bard/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/scripts/fru/P03_P3.cs",
+      "sha256": "9b9bc61ecf58a957e3f1b02864fa580fd89766748ca65df375967b29c7ee0e29",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.bard/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/scripts/fru/P04_P4.cs",
+      "sha256": "a174de5f760a6e1d7f81d86dcb01cafc0186d43452c39d33e0aba7df6a7f8fd1",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.bard/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.bard/scripts/fru/P05_P5.cs",
+      "sha256": "c55015aa2071ef55c09c599ad9c8ca20439faa5c462dc4e6134effbb01827269",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.blm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/scripts/fru/P01_P1.cs",
+      "sha256": "1df236cf3dc4e9935a6c949850f9e38245701d003f4f14b3ee8bbb6aec2d84f0",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.blm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/scripts/fru/P02_P2.cs",
+      "sha256": "7bcf672cbc684af6c0da436952198629c52345d966cdf7d871f0eab95f529d0f",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.blm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/scripts/fru/P03_P3.cs",
+      "sha256": "cd7c2cb5b44078ee0a1890601cdc9097f5e9adfe927a6cc4ca526530a53d6393",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.blm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/scripts/fru/P04_P4.cs",
+      "sha256": "cb627b25259721395f112ba1c60b9680a8a15b746e395ec3c2bf0cb799ec0052",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.blm/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.blm/scripts/fru/P05_P5.cs",
+      "sha256": "2dcd7639204588a1123a2ce1e7f01f0514415d63309a54be97aed35a25c17c52",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.dnc/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/scripts/fru/P01_P1.cs",
+      "sha256": "797e78eb00b99b6b253354f8bf2ba40d7ca8066d8bb3939be8b805d04ef9b181",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.dnc/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/scripts/fru/P02_P2.cs",
+      "sha256": "cf0165195123ae3d334c64c6be441cf84b9a0dceab292252a83043c2316c74ef",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.dnc/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/scripts/fru/P03_P3.cs",
+      "sha256": "dcfa366987e080945417a91c595873d660c9541132159a7b317d7953e8d8b171",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.dnc/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/scripts/fru/P04_P4.cs",
+      "sha256": "e9459bd313a11b1621a2764a1aade0f7e8f7bd7a769d648b2c13f6f9ffa6e731",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.dnc/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.dnc/scripts/fru/P05_P5.cs",
+      "sha256": "20877ac140ec8ee3b485b535bc3a70f81f2ffe6861d527653338a8e9e3ac4515",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drg/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/scripts/fru/P01_P1.cs",
+      "sha256": "314d8fdf0b8b980542c8eb698fa710bafeb126e7311fd7ae2e88c2c0e4ae9cb8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drg/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/scripts/fru/P02_P2.cs",
+      "sha256": "91dc6ec10793460089ca1716c65609a6bb72eb3bd45541fb65e123e5148a698e",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drg/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/scripts/fru/P03_P3.cs",
+      "sha256": "969b699950039c534a22f89b246ab24d776ac6e1fc537752df0a9b085806c0b4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drg/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/scripts/fru/P04_P4.cs",
+      "sha256": "3c122ee7999f6b58f7057bfd6deda45c0075862cdc44b22e1d01ea2bd46806a5",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drg/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drg/scripts/fru/P05_P5.cs",
+      "sha256": "815da4629fb959d55efaf889d040f91892f274c45096fe27611095fa1c9ed9b3",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drk/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/scripts/fru/P01_P1.cs",
+      "sha256": "419447f1a54702addafa7a7cf571f7f06f724f620055535da5b19e388df99e82",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drk/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/scripts/fru/P02_P2.cs",
+      "sha256": "30a43da16b41194101add86bb17913e0d5d6af8dc6a807fb6d1378572ee63eb6",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drk/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/scripts/fru/P03_P3.cs",
+      "sha256": "609c717d00fb8eaf6f39ec3392f995c7ac013c08173facbf0d2e0a940fa628ec",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drk/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/scripts/fru/P04_P4.cs",
+      "sha256": "9f0702344a2ad4941cd587f9c934b4a67ab5269152e71f2757d9ba7224d830d4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.drk/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.drk/scripts/fru/P05_P5.cs",
+      "sha256": "85da7a53094e30afabfcefda2f5947aa0dc1f67dcd42ec9f3f18d835f9e3a340",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.gnb/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/scripts/fru/P01_P1.cs",
+      "sha256": "fddd89d429b6bd2141210b346e34c6dfd36087d72818f57445d8fe4297820a4f",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.gnb/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/scripts/fru/P02_P2.cs",
+      "sha256": "ac21bdab6d9aa145938160407262f1e939f301f9fa3cc72d86f502a2b3502c6a",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.gnb/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/scripts/fru/P03_P3.cs",
+      "sha256": "e592c98f4d6fe6cd2aded60532b65970759f11a91fb9e1ad6f8882eb1ec4cf37",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.gnb/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/scripts/fru/P04_P4.cs",
+      "sha256": "4dafbbc9b8eadca06a8866513cc6f35ac139d891fbe683db480d73778e66dcbf",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.gnb/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.gnb/scripts/fru/P05_P5.cs",
+      "sha256": "5e6e81e333f88f5e09646ff963623b474e4aac1dcc643fdd7d09b9dbee376fbe",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mch/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/scripts/fru/P01_P1.cs",
+      "sha256": "26a3354b672410a2a896e9f3750a94a7f14ea88400022e3c0b8dd968525b8d4a",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mch/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/scripts/fru/P02_P2.cs",
+      "sha256": "2672108dc5880f696e8f53e048574cbe2b09b6de553b3c2f330d9c610b5ea64b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mch/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/scripts/fru/P03_P3.cs",
+      "sha256": "f855dde33e8d5b9fd5f8fff30a53efea37bf1954f255eae1e510cb24285c9329",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mch/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/scripts/fru/P04_P4.cs",
+      "sha256": "8489832814331b6bad684abe66b43aa5d59bf95dcda742fcdc86c9db1cb5b766",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mch/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mch/scripts/fru/P05_P5.cs",
+      "sha256": "dfc5cad78180f6b418a53779c0df89176db168e9e381348b226301fc3d70586d",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mnk/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/scripts/fru/P01_P1.cs",
+      "sha256": "3ec74aedab4166902c303af914faac5eb22e6cc3156ce0bab1f95bdeecc1eec5",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mnk/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/scripts/fru/P02_P2.cs",
+      "sha256": "173da8d3e5e4e64a8717866a86ce79bdcd87775e096ba568b856f9622524d9f4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mnk/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/scripts/fru/P03_P3.cs",
+      "sha256": "e3264f2470403e3d7e0190fb7107d00e0d43a62702835b1feea15fe571abff7c",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mnk/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/scripts/fru/P04_P4.cs",
+      "sha256": "b328317721f8e9be756c671a275f1e173184c27cdbaa18321357599b415c47f3",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.mnk/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.mnk/scripts/fru/P05_P5.cs",
+      "sha256": "cd4b456fc391db78abc93dfa8eeb07bac018696683fb3a30e8a7861265683aa3",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.nin/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/scripts/fru/P01_P1.cs",
+      "sha256": "f6dd828a2bb8ebb8b9fa73fe515f594406e8c0178d496676eab2115a1d9534d0",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.nin/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/scripts/fru/P02_P2.cs",
+      "sha256": "37923252facd48a9802639cc1155d5f2c301eda489bf030677dfd18fe666a2c4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.nin/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/scripts/fru/P03_P3.cs",
+      "sha256": "2b5e794383cc304d77ece9a09c00cf8acbfe8a16fd35ffceadee5d371b184bd7",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.nin/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/scripts/fru/P04_P4.cs",
+      "sha256": "b21bb396769384e8ad682362dcaf9870da6ebfe75e5b01bad2c0828c4cd3ca01",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.nin/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.nin/scripts/fru/P05_P5.cs",
+      "sha256": "d4005093c13315077fde229103dfb0a75d37ac52e2b8e16de1104f9e32ff2b40",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pct/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/scripts/fru/P01_P1.cs",
+      "sha256": "d2f7382c2c756f12f75758af8c509051c3838a22bb347d4c636cbef312e218a9",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pct/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/scripts/fru/P02_P2.cs",
+      "sha256": "06b2dcc3c3eaef26970446636f3a4013ae7beacb86ddd343d6d82e6495142377",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pct/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/scripts/fru/P03_P3.cs",
+      "sha256": "55086d50023ebbd0ddb034ed770111a54942be0918a55665930eb5f0572954c8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pct/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/scripts/fru/P04_P4.cs",
+      "sha256": "446fe6eaa27f4e4ff8e981226b594ec5ea8d3ab61607d654d321781cd1916234",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pct/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pct/scripts/fru/P05_P5.cs",
+      "sha256": "d92ae2f82f115331f20a114f7213722e598568f812299bab78967d13229944d8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pld/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/scripts/fru/P01_P1.cs",
+      "sha256": "72c5f0dcd6d9845bfa2661db17157c5c5134a942d49c68f56f0c64327ee183d8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pld/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/scripts/fru/P02_P2.cs",
+      "sha256": "c9555e906ddbd475eded24f7e70ec88883e64006e9ce344843d0924358e3854c",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pld/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/scripts/fru/P03_P3.cs",
+      "sha256": "5940c4564539b250d410f301c1ad6cc47a575dc411484b3ab7d2414fecadad4b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pld/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/scripts/fru/P04_P4.cs",
+      "sha256": "c5f630187781b8fd8642876334f0b2dbeacacaf94abe3c3455ea7133b0c92fba",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.pld/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.pld/scripts/fru/P05_P5.cs",
+      "sha256": "fec5baecf420792893d076a33c6d43294f943e3a528cc95b59dd6d0671bd6f78",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rdm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/scripts/fru/P01_P1.cs",
+      "sha256": "94b1045b95dc8f9f2012c2b3abbbdd11914f750117134df13939ffec83a8e105",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rdm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/scripts/fru/P02_P2.cs",
+      "sha256": "8b7495b6fb9bf9da2f196e02624e07f6c26a8e9c68509fe4a550a0a3db8d3004",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rdm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/scripts/fru/P03_P3.cs",
+      "sha256": "51db9fa2313d9e8b1b9b4ab2cf7f9927a38f3117869602db4d79653a0a4be4eb",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rdm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/scripts/fru/P04_P4.cs",
+      "sha256": "d5ad00391135309af5883e36475936607ad9fd6064d25d574acf89fb5f7fbf93",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rdm/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rdm/scripts/fru/P05_P5.cs",
+      "sha256": "81d184992c5032a3356d08cca106e4538593f7844075447fe1e7dfb103681729",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rpr/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/scripts/fru/P01_P1.cs",
+      "sha256": "ba5a6508969feabf3cd7c2e1dbf1a7038ee0eb433f85146f5b5b67e779c978a7",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rpr/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/scripts/fru/P02_P2.cs",
+      "sha256": "9fec0d0c5f7a9418fedfaed57ce3ee4a12841e1619a91a9797804c24aa7a0c01",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rpr/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/scripts/fru/P03_P3.cs",
+      "sha256": "288671668407c73e4f9445001abfda2edc1e743deb8b0840ef4e960b29bc21bf",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rpr/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/scripts/fru/P04_P4.cs",
+      "sha256": "809480657a1709b88cf030cf63d4c5971c3473957b52a282e8ef0e2b08f2f39a",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.rpr/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.rpr/scripts/fru/P05_P5.cs",
+      "sha256": "04a33cdf64af4618f7634b9b6beb1363ade352044ad0224228a74e5def039d87",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sam/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/scripts/fru/P01_P1.cs",
+      "sha256": "92c98c075253de1c09d2adeb74e6dd9401be5258e5e5a906fe6a22251e4381c8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sam/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/scripts/fru/P02_P2.cs",
+      "sha256": "22e6c6ff5587762b1cd8b8a1aca2ddb44cb6f37d6781fd0e7e3de9731591f00b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sam/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/scripts/fru/P03_P3.cs",
+      "sha256": "904549344576dda4fe0a40e15aeb74f225fbfd4bdce1bb08b9379f1d0ca45474",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sam/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/scripts/fru/P04_P4.cs",
+      "sha256": "ea481b4a76336e2ae7b40ebf7c2ad48eb7858c1623d560fcf09619e6c38dd8f2",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sam/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sam/scripts/fru/P05_P5.cs",
+      "sha256": "5d97c5b7e651a41b95a079715347166b42753fcbddc89ab2a440354dc841ff40",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sch/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/scripts/fru/P01_P1.cs",
+      "sha256": "cfc2d1340cb5eab5b50b3fda16630e61aab942b56c06d88097813a497bd7a45b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sch/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/scripts/fru/P02_P2.cs",
+      "sha256": "9dedb7d526a4b1bd8efc016a13f4a362929e9bce1e7a4b99a9237c15611c96c6",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sch/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/scripts/fru/P03_P3.cs",
+      "sha256": "2b176cf91d484fbafbd1a17a0ad319032fefefae211a67c838d3c8ccd5db5865",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sch/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/scripts/fru/P04_P4.cs",
+      "sha256": "cce0bf6fa5fae61ee227b49eccc549fb32084f16400e631abd4de1f57eefe415",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sch/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sch/scripts/fru/P05_P5.cs",
+      "sha256": "962bbbafd37d9d89d8cae6a00d8e63e4f41abf7f555099e5c876c3176bae5560",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sge/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/scripts/fru/P01_P1.cs",
+      "sha256": "3baf81634a80775a7f3d1745b2086a2f83074a8fd3063612148669f7adad7e5e",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sge/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/scripts/fru/P02_P2.cs",
+      "sha256": "ad9b3be58ca915e1e2b63ab977904c758a02fb6a39092d99a81789acbac8d8de",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sge/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/scripts/fru/P03_P3.cs",
+      "sha256": "0cd505fa8a8106f13bd6d4cc6893f5dae096a92836702ffefbd844a95720ddd4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sge/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/scripts/fru/P04_P4.cs",
+      "sha256": "4765ba779180e0ab379d52a9dbb6134c2c08b492648a830fc34b4a6ae485c13b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.sge/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.sge/scripts/fru/P05_P5.cs",
+      "sha256": "a0c28300163b9df98960b6da3628f12cb98b5aa86ecd146d52fd3bb6ec9cfa0a",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.smn/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/scripts/fru/P01_P1.cs",
+      "sha256": "33b307da2d6b650d7cdaed3f8e22a527a5de10997af89b96570ae6ad6645d6c3",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.smn/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/scripts/fru/P02_P2.cs",
+      "sha256": "3a84d6573a56214918103fc3a19ad871764a3f0f1a9675b577bd22ed52ce7624",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.smn/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/scripts/fru/P03_P3.cs",
+      "sha256": "bf9f5ce5e91d55cdde6d3c178d48120ab597411b40970354b36d9c7c9662626b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.smn/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/scripts/fru/P04_P4.cs",
+      "sha256": "c32276b749a091549c2717fcc34b0f7a8cc41d6f86fed4e290eb77f0b4e9b58a",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.smn/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.smn/scripts/fru/P05_P5.cs",
+      "sha256": "4512ae0de43ff7e0a8af585b7afbbdd174489ee3130e48da653f22baa9683723",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.vpr/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/scripts/fru/P01_P1.cs",
+      "sha256": "caf586448a463869f0a6646d8cb0261f523b9e9bb61693b3de6e620d017bbe1e",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.vpr/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/scripts/fru/P02_P2.cs",
+      "sha256": "e2503e4b655e8e51eeb698a3248a3f9aaec9c56228fd4a3b5e707c62e9d42f3b",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.vpr/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/scripts/fru/P03_P3.cs",
+      "sha256": "9978ba58a20325c10e87e3fadd7b060577f59197059b470d0ae14ebfc3612607",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.vpr/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/scripts/fru/P04_P4.cs",
+      "sha256": "8f0cc9c3813991ed58a6bdcf667a12927d13ccc19224741f1c432216ad7f3763",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.vpr/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.vpr/scripts/fru/P05_P5.cs",
+      "sha256": "13cfcf6e8cc31c6b704935e7f0b75268aeee9b4e9edf7eb5a1333ceb4722aabb",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.war/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/scripts/fru/P01_P1.cs",
+      "sha256": "03ef1c6ed01f61a6e64b35dbd5280b6198b913fcfc81f7fb6c5e1591c9c98750",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.war/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/scripts/fru/P02_P2.cs",
+      "sha256": "c7ea897ac0c203cde7b56ac9ff8bb9d50fe86016209114cc061e5a64df8ba960",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.war/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/scripts/fru/P03_P3.cs",
+      "sha256": "b327dae819709c33ab5e3449407ce90949c5678741adff5d0e23785ddb36f6e6",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.war/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/scripts/fru/P04_P4.cs",
+      "sha256": "0ee3ec8c3d84b1e00ea868f79fbe4fdac8a6d3793607a1ddbfcbe3742f36089f",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.war/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.war/scripts/fru/P05_P5.cs",
+      "sha256": "34d35a389763932a1e0cd1bca256a0338760b3154d10db8bea23a9de58c2c0a4",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.whm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/scripts/fru/P01_P1.cs",
+      "sha256": "ba1a8fa5eeee0ec6f93265735c20349d529d754cdfdf423623e13efb84702dbf",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.whm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/scripts/fru/P02_P2.cs",
+      "sha256": "d61aa3395c6c56db3b874b4d321f249359f80a431ca55ba85f7e94ab5942dcdd",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.whm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/scripts/fru/P03_P3.cs",
+      "sha256": "2292f806572230e9830206b3e2cb8531f9f477af697e9abb34d8ba97b4eafc2f",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p3",
+        "p3-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.whm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/scripts/fru/P04_P4.cs",
+      "sha256": "8af6eebab3c2971d2801f73963c59a601d78f93443ceae6fea673a3e03bc3fe8",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p4",
+        "p4-end"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "jobScript",
+      "variant": "ai.whm/P05_P5",
+      "root": "bundle",
+      "path": "timeline/jobs/ultimate/ai.whm/scripts/fru/P05_P5.cs",
+      "sha256": "4442f3bf1e74fe9d167299aad03252221ab923f0c9d70b9e54e381061e676ec3",
+      "sourceId": "_official",
+      "encounterId": "fru",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p5"
+      ]
+    }
+  ]
+}

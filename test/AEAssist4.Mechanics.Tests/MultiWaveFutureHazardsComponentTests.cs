@@ -5,6 +5,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 /// <summary>多波机制组件发射 Stage +1/+2 FutureHazards、求解器端到端联动与零堆分配业务行为测试。</summary>
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class MultiWaveFutureHazardsComponentTests
 {
     private sealed class CountingMechanicSink : IMechanicSink

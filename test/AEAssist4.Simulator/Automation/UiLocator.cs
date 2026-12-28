@@ -17,6 +17,8 @@ internal sealed class UiLocator
     private readonly string? _idEndsWith;
     private readonly int? _nth;
     private readonly bool? _onlyPopups;
+    private readonly string? _ownerContains;
+    private readonly string? _valueText;
 
     public UiLocator(
         UiTestSession session,
@@ -27,7 +29,9 @@ internal sealed class UiLocator
         string? idContains = null,
         string? idEndsWith = null,
         int? nth = null,
-        bool? onlyPopups = null)
+        bool? onlyPopups = null,
+        string? ownerContains = null,
+        string? valueText = null)
     {
         _session = session;
         _rootSelector = rootSelector;
@@ -38,6 +42,8 @@ internal sealed class UiLocator
         _idEndsWith = idEndsWith;
         _nth = nth;
         _onlyPopups = onlyPopups;
+        _ownerContains = ownerContains;
+        _valueText = valueText;
     }
 
     public UiLocator InWindow(string rootSelector) => With(rootSelector: rootSelector);
@@ -46,6 +52,8 @@ internal sealed class UiLocator
     public UiLocator WithLabelContains(string substring) => With(labelContains: substring);
     public UiLocator WithId(string idSubstring) => With(idContains: idSubstring);
     public UiLocator WithIdEndsWith(string idSuffix) => With(idEndsWith: idSuffix);
+    public UiLocator InChild(string ownerSubstring) => With(ownerContains: ownerSubstring);
+    public UiLocator WithValueText(string valueText) => With(valueText: valueText);
     public UiLocator At(int index) => With(nth: index);
     public UiLocator InPopup(bool onlyPopups = true) => With(onlyPopups: onlyPopups);
 
@@ -57,7 +65,9 @@ internal sealed class UiLocator
         string? idContains = null,
         string? idEndsWith = null,
         int? nth = null,
-        bool? onlyPopups = null)
+        bool? onlyPopups = null,
+        string? ownerContains = null,
+        string? valueText = null)
         => new(
             _session,
             rootSelector ?? _rootSelector,
@@ -67,7 +77,9 @@ internal sealed class UiLocator
             idContains ?? _idContains,
             idEndsWith ?? _idEndsWith,
             nth ?? _nth,
-            onlyPopups ?? _onlyPopups);
+            onlyPopups ?? _onlyPopups,
+            ownerContains ?? _ownerContains,
+            valueText ?? _valueText);
 
     /// <summary>返回当前帧匹配的所有语义节点。</summary>
     public IReadOnlyList<UiWidgetNode> ResolveAll()
@@ -329,6 +341,10 @@ internal sealed class UiLocator
             return false;
         if (_rootSelector is not null && !MatchesWindow(node.RootWindowName, _rootSelector))
             return false;
+        if (_ownerContains is not null && !node.OwnerWindowName.Contains(_ownerContains, StringComparison.Ordinal))
+            return false;
+        if (_valueText is not null && !string.Equals(node.ValueText, _valueText, StringComparison.Ordinal))
+            return false;
         if (_role is { } role && node.Role != role)
             return false;
         if (_labelExact is not null && !string.Equals(node.Label, _labelExact, StringComparison.Ordinal))
@@ -357,6 +373,8 @@ internal sealed class UiLocator
     {
         var parts = new List<string>();
         if (_rootSelector is not null) parts.Add($"root='{_rootSelector}'");
+        if (_ownerContains is not null) parts.Add($"owner~='{_ownerContains}'");
+        if (_valueText is not null) parts.Add($"value='{_valueText}'");
         if (_role is not null) parts.Add($"role={_role}");
         if (_labelExact is not null) parts.Add($"label='{_labelExact}'");
         if (_labelContains is not null) parts.Add($"label~='{_labelContains}'");

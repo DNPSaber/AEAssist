@@ -265,7 +265,7 @@ public static class BardActionTable
             ]
         }, // barrage
         SimulatedActionSpec.Ogcd(110, recastMs: 15_000) with { Level = 12, Charges = 3, RecastGroup = 9, Potency = 130 },   // bloodletter（与 heartbreak-shot / rain-of-death 共用 grp=9）
-        SimulatedActionSpec.Ogcd(112, recastMs: 30_000) with { Level = 15 },   // repelling-shot（官方 30s）
+        SimulatedActionSpec.Ogcd(112, recastMs: 30_000, rangeYalms: 15f) with { Level = 15 },
         // 歌：效果是设置活动歌，时长 45 秒。ACR 的换歌判据按这个上限算窗口
         //（`OgcdSongRules.AdvanceSongCycle`），声明别的值会让换歌时机整体错位。复唱是真机实测 120s。
         SimulatedActionSpec.Ogcd(114, recastMs: BardGaugeFacts.SongCycleMs) with
@@ -337,7 +337,7 @@ public static class BardActionTable
         SimulatedActionSpec.Ogcd(7557, recastMs: 5_000) with { Level = 20 },   // peloton（官方 5s）
         // 光明神的最终乐章：需至少 1 种尾声，清空尾声并按尾声种类数赋予 2964（+2%/层团辅）与 3863（返场余音 700/800/1100）。
         // `ClearCodas` 必须在状态施加前执行，层数读取清除前的 `castGauge` 快照。
-        SimulatedActionSpec.Ogcd(25785, recastMs: 110_000) with
+        SimulatedActionSpec.Ogcd(25785, recastMs: BardJobFacts.RadiantFinaleRecastMs) with
         {
             Level = 90,
             Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.CodaCount, 1)],

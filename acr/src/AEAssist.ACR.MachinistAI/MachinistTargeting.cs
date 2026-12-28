@@ -287,6 +287,7 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
         public ReadOnlyMemory<StatusSnapshot> Statuses => _source!.Statuses;
         public JobGaugePayload? JobGauge => _source!.JobGauge;
         public bool? IsActionTargetReachable(ActionCatalogKey action, ulong targetObjectId) => _source!.IsActionTargetReachable(action, targetObjectId);
+        public bool IsGcdRetryDeferred(ActionCatalogKey action, ulong targetObjectId) => _source!.IsGcdRetryDeferred(action, targetObjectId);
         public EncounterSnapshot Encounter => _source!.Encounter;
         public CombatEventBatch Events => _source!.Events;
         public ExecutionHistory ExecutionHistory => _source!.ExecutionHistory;
@@ -306,5 +307,14 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
         public bool BurstDisabled => _source!.BurstDisabled;
         public bool AoeDisabled => _source!.AoeDisabled;
         public bool DungeonSaveBurstDisabled => _source!.DungeonSaveBurstDisabled;
+        public float? DamageDashMaxRangeYalms => _source!.DamageDashMaxRangeYalms;
+        public bool IsProactiveAttack => _source!.IsProactiveAttack;
+        public WorldHints WorldHints => _source!.WorldHints;
+        public bool HoldCasts => _source!.HoldCasts;
+        public bool? HasAnyDispellableStatus => _source!.HasAnyDispellableStatus;
+        public FieldWaymarkSnapshot FieldWaymarks => _source!.FieldWaymarks;
+        public TargetSignSnapshot TargetSigns => _source!.TargetSigns;
+        public long? NextPartyRaidBuffInMs => _source!.NextPartyRaidBuffInMs;
+        public bool AnyPartyInterruptReady => _source!.AnyPartyInterruptReady;
     }
 }

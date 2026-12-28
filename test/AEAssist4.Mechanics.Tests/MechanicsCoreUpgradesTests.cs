@@ -348,7 +348,7 @@ public sealed class MechanicsCoreUpgradesTests
         var march = new ForcedMarch(module, forwardStatusId: 1257u, marchDistanceYalms: 12f);
 
         // Player near +X wall facing +X (0.5*PI): marching forward would run straight off the cliff!
-        var player = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(10f, 0f, 0f), FacingRad = MathF.PI * 0.5f, IsPlayer = true };
+        var player = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(10f, 0f, 0f), FacingRad = MathF.PI * 0.5f, IsPlayer = true, IsLocalPlayer = true };
         var status = new ActorStatusEvent { StatusId = 1257u, RemainingSec = 4f };
         march.OnStatusGain(in player, in status, nowSec: 0f);
 
@@ -481,7 +481,7 @@ public sealed class MechanicsCoreUpgradesTests
 
         var boss = new EncounterActor { EntityId = 10UL, PositionYalms = Vector3.Zero, IsHostile = true };
         var ally = new EncounterActor { EntityId = 2UL, PositionYalms = new Vector3(4f, 0f, 0f) };
-        var player = new EncounterActor { EntityId = 1UL, PositionYalms = Vector3.Zero, IsPlayer = true };
+        var player = new EncounterActor { EntityId = 1UL, PositionYalms = Vector3.Zero, IsPlayer = true, IsLocalPlayer = true };
 
         stack.OnCastStarted(in boss, new ActorCastInfo { ActionId = 45353u, TargetEntityId = 2UL, EndSec = 5f }, nowSec: 0f);
         Assert.Equal(3, stack.RemainingRepeats);

@@ -181,6 +181,7 @@ internal readonly ref struct WarriorGcdContext
     public bool RendReady =>
         !Frame.IsProactiveAttack
         && !IsRendDashUnsafe
+        && DamageDashRangeGuard.Allows(Frame, Distance)
         && HasStatus(Frame, RendReadyStatus)
         && WithinCombatReach
         && CanReach(Frame, Rend, Target, WithinCombatReach)
@@ -254,8 +255,9 @@ internal readonly ref struct WarriorOgcdContext
     public bool WithinRangedReach => Distance is <= RangedReach;
     public bool Melee => CanReach(Frame, HeavySwing, Target, WithinMeleeRange);
     public int Hits => Policy.GetNearbyTargets(Frame).Hits;
-    public bool HasUptime => Melee || Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
-    public bool HasSplashTarget => Hits > 0 || Melee || (Frame.AoeDisabled && HasHostileInCircle(Frame));
+    public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
+    public bool HasUptime => Melee || HasCircleTarget;
+    public bool HasSplashTarget => HasCircleTarget;
     public bool HasTempest => HasStatus(Frame, TempestStatus);
     public bool CanApplyTempest => Level >= (Frame.AoeDisabled ? TempestSingleLevel : TempestAoeLevel);
 

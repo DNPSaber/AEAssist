@@ -839,7 +839,8 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
 
         // 能提前排队不代表飞锯能赶上这个 GCD。与能力技前瞻共用出手边界，不推迟公共冷却。
         var state = FrameQuery.Action(frame, entry.Key);
-        return Ready(state, entry, nativeTarget, frame.AoeDisabled)
+        return !ActionReadyQuery.IsGcdRetryDeferred(frame, in entry)
+            && Ready(state, entry, nativeTarget, frame.AoeDisabled)
             && (entry != MachinistActions.ChainSaw || state?.CooldownRemainingMs is not { } remaining
                 || remaining <= (frame.ExecutionWindow.GcdRemainingMs ?? 0));
     }
@@ -853,7 +854,8 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry, ulong? nativeTarget = null) =>
-        Ready(FrameQuery.Action(frame, entry.Key), entry, nativeTarget, frame.AoeDisabled);
+        !ActionReadyQuery.IsGcdRetryDeferred(frame, in entry)
+        && Ready(FrameQuery.Action(frame, entry.Key), entry, nativeTarget, frame.AoeDisabled);
 
     internal static bool Ready(ActionStateSnapshot? state, ActionCatalogEntry entry, ulong? nativeTarget = null, bool aoeDisabled = false) =>
         ActionReadyQuery.TryReadyResolved(state, entry, aoeDisabled, out var actual)
@@ -1121,7 +1123,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             if (!TargetQuery.CanReach(frame, MachinistActions.Split.Key, in entity, MachinistJobFacts.WeaponRangeYalms)
                 || TargetSelection.Admit(frame, entity.ObjectId) != TargetAdmission.Admitted)
                 continue;
-            if (timeline.TargetDespawnMs(entity.DataId) is not { } otherDespawnMs
+            if (timeline.TargetDespawnMs(entity.DataId, effectiveNowMs) is not { } otherDespawnMs
                 || otherDespawnMs - effectiveNowMs >= limitMs)
                 return limitMs;
             remainingMs = Math.Max(remainingMs, otherDespawnMs - effectiveNowMs);

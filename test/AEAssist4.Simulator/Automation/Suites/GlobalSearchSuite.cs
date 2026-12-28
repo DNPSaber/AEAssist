@@ -63,7 +63,11 @@ internal static class GlobalSearchSuite
                 session.StepFrame(4);
             }
 
-            UiLocator Result(string key) => session.Locate(SearchWin, UiWidgetRole.Selectable, label: App.Loc(key));
+            UiLocator Result(string key)
+            {
+                var result = session.Locate(SearchWin, UiWidgetRole.Selectable, label: App.Loc(key));
+                return key == clickthrough ? result.WithValueText(App.Loc("config.overlay_style_section")) : result;
+            }
 
             void Jump(string key, int tab, UiWidgetRole role)
             {

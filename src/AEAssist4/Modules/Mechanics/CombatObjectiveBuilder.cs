@@ -185,6 +185,7 @@ public sealed partial class CombatObjectiveBuilder
     private readonly PositionalExecutionCoordinator _positionalCoordinator = new();
     private readonly HazardPrimitive[] _mergedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
     private readonly HazardMetadata[] _mergedHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
+    private readonly HazardPrimitive[] _concurrentKbHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
     // 尾部保留给尚未确认免疫的击退，仅供位移技复核，不增加步行求解器的危险容量。
     private readonly HazardPrimitive[] _resolvedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards + EncounterMechanicSink.MaxKnockbacks];
     private readonly HazardPrimitive[] _mergedFutureHazardsScratch = new HazardPrimitive[TacticalInputSlot.MaxFutureHazards];
@@ -554,8 +555,11 @@ public sealed partial class CombatObjectiveBuilder
             out var parrySourceXZ,
             out var parryCenterAngleRad,
             out var parryHalfAngleRad);
-        var isPlayerInDirectionalParryArc = hasExactParryArc
-            && IsPointInsideDirectionalArc(playerXZ, parrySourceXZ, parryCenterAngleRad, parryHalfAngleRad);
+        var isPlayerInDirectionalParryArc = IsPlayerInAnyDirectionalParryArc(
+            in frame,
+            sink.DirectionalParries,
+            directionalParryActive,
+            playerXZ);
 
         // 4. 基于当帧已确认目标构造连续战斗输出价值场（复用 MeleePositionalSnapshotChannel 与真北可用度）。
         var hasValidTarget = FrameQuery.HasAttackableTarget(in frame, includeInvincible: true);
@@ -606,9 +610,17 @@ public sealed partial class CombatObjectiveBuilder
         if (sink.Knockbacks.Length > 0)
         {
             var kbs = sink.Knockbacks;
-            var concurrentBase = _mergedHazards.AsSpan(0, mergedCount);
+            // 仅将非击退依赖型并发 AoE 传入 KnockbackArbitrator，避免脚本的击退预定位辅助墙误判为 Plan A 必躲并发威胁。
+            var concurrentNonKbCount = 0;
+            for (var h = 0; h < mergedCount; h++)
+            {
+                if (!_mergedHazardMeta[h].KnockbackDependent)
+                    _concurrentKbHazards[concurrentNonKbCount++] = _mergedHazards[h];
+            }
+            var concurrentBase = _concurrentKbHazards.AsSpan(0, concurrentNonKbCount);
             var hasNextSafeZone = nextStageSlotCount > 0;
             var nextSafeZoneCenter = hasNextSafeZone ? _nextStageSlotAnchors[0] : Vector2.Zero;
+            var alreadySpentMoveResource = perception.HasSprintStatus || hasRecentMobilityAction;
 
             for (var i = 0; i < kbs.Length; i++)
             {
@@ -673,7 +685,16 @@ public sealed partial class CombatObjectiveBuilder
                 if (kbPlan.Mode == KnockbackArbitrationMode.AlreadyImmuneStay)
                     continue;
 
-                if (kbPlan.SuppressKnockbackPreImage && kbPlan.Mode == KnockbackArbitrationMode.PlanA_UseAntiKnockback)
+                // 若玩家已通过疾跑或离散位移到达击退安全起跳位（Plan B 当前无需额外移动且落点安全），
+                // 则直接按 Plan B 主动走位处理，避免再浪费 120s 防击退冷却形成三花资源。
+                var alreadySafeViaMoveResource = alreadySpentMoveResource
+                    && kbPlan.PlanBFeasible
+                    && kbPlan.PlanBPreMoveDistanceYalms <= 0.5f
+                    && kbPlan.PlanBLandingSafety == KnockbackLandingSafety.Safe;
+
+                if (!alreadySafeViaMoveResource
+                    && kbPlan.SuppressKnockbackPreImage
+                    && kbPlan.Mode == KnockbackArbitrationMode.PlanA_UseAntiKnockback)
                 {
                     anyPlanASuppressed = true;
                     if (!arena.IsUnbounded)
@@ -682,7 +703,7 @@ public sealed partial class CombatObjectiveBuilder
                 }
 
                 hasActiveUnexemptLocalKb = true;
-                if (!kbs[i].ImmuneCanNegate || kbPlan.Mode == KnockbackArbitrationMode.PlanB_RideKnockback)
+                if (!kbs[i].ImmuneCanNegate || alreadySafeViaMoveResource || kbPlan.Mode == KnockbackArbitrationMode.PlanB_RideKnockback)
                     anyPlanBIntentional = true;
                 else
                     anyPlanBFallback = true;
@@ -695,6 +716,28 @@ public sealed partial class CombatObjectiveBuilder
                     mergedCount++;
                 }
             }
+        }
+
+        // 当全部本地击退已被 Plan A 防击退或免疫 Buff 豁免时，剔除脚本标记为 KnockbackDependent 的击退辅助危险；
+        // 一旦进入 <= 1.2s 回退窗或 Plan B 走位，hasActiveUnexemptLocalKb 变为 true，辅助危险自动保留生效。
+        var suppressKnockbackDependent = hasAnyLocalKb
+            ? !hasActiveUnexemptLocalKb
+            : perception.HasAntiKnockbackImmunity;
+        if (suppressKnockbackDependent && mergedCount > 0)
+        {
+            var write = 0;
+            for (var h = 0; h < mergedCount; h++)
+            {
+                if (_mergedHazardMeta[h].KnockbackDependent)
+                    continue;
+                if (write != h)
+                {
+                    _mergedHazards[write] = _mergedHazards[h];
+                    _mergedHazardMeta[write] = _mergedHazardMeta[h];
+                }
+                write++;
+            }
+            mergedCount = write;
         }
 
         var antiKbPlanMode = !hasAnyLocalKb
@@ -833,12 +876,13 @@ public sealed partial class CombatObjectiveBuilder
 
         // 8. 统一构造多槽 HardConstraintBuffer（取代单槽 GoalSpec 互相覆盖）与兼容主 GoalSpec。
         var hardConstraints = HardConstraintBuffer.Empty;
-        var goal = sink.HasGoal ? sink.Goal : GoalSpec.None(settings.Coop.SoftMarginYalms);
-        var goalIsMandatory = sink.GoalIsMandatory;
-        var goalDeadlineSec = sink.HasGoal ? sink.GoalDeadlineSec : float.PositiveInfinity;
+        var hasEffectiveSinkGoal = sink.HasGoal && !(suppressKnockbackDependent && sink.GoalIsKnockbackDependent);
+        var goal = hasEffectiveSinkGoal ? sink.Goal : GoalSpec.None(settings.Coop.SoftMarginYalms);
+        var goalIsMandatory = hasEffectiveSinkGoal && sink.GoalIsMandatory;
+        var goalDeadlineSec = hasEffectiveSinkGoal ? sink.GoalDeadlineSec : float.PositiveInfinity;
         var hasSoftSinkAnchor = false;
 
-        if (sink.HasGoal)
+        if (hasEffectiveSinkGoal)
         {
             // 非强制的软锚点提示（如青之连波潮 stayNear PointAnchor / FollowNpc）绝不写入 HardConstraintBuffer，
             // 避免与活跃硬威胁冲突时破坏 CanStayAtHardMargin / EarliestDeadlineSec 进而误触生存必选 HardMobility。
@@ -916,6 +960,8 @@ public sealed partial class CombatObjectiveBuilder
             goalDeadlineSec = float.IsFinite(goalDeadlineSec) ? MathF.Min(goalDeadlineSec, goal.DeadlineSec) : goal.DeadlineSec;
 
         // 将精确 DirectionalParries 扇区注入 HardConstraintBuffer（高优先级，低于必踩塔/分摊 Critical）以驱动空间绕背。
+        // 注意：DirectionalParry 中心角是敌人自身朝向（敌方正面招架扇区），不是玩家禁向；注入 _facingGate 会导致面向角反相 180°。
+        // 动作级定向格挡拦截由 IsPlayerInDirectionalParryArc / SuppressTargetFacingActions 按玩家相对格挡源的位置与当前目标判定。
         var parryCount = sink.DirectionalParries.Length;
         for (var i = 0; i < parryCount; i++)
         {
@@ -929,16 +975,6 @@ public sealed partial class CombatObjectiveBuilder
                 ActivateAtSec = nowSec,
                 ExpireAtSec = float.IsFinite(parry.TriggerAtSec) && parry.TriggerAtSec > nowSec ? parry.TriggerAtSec : nowSec + 2.0f
             };
-            _facingGate.TryAddArc(new FacingArcObservation
-            {
-                CenterAngleRad = parryArc.CenterAngleRad,
-                HalfAngleRad = parryArc.HalfAngleRad,
-                ActivateAtSec = parryArc.ActivateAtSec,
-                ExpireAtSec = parryArc.ExpireAtSec,
-                IsReturnStun = false,
-                Reason = FacingConstraintReason.DirectionalParry,
-                ObservationKey = 0UL
-            });
             hardConstraints.TryAddDirectionalParryExclusion(srcXZ, in parryArc, HardConstraintPriority.High, id: DirectionalParryConstraintIdBase + (uint)i);
         }
 
@@ -1342,7 +1378,7 @@ public sealed partial class CombatObjectiveBuilder
                 in frame,
                 playerXZ,
                 in domain,
-                activeHazards,
+                MobilityProbeHazards,
                 nowSec,
                 settings.Coop.SafetyMarginYalms,
                 settings.MobilityPolicy,
@@ -1350,7 +1386,12 @@ public sealed partial class CombatObjectiveBuilder
                 in mobilityLease,
                 _actions,
                 perceptionPipeline.AllyKinematics,
-                sink);
+                sink,
+                in effectiveCombatValue,
+                rawActiveHazards,
+                settings.Coop.SnapshotCushionSec,
+                goalIsMandatory || !hardConstraints.IsEmpty || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0,
+                settings.Coop.ToSolverConfig().L0HorizonSafeSec);
 
         var needsReEngageMobility = effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee
@@ -1360,14 +1401,7 @@ public sealed partial class CombatObjectiveBuilder
 
         // 战斗超距自动贴近完全归属机制避险模块（不依赖 DutyFlow）：
         // 增加手动移动 0.8s 让权冷却，消除玩家手控移动与自动贴近之间的拉锯，同时进入攻击环后即刻解除接管。
-        var needsAttackRangeEntry = !isUserManualOverride
-            && !inPostManualSettle
-            && hasValidTarget
-            && effectiveCombatValue.IsActive
-            && effectiveCombatValue.HasCombatTarget
-            && !effectiveCombatValue.IsWithinAttackRange(playerXZ);
-
-        var needsCombatRangeApproach = !hasActiveAvoidanceContext
+        var canApproach = !hasActiveAvoidanceContext
             && !hasActiveUnexemptLocalKb
             && !isUserManualOverride
             && !inPostManualSettle
@@ -1381,13 +1415,33 @@ public sealed partial class CombatObjectiveBuilder
             && hasDefaultCombatGoal
             && effectiveCombatValue.IsActive
             && effectiveCombatValue.HasCombatTarget
-            && needsAttackRangeEntry
             && !movementSuppressedNow
             && !facingPreLockActive
             && !sink.ForbiddenDirectionsActive
             && !isCastingOutsideSlidecast
             && !isMovementCancellingChannelActive
             && holdPolicyMode != TimelineTurretHoldMode.PreferStay;
+
+        var approachGoal = defaultCombatGoal;
+        var approachCombatValue = effectiveCombatValue;
+        // A recent line-of-sight rejection can leave a ranged player idle at the edge of the attack ring.
+        var recoverSight = canApproach && !frame.BlockedTargets.IsEmpty
+            && !inPlanarBossArena && frame.Encounter is { IsDungeon: true, InBossBattle: not true }
+            && !effectiveCombatValue.IsMelee
+            && FrameQuery.TryCurrentEntity(in frame, out var blockedTarget)
+            && blockedTarget is { InCombat: true, IsBoss: not true, IsInvincible: false }
+            && TargetSelection.Admit(in frame, blockedTarget.ObjectId) == TargetAdmission.Blocked;
+        if (recoverSight)
+        {
+            approachCombatValue = effectiveCombatValue with
+            {
+                RangedMaxRangeYalms = MathF.Min(effectiveCombatValue.RangedMaxRangeYalms, CombatPositioningController.DefaultRangedStopRangeYalms)
+            };
+            approachGoal = defaultCombatGoal with { MaxRangeYalms = approachCombatValue.EffectiveMaxAttackRangeYalms };
+        }
+        var needsCombatRangeApproach = canApproach && !approachCombatValue.IsWithinAttackRange(playerXZ);
+        if (needsCombatRangeApproach && !recoverSight)
+            ComputeTuckedApproachGoal(in defaultCombatGoal, in effectiveCombatValue, settings.Coop.ArrivalDeadbandYalms, out approachGoal, out approachCombatValue);
 
         var needsSoftDriftCheck = ShouldTriggerSoftDriftCheck(in choreography, in effectiveCombatValue, hasSoftSinkAnchor, playerXZ);
         var isSoftChoreographyDrift = !hasActiveAvoidanceContext
@@ -1402,11 +1456,6 @@ public sealed partial class CombatObjectiveBuilder
             && !isMovementCancellingChannelActive
             && holdPolicyMode != TimelineTurretHoldMode.PreferStay
             && needsSoftDriftCheck;
-
-        var approachGoal = defaultCombatGoal;
-        var approachCombatValue = effectiveCombatValue;
-        if (needsCombatRangeApproach)
-            ComputeTuckedApproachGoal(in defaultCombatGoal, in effectiveCombatValue, settings.Coop.ArrivalDeadbandYalms, out approachGoal, out approachCombatValue);
 
         // 走廊活跃 AoE 时兼容融合近距战斗走位通道目标。
         if (!sink.HasGoal

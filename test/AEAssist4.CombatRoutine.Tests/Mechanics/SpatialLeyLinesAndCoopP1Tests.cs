@@ -10,6 +10,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// <summary>
 /// P1 黑魔纹圆盘内避险、宽松锚点、法系重绑定惯性、队友以太步协作推荐与稳态零分配回归测试。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class SpatialLeyLinesAndCoopP1Tests
 {
     private const uint TestCircleAoeActionId = 9001u;

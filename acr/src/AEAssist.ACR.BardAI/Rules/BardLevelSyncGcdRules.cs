@@ -120,7 +120,7 @@ internal static class BardLevelSyncGcdRules
         ctx.Frame.AoeDisabled ? 1 : Math.Max(ctx.Targets.AoeCircleCount, ctx.Targets.AoeConeCount);
 
     private static long TargetDespawnRemainingMs(in BardContext ctx, uint dataId) =>
-        ctx.Timeline.TargetDespawnMs(dataId) is { } despawnMs
+        ctx.Timeline.TargetDespawnMs(dataId, ctx.TimelineNowMs) is { } despawnMs
             ? Math.Max(0L, despawnMs - ctx.TimelineNowMs)
             : long.MaxValue;
 

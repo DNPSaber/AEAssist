@@ -173,6 +173,12 @@ public readonly struct CoupledBandSpec
 
     /// <summary>权重。</summary>
     public float Weight { get; init; }
+
+    /// <summary>关联的技能 ActionId（0 表示未绑定，供回放与受击归因使用）。</summary>
+    public uint ActionId { get; init; }
+
+    /// <summary>是否为持续生效型约束（如持续跳伤锁链）：true 时危险从当前时刻立即生效，不延迟至结算前 0.35s 快照窗。</summary>
+    public bool IsContinuous { get; init; }
 }
 
 /// <summary>时间回返（Return）锚点与定身前锁向规约（纯值类型）。</summary>

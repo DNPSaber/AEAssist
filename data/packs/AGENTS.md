@@ -4,7 +4,7 @@
 
 ## 布局与当前规模
 
-- `_official/pack.json` — 逻辑索引（**2446** 条，全部 `root=bundle`、`path=duties|timeline/...`；角色：encounterAxis 13、encounterScript 420、flow 76、flowScript 2、jobAxis 273、jobScript 1576、strategy 39、waymark 39、static 8、forecast 0；`packId=_official`、`sourceId=_official`；SHA 以 content handoff/Lead 为准）。唯一根别名 `bundle` = 包自身物理根；`duties`/`timeline` 仅物理子目录，不是条目根别名；`TryResolve` 仅 `Pack`/`NotFound`。
+- `_official/pack.json` + `_official/shards/` — 分片逻辑索引：根 `pack.json`（73,635 B，177 条轻量启动/路由条目 + 14 条分片路由描述符 `shards[]`），`shards/timeline/<dutyKey>.shard.json`（13 份，按副本聚合 `jobAxis`/`jobScript`/`forecast`，39–112 KB/份），`shards/duties/encounter-scripts.shard.json`（1 份，420 条 `encounterScript`，240 KB）。合计 **2446** 条，全部 `root=bundle`、`path=duties|timeline/...`（角色：encounterAxis 13、encounterScript 420、flow 76、flowScript 2、jobAxis 273、jobScript 1576、strategy 39、waymark 39、static 8、forecast 0；`packId=_official`、`sourceId=_official`）。唯一根别名 `bundle` = 包自身物理根；`duties`/`timeline` 仅物理子目录，不是条目根别名；`TryResolve` 仅 `Pack`/`NotFound`。
 - `_official/duties/`（795 文件）：
   - `manifest.json` — **422** 条 `entries`（**420** `hasCustomScript: true` + 2 条深宫末层无专属脚本 PotD F191–200 `T607/C218`、HoH F91–100 `T785/C549`；禁止 `facts/` 与 `*.facts.json`）。
   - `metadata/duties.json` — **422** 副本元数据（五语官方名；零 `TerritoryId` 碰撞/零死引用；纯 ASCII、0 BOM、0 >1 MB）。
@@ -20,6 +20,7 @@
 
 - **三桶归属与诊断 ID**：组件在 `RegisterOwnedIds` 中完整注册关联 `ActionId`（含预告/视觉读条 ID）、`HeadmarkerId` 与 `TetherId`，防止 `AutoHazardSensor` 漏出重复泛化原语；全部 `HazardSpec` 显式传 `actionId:` 保留复盘归因。
 - **延迟快照与读条重同步**：瞬时判定 AoE 用 `StartSec = Max(nowSec, endSec - 0.35f)`（仅持续地面/不可穿行区用 `nowSec`）；预测型定时波次须在 `OnCastStarted` 重同步 `EndSec`、等待 `OnCastFinished` 期间下限保活（配合超时清理），多波序列用 `SubmitFutureHazard` 发射第 `+1/+2` 波前瞻。
+- 在真实危险区设置 `HazardSpec.BlinkBarrier`，时间窗含提前保护量，默认空窗。连续扫掠的短期定时危险通过 `SubmitHazard` 参与雷达显示和原地安全判定。后续波次以相同 ID 和时间窗提交到 `SubmitFutureHazard`，供宿主合并前瞻。同心反向扇形各用独立 ID。
 - **坦克定向死刑与多目标提交**：Boss 发射的定向坦克扇形/直线死刑（`Cone`/`Rect`）以 `HazardCertainty.AllyOwnedDynamic` + `ownerEntityId` 提交交 SRD（避免坦克拉向期间抢跑再折返）；多塔/多分摊统一用零分配 `IMechanicSink.SubmitSlotAssignment`，禁止循环内多次覆盖式 `SubmitGoal`。
 - **场地边界与连线**：未解析场地用 `ArenaBoundsSpec.Unbounded()`（禁占位 `Circle(0,0,20f)`）；多孤岛/多隔间按玩家所在房间提交精确边界并附 `PlatformIslandSpec`/`AffordanceSpec`，禁止跨虚空单一外接矩形触发 `trust.arena_mismatch`。`Chains`/`TetherComponent` 默认 `relativeBreakDeltaYalms = 0f`，自定义 `OnUntethered` 兼容 `TetherId == 0u` 且避免误清仍活跃追踪状态。
 - **跨本泛化**：共性机制修复后须全仓检索 `data/packs/_official/duties/scripts/` 统一泛化。

@@ -1838,6 +1838,87 @@ public sealed class SummonerCombatRunTests
         Assert.InRange(solar.SubmittedAtMs, 4_000, 6_500);
     }
 
+    [Fact]
+    public void RadiantAegisCommandRejectsWhenCarbuncleAbsentOrPrimalActiveAndAcceptsWhenReadyOrCastQueued()
+    {
+        Run(100, 1, 0, inspectRotation: (rotation, epoch) =>
+        {
+            var baseFrame = MitigationFrame(rotation);
+
+            // 1. 宝石兽在场且可用 -> 接受。
+            Assert.Equal(NamedCommandOutcome.Execute,
+                rotation.InvokeNamedCommand(baseFrame, "mit.self.radiant_aegis", epoch).Outcome);
+
+            // 2. 未召唤宝石兽 -> 拒绝。
+            var noCarbuncle = baseFrame with
+            {
+                JobGauge = baseFrame.JobGauge!.Value with
+                {
+                    Summoner = baseFrame.JobGauge.Value.Summoner!.Value with
+                    {
+                        ReturnSummon = SummonerPet.None,
+                        HasPet = false
+                    }
+                }
+            };
+            Assert.Equal(NamedCommandOutcome.Rejected,
+                rotation.InvokeNamedCommand(noCarbuncle, "mit.self.radiant_aegis", epoch).Outcome);
+
+            // 3. 亚灵神在场（SummonRemainingMs > 0） -> 拒绝。
+            var demiActive = baseFrame with
+            {
+                JobGauge = baseFrame.JobGauge!.Value with
+                {
+                    Summoner = baseFrame.JobGauge.Value.Summoner!.Value with { SummonRemainingMs = 10_000 }
+                }
+            };
+            Assert.Equal(NamedCommandOutcome.Rejected,
+                rotation.InvokeNamedCommand(demiActive, "mit.self.radiant_aegis", epoch).Outcome);
+
+            static ActionStateSnapshot[] MarkAegisNotUsable(ReadOnlyMemory<ActionStateSnapshot> states) =>
+                states.ToArray().Select(s => s.CanonicalId == 25799u
+                    ? s with { IsUsable = false, IsOffCooldown = true }
+                    : s).ToArray();
+
+            // 4. 冷却就绪但非读条/非动画锁状态下仍报 IsUsable=false（如召出火神后宝石兽离场）-> 拒绝以便时间轴窗口内重试。
+            var dismissedOutsideLock = baseFrame with
+            {
+                ActionStates = MarkAegisNotUsable(baseFrame.ActionStates)
+            };
+            Assert.Equal(NamedCommandOutcome.Rejected,
+                rotation.InvokeNamedCommand(dismissedOutsideLock, "mit.self.radiant_aegis", epoch).Outcome);
+
+            // 5. 刚打完火神召唤（25838）处于读条/动画锁且 IsUsable=false -> 仍拒绝，避免排队后立刻 ActionUnavailable。
+            var summonRubyEntry = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, new("summon-ruby"), 25838u,
+                Dummy, null, null, baseFrame.Header.SampledAtMs - 850,
+                ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.RequestAccepted);
+            var duringPrimalCastLock = dismissedOutsideLock with
+            {
+                Player = dismissedOutsideLock.Player with { IsCasting = true, CastRemainingMs = 1_800 },
+                ExecutionHistory = new ExecutionHistory(new[] { summonRubyEntry })
+            };
+            Assert.Equal(NamedCommandOutcome.Rejected,
+                rotation.InvokeNamedCommand(duringPrimalCastLock, "mit.self.radiant_aegis", epoch).Outcome);
+
+            // 6. 普通读条期间（无近期蛮神召唤）冷却就绪 -> 允许入队等待穿插。
+            var duringNormalCast = dismissedOutsideLock with
+            {
+                Player = dismissedOutsideLock.Player with { IsCasting = true, CastRemainingMs = 1_200 }
+            };
+            Assert.Equal(NamedCommandOutcome.Execute,
+                rotation.InvokeNamedCommand(duringNormalCast, "mit.self.radiant_aegis", epoch).Outcome);
+
+            // 7. 蛮神结束、宝石兽已回场且游戏已报 IsUsable=true -> 立刻放行。
+            var carbuncleReturned = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { summonRubyEntry })
+            };
+            Assert.Equal(NamedCommandOutcome.Execute,
+                rotation.InvokeNamedCommand(carbuncleReturned, "mit.self.radiant_aegis", epoch).Outcome);
+        });
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];

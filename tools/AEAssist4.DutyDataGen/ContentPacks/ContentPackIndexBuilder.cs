@@ -480,6 +480,119 @@ internal static class ContentPackIndexBuilder
                 throw new InvalidOperationException($"duplicate index identity (dutyKey={entry.DutyKey}, role={entry.Role}, variant={entry.Variant}).");
         }
 
+        // 分片拆分：
+        // - timeline/<dutyKey>: 该副本全部 jobAxis/jobScript/forecast 条目，按 territoryId/dutyKey 惰性加载；
+        // - duties/encounter-scripts: 全部 encounterScript 条目，供 EncounterHost 按需加载；
+        // - 根 entries[]: 轻量启动与路由角色（static/encounterAxis/flow/flowScript/strategy/waymark）。
+        var rootEntries = new List<ContentPackIndexEntry>();
+        var timelineGroups = new Dictionary<string, List<ContentPackIndexEntry>>(StringComparer.Ordinal);
+        var encounterScriptEntries = new List<ContentPackIndexEntry>();
+        foreach (var entry in sorted)
+        {
+            if (entry.Role is ContentPackRoleIds.JobAxis or ContentPackRoleIds.JobScript or ContentPackRoleIds.Forecast)
+            {
+                if (!timelineGroups.TryGetValue(entry.DutyKey, out var bucket))
+                {
+                    bucket = [];
+                    timelineGroups[entry.DutyKey] = bucket;
+                }
+
+                bucket.Add(entry);
+            }
+            else if (entry.Role == ContentPackRoleIds.EncounterScript)
+            {
+                encounterScriptEntries.Add(entry);
+            }
+            else
+            {
+                rootEntries.Add(entry);
+            }
+        }
+
+        var shardFiles = new List<ContentPackShardFile>();
+        foreach (var (dutyKey, groupEntries) in timelineGroups.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            var shardId = $"timeline/{dutyKey}";
+            var shardPath = $"shards/timeline/{dutyKey}.shard.json";
+            var shardDoc = new ContentPackShardDocument
+            {
+                PackId = options.PackId,
+                SourceId = options.SourceId,
+                ShardId = shardId,
+                Entries = groupEntries,
+            };
+            var shardJson = ContentPackIndexCodec.SerializeShard(shardDoc);
+            var shardSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(shardJson))).ToLowerInvariant();
+            var roles = groupEntries
+                .Select(e => e.Role)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(r => r, StringComparer.Ordinal)
+                .ToArray();
+            var territoryIds = groupEntries
+                .Where(e => e.TerritoryId is > 0)
+                .Select(e => e.TerritoryId!.Value)
+                .Distinct()
+                .OrderBy(t => t)
+                .ToList();
+            if (territoryIds.Count == 0 && canonicalToEncounter.TryGetValue(dutyKey, out var encInfo) && encInfo.TerritoryId > 0)
+                territoryIds.Add(encInfo.TerritoryId);
+            var encounterIds = groupEntries
+                .Where(e => !string.IsNullOrWhiteSpace(e.EncounterId))
+                .Select(e => e.EncounterId!)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToArray();
+            var acrIds = groupEntries
+                .Where(e => !string.IsNullOrWhiteSpace(e.AcrId))
+                .Select(e => e.AcrId!)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToArray();
+
+            var descriptor = new ContentPackShardDescriptor
+            {
+                Id = shardId,
+                Path = shardPath,
+                Sha256 = shardSha256,
+                EntryCount = groupEntries.Count,
+                Roles = roles,
+                DutyKeys = [dutyKey],
+                TerritoryIds = territoryIds,
+                EncounterIds = encounterIds,
+                AcrIds = acrIds,
+            };
+            shardFiles.Add(new ContentPackShardFile(descriptor, shardDoc, shardJson));
+        }
+
+        if (encounterScriptEntries.Count > 0)
+        {
+            const string shardId = "duties/encounter-scripts";
+            const string shardPath = "shards/duties/encounter-scripts.shard.json";
+            var shardDoc = new ContentPackShardDocument
+            {
+                PackId = options.PackId,
+                SourceId = options.SourceId,
+                ShardId = shardId,
+                Entries = encounterScriptEntries,
+            };
+            var shardJson = ContentPackIndexCodec.SerializeShard(shardDoc);
+            var shardSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(shardJson))).ToLowerInvariant();
+            var descriptor = new ContentPackShardDescriptor
+            {
+                Id = shardId,
+                Path = shardPath,
+                Sha256 = shardSha256,
+                EntryCount = encounterScriptEntries.Count,
+                Roles = [ContentPackRoleIds.EncounterScript],
+            };
+            shardFiles.Add(new ContentPackShardFile(descriptor, shardDoc, shardJson));
+        }
+
+        shardFiles = shardFiles
+            .OrderBy(s => s.Descriptor.Id, StringComparer.Ordinal)
+            .ThenBy(s => s.Descriptor.Path, StringComparer.Ordinal)
+            .ToList();
+
         return new ContentPackIndexDocument
         {
             PackId = options.PackId,
@@ -487,7 +600,9 @@ internal static class ContentPackIndexBuilder
             SourceId = options.SourceId,
             Version = options.Version,
             Priority = options.Priority,
-            Entries = sorted,
+            Shards = shardFiles.Select(s => s.Descriptor).ToArray(),
+            Entries = rootEntries,
+            ShardFiles = shardFiles,
         };
     }
 

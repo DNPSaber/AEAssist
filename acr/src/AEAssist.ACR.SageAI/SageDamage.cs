@@ -380,7 +380,7 @@ internal static class SageDamage
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))
             return false;
 
-        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < minDotLifeMs)
+        if (timeline.TargetDespawnMs(target.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < minDotLifeMs)
             return false;
 
         if (saveDungeonTrash && !TargetQuery.IsBossOrHighEndTarget(frame, in target)
@@ -461,7 +461,7 @@ internal static class SageDamage
                 continue;
             if (timeline.IsDotBlacklisted(entity.DataId))
                 continue;
-            if (timeline.TargetDespawnMs(entity.DataId) is { } despawn && despawn - timelineNowMs < MinDotLifeLowMs)
+            if (timeline.TargetDespawnMs(entity.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < MinDotLifeLowMs)
                 continue;
 
             var rem = FrameQuery.OwnedStatusRemaining(frame, entity.ObjectId, statusId) ?? 0;

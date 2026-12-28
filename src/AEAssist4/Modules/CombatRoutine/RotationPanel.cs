@@ -606,8 +606,9 @@ internal sealed partial class RotationPanel
             return;
         }
 
-        using (UiLayout.WithItemWidth(180f))
-            UiSelect.Combo($"{SettingSearch.Label("combat.acr_preference_job")}##combat-acr-preference-job", JobLocalization.GetDisplayName(job), () => // 配置职业
+        var prefJobLabel = $"{SettingSearch.Label("combat.acr_preference_job")}##combat-acr-preference-job"; // 配置职业
+        using (UiLayout.WithLabeledItemWidth(180f, prefJobLabel))
+            UiSelect.Combo(prefJobLabel, JobLocalization.GetDisplayName(job), () =>
             {
                 foreach (var option in AcrPreferenceJobs)
                     DrawOption(option);
@@ -632,8 +633,9 @@ internal sealed partial class RotationPanel
         var normalModePreview = App.Loc(normalMode == AcrSelectionMode.LastUsed
             ? "combat.acr_preference_normal_mode_last_used"
             : "combat.acr_preference_normal_mode_preferred"); // 上次使用的 ACR / 日常首选 ACR
-        using (UiLayout.WithItemWidth(240f))
-            UiSelect.Combo($"{SettingSearch.Label("combat.acr_preference_normal_mode")}##combat-acr-normal-mode", normalModePreview, () => // 日常选择策略
+        var normalModeLabel = $"{SettingSearch.Label("combat.acr_preference_normal_mode")}##combat-acr-normal-mode"; // 日常选择策略
+        using (UiLayout.WithLabeledItemWidth(240f, normalModeLabel))
+            UiSelect.Combo(normalModeLabel, normalModePreview, () =>
             {
                 if (UiSelect.Selectable(App.Loc("combat.acr_preference_normal_mode_last_used"), normalMode == AcrSelectionMode.LastUsed)) // 上次使用的 ACR
                     _rotationManager.SetNormalAcrSelectionMode(AcrSelectionMode.LastUsed);
@@ -661,8 +663,9 @@ internal sealed partial class RotationPanel
             ?? (key is not null
                 ? App.Loc("combat.acr_preference_missing") // 已设置（当前未加载）
                 : App.Loc("combat.acr_preference_unset")); // 未指定（跟随手选）
-        using (UiLayout.WithItemWidth(240f))
-            UiSelect.Combo($"{SettingSearch.Label(labelKey)}##{id}", preview, () =>
+        var comboLabel = $"{SettingSearch.Label(labelKey)}##{id}";
+        using (UiLayout.WithLabeledItemWidth(240f, comboLabel))
+            UiSelect.Combo(comboLabel, preview, () =>
             {
                 if (UiSelect.Selectable(App.Loc("combat.acr_preference_unset"), key is null)) // 未指定（跟随手选）
                     _rotationManager.SetPreferredRotation(job, context, null);
@@ -712,9 +715,10 @@ internal sealed partial class RotationPanel
         if (candidateEntries.Count > 1)
         {
             var preview = activeDisplayName ?? candidateEntries[0].GetDisplayName(lang);
-            UiLayout.Width(260f, () =>
+            var timelineLabel = SettingSearch.Label("combat.timeline_select"); // 选择时间轴
+            using (UiLayout.WithLabeledItemWidth(260f, timelineLabel))
             {
-                UiSelect.Combo(SettingSearch.Label("combat.timeline_select"), preview, () => // 选择时间轴
+                UiSelect.Combo(timelineLabel, preview, () =>
                 {
                     foreach (var candidate in candidateEntries)
                     {
@@ -723,14 +727,15 @@ internal sealed partial class RotationPanel
                             _combatRoutine.SelectTimeline(candidate.Name);
                     }
                 });
-            });
+            }
         }
         else if (candidates.Count > 1)
         {
             var preview = activeDisplayName ?? candidates[0];
-            UiLayout.Width(260f, () =>
+            var timelineLabel = SettingSearch.Label("combat.timeline_select"); // 选择时间轴
+            using (UiLayout.WithLabeledItemWidth(260f, timelineLabel))
             {
-                UiSelect.Combo(SettingSearch.Label("combat.timeline_select"), preview, () => // 选择时间轴
+                UiSelect.Combo(timelineLabel, preview, () =>
                 {
                     foreach (var candidate in candidates)
                     {
@@ -739,7 +744,7 @@ internal sealed partial class RotationPanel
                             _combatRoutine.SelectTimeline(candidate);
                     }
                 });
-            });
+            }
         }
 
         DrawTimelineOptions();
@@ -827,9 +832,10 @@ internal sealed partial class RotationPanel
             {
                 var optionIndex = i;
                 var preview = currentValue;
-                UiLayout.Width(200f, () =>
+                var optionLabel = _cachedOptionControlIds[optionIndex];
+                using (UiLayout.WithLabeledItemWidth(200f, optionLabel))
                 {
-                    UiSelect.Combo(_cachedOptionControlIds[optionIndex], preview, () =>
+                    UiSelect.Combo(optionLabel, preview, () =>
                     {
                         var allowed = option.AllowedValues;
                         var itemIds = _cachedOptionItemIds[optionIndex];
@@ -841,7 +847,7 @@ internal sealed partial class RotationPanel
                                 _combatRoutine.SetTimelineOptionValue(option.Key, val);
                         }
                     });
-                });
+                }
                 if (!string.IsNullOrWhiteSpace(option.Description))
                     UiTooltip.ForLast(option.Description);
             }

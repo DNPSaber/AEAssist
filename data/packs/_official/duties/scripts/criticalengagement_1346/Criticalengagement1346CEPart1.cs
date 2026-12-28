@@ -2071,7 +2071,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                                 RadiusYalms = 5f,
                                 Weight = 5f,
                                 StartSec = world.NowSec,
-                                EndSec = _midAct
+                                EndSec = _midAct,
+                                KnockbackDependent = true
                             });
                         }
                     }

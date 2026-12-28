@@ -26,9 +26,9 @@
   - `Mechanics/` — 惰性机制避险桥接：`MechanicsCoordinator` 瘦门面协调 `EncounterPerceptionPipeline`（选敌前通用感知与 `SpatialValueZoneSet`）、`CombatObjectiveBuilder`（硬约束、输出价值场、防击退仲裁与位移能力）、`TacticalPlannerRuntime`（`FutureHazards` 合并与求解，`UnplannedHitContext.ActiveGazes` 提供凝视来源）、`TacticalActuationBridge`（编排 `Actuation/` 下 5 个正交 System：`StopAndGuardGate`/`MobilityFsm`/`SprintReservation`/`WalkAndFacingArbiter`/`WorldHintsAndEdgeLog`），并含 `MechanicsModule`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`；`MechanicsSettings.MobilityPolicy` 默认 `Conservative`，未开零线程/零读盘，见 `docs/mechanics-and-dutyflow.md`。
   - `DutyFlow/` — 惰性纯 JSON 副本流程桥接（`DutyFlowModule`/`DutyFlowService`/`DutyFlowWorldSensor`/`DutyFlowPortAdapters`）：共用当帧 `CombatFrame`，只产移动意图，64 位 `GameObjectId`，见 `docs/mechanics-and-dutyflow.md`。
   - `Movement/` — 统一运动仲裁（`MovementService`/`MovementArbiter`/`MacroNavexController`/`CombatPositioningController`/`CorridorNavexRouter`/`RollingPatchSampler`）：3D 走廊/LoS/高低差经 Navex `Plan.*` 取路点，首领平面场地礼让机制避险，本地 `IMemApiMovement`（`RMIWalk` + `SetFacing`）执行；优先级 `UserManual > TransitLockout > Mechanics > DutyFlow`。
-  - `TargetSelector/` — 场景自动选敌、通用排序与副本规则适配器 `DeclarativeDutyTargetRule` + `BuiltInDutyTargetRuleCatalog`（6 项内置规则：温达斯亚历山大/中央终端/蔓德拉战队/朝圣交错路/泰坦歼灭战/恩欧歼殛战，共享 `DutyTargetRuleSpec`），见 `docs/target-selector.md`。
-  - `OnlineData/` — 在线数据中心页（同步状态、来源与 AoE 名单检索）。
-  - `Integrations/` — 「插件联动」模块（`IntegrationsModule`：BMR 联动/对外 IPC 说明）。
+  - `TargetSelector/` — 场景自动选敌、通用排序与纯 C# 副本规则适配器 `DeclarativeDutyTargetRule` + `BuiltInDutyTargetRuleCatalog`（7 项内置规则：温达斯亚历山大/中央终端/日影地修炼所/蔓德拉战队/朝圣交错路/泰坦歼灭战/恩欧歼殛战，共享 `DutyTargetRuleSpec`），见 `docs/target-selector.md`。
+  - `OnlineData/` — 在线数据中心页面（同步状态、来源与 AoE 名单检索）。
+  - `Integrations/` — 「插件联动」模块（`IntegrationsModule`：BMR 联动与对外 IPC 说明）。
   - `Interface/` — 「界面」模块（`InterfaceModule`：常规与效果 / 浮层与胶囊 / 身位与辅助）。
   - `TankSupportBar/` — 四坦共享支援减热键栏模块/配置。
 - `Branding/AE2Logo.png` — 内嵌到 Core，主窗口与模拟器共用；热键皮肤优先使用游戏图集，否则 ImGui 绘制。

@@ -547,6 +547,52 @@ public sealed class BlackMageIntentCollabP1BTests
         }
     }
 
+    [Fact]
+    public void WindowCandidatesAndOutlook_ZeroHeapAllocationAfterWarmup()
+    {
+        using var fixture = new BlmWindowFixture();
+        var gauge = new BlackMageGauge(0, 0, 3, 2, 0, 20_000, false, false, true, true);
+        // 1. 受限窗口（读条上限 1500ms）走候选产出路径。
+        var constrainedFrame = BlmWindowFixture.BuildFrame(
+            gauge,
+            mp: 8_000,
+            moving: false,
+            worldHints: new WorldHints { IsAvailable = true, MaxCastTimeMs = 1_500 },
+            canSubmitGcd: true);
+        // 2. 排队窗关闭但剩余 <= 500ms 的硬读条帧，触发纯前瞻中的 CombatFrame with 与 PlannedGcdPlan.Create。
+        var openOutlookFrame = BlmWindowFixture.BuildFrame(
+            gauge,
+            mp: 8_000,
+            moving: false,
+            canSubmitGcd: false);
+        var outlookFrame = openOutlookFrame with
+        {
+            ExecutionWindow = openOutlookFrame.ExecutionWindow with { GcdRemainingMs = 400, CanSubmitGcd = false },
+        };
+
+        ICombatFrame boxedConstrainedFrame = constrainedFrame;
+        ICombatFrame boxedOutlookFrame = outlookFrame;
+
+        fixture.Observe(boxedConstrainedFrame);
+        // 预热 JIT 与单帧缓存。
+        _ = fixture.Proxy.BuildCandidates(boxedConstrainedFrame, BlmWindowFixture.WindowResolverKey, BlmWindowFixture.Epoch);
+        var warmupOutlook = fixture.Proxy.InvokeOutlook(boxedOutlookFrame, BlmWindowFixture.Epoch);
+        Assert.Equal(OutlookInvocationOutcome.Plan, warmupOutlook.Outcome);
+        Assert.Equal(1, warmupOutlook.Plan.Gcd.Count);
+
+        var beforeCand = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 64; i++)
+            _ = fixture.Proxy.BuildCandidates(boxedConstrainedFrame, BlmWindowFixture.WindowResolverKey, BlmWindowFixture.Epoch);
+        var candAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeCand;
+        Assert.Equal(0L, candAlloc);
+
+        var beforeOutlook = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 64; i++)
+            _ = fixture.Proxy.InvokeOutlook(boxedOutlookFrame, BlmWindowFixture.Epoch);
+        var outlookAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeOutlook;
+        Assert.Equal(0L, outlookAlloc);
+    }
+
     private sealed class BlmReflectiveHandle
     {
         private readonly Type _policyType;

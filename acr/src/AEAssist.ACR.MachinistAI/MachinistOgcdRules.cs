@@ -71,6 +71,8 @@ internal static class MachinistOgcdRules
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.wildfire-hypercharge", WildfireHyperchargeRule, CanEvaluateCombat),
         // 即使电量将溢出，也不能挤掉最后一次能完整结算的野火。
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.wildfire-last-weave", LastWildfireRule, CanEvaluateCombat),
+        PriorityPhase<MachinistContext>.Rule(WildfireWaitRuleId, static (in MachinistContext ctx) =>
+            ctx.WaitForWildfireWeave ? ResolverResult.StopLane : ResolverResult.NoDecision, CanEvaluateCombat),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.queen-overdrive", QueenOverdriveRule, CanEvaluateCombat),
         // 即将溢电或只剩最后一次完整收尾机会时优先召唤，避免爆发药或枪管加热占掉最后一次插入。
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.automaton-queen-priority", PriorityQueenRule, CanEvaluateQueen),
@@ -112,7 +114,8 @@ internal static class MachinistOgcdRules
         && ctx.TimelineBurstAllowed && ctx.UptimeRemainingMs >= DowntimeBarrelMinMs
         && !ctx.FreeHeat && !ctx.OgcdFullMetal && Ready(ctx.Frame, MachinistActions.Barrel)
         && !ctx.DeferOnTransientPack(DowntimeBarrelMinMs)
-        && !MachinistBarrelPlanner.ShouldDelay(in ctx, DowntimeBarrelMinMs);
+        && !MachinistBarrelPlanner.ShouldDelay(in ctx, DowntimeBarrelMinMs)
+        && !ctx.SetupWouldBlockWildfire;
 
     private static ResolverResult BarrelStabilizerRule(in MachinistContext ctx) =>
         CanUseBarrel(in ctx)
@@ -159,7 +162,7 @@ internal static class MachinistOgcdRules
     {
         var nextGcd = ctx.NextGcd;
         if ((ctx.Coverage.IsPack && ctx.OgcdFullMetal) || !ReassembleTargetReady(in ctx, nextGcd)
-            || !ctx.CanSpendReassemble)
+            || !ctx.CanSpendReassemble || ctx.SetupWouldBlockWildfire)
             return ResolverResult.NoDecision;
 
         // 2+ 目标下若下一发是单体空气锚／钻头，且整备未满层也不会在飞锯／掘地前溢出，则留给顺劈工具技（+257p/+515p）。

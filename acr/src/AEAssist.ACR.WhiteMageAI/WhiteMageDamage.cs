@@ -464,7 +464,7 @@ internal static class WhiteMageDamage
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))
             return false;
 
-        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < requiredFightLifeMs)
+        if (timeline.TargetDespawnMs(target.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < requiredFightLifeMs)
             return false;
 
         if (dungeonSaveBurst && pack.IsDungeonTrash

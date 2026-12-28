@@ -690,14 +690,14 @@ public sealed class TimelineV4Wave2RuntimeTests
 
         interpreter.Tick(MakeFrame(1000, inCombat: true));
 
-        // elapsed=1000：两条同名窗口监听同帧派发，派发时各自挂上确认槽位。
+        // elapsed=1000：两条同名窗口监听同帧派发，受理前延迟挂确认槽位（避免被拒时每帧刷 created/cancelled 垃圾日志）。
         interpreter.Tick(MakeFrame(2000, inCombat: true));
         Assert.Equal(2, interpreter.DrainDispatched().Length);
         var acceptedWatch = interpreter.GetDispatchedWatchIndex(0);
         var rejectedWatch = interpreter.GetDispatchedWatchIndex(1);
-        Assert.Equal(2, interpreter.PendingConfirmations);
+        Assert.Equal(0, interpreter.PendingConfirmations);
 
-        // 第一条受理、第二条被拒：被拒只撤自己那个槽位，不会误删同帧同名已受理的确认。
+        // 第一条受理才挂确认槽位、第二条被拒不创建也不撤槽位，不会误删同帧同名已受理的确认。
         interpreter.ReportDispatchedCommandResult(acceptedWatch, accepted: true);
         interpreter.ReportDispatchedCommandResult(rejectedWatch, accepted: false);
         Assert.Equal(1, interpreter.PendingConfirmations);

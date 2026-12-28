@@ -41,6 +41,9 @@ public sealed record RuntimePathLayout(
     /// <summary>官方内容包内的 duties 根（<c>Packs/_official/duties</c>）。</summary>
     public string OfficialDutiesDirectory => Path.Combine(ResolveOfficialPackDirectory(), "duties");
 
+    /// <summary>用户本地可写 duties 根（<c>Packs/local/duties</c>；仅在写入或显式打开目录时创建，不随插件更新覆盖）。</summary>
+    public string LocalDutiesDirectory => Path.Combine(PacksDirectory, "local", "duties");
+
     /// <summary>官方内容包内的 timeline 根（<c>Packs/_official/timeline</c>）。</summary>
     public string OfficialTimelineDirectory => Path.Combine(ResolveOfficialPackDirectory(), "timeline");
 

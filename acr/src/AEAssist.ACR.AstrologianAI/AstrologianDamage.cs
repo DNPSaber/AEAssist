@@ -411,7 +411,7 @@ internal static class AstrologianDamage
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))
             return false;
 
-        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < requiredFightLifeMs)
+        if (timeline.TargetDespawnMs(target.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < requiredFightLifeMs)
             return false;
 
         var hpPercent = FrameQuery.HpPercent(in target);

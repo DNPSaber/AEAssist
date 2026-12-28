@@ -250,6 +250,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CleaveComponent(this, 2188u, HazardShape.Cone, 10.2f, 0.785f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4135u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4980u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
         }
     }
@@ -267,9 +268,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D04TheVault/D043SerCharibert.cs
-            // Pending verified Dawn/Dusk Knight entity DataIds (4154/4155 are uncast ActionEffects from fixed-position helper DataId 3365,
-            // shared with 4146/4148; knight entities are not present in 0048 frame.actors). Do not bind to 3365u.
-            // Removed dead VoidzoneComponent(2f, entityDataId: 0u, dropActionId: 0u) no-op stubs.
+            ActivatePersistentComponent(new TurretTourComponent(this));
             ActivatePersistentComponent(new HolyChainComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4146u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4152u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
@@ -278,6 +277,66 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4149u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4151u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+        }
+
+        /// <summary>Matches BMR TurretTour/TurretTourHint for marching Dawn/Dusk Knights (4183/4184).</summary>
+        private sealed class TurretTourComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint DawnKnightDataId = 4183u; // 0x1057
+            private const uint DuskKnightDataId = 4184u; // 0x1058
+            private const uint TurretChargeDawnActionId = 4154u;
+            private const uint TurretChargeDuskActionId = 4155u;
+            private const ushort MarchModelState = 8;
+            private const float KnightRadiusYalms = 2f;
+            private const float MarchMoveHintLengthYalms = 10f;
+            private const float SpawnHintLengthYalms = 3f;
+            private const float CenterExclusionRadiusSq = 10f * 10f;
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(TurretChargeDawnActionId);
+                sink.RegisterOwnedActionId(TurretChargeDuskActionId);
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var actors = world.Actors;
+                for (var i = 0; i < actors.Length; i++)
+                {
+                    ref readonly var actor = ref actors[i];
+                    if (actor.EntityId == 0UL || actor.DataId is not (DawnKnightDataId or DuskKnightDataId))
+                        continue;
+                    if (actor.RenderFlags != 0u || (actor.MaxHp > 0u && actor.IsDead))
+                        continue;
+
+                    var isMarching = actor.ModelState == MarchModelState;
+                    if (!isMarching && Vector2.DistanceSquared(actor.PosXZ, world.Arena.CenterXZ) <= CenterExclusionRadiusSq)
+                        continue;
+
+                    var moveHintLength = isMarching ? MarchMoveHintLengthYalms : SpawnHintLengthYalms;
+                    var actionId = actor.DataId == DawnKnightDataId ? TurretChargeDawnActionId : TurretChargeDuskActionId;
+                    var hazardId = actor.DataId ^ unchecked((uint)actor.EntityId) ^ unchecked((uint)(actor.EntityId >> 32));
+                    if (hazardId == 0u)
+                        hazardId = actionId;
+                    var endPos = actor.PosXZ + (MechanicsMath.DirectionFromFacing(actor.FacingRad) * moveHintLength);
+                    var spec = new HazardSpec
+                    {
+                        Id = hazardId,
+                        ActionId = actionId,
+                        Shape = HazardShape.Capsule,
+                        Certainty = HazardCertainty.DeterministicStatic,
+                        OriginXZ = actor.PosXZ,
+                        SecondaryXZ = endPos,
+                        Param1 = KnightRadiusYalms,
+                        OwnerEntityId = actor.EntityId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 1.5f,
+                        DangerWeight = isMarching ? 2.0f : 1.5f
+                    };
+                    sink.SubmitHazard(in spec);
+                }
+            }
         }
 
         /// <summary>Matches BMR Components.Chains(tetherID: 9, aid: 4148) with zero heap allocations.</summary>

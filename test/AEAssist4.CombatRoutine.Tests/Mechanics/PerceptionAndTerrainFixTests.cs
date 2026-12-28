@@ -133,8 +133,8 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             (aidMeteorType7, new ActionGeometryInfo(CastType: 7, EffectRange: 10, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 27)),
             (aidFan360Large, new ActionGeometryInfo(CastType: 13, EffectRange: 55, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 206, ConeHalfAngleRad: MathF.PI)),
             (aidFan360Small, new ActionGeometryInfo(CastType: 13, EffectRange: 20, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 206, ConeHalfAngleRad: MathF.PI)),
-            (aidUnmarkedType5HitboxOver, new ActionGeometryInfo(CastType: 5, EffectRange: 32, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 0)),
-            (aidUnmarkedType5HitboxUnder, new ActionGeometryInfo(CastType: 5, EffectRange: 32, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 0)),
+            (aidUnmarkedType5HitboxOver, new ActionGeometryInfo(CastType: 5, EffectRange: 27, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 0)),
+            (aidUnmarkedType5HitboxUnder, new ActionGeometryInfo(CastType: 5, EffectRange: 27, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 0)),
             (aidSpreadWithOmen, new ActionGeometryInfo(CastType: 2, EffectRange: 6, XAxisModifier: 0, Range: 30, TargetArea: false, OmenId: 1, HasOmenPath: true)),
             (aidSpreadNoOmen, new ActionGeometryInfo(CastType: 2, EffectRange: 6, XAxisModifier: 0, Range: 30, TargetArea: false, OmenId: 0)));
 
@@ -162,7 +162,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
         Assert.Equal(1, sensor.SenseHazards(in fanSmall, hazards, meta, nowSec: 1.5f));
         Assert.Equal(HazardKind.Circle, hazards[0].Kind);
 
-        // CastType 5 无 Omen 35y 阈值计入 hitboxRadius：32 + 4 = 36 >= 35 抑制；32 + 1 = 33 < 35 发射。
+        // CastType 5 无 Omen 30y 阈值计入 hitboxRadius：27 + 4 = 31 >= 30 抑制；27 + 1 = 28 < 30 发射。
         sensor.ResetTransientEvents();
         var type5Over = MakeBossCastFrame(2_000L, playerPos, aidUnmarkedType5HitboxOver, hitboxRadius: 4f);
         Assert.Equal(0, sensor.SenseHazards(in type5Over, hazards, meta, nowSec: 2.0f));
@@ -170,7 +170,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
         sensor.ResetTransientEvents();
         var type5Under = MakeBossCastFrame(2_500L, playerPos, aidUnmarkedType5HitboxUnder, hitboxRadius: 1f);
         Assert.Equal(1, sensor.SenseHazards(in type5Under, hazards, meta, nowSec: 2.5f));
-        Assert.Equal(33f, hazards[0].Param1, precision: 3);
+        Assert.Equal(28f, hazards[0].Param1, precision: 3);
 
         // 直线分摊头标（527/719）不得抑制同队友点名分散圈（即使无 Omen）。
         sensor.ResetTransientEvents();
@@ -195,7 +195,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
         };
         Assert.Equal(1, sensor.SenseHazards(in spreadNoOmenOnLineStackAlly, hazards, meta, nowSec: 3.1f));
 
-        // 圆形分摊头标（318）抑制无 Omen 圆，但不抑制有显式 Omen 的分散圈；且敌方非普攻 ActionEffect 会清除 _stackCarriers。
+        // 圆形分摊头标（318）抑制同队友上的 CastType 2 分摊圆（含显式 OmenId!=0）；且敌方非普攻 ActionEffect 会清除 _stackCarriers。
         sensor.ResetTransientEvents();
         var circleStackHmFrame = lineStackHmFrame with
         {
@@ -210,7 +210,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Header = new CombatFrameHeader(4_100L, 1324u, 1UL),
             Entities = new[] { MakeBoss(new Vector3(100f, 0f, 100f), aidSpreadWithOmen, castTargetId: Ally1Id), MakeAllyEntity(Ally1Id, allyPos) }
         };
-        Assert.Equal(1, sensor.SenseHazards(in spreadOmenOnCircleCarrier, hazards, meta, nowSec: 4.1f));
+        Assert.Equal(0, sensor.SenseHazards(in spreadOmenOnCircleCarrier, hazards, meta, nowSec: 4.1f));
 
         // 普攻 ActionEffect(7) 不得提前清除 _stackCarriers。
         var autoAttackOnCarrier = new CombatFrame

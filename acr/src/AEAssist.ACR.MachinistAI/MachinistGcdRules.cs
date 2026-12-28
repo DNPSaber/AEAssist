@@ -61,8 +61,6 @@ internal static class MachinistGcdRules
             ? IntentBuild.Gcd(heatGcd.Key)
             : ResolverResult.NoDecision;
 
-    private const uint MedicatedStatusId = 49;
-
     // 排队和整备预测都以战技出手时刻判断满层。
     private static ResolverResult DrillCapRule(in MachinistContext ctx)
     {
@@ -71,11 +69,15 @@ internal static class MachinistGcdRules
 
         var capMs = DrillChargeCapMs(FrameQuery.Action(ctx.Frame, MachinistActions.Drill.Key));
         var nextMs = ctx.NextGcdMs + ctx.NormalGcdMs;
-        if (capMs > nextMs || ctx.Coverage.IsPack
+        var leadHeat = capMs != long.MaxValue && capMs >= nextMs && ctx.WildfirePairReady && ctx.CanLeadHeatWithDrill;
+        if ((capMs > nextMs && !leadHeat)
+            || ctx.Coverage.IsPack
             || !ReadyForGcd(ctx.Frame, MachinistActions.Drill, ctx.Attack.NativeTarget, ctx.ForecastMs))
             return ResolverResult.NoDecision;
 
-        if (ctx.FullMetal && InFullMetalBuffTail(in ctx))
+        // 还没满层时，野火已确认且只能靠这发连击补到 50 热，不能先打不产热的钻头。
+        if ((capMs > 0 && !ctx.EffectiveReassembled && ctx.NeedsComboForWildfirePair)
+            || (ctx.FullMetal && ctx.InFullMetalBuffTail()))
             return ResolverResult.NoDecision;
 
         // 脱战主动开怪时先用上一战残留且即将消失的全金属预备。
@@ -86,8 +88,8 @@ internal static class MachinistGcdRules
 
         if (capMs > ctx.NextGcdMs)
         {
-            // 下拍恰好满层且能立刻打钻头时无损。全金属或连击只剩这一拍时允许先保留它们。
-            if ((capMs == nextMs && !FixedToolReadyBy(ctx.Frame, ctx.Attack.NativeTarget, false, nextMs))
+            // 下拍恰好满层仅在能立刻打钻头时无损。已安排超荷时，下拍属于烈焰弹。
+            if ((capMs == nextMs && !leadHeat && !FixedToolReadyBy(ctx.Frame, ctx.Attack.NativeTarget, false, nextMs))
                 || (ComboExpiresBy(ctx.Frame, ctx.ComboDeadlineMs) && !ctx.EffectiveReassembled && ctx.FillerReady)
                 || (ctx.FullMetal && (ctx.UptimeRemainingMs <= ctx.NormalGcdMs + ctx.TimingMarginMs
                     || !CanDeferFullMetal(in window, ctx.FullMetalRemainingMs, ctx.NextGcdMs))))
@@ -99,23 +101,13 @@ internal static class MachinistGcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 仅在当前战技能吃到增伤且增伤接近结束时，才让满层钻头让位。
-    private static bool InFullMetalBuffTail(in MachinistContext ctx)
-    {
-        var raidBuffMs = ctx.SupportWindow.RaidBuffRemainingMs;
-        var medicatedMs = FrameQuery.OwnedStatusRemaining(ctx.Frame, ctx.Frame.Player.ObjectId, MedicatedStatusId) ?? 0;
-        var tailWindowMs = ctx.NextGcdMs + 2 * ctx.NormalGcdMs;
-        return (raidBuffMs > ctx.NextGcdMs && raidBuffMs <= tailWindowMs)
-            || (medicatedMs > ctx.NextGcdMs && medicatedMs <= tailWindowMs);
-    }
-
     // 全金属预备允许先开空气锚／飞锯的复唱，安全时最后一层钻头留作野火第六发。
     private static ResolverResult FullMetalRule(in MachinistContext ctx)
     {
         if (!ctx.FullMetal)
             return ResolverResult.NoDecision;
 
-        if (InFullMetalBuffTail(in ctx))
+        if (ctx.InFullMetalBuffTail())
             return IntentBuild.Gcd(MachinistActions.FullMetal.Key);
         if (ctx.HoldFullMetalForSupport)
             return ResolverResult.NoDecision;
@@ -146,7 +138,8 @@ internal static class MachinistGcdRules
 
     private static ResolverResult FullMetalBeforeDrillRule(in MachinistContext ctx)
     {
-        if (!ctx.FullMetal || ctx.HoldFullMetalForSupport)
+        // 预备尚可顺延时，先用连击补足已交野火的超荷费用。
+        if (!ctx.FullMetal || ctx.HoldFullMetalForSupport || (!ctx.EffectiveReassembled && ctx.NeedsComboForWildfirePair))
             return ResolverResult.NoDecision;
 
         var tool = ResolveTool(in ctx);

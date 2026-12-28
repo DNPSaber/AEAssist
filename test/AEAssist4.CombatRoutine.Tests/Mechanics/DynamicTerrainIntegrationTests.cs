@@ -108,6 +108,7 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         public EncounterPerceptionPipeline Perception { get; }
         public MechanicsSolveDispatcher Dispatcher { get; }
         public MovementArbiter Arbiter { get; }
+        public MechanicsWorldHintsChannel Hints { get; } = new();
         public MechanicsCoordinator Coordinator { get; }
 
         public TestRig(bool enableAsync = false)
@@ -123,14 +124,13 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
             EncounterHost = new EncounterHost(Config, resolver, computeClock: Clock);
             HazardSensor = new AutoHazardSensor(new MockMemApiData());
             Sampler = new DynamicFloorSampler(Collision, Grid, Clock);
-            var hintsChannel = new MechanicsWorldHintsChannel();
             var unplannedHits = new MechanicsUnplannedHitTracker();
             Arbiter = new MovementArbiter(new NoopMovement(), new NoopNavigation());
             Perception = new EncounterPerceptionPipeline(
                 Config,
                 EncounterHost,
                 HazardSensor,
-                hintsChannel,
+                Hints,
                 movementArbiter: Arbiter,
                 dynamicFloorSampler: Sampler,
                 arenaPhysicsValidator: Validator);
@@ -140,7 +140,7 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
                 EncounterHost,
                 HazardSensor,
                 Dispatcher,
-                hintsChannel,
+                Hints,
                 unplannedHits,
                 movementArbiter: Arbiter,
                 perceptionPipeline: Perception);
@@ -900,11 +900,15 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
 
     [Theory]
     [InlineData(false, false, 1.75f, true)]
-    [InlineData(true, false, 1.75f, false)]
-    [InlineData(false, true, 1.75f, false)]
+    [InlineData(true, false, 1.75f, true)]
+    [InlineData(false, true, 1.75f, true)]
+    [InlineData(true, true, 1.75f, true)]
+    [InlineData(true, true, 1.51f, false)] // 有限场地滞空（低于脚下 >0.2y）不得以滞空高度重锚。
+    [InlineData(true, false, 1.51f, false)]
+    [InlineData(true, false, -5f, false)]
     [InlineData(false, false, 1.51f, false)] // 角色仍高于脚下地面，不能用滞空高度重锚。
     [InlineData(false, false, -5f, false)] // 低层地板不能填补当前层的洞。
-    public void DynamicFloorSampler_ReanchorsFromConfirmedGroundOnAnOutOfCombatRamp(
+    public void DynamicFloorSampler_ReanchorsOnlyFromConfirmedGroundOnAnUnboundedRamp(
         bool inCombat, bool bounded, float confirmedFloorY, bool expectReanchor)
     {
         using var rig = new TestRig();
@@ -938,6 +942,118 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         Assert.Equal(expectReanchor ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Blocked,
             rig.Grid.GetCellState(crestXZ));
         Assert.InRange(rig.Collision.RaycastCount, 0, DynamicFloorSampler.DefaultMaxRaysPerFrame);
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_BoundedEntryWith1_7yElevationDeadZone_SyncsReferenceYAndScansWalkable()
+    {
+        // 复现 Issue #250 T1066 Boss 1：无界走廊爬坡后残留 _referenceY 比首领场地低 1.7y（落入 (1.5y, 2.0y] 死区），
+        // 进入有限首领场地瞬间须按脚下真实着地高度重同步 _referenceY，防止整张场地被扫成 Blocked 锁死读条。
+        using var rig = new TestRig();
+        const float corridorY = -293.64f;
+        const float bossFloorY = -291.94f; // +1.70y，落入 (FloorProbeUpYalms=1.5, ElevationResetDeltaYalms=2.0] 死区
+        var bossArena = ArenaBounds.CreateRect(new Vector2(0f, -100f), halfWidthYalms: 18f, halfLengthYalms: 18f);
+        var unbounded = ArenaBounds.CreateUnbounded();
+
+        rig.Collision.SetFloorEvaluator((xz, _) =>
+            xz.Y <= -80f
+                ? (true, bossFloorY, Vector3.UnitY, 1UL)
+                : (true, corridorY, Vector3.UnitY, 1UL));
+
+        // 1. 先在无界走廊建立 _referenceY = -293.64f。
+        var corridorPos = new Vector3(0f, corridorY, -60f);
+        for (var i = 0; i < 4; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + (i * 50L);
+            var f = BuildFrame(rig.Clock.ElapsedMs, corridorPos, inCombat: false);
+            rig.Sampler.UpdateFrame(in f, in unbounded, corridorPos, rig.Clock.ElapsedMs / 1000f, "d_r2d2_1066", string.Empty, false, false);
+        }
+        Assert.Equal(corridorY, rig.Grid.AnchorElevationY, 2);
+
+        // 2. 走入 Boss 1 有限场地，脚下真实高度为 -291.94f（delta = +1.70y）。
+        var bossEntryPos = new Vector3(0f, bossFloorY, -88f);
+        var bossEntryXZ = new Vector2(bossEntryPos.X, bossEntryPos.Z);
+        for (var i = 0; i < 6; i++)
+        {
+            rig.Clock.ElapsedMs += 50L;
+            var f = BuildFrame(rig.Clock.ElapsedMs, bossEntryPos, inCombat: true);
+            rig.Sampler.UpdateFrame(in f, in bossArena, bossEntryPos, rig.Clock.ElapsedMs / 1000f, "d_r2d2_1066", "b1", false, stageChanged: i == 0);
+        }
+
+        Assert.Equal(bossFloorY, rig.Grid.AnchorElevationY, 2);
+        Assert.True(rig.Grid.WalkableCellCount > 0, "Bounded arena entry must not scan all cells as Blocked.");
+        Assert.Equal(DynamicFloorCellState.Walkable, rig.Grid.GetCellState(bossEntryXZ));
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_BoundedEntryWhileAirborne_DoesNotAnchorToMidairYAndRecoversOnLanding()
+    {
+        using var rig = new TestRig();
+        const float floorY = 0f;
+        const float airborneY = 1.75f; // 高于地面 1.75y（> 0.5y 探测容差）
+        var bossArena = ArenaBounds.CreateCircle(Vector2.Zero, 15f);
+        rig.Collision.SetArenaFloor(bossArena, floorY);
+
+        // 先在 y=0 建立走廊基准
+        var unbounded = ArenaBounds.CreateUnbounded();
+        rig.Clock.ElapsedMs = 1_000L;
+        var f0 = BuildFrame(rig.Clock.ElapsedMs, Vector3.Zero, inCombat: false);
+        rig.Sampler.UpdateFrame(in f0, in unbounded, Vector3.Zero, 1.0f, "test_duty", string.Empty, false, false);
+        Assert.Equal(floorY, rig.Grid.AnchorElevationY, 2);
+
+        // 滞空进入有限场地时，脚下 0.5y 探针无命中，不得将 _referenceY 污染成空中高度 1.75y。
+        var midairPos = new Vector3(2f, airborneY, 0f);
+        rig.Clock.ElapsedMs = 1_200L;
+        var fAir = BuildFrame(rig.Clock.ElapsedMs, midairPos, inCombat: true);
+        rig.Sampler.UpdateFrame(in fAir, in bossArena, midairPos, 1.2f, "test_duty", "b1", false, stageChanged: true);
+
+        Assert.Equal(floorY, rig.Grid.AnchorElevationY, 2);
+        Assert.True(rig.Grid.WalkableCellCount > 0);
+    }
+
+    [Theory]
+    [InlineData(7.375f, false)]
+    [InlineData(7.520f, false)]
+    [InlineData(7.520f, true)]
+    public void UnboundedRamp_CombatCrestRestoresReachableFloorAndCastWindow(float startY, bool lowerLayer)
+    {
+        using var rig = new TestRig();
+        var start = new Vector3(68.499f, startY, 100.872f);
+        var crest = new Vector3(61.114f, 9.1692f, 98.771f);
+        var crestXZ = new Vector2(crest.X, crest.Z);
+        rig.Collision.SetFloorEvaluator((xz, rayY) =>
+        {
+            var y = startY + (crest.Y - startY) * Math.Clamp((start.X - xz.X) / 4f, 0f, 1f);
+            return (true, lowerLayer && rayY < y ? startY : y, Vector3.UnitY, 1UL);
+        });
+
+        void Advance(Vector3 pos)
+        {
+            rig.Clock.ElapsedMs += 50;
+            var frame = BuildFrame(rig.Clock.ElapsedMs, pos) with
+            {
+                Encounter = new EncounterSnapshot { TerritoryId = TestTerritoryId, InCombat = true }
+            };
+            rig.Coordinator.OnCombatFrame(in frame, false, false);
+        }
+
+        for (var i = 0; i < 50 && !rig.Grid.HasCompletedInitialScan; i++)
+            Advance(start);
+
+        Assert.True(rig.Grid.HasCompletedInitialScan);
+        Assert.Equal(lowerLayer ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Unknown,
+            rig.Grid.GetCellState(crestXZ));
+        if (!lowerLayer)
+            Assert.Equal(FloorReachability.Unreachable, rig.Grid.GetReachability(crestXZ));
+
+        rig.Collision.ResetStats();
+        Advance(crest);
+
+        Assert.Equal(crest.Y, rig.Grid.AnchorElevationY, 3);
+        Assert.True(rig.Grid.ContainsConfirmedReachableWalkable(crestXZ, isArenaUnbounded: true));
+        Assert.True(rig.Hints.IsMechanicsSolverActive);
+        Assert.True(rig.Hints.LatestOutput.MaxCastTimeMs is null or >= 3_000L);
+        Assert.InRange(rig.Collision.RaycastCount, 1, DynamicFloorSampler.DefaultMaxRaysPerFrame);
     }
 
     private sealed class MutableMicrosClock : MechanicsIComputeClock

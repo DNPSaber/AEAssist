@@ -199,6 +199,8 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15831u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15832u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15833u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 16778u, ResolveActionId = 15833u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
         }
 
@@ -444,27 +446,50 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
 
         private sealed class FierceBeatingComponent(EncounterModule module) : EncounterComponent(module)
         {
+            private const float ForwardOffsetYalms = 9.7f;
+            private const float LateralOffsetYalms = 3.8f;
+            private const float WaveIntervalSec = 3.83f;
+            private const float FirstWaveIntervalSec = 3.70f;
+            private const float SecondArmDelaySec = 0.64f;
+            private const float RotationStepRad = -(MathF.PI * 0.25f);
+
             private struct LineEntry
             {
                 public uint WaveId;
+                public uint ActionId;
                 public Vector2 NextPosXZ;
                 public Vector2 DirXZ;
                 public float NextHitSec;
                 public int Left;
+                public bool IsPredicted;
             }
 
-            private readonly LineEntry[] _lines = new LineEntry[16];
+            private readonly LineEntry[] _lines = new LineEntry[24];
             private int _count;
             private uint _seq = 1u;
+            private Vector2 _bossOriginXZ;
+            private float _nextWaveFacingRad;
+            private float _nextWaveSec;
+            private int _predictedWavesLeft;
+            private bool _queuedWave1;
 
             public override void Reset()
             {
+                Array.Clear(_lines, 0, _count);
                 _count = 0;
                 _seq = 1u;
+                _bossOriginXZ = default;
+                _nextWaveFacingRad = 0f;
+                _nextWaveSec = 0f;
+                _predictedWavesLeft = 0;
+                _queuedWave1 = false;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
+                sink.RegisterOwnedActionId(15834u);
+                sink.RegisterOwnedActionId(15835u);
+                sink.RegisterOwnedActionId(15836u);
                 sink.RegisterOwnedActionId(15837u);
                 sink.RegisterOwnedActionId(15838u);
                 sink.RegisterOwnedActionId(15839u);
@@ -472,37 +497,81 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
+                if (cast.ActionId == 15834u)
+                {
+                    _bossOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var wave0End = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+                    _nextWaveFacingRad = MechanicsMath.NormalizeSignedAngle(cast.RotationRad + RotationStepRad);
+                    _nextWaveSec = wave0End + FirstWaveIntervalSec;
+                    _predictedWavesLeft = 7;
+                    _queuedWave1 = false;
+                    return;
+                }
+
                 if (cast.ActionId == 15837u && _count < _lines.Length)
-                    AddLine(caster.PosXZ, caster.FacingRad, cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f);
+                    AddLine(caster.PosXZ, caster.FacingRad, cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f, actionId: 15837u, isPredicted: false);
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15834u && !_queuedWave1 && _predictedWavesLeft > 0)
+                {
+                    _queuedWave1 = true;
+                    QueuePredictedWave(_nextWaveFacingRad, nowSec + FirstWaveIntervalSec);
+                }
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == 15838u && _count < _lines.Length)
-                    AddLine(caster.PosXZ, caster.FacingRad, nowSec + 1f);
+                if (cast.ActionId == 15834u && !_queuedWave1 && _predictedWavesLeft > 0)
+                {
+                    _queuedWave1 = true;
+                    QueuePredictedWave(_nextWaveFacingRad, nowSec + FirstWaveIntervalSec);
+                    return;
+                }
 
-                if (cast.ActionId is 15837u or 15838u or 15839u)
+                if (cast.ActionId == 15835u)
+                {
+                    _bossOriginXZ = caster.PosXZ;
+                    // Ensure current wave's second arm is tracked even on mid-fight join, then predict next rotating wave (+3.83s).
+                    EnsureArmPredicted(caster.FacingRad, +LateralOffsetYalms, nowSec + SecondArmDelaySec);
+                    var nextFacing = MechanicsMath.NormalizeSignedAngle(caster.FacingRad + RotationStepRad);
+                    if (_predictedWavesLeft > 0)
+                        QueuePredictedWave(nextFacing, nowSec + WaveIntervalSec);
+                    return;
+                }
+
+                if (cast.ActionId == 15838u)
+                {
+                    if (!TryAdvanceMatchingLine(caster.PosXZ, caster.FacingRad, nowSec, isInitialArmImpact: true))
+                    {
+                        // Mid-fight join fallback: arm just impacted, queue remaining 6 steps starting +2.5y forward.
+                        if (_count < _lines.Length)
+                        {
+                            var dir = MechanicsMath.DirectionFromFacing(caster.FacingRad);
+                            AddLine(caster.PosXZ + dir * 2.5f, caster.FacingRad, nowSec + 0.9f, actionId: 15839u, isPredicted: false, left: 6);
+                        }
+                    }
+                    return;
+                }
+
+                if (cast.ActionId is 15837u or 15839u)
                 {
                     var pos = cast.ActionId == 15839u && cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                    for (var i = 0; i < _count; i++)
-                    {
-                        if (Vector2.DistanceSquared(_lines[i].NextPosXZ, pos) > 1f)
-                            continue;
-                        _lines[i].Left--;
-                        if (_lines[i].Left <= 0)
-                        {
-                            var rem = _count - i - 1;
-                            if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
-                            _count--;
-                        }
-                        else
-                        {
-                            _lines[i].NextPosXZ += _lines[i].DirXZ * 2.5f;
-                            _lines[i].NextHitSec = nowSec + 1f;
-                        }
-                        return;
-                    }
+                    TryAdvanceMatchingLine(pos, caster.FacingRad, nowSec, isInitialArmImpact: cast.ActionId == 15837u);
                 }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _lines[i].NextHitSec + 2.5f)
+                        RemoveAt(i);
+                }
+
+                if (_predictedWavesLeft > 0 && _nextWaveSec > 0f && world.NowSec > _nextWaveSec + 5.0f)
+                    _predictedWavesLeft = 0;
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -513,6 +582,7 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                     sink.SubmitTrailingWave(new TrailingWaveSpec
                     {
                         WaveId = l.WaveId,
+                        ActionId = l.ActionId,
                         OriginXZ = l.NextPosXZ,
                         DirectionXZ = l.DirXZ,
                         RadiusYalms = 4f,
@@ -524,16 +594,94 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                 }
             }
 
-            private void AddLine(Vector2 pos, float facingRad, float hitSec)
+            private void QueuePredictedWave(float facingRad, float arm1HitSec)
+            {
+                EnsureArmPredicted(facingRad, -LateralOffsetYalms, arm1HitSec);
+                EnsureArmPredicted(facingRad, +LateralOffsetYalms, arm1HitSec + SecondArmDelaySec);
+                _predictedWavesLeft--;
+                _nextWaveFacingRad = MechanicsMath.NormalizeSignedAngle(facingRad + RotationStepRad);
+                _nextWaveSec = arm1HitSec + WaveIntervalSec;
+            }
+
+            private void EnsureArmPredicted(float facingRad, float lateralOffset, float hitSec)
+            {
+                if (_count >= _lines.Length)
+                    return;
+
+                var fwd = MechanicsMath.DirectionFromFacing(facingRad);
+                var perp = new Vector2(fwd.Y, -fwd.X);
+                var armPos = _bossOriginXZ + (fwd * ForwardOffsetYalms) + (perp * lateralOffset);
+
+                for (var i = 0; i < _count; i++)
+                {
+                    if (Vector2.DistanceSquared(_lines[i].NextPosXZ, armPos) <= 4f
+                        && MathF.Abs(_lines[i].NextHitSec - hitSec) <= 1.2f)
+                    {
+                        return;
+                    }
+                }
+
+                AddLine(armPos, facingRad, hitSec, actionId: 15838u, isPredicted: true);
+            }
+
+            private bool TryAdvanceMatchingLine(Vector2 pos, float facingRad, float nowSec, bool isInitialArmImpact)
+            {
+                var maxDistSq = isInitialArmImpact ? 6.25f : 2.25f;
+                var bestIdx = -1;
+                var bestDistSq = maxDistSq;
+                for (var i = 0; i < _count; i++)
+                {
+                    var dSq = Vector2.DistanceSquared(_lines[i].NextPosXZ, pos);
+                    if (dSq > bestDistSq)
+                        continue;
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
+
+                if (bestIdx < 0)
+                    return false;
+
+                if (isInitialArmImpact)
+                {
+                    _lines[bestIdx].NextPosXZ = pos;
+                    _lines[bestIdx].DirXZ = MechanicsMath.DirectionFromFacing(facingRad);
+                    _lines[bestIdx].IsPredicted = false;
+                }
+
+                _lines[bestIdx].Left--;
+                if (_lines[bestIdx].Left <= 0)
+                {
+                    RemoveAt(bestIdx);
+                }
+                else
+                {
+                    _lines[bestIdx].NextPosXZ += _lines[bestIdx].DirXZ * 2.5f;
+                    _lines[bestIdx].NextHitSec = nowSec + (isInitialArmImpact ? 0.9f : 1f);
+                    _lines[bestIdx].ActionId = 15839u;
+                }
+                return true;
+            }
+
+            private void AddLine(Vector2 pos, float facingRad, float hitSec, uint actionId, bool isPredicted, int left = 7)
             {
                 _lines[_count++] = new LineEntry
                 {
                     WaveId = 15837u ^ (_seq++ * 2654435761u),
+                    ActionId = actionId,
                     NextPosXZ = pos,
                     DirXZ = MechanicsMath.DirectionFromFacing(facingRad),
                     NextHitSec = hitSec,
-                    Left = 7
+                    Left = left,
+                    IsPredicted = isPredicted
                 };
+            }
+
+            private void RemoveAt(int index)
+            {
+                var rem = _count - index - 1;
+                if (rem > 0)
+                    Array.Copy(_lines, index + 1, _lines, index, rem);
+                _lines[--_count] = default;
             }
         }
     }

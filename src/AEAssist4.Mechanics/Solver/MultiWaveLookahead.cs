@@ -60,9 +60,10 @@ internal static class MultiWaveLookahead
             for (var j = 0; j < count; j++)
             {
                 ref readonly var e = ref ws.FutureHazards[j];
-                if (e.Kind == h.Kind
-                    && ((e.Id != 0 && e.Id == h.Id)
-                        || (Vector2.DistanceSquared(e.Origin, h.Origin) <= 0.04f && MathF.Abs(e.StartSec - h.StartSec) <= 0.1f)))
+                var sameId = e.Id != 0 && e.Id == h.Id;
+                var sameOriginAndTime = Vector2.DistanceSquared(e.Origin, h.Origin) <= 0.04f
+                    && MathF.Abs(e.StartSec - h.StartSec) <= 0.1f;
+                if ((sameId || sameOriginAndTime) && e.HasSameForecastOrientation(in h))
                 {
                     dup = true;
                     break;

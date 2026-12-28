@@ -90,7 +90,7 @@ internal static class BaseClassSupport
     public static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, ulong? nativeTarget = null)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        return ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var resolvedId)
+        return ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var resolvedId)
             && (action.RequiresReplacementResolution || resolvedId == action.CanonicalId)
             && ActionReadyQuery.AcceptsNativeTarget(state, nativeTarget);
     }

@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Dancer;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -61,6 +62,8 @@ public readonly record struct JobMobilityAbilitySpec(
     {
         if (EnhancedChargesLevel > 0 && EnhancedMaxCharges > BaseMaxCharges && playerLevel >= EnhancedChargesLevel)
             return EnhancedMaxCharges;
+        if (ActionId == DancerJobFacts.EnAvantId && playerLevel >= DancerJobFacts.EnAvantTwoChargesLevel)
+            return 2;
         return BaseMaxCharges;
     }
 }

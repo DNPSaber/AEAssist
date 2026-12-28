@@ -53,11 +53,18 @@ internal static class SprintReservationSystem
         bool hasTimelineOrStrategySprintReserve,
         Vector2 playerXZ,
         ICombatRoutineService? combatRoutine,
-        bool suppressUptimeSprint = false)
+        bool suppressUptimeSprint = false,
+        bool mobilityRejectedByFsm = false)
     {
         SprintScheduleRequest sprintReq = default;
         var wasActiveUptimeSprint = state.HasActiveSchedule && state.PrevPriority == SprintSchedulePriority.UptimeOptimization;
+        // 离散位移已接管或延迟排程同一段移动时，抑制全部档位疾跑（含 MandatoryHard/ContingencySafety），避免疾跑+位移双花；
+        // 仅当 FSM 明确驳回位移计划（如落点不安全或保守策略禁止）时才允许疾跑兜底。
+        var suppressedByPlannedMobility = isDelayingMobility || (result.PlannedMobility.HasAction && !mobilityRejectedByFsm);
+        var incapacitated = HasIncapacitatingStatus(in frame);
         var hasCandidate = sprintAllowed
+            && !incapacitated
+            && !suppressedByPlannedMobility
             && TryBuildSprintScheduleRequest(
                 in frame,
                 in result,
@@ -156,6 +163,49 @@ internal static class SprintReservationSystem
         state.LastRequest = null;
         combatRoutine?.CancelScheduledSprint(MechanicsSprintSource);
     }
+
+    /// <summary>
+    /// 零分配判断本地玩家是否处于无法施放疾跑的失能受控态（恐怖 66 / 眩晕 / 睡眠 / 止步 / 石化 / 冰冻 / 拘束等，不含可移动的火焰链 769）。
+    /// </summary>
+    internal static bool HasIncapacitatingStatus(in CombatFrame frame)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (playerId == 0UL)
+            return false;
+
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.TargetObjectId == playerId
+                && IsIncapacitatingStatusId(status.StatusId)
+                && FrameQuery.IsStatusActive(in status))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsIncapacitatingStatusId(uint statusId) => statusId switch
+    {
+        // Stun（眩晕）
+        2u or 142u or 149u or 201u or 210u or 1343u or 2656u or 2953u or 4163u => true,
+        // Sleep（睡眠）
+        3u or 151u or 926u or 1348u or 2990u => true,
+        // Bind（止步/定身）
+        13u or 280u or 564u or 1345u or 2518u => true,
+        // Terror / Confused / Hysteria / Seduced（恐怖 66 / 混乱 / 恐慌 / 魅惑）
+        11u or 66u or 266u or 296u or 991u or 1284u or 2499u => true,
+        // Petrification（石化）
+        610u or 1511u or 2957u => true,
+        // Deep Freeze / Frozen（冻结/冰冻）
+        487u or 1150u or 1254u or 1731u or 2658u or 3219u or 3519u or 4150u => true,
+        // Down for the Count / Fetters（击倒/拘束；不含 769 火焰链）
+        292u or 667u or 774u or 783u or 1399u or 1849u or 2103u or 2408u or 2543u or 3261u => true,
+        _ => false
+    };
 
     /// <summary>按三档诉求构建非阻塞冲刺预约请求（零堆分配）。</summary>
     internal static bool TryBuildSprintScheduleRequest(

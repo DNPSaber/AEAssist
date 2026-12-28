@@ -12,6 +12,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// <summary>
 /// V2.0 黑魔炮台 P1-A 滑步物理、多步棘轮、外圈避险偏置与刹停握手回归测试。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class SlidecastPhysicsP1ATests
 {
     private const float Tol = 1e-3f;

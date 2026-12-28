@@ -231,9 +231,10 @@ internal sealed class MechanicsModule : IModule
             UiText.Label(_localization.Translate("mechanics.section_solver")); // 求解参数
 
         var extraClearance = settings.Coop.ExtraSafetyClearanceYalms;
-        using (UiLayout.WithItemWidth(ClearanceSliderWidth))
+        var extraClearanceLabel = SettingSearch.Label("mechanics.extra_safety_clearance"); // 危险边缘额外距离
+        using (UiLayout.WithLabeledItemWidth(ClearanceSliderWidth, extraClearanceLabel))
         {
-            if (UiInput.SliderFloat(SettingSearch.Label("mechanics.extra_safety_clearance"), ref extraClearance, 0f, 3.0f, "%.1f y")) // 危险边缘额外距离
+            if (UiInput.SliderFloat(extraClearanceLabel, ref extraClearance, 0f, 3.0f, "%.1f y"))
             {
                 settings.Coop.ExtraSafetyClearanceYalms = MathF.Round(extraClearance * 10f) * 0.1f;
                 _changed = true;

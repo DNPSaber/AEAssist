@@ -1,0 +1,1605 @@
+{
+  "schema": "aeassist4-content-pack-shard-v1",
+  "schemaVersion": 1,
+  "packId": "_official",
+  "sourceId": "_official",
+  "shardId": "timeline/m9s",
+  "entries": [
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.ast",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.ast/m9s.job.json",
+      "sha256": "f96e7883284593d362f3487dc649c178e1145e7eea462fbcda7dcbaa469b1c65",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.ast",
+      "axisId": "astrologian-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.ast/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.ast/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.ast/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.ast/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.bard",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.bard/m9s.job.json",
+      "sha256": "a004647b42c1d6e3e5824c513fcc806d8667a22af74e10f5af2a307107f070c9",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.bard",
+      "axisId": "bard-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.bard/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.bard/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.bard/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.bard/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.blm",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.blm/m9s.job.json",
+      "sha256": "59357ab0956acb9dd411e0bb06d70f6dc26df29b862afb8a39418dbdf4b62afa",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.blm",
+      "axisId": "blackmage-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.blm/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.blm/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.blm/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.blm/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.dnc",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.dnc/m9s.job.json",
+      "sha256": "f9183fd944dcb7ebde7aa93fdb543237c324bcea6dc99b11fccb8f6c25cd2085",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.dnc",
+      "axisId": "dancer-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.dnc/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.dnc/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.dnc/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.dnc/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.drg",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drg/m9s.job.json",
+      "sha256": "ae44c85f4c292f00ca26da21bd7ed6f2d27228a4ef1f0770aa33aff0d79df716",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.drg",
+      "axisId": "dragoon-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.drg/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.drg/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.drg/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.drg/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.drk",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drk/m9s.job.json",
+      "sha256": "eb8f16e11c1cbdced0a21d7cca53b7ab67a75900e9ac1b1ceae59516caa258f2",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.drk",
+      "axisId": "darkknight-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.drk/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.drk/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.drk/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.drk/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.gnb",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.gnb/m9s.job.json",
+      "sha256": "86531d86694993126b591f5effac737eab11abfe0e2920f4f8c7105dabef40c3",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.gnb",
+      "axisId": "gunbreaker-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.gnb/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.gnb/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.gnb/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.gnb/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.mch",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mch/m9s.job.json",
+      "sha256": "29cb11e52e196b61522973ebc45722075aac5fd6e283258d4f0a607d04ac0151",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.mch",
+      "axisId": "machinist-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.mch/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.mch/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.mch/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.mch/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.mnk",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mnk/m9s.job.json",
+      "sha256": "8901db89649a54a606ffb07a104b89ef75f0099915646bc4eb3e4ee6617b6c4e",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.mnk",
+      "axisId": "monk-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.mnk/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.mnk/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.mnk/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.mnk/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.nin",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.nin/m9s.job.json",
+      "sha256": "1a2dc951bbc0766eff2e57783cc169505ddb919e9fc10d9b7f15922b88d62f2a",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "axisId": "ninja-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.nin/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.nin/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.nin/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.nin/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.pct",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pct/m9s.job.json",
+      "sha256": "ecbf51fa031d0e29886cc427221f5be31ae2c30142bf84ffb976991543959b9e",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.pct",
+      "axisId": "pictomancer-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.pct/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.pct/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.pct/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.pct/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.pld",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pld/m9s.job.json",
+      "sha256": "83d02d64f2fded5b824eae3d51d3738084c5f4ff32f70ad537727236dad98c7f",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.pld",
+      "axisId": "paladin-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.pld/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.pld/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.pld/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.pld/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.rdm",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rdm/m9s.job.json",
+      "sha256": "c12e38c6733aa4f99da947b27ca5af8496ef84eb09593dba04b904219f955509",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.rdm",
+      "axisId": "redmage-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.rdm/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.rdm/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.rdm/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.rdm/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.rpr",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rpr/m9s.job.json",
+      "sha256": "f7b28087d13a3938384db8b8a96625c975462d9af11e341fb10c5ba9752a1639",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.rpr",
+      "axisId": "reaper-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.rpr/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.rpr/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.rpr/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.rpr/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.sam",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sam/m9s.job.json",
+      "sha256": "ab7b30ef970aade969eb8d798a33b426c3b38b689018c91481e629efc5766ea2",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.sam",
+      "axisId": "samurai-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.sam/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.sam/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.sam/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.sam/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.sch",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sch/m9s.job.json",
+      "sha256": "906ac9f8eea0ad27524c3922e8994fb9e76ae7c168b68fe770dfc45b326ca383",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.sch",
+      "axisId": "scholar-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.sch/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.sch/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.sch/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.sch/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.sge",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sge/m9s.job.json",
+      "sha256": "fcd15a080ce0b0e8e77108afcb740543469deddb3d1f232dfc756dc2873bc0a2",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.sge",
+      "axisId": "sage-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.sge/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.sge/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.sge/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.sge/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.smn",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.smn/m9s.job.json",
+      "sha256": "8acc492ae746c7f0c93ef79367aa1463fc7a971b1e94f31f1f6c70ab81d6dc06",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.smn",
+      "axisId": "summoner-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.smn/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.smn/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.smn/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.smn/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.vpr",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.vpr/m9s.job.json",
+      "sha256": "43909264ba36634b13aebcc664ce4641a762e7e2b15ba8cc2527848155d40a6b",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.vpr",
+      "axisId": "viper-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.vpr/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.vpr/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.vpr/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.vpr/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.war",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.war/m9s.job.json",
+      "sha256": "ccee4d55fab1d01848b1851af4d50fc3240dfbe25c5e3912e14708a0b7b6870a",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.war",
+      "axisId": "warrior-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.war/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.war/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.war/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.war/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.whm",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.whm/m9s.job.json",
+      "sha256": "c891651699dae50db71034b067182c0151b87ddf3ceba40cc6695457cc29f314",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.whm",
+      "axisId": "whitemage-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "scripts": [
+        "timeline/jobs/savage/ai.whm/scripts/m9s/P01_P1.cs",
+        "timeline/jobs/savage/ai.whm/scripts/m9s/P02_P2.cs",
+        "timeline/jobs/savage/ai.whm/scripts/m9s/P03_P3.cs",
+        "timeline/jobs/savage/ai.whm/scripts/m9s/P04_P4.cs"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.ast/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.ast/scripts/m9s/P01_P1.cs",
+      "sha256": "8e9782dcee9e2795427fc3dc45ba34656e6c2731f99b32d7496b368f7756c9ea",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.ast/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.ast/scripts/m9s/P02_P2.cs",
+      "sha256": "cebe7b3eff7599d6851b70bc3a3d0d38000815405a6f875bc823663e10de5874",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.ast/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.ast/scripts/m9s/P03_P3.cs",
+      "sha256": "afc94de9d417e3d7a60ddfdf875bc2965cb5e8f3268ad759bfc4c256647508cc",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.ast/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.ast/scripts/m9s/P04_P4.cs",
+      "sha256": "3ff1d8f83a65468ffa7daa1e4ba91c63a4e4f2f2341ececf64004e750060269f",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.ast",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.bard/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.bard/scripts/m9s/P01_P1.cs",
+      "sha256": "5dfb4378236ce894c7d543003e637324c60744920db1a78aa8f737146778dce5",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.bard/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.bard/scripts/m9s/P02_P2.cs",
+      "sha256": "fbe2f4a6182be5144e3378cd6fb928d52a11cc876db0d1f2047359c370ce7bf0",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.bard/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.bard/scripts/m9s/P03_P3.cs",
+      "sha256": "b36e7a2525938dabdad28e6d4f65586c8a81f1fee70fce2ea94c4932bacb7dd1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.bard/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.bard/scripts/m9s/P04_P4.cs",
+      "sha256": "bcfbadadc9614bdfda8d0882750b8c2ae2cfccf384b2fe52487eb274d693ffdc",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.bard",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.blm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.blm/scripts/m9s/P01_P1.cs",
+      "sha256": "0d35d09bbc7a5d0b49cc87240955e2dc30e984d106873dd62b02d87ca25bedb1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.blm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.blm/scripts/m9s/P02_P2.cs",
+      "sha256": "8880cc333434e5cd95a0fbb890fcdaf4020f85678b7752f36cdec1011b265003",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.blm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.blm/scripts/m9s/P03_P3.cs",
+      "sha256": "c8674f95fda6cdb2b4bd8982177f80276ea026a01c4868c23dbe41afff99c5d5",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.blm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.blm/scripts/m9s/P04_P4.cs",
+      "sha256": "41df0d17d452040caca61348a5ad032edcbb9e9533a67f1f0b601ec22f4dc216",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.blm",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.dnc/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.dnc/scripts/m9s/P01_P1.cs",
+      "sha256": "92605dd00584392e2e6e3a652b93646bffb24af9384ec082ef42ab6bc742e57e",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.dnc/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.dnc/scripts/m9s/P02_P2.cs",
+      "sha256": "b7d3bebd6baa7bbf86e76b75d17da7e281298f3cdd99c89069d792db8e557201",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.dnc/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.dnc/scripts/m9s/P03_P3.cs",
+      "sha256": "d3506bea851ba10b4ad686e9283aa3337e0088023faddd8fa17421793be3efbc",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.dnc/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.dnc/scripts/m9s/P04_P4.cs",
+      "sha256": "b3a279fdbdd2a888d0294cd704144014e8625beb72f28678dad268228a49dd4e",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.dnc",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drg/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drg/scripts/m9s/P01_P1.cs",
+      "sha256": "68615ab4d3f60bb48c6889cd3d584389750b094a31306fc86e9c41ef9dc1474b",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drg/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drg/scripts/m9s/P02_P2.cs",
+      "sha256": "4684fae5c0eb6c338cf9f594674cc2acd4c76bd57bdc19cede990a6e69c90295",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drg/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drg/scripts/m9s/P03_P3.cs",
+      "sha256": "54d2c06e5c94cbcd5547bab419604f6732e83cb6de45c961b24dc406a4b73b15",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drg/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drg/scripts/m9s/P04_P4.cs",
+      "sha256": "76e134133b297aac3763f5ed6a3901db60282cb942a62aa8e2c52357a1dfefe9",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drg",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drk/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drk/scripts/m9s/P01_P1.cs",
+      "sha256": "3fe1f8aca4c2e4c02d765d330b13b0c7161243caad15327f486be033dce7770a",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drk/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drk/scripts/m9s/P02_P2.cs",
+      "sha256": "60c08ba7143f940bcaa0e849b7bfc1abb63c75742e67d4d744e6c616abecfbe1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drk/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drk/scripts/m9s/P03_P3.cs",
+      "sha256": "57d21dad453cf0743244f9526ad01a95cdb0eb88e810525745796dffa4239216",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.drk/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.drk/scripts/m9s/P04_P4.cs",
+      "sha256": "be8939630622908c245939370caa5ed9be52bcc8c171fb3b3259312d74df117b",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.drk",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.gnb/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.gnb/scripts/m9s/P01_P1.cs",
+      "sha256": "1d86dcd988bd9075724483c7213a2cb542d4ef4a85e490ef256dbc52b831bdd9",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.gnb/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.gnb/scripts/m9s/P02_P2.cs",
+      "sha256": "4481def410fd8ac6f04e364805de402ff609ad36fe79d8543b3dfe9b95e1472e",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.gnb/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.gnb/scripts/m9s/P03_P3.cs",
+      "sha256": "0174e07f24df55dd48676beb7548b4684bf2a905a2361789339baa8aec580f43",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.gnb/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.gnb/scripts/m9s/P04_P4.cs",
+      "sha256": "5452d53d1a530b648a0f928f4cf982e291734d29483b1fe612fb4f84a9c052a9",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.gnb",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mch/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mch/scripts/m9s/P01_P1.cs",
+      "sha256": "30f84264803d0c47d92b1ff89cb4eab2b610b70ccb91c2204a8f84d69e458ac1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mch/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mch/scripts/m9s/P02_P2.cs",
+      "sha256": "416f00d6074a08fa7e488046af6b35769810a1afe781560c5646752b4fa7835c",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mch/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mch/scripts/m9s/P03_P3.cs",
+      "sha256": "9db2b3d90a528ccaa486d73799991bd65ee38c1cf978602a56976dc37be1ed4e",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mch/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mch/scripts/m9s/P04_P4.cs",
+      "sha256": "41930c1d6f2935442657221e01700519d0ba54a1b8210f2b38635f8bd7a937a1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mch",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mnk/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mnk/scripts/m9s/P01_P1.cs",
+      "sha256": "7ca539b1ad962e44588e0e7993478ff72411f7981b6d6b738bcaa38284598b52",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mnk/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mnk/scripts/m9s/P02_P2.cs",
+      "sha256": "4bc32f22301a1f665b9c37606e43dbf03689b6d5e1ad24af3b221dfc04e7e3fe",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mnk/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mnk/scripts/m9s/P03_P3.cs",
+      "sha256": "2c5d7700c42f1d9de64035bf3516df3e87908742f47c90dab0d08dadc7a40067",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.mnk/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.mnk/scripts/m9s/P04_P4.cs",
+      "sha256": "9fd0d16b1a616905a998b22090a99cc8298318b5d8807d91b92488f2a1114ff0",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.mnk",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.nin/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.nin/scripts/m9s/P01_P1.cs",
+      "sha256": "a82e59bd4fbf850f46122f4335110b085bec21354558380a215ad671c4ff6e9d",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.nin/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.nin/scripts/m9s/P02_P2.cs",
+      "sha256": "89cc50bc12d95a6ec25779f539145b392991a2834bb37581227ab14f05438be7",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.nin/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.nin/scripts/m9s/P03_P3.cs",
+      "sha256": "1e94337ae74e34caaa4a54fdd8f0b4e30f60295ed6e8d33a6a1fb493e06c0f62",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.nin/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.nin/scripts/m9s/P04_P4.cs",
+      "sha256": "3d299e919f874f5956274843e2369819c9051f60591995bbd1b013108658212f",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pct/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pct/scripts/m9s/P01_P1.cs",
+      "sha256": "b2da92502016533166a21821feedeb3998449ad101004366e42279afe82a570c",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pct/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pct/scripts/m9s/P02_P2.cs",
+      "sha256": "1340f7367b2bdd0e656be543e8bd6d45aedcb600ab82e4d162a53feb094d2a87",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pct/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pct/scripts/m9s/P03_P3.cs",
+      "sha256": "c6b82cff736eeafcb1626653cb285e58e72f77a295a15565cf62ba182cbaccb5",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pct/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pct/scripts/m9s/P04_P4.cs",
+      "sha256": "57f62416b0415d470468a9bb20da5a75a93d6ef7fca0215b6c3594e540be7911",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pct",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pld/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pld/scripts/m9s/P01_P1.cs",
+      "sha256": "9bcd20e9dc6b76d5163455fdb0340bbe9067ff367283ed8428355f93df00fc35",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pld/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pld/scripts/m9s/P02_P2.cs",
+      "sha256": "72b18a7f1f8f7cbaea63d4403976489f51eff106f639c69c6599e1aa5911908a",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pld/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pld/scripts/m9s/P03_P3.cs",
+      "sha256": "d001ade94f830ae32ba297a101f830788ea577eff98cda4dc9392fa4b665d380",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.pld/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.pld/scripts/m9s/P04_P4.cs",
+      "sha256": "6a67df0ba95c98b1607e41e5c7dc4627766291bb0e8bb7df15763aa2b7a36dbe",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.pld",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rdm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rdm/scripts/m9s/P01_P1.cs",
+      "sha256": "2c2950b035f0dece8bffe1a4c57789e02951713e98862f3c112f00810647b2db",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rdm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rdm/scripts/m9s/P02_P2.cs",
+      "sha256": "b82896bfd41d4d90317bcdbdd6e0df8719e5c456dceac314d18ac454281dba0b",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rdm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rdm/scripts/m9s/P03_P3.cs",
+      "sha256": "bb28266e16d0d1eb39c6d5003dbcbc7bcd28997692eff773640f62b2bc934e3b",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rdm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rdm/scripts/m9s/P04_P4.cs",
+      "sha256": "580bd696166974a5b9becb4b5fe41f8c260563f771f9dbfcc0eec9eaeefd8196",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rdm",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rpr/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rpr/scripts/m9s/P01_P1.cs",
+      "sha256": "d4144ece1c1747f4f40a8c5ebb844cbce241f0bdf1e858b16feb5bf93589ef8c",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rpr/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rpr/scripts/m9s/P02_P2.cs",
+      "sha256": "9a246f452200ab7578da08c0d58b769fe9a58e4c055f78bdf0e949b3324a0bda",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rpr/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rpr/scripts/m9s/P03_P3.cs",
+      "sha256": "067fc2cefb5b35328a9fce60d65ceb04d761e954cc3bdfe6ddc5848fb086eb51",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.rpr/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.rpr/scripts/m9s/P04_P4.cs",
+      "sha256": "76e91aa2a97b8b9002f5f00c255ebe9321caa449bd3eeea157a8027a98f1eb2c",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.rpr",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sam/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sam/scripts/m9s/P01_P1.cs",
+      "sha256": "ff020903cca3177e82f4e7f662b7a159c00c3568aa572e027a0a8a47df19feb0",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sam/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sam/scripts/m9s/P02_P2.cs",
+      "sha256": "cad4346b808bb67084c779691eb7458136a71d9e8d6d84c089b8d9dcab4b8cc0",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sam/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sam/scripts/m9s/P03_P3.cs",
+      "sha256": "c67b5c9f2cb6f206247d8b3d45a61ea5eaac3bf83788550def14eee72a076a74",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sam/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sam/scripts/m9s/P04_P4.cs",
+      "sha256": "ade62a53341f955c5b93364c6cc78c76d6dd2be6b2008a8908b09c0b336d4ca1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sam",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sch/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sch/scripts/m9s/P01_P1.cs",
+      "sha256": "1b16c47879ace625011efed21a65837f6e9c47de1a22a75be2d0ae5373cd6f23",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sch/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sch/scripts/m9s/P02_P2.cs",
+      "sha256": "b897d450b042563605f259de734fd294ed49be11b731bc638357daa652e66bd4",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sch/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sch/scripts/m9s/P03_P3.cs",
+      "sha256": "d9d844158bd67ad2609334b4a83534c1a83ab91f7f4c1ff86ee3e964c60a3597",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sch/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sch/scripts/m9s/P04_P4.cs",
+      "sha256": "b5ba20c9f59ca07c4dc1ea71f91e14c3963d130c083edaba364b890bbd0f9952",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sch",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sge/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sge/scripts/m9s/P01_P1.cs",
+      "sha256": "70da455bc778c98c7c54edea1d6d5246e10481548aa1e064b374107ff597b2a1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sge/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sge/scripts/m9s/P02_P2.cs",
+      "sha256": "bb9b15277e8f97feaf7823fb82b5107f8377f056ea4dc9b94abd6920e2cdb5d0",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sge/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sge/scripts/m9s/P03_P3.cs",
+      "sha256": "4d3c3bd0a3c1a118018bb1bd4158156186326c6cb40357e8b55e806b2900d1bb",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.sge/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.sge/scripts/m9s/P04_P4.cs",
+      "sha256": "776e55b36ff945c9befc946d31c0214b878e990a67d4196b1b5c12d7abbdefc1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.sge",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.smn/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.smn/scripts/m9s/P01_P1.cs",
+      "sha256": "361121d84ef22e14ec86996cef39eec87059604204d094ddb90421f047000a7b",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.smn/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.smn/scripts/m9s/P02_P2.cs",
+      "sha256": "e8051aa5ec1638c0c23092df725a309cef9059a8da9a7a387ad4f811d96e86b9",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.smn/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.smn/scripts/m9s/P03_P3.cs",
+      "sha256": "8d3033883ad2ffb239fd72e6c4e8c49f6bc679e891fb04dc066e6d4ab7a69a2e",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.smn/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.smn/scripts/m9s/P04_P4.cs",
+      "sha256": "1309b02c96147eb90f3cefbba93885e00a690a4ba60341c59a6cababfab96c84",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.smn",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.vpr/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.vpr/scripts/m9s/P01_P1.cs",
+      "sha256": "211d76121f12486383fc0cd203862ea58056f378fdefd69e30a936e5ef373e14",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.vpr/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.vpr/scripts/m9s/P02_P2.cs",
+      "sha256": "39ce1800444f89dcf35c2ec8d4a4f00af9b6e06764f2131b60430c949bc39560",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.vpr/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.vpr/scripts/m9s/P03_P3.cs",
+      "sha256": "dbe779a4818bea28de006b0f390012d4e6cddec9af818d0fdf9fae7751b1b649",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.vpr/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.vpr/scripts/m9s/P04_P4.cs",
+      "sha256": "c962920185f9d685987b9372e4334f8990771fd112826ba283e409b5175433a1",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.vpr",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.war/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.war/scripts/m9s/P01_P1.cs",
+      "sha256": "7118cd262caf8057e20295068ce192c1ed8b0c05a8a8dc9944ff42baf310193d",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.war/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.war/scripts/m9s/P02_P2.cs",
+      "sha256": "0f5b10ed812da43e6bd9e5a60198ad6d31507e537d88b94e1167705b4090f663",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.war/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.war/scripts/m9s/P03_P3.cs",
+      "sha256": "fa11354074420ef1f9587e827fd094d42d9551fafec90c56323b84d5c47c0033",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.war/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.war/scripts/m9s/P04_P4.cs",
+      "sha256": "03b167beeb0f32b6ab7824607220b4f1011ec2dd7c4ab56f40e2e2d3b9423054",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.war",
+      "phaseIds": [
+        "p4"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.whm/P01_P1",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.whm/scripts/m9s/P01_P1.cs",
+      "sha256": "84b157e8952ee235274e316d4a408a72093f2e5d5cde16dfa8d63135626d0406",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p1"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.whm/P02_P2",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.whm/scripts/m9s/P02_P2.cs",
+      "sha256": "cb47496b980b5b376d8f83d33faa2e367f93d0d0b003af77840712fa61c94937",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p2"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.whm/P03_P3",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.whm/scripts/m9s/P03_P3.cs",
+      "sha256": "1a26c00055f5971acbaac5abf392255c2e698b78950997da81cdcefbc174fd00",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m9s",
+      "role": "jobScript",
+      "variant": "ai.whm/P04_P4",
+      "root": "bundle",
+      "path": "timeline/jobs/savage/ai.whm/scripts/m9s/P04_P4.cs",
+      "sha256": "539e7478c7231d5d492cdf4d2bf78eb7d8f18f9466aa507f3dc29527cfec93f3",
+      "sourceId": "_official",
+      "encounterId": "m9s",
+      "acrId": "ai.whm",
+      "phaseIds": [
+        "p4"
+      ]
+    }
+  ]
+}

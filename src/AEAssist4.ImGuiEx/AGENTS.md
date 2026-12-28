@@ -24,7 +24,7 @@
 9. 命名空间固定 `AEAssist4.ImGuiEx.{Sub}`，只封装有真实调用点的能力。
 10. 浮岛风格全局生效：每扇窗口打开前推入 `IslandTheme.Push()`（`Window` 子类在 `PreDraw`/`PostDraw`），强调色只读 `UiColors.Accent()`；两态切换经 `UiAnim` 过渡（悬停 0.10s、选中/展开/显隐 0.14s）。
 11. 会触发其他窗口显隐的面板用 `IslandFlyout`，不用 `IslandPanel.Popup`（失焦即关，仅用于单选下拉列表）；交互须双向验证并纳入模拟器 UI 自动化套件。
-12. `SettingRow.Combo`、`SettingRow.SliderInt` 和 `SettingRow.SliderFloat` 按设置行右侧的可用宽度限制控件宽度。`UiSelect.Combo` 为卡片内的弹出列表保留上下边距，避免首尾选项的高亮被裁切。
+12. `SettingRow.Combo`、`SettingRow.SliderInt`、`SettingRow.SliderFloat` 与 `SettingRow.Custom(Action<float>)` 按设置行右侧的可用宽度限制控件宽度；`UiLayout.Width`/`WithItemWidth`/`WithLabeledItemWidth` 将控件宽度钳制在当前可用宽度内（带可见标签时同时预留右侧标签宽）。`UiSelect.Combo` 为卡片内的弹出列表保留上下边距，避免首尾选项的高亮被裁切。
 
 ## 不封装范围
 

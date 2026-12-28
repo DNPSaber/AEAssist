@@ -100,23 +100,21 @@ public sealed class Pilgrimstraverse1289EncounterScript : EncounterModule, IEnco
                 TargetPartyMask = PartyBitMask.All8
             });
 
-            if (!world.HasKnockbackImmunity(world.Player.EntityId))
+            // Keep player positioned near the upwind corner of the 19y rotated square.
+            var kbDir = MechanicsMath.DirectionFromFacing(_directionRad);
+            var safeTarget = ArenaCenter - (kbDir * 16f);
+            sink.SubmitGoal(new GoalHintSpec
             {
-                // Keep player positioned near the upwind corner of the 19y rotated square.
-                var kbDir = MechanicsMath.DirectionFromFacing(_directionRad);
-                var safeTarget = ArenaCenter - (kbDir * 16f);
-                sink.SubmitGoal(new GoalHintSpec
-                {
-                    Kind = GoalHintKind.PointAnchor,
-                    TargetXZ = safeTarget,
-                    RadiusYalms = 3f,
-                    Weight = 7f,
-                    StartSec = _startSec,
-                    EndSec = _endSec,
-                    DeadbandYalms = 1f,
-                    IsMandatory = true
-                });
-            }
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = safeTarget,
+                RadiusYalms = 3f,
+                Weight = 7f,
+                StartSec = _startSec,
+                EndSec = _endSec,
+                DeadbandYalms = 1f,
+                IsMandatory = true,
+                KnockbackDependent = true
+            });
         }
     }
 }

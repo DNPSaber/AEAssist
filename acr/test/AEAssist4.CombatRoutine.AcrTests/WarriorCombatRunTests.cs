@@ -1739,6 +1739,65 @@ public sealed class WarriorCombatRunTests
     }
 
     [Fact]
+    public void WarriorReservesBloodwhettingOverNascentFlashWhenSelfTargetedByBossTankBuster()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ally = PartyAlly(1, 20, 35, 5);
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 100_000).Snapshot with
+            {
+                IsBoss = true,
+                IsDummy = false,
+                IsHostile = true,
+                IsDead = false,
+                InCombat = true,
+                IsCasting = true,
+                IsCastInterruptible = false,
+                CastActionId = 45305,
+                CastRemainingMs = 3_500,
+                CastTargetObjectId = 1
+            };
+            var states = BuildActionStates(catalog, entry =>
+                entry.CanonicalId is 25751 or 3551 or 16464
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [boss]) with
+            {
+                AutoMitigationEnabled = true,
+                CurrentTarget = new(Enemy),
+                Party = new[] { ally },
+                ActionStates = states
+            };
+
+            // 自身正被 Boss 读条死刑点名（剩余 3.5s）且尚无短减/无敌覆盖：不得交原初的勇猛给队友。
+            var allyReq = new MitigationRequest(Enemy, 45305, frame.Header.SampledAtMs + 3_500) { TargetObjectId = ally.ObjectId };
+            Assert.Null(rotation.ResolveTankBusterMitigation(frame, allyReq, 1));
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, ogcdKey, 1).Outcome);
+
+            // 进入短减窗口（剩余 2.0s）：自身死刑正常返回原初的血气（Intuition key）。
+            var selfShortFrame = frame with
+            {
+                Entities = new[] { boss with { CastRemainingMs = 2_000 } }
+            };
+            var selfReq = new MitigationRequest(Enemy, 45305, selfShortFrame.Header.SampledAtMs + 2_000) { TargetObjectId = 1 };
+            var selfMit = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(selfShortFrame, selfReq, 1));
+            Assert.Equal(WarriorActions.Intuition.Key, selfMit.ActionKey);
+
+            // 自身已有短减覆盖或无 Boss 死刑读条时，仍允许给队友交原初的勇猛。
+            var coveredFrame = frame with
+            {
+                Statuses = new[] { new StatusSnapshot(1, WarriorJobFacts.BloodwhettingStatus, 1, 5_000, 1) }
+            };
+            var coveredAllyMit = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(coveredFrame, allyReq, 1));
+            Assert.Equal(WarriorActions.NascentFlash.Key, coveredAllyMit.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
     public void PersonalDefenseHoldsBloodwhettingForEarlyBossBusterAndTriggersEmergencyMitigationAtCriticalHp()
     {
         InRotation(World(), (_, loaded) =>

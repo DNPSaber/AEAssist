@@ -106,6 +106,55 @@ public static class PolygonGeometry
         return bestClosest + (bestOutward * m);
     }
 
+    /// <summary>
+    /// 将位于多边形外部（或距边不足 <paramref name="margin"/>）的点投影到最近的内部安全区域（供反转安全区使用）。
+    /// </summary>
+    public static Vector2 ProjectInside(Vector2 p, ReadOnlySpan<Vector2> vertices, float margin)
+    {
+        var n = vertices.Length;
+        if (n < 3)
+            return p;
+
+        var m = MathF.Max(0f, margin);
+        var bestDistSq = float.PositiveInfinity;
+        var bestClosest = p;
+        var bestInward = new Vector2(1f, 0f);
+
+        var area2 = 0f;
+        for (var i = 0; i < n; i++)
+        {
+            var a = vertices[i];
+            var b = vertices[(i + 1) % n];
+            area2 += (a.X * b.Y) - (b.X * a.Y);
+        }
+        var isCcw = area2 >= 0f;
+
+        for (var i = 0; i < n; i++)
+        {
+            var a = vertices[i];
+            var b = vertices[(i + 1) % n];
+            var ab = b - a;
+            var len = ab.Length();
+            if (len < 1e-6f)
+                continue;
+
+            var dSq = PointToSegmentDistSq(p, a, b, out var closest);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestClosest = closest;
+                bestInward = isCcw
+                    ? new Vector2(-ab.Y / len, ab.X / len)
+                    : new Vector2(ab.Y / len, -ab.X / len);
+            }
+        }
+
+        if (ContainsPoint(p, vertices) && bestDistSq >= m * m)
+            return p;
+
+        return bestClosest + (bestInward * m);
+    }
+
     /// <summary>计算多边形质心与包围盒。</summary>
     public static void ComputeAabb(ReadOnlySpan<Vector2> vertices, out Vector2 min, out Vector2 max, float expandMargin = 0f)
     {

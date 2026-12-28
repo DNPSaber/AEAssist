@@ -286,7 +286,6 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             }
 
             ulong? allyTargetId = null;
-            ulong firstLivingAllyId = 0UL;
             foreach (ref readonly var member in frame.Party.Span)
             {
                 if (member.ObjectId == 0 || member.ObjectId == frame.Player.ObjectId
@@ -294,15 +293,13 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     || member.Slot is < 1 or > 64 || (tankBusterPlayersMask & (1UL << (member.Slot - 1))) == 0)
                     continue;
                 matchedAnyRecipient = true;
-                if (firstLivingAllyId == 0UL)
-                    firstLivingAllyId = member.ObjectId;
-                if (member.Role == JobRole.Tank)
+                // BMR 死刑位掩码的队友保护与特效标记/读条反推一致，仅面向坦克队友，避免 4 人本或范围死刑误让非坦克队友吃到支援减。
+                if (IsTankMember(member.Role, member.JobId))
                 {
                     allyTargetId = member.ObjectId;
                     break;
                 }
             }
-            allyTargetId ??= firstLivingAllyId != 0UL ? firstLivingAllyId : null;
             if (canMitigateTankBuster && includePartyTargets && allyTargetId is { } bmrAllyId)
             {
                 var allyBuster = new MitigationRequest(casterId, actionId, bmrTbImpact) { TargetObjectId = bmrAllyId };

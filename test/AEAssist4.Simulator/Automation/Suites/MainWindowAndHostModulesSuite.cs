@@ -118,45 +118,34 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Card, idContains: $"release-notes-{oldest}").ExpectCount(0);
             Require(session.Configuration.LastSeenReleaseVersion == latest, "Displayed notes must be acknowledged");
 
-            var unreadReleases = session.EmbeddedReleases.Take(2).ToArray();
-            var presentCategories = new HashSet<string>(StringComparer.Ordinal);
-            var hasMergedBadge = false;
-            foreach (var rel in unreadReleases)
+            var chinese = session.Options.Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var checkedCategoryCount = 0;
+            foreach (var release in session.EmbeddedReleases.Take(2))
             {
-                var sections = ReleaseNotes.GroupByCategoryAndPrefix(rel.Items, chinese: true);
+                // 卡片被裁剪时不会提交子控件。
+                var card = $"release-notes-{release.Version}";
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: card).ExpectVisible();
+                session.StepFrame(2);
+                var sections = ReleaseNotes.GroupByCategoryAndPrefix(release.Items, chinese);
                 foreach (var section in sections)
                 {
-                    if (!string.IsNullOrEmpty(section.Category))
-                        presentCategories.Add(section.Category);
-                    if (section.Groups.Any(static g => g.Prefix is not null && g.Entries.Length >= 2))
-                        hasMergedBadge = true;
+                    var heading = section.Category switch
+                    {
+                        "feature" => App.Loc("main.release_notes_feature"),
+                        "improvement" => App.Loc("main.release_notes_improvement"),
+                        "job" => App.Loc("main.release_notes_job"),
+                        "fix" => App.Loc("main.release_notes_fix"),
+                        _ => null
+                    };
+                    if (heading is null)
+                        continue;
+                    session.Locate(MainWin, UiWidgetRole.Text, label: heading).InChild(card).ExpectVisible();
+                    checkedCategoryCount++;
                 }
-            }
-
-            var checkedCategoryCount = 0;
-            if (presentCategories.Contains("feature"))
-            {
-                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_feature")).At(0).ExpectVisible(); // 新增功能
-                checkedCategoryCount++;
-            }
-            if (presentCategories.Contains("improvement"))
-            {
-                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_improvement")).At(0).ExpectVisible(); // 功能优化
-                checkedCategoryCount++;
-            }
-            if (presentCategories.Contains("job"))
-            {
-                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_job")).At(0).ExpectVisible(); // 职业调整
-                checkedCategoryCount++;
-            }
-            if (presentCategories.Contains("fix"))
-            {
-                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_fix")).At(0).ExpectVisible(); // 问题修复
-                checkedCategoryCount++;
+                if (sections.Any(static section => section.Groups.Any(static g => g.Prefix is not null && g.Entries.Length >= 2)))
+                    session.Locate(MainWin, UiWidgetRole.Badge).InChild(card).At(0).ExpectVisible();
             }
             Require(checkedCategoryCount > 0, "Expected at least one release note category heading in unread releases");
-            if (hasMergedBadge)
-                session.Locate(MainWin, UiWidgetRole.Badge).At(0).ExpectVisible(); // 合并后的前缀分组徽章
             session.CaptureWindow(MainWin, "00_release_notes.png");
 
             session.MainWindow.IsOpen = false;
@@ -1077,6 +1066,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var savedDutyEncounter = session.World.Encounter;
             var mockDutyControl = App.Resolve<IMemApiDutyControl>() as MockMemApiDutyControl;
             var savedAutoReady = mockDutyControl?.AutoReadyOnQueue ?? true;
+            var addedLevelingDuty = mockDutyControl?.LevelingDungeons.Add(6u) == true;
             var mockNav = App.Resolve<IMemApiNavigation>() as MockMemApiNavigation;
             var savedNavexAvailable = mockNav?.IsAvailable ?? true;
             if (mockDutyControl is not null)
@@ -1255,7 +1245,11 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 if (mockNav is not null)
                     mockNav.IsAvailable = savedNavexAvailable;
                 if (mockDutyControl is not null)
+                {
                     mockDutyControl.AutoReadyOnQueue = savedAutoReady;
+                    if (addedLevelingDuty)
+                        mockDutyControl.LevelingDungeons.Remove(6u);
+                }
                 dutyFlow.CustomFlowsDirectory = savedFlowsDir;
                 if (Directory.Exists(tempFlowsDir))
                     Directory.Delete(tempFlowsDir, recursive: true);
@@ -1565,14 +1559,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.probe_enabled")).Click();
             Require(session.Configuration.Probe.Enabled == !probeBefore, "Probe.Enabled did not flip");
 
-            // 打开再关闭 DebugRpc 以验证端口绑定/停止状态文案变化而不残留端口
+            var rpcState = App.Resolve<AEAssist4.Framework.Diagnostics.DebugRpcState>();
+            session.Configuration.DebugRpc.Port = 0;
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "cfg-debug-rpc").ExpectVisible();
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.debug_rpc_enabled")).Click();
             Require(session.Configuration.DebugRpc.Enabled, "DebugRpc should be enabled after click");
+            Require(rpcState.Status.Bound, $"Debug RPC failed to bind: {rpcState.Status.FailureReason}");
 
             session.CaptureWindow(MainWin, "06_config_window.png");
 
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.debug_rpc_enabled")).Click();
             Require(!session.Configuration.DebugRpc.Enabled, "DebugRpc should be disabled after second click");
+            Require(!rpcState.Status.Bound, "Debug RPC should stop listening after the second click");
 
             session.MainWindow.ToggleSettings();
             session.ArrangeWindow(MainWin, 40f, 40f, 920f, 760f);

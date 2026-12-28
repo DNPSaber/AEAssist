@@ -231,6 +231,7 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Reloads the duty catalog explicitly (e.g. from UI button).</summary>
     public DutyCatalogLoadReport ReloadCatalog()
     {
+        ContentPackLocator.InvalidateCache();
         (_bundledDutiesDirectory, _dutiesDirectory) = ResolveDutiesDirectories(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
         _catalogInitialized = true;
         if (string.IsNullOrWhiteSpace(_dutiesDirectory) && string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
@@ -271,14 +272,14 @@ public sealed class EncounterHost : IDisposable
         in CombatFrame frame,
         float nowSec,
         long runtimeSessionId,
-        EncounterMechanicSink sink)
+        EncounterMechanicSink sink,
+        bool isAntiKnockbackPlanned = false)
     {
         if (_disposed)
             return false;
 
         EnsureCatalogLoaded();
         FlushPendingCompileLog();
-        PushLiveFrameMarkersToWorld(in frame);
 
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
         if (_prewarmedSessionUnbound)
@@ -328,7 +329,8 @@ public sealed class EncounterHost : IDisposable
             _lastActiveModule = activeModule;
         }
 
-        var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule);
+        PushLiveFrameMarkersToWorld(in frame);
+        var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
         var timeOffsetSec = nowSec - world.NowSec;
         _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
         sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
@@ -649,8 +651,7 @@ public sealed class EncounterHost : IDisposable
 
         if (!strategies.HasStrategies)
         {
-            foreach (var entry in resolver.Entries
-                         .Where(e => e.Role == ContentPackRoles.Strategy && string.Equals(e.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+            foreach (var entry in resolver.GetEntriesByDutyAndRole(dutyKey, ContentPackRoles.Strategy)
                          .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase))
             {
                 if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.Strategy, entry.Variant, sourceId: entry.SourceId, out var resolution)
@@ -662,8 +663,12 @@ public sealed class EncounterHost : IDisposable
                     var document = JsonSerializer.Deserialize(File.ReadAllText(resolution.AbsolutePath), MechanicsJsonContext.Default.DutyStrategiesDocument);
                     if (document?.Strategies is { Count: > 0 })
                     {
-                        strategies = new DutyStrategyCatalog(document.Strategies);
-                        break;
+                        var catalog = new DutyStrategyCatalog(document.Strategies);
+                        if (catalog.HasStrategies)
+                        {
+                            strategies = catalog;
+                            break;
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -675,8 +680,7 @@ public sealed class EncounterHost : IDisposable
 
         if (waymarks is null)
         {
-            var entry = resolver.Entries
-                .Where(e => e.Role == ContentPackRoles.Waymark && string.Equals(e.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+            var entry = resolver.GetEntriesByDutyAndRole(dutyKey, ContentPackRoles.Waymark)
                 .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
             if (entry is not null
@@ -992,8 +996,9 @@ public sealed class EncounterHost : IDisposable
         if (layout is null)
             return (null, null);
 
-        // 官方内容只来自当前官方包的 duties/；显式 CustomDutiesDirectory 已在上方作为完全替代。
-        return (layout.OfficialDutiesDirectory, null);
+        // 官方内容来自当前官方包的 duties/；用户本地可写层（录制、覆盖）落在 Packs/local/duties。
+        // 显式 CustomDutiesDirectory 已在上方作为完全替代。
+        return (layout.OfficialDutiesDirectory, layout.LocalDutiesDirectory);
     }
 
     /// <summary>
@@ -1145,23 +1150,30 @@ public sealed class EncounterHost : IDisposable
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(trashPath));
-            if (!doc.RootElement.TryGetProperty("casts", out var castsElem) || castsElem.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("casts", out var castsElem)
+                || castsElem.ValueKind != JsonValueKind.Array)
                 return;
 
             var rules = new List<DeepDungeonMobRule>(castsElem.GetArrayLength());
             foreach (var item in castsElem.EnumerateArray())
             {
-                if (!item.TryGetProperty("actionId", out var idElem) || !idElem.TryGetUInt32(out var actionId) || actionId == 0u)
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+                if (!item.TryGetProperty("actionId", out var idElem)
+                    || idElem.ValueKind != JsonValueKind.Number
+                    || !idElem.TryGetUInt32(out var actionId)
+                    || actionId == 0u)
                     continue;
                 var isGaze = item.TryGetProperty("isGaze", out var g) && g.ValueKind == JsonValueKind.True;
                 var reqInt = item.TryGetProperty("requiresInterrupt", out var ri) && ri.ValueKind == JsonValueKind.True;
                 var reqStun = item.TryGetProperty("requiresStun", out var rs) && rs.ValueKind == JsonValueKind.True;
                 var isDonut = item.TryGetProperty("isDonut", out var d) && d.ValueKind == JsonValueKind.True;
-                var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.TryGetSingle(out var irv) ? irv : 0f;
-                var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.TryGetSingle(out var orv) ? orv : 0f;
+                var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.ValueKind == JsonValueKind.Number && ir.TryGetSingle(out var irv) ? irv : 0f;
+                var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.ValueKind == JsonValueKind.Number && or.TryGetSingle(out var orv) ? orv : 0f;
                 var reqLos = item.TryGetProperty("requiresLineOfSight", out var rl) && rl.ValueKind == JsonValueKind.True;
                 var isKb = item.TryGetProperty("isKnockback", out var kb) && kb.ValueKind == JsonValueKind.True;
-                var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.TryGetSingle(out var kdv) ? kdv : 0f;
+                var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.ValueKind == JsonValueKind.Number && kd.TryGetSingle(out var kdv) ? kdv : 0f;
                 rules.Add(new DeepDungeonMobRule(actionId, isGaze, reqInt, reqStun, isDonut, innerR, outerR, reqLos, isKb, kbDist));
             }
             _deepDungeonMechanics.LoadMobRules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rules));

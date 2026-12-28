@@ -224,7 +224,7 @@ public sealed class Wave2MobilityClosedLoopTests : IDisposable
             if (blocked)
                 continue;
             Assert.Equal(BossId, options[0].TargetEntityId);
-            Assert.Equal(5f, options[0].MaxRangeYalms);
+            Assert.Equal(15f, options[0].MaxRangeYalms);
             Assert.Equal(10f, options[0].FixedDistanceYalms);
             Assert.True((options[0].UsageFlags & MobilityEdgeUsageFlags.Backstep) != 0);
         }
@@ -235,12 +235,15 @@ public sealed class Wave2MobilityClosedLoopTests : IDisposable
     [InlineData(6f, BossId, true, false, false)]
     [InlineData(6f, BossId + 1, false, false, false)]
     [InlineData(-6f, BossId, false, false, false)]
-    [InlineData(8f, BossId, false, false, false)]
+    [InlineData(8f, BossId, false, false, true)]
+    [InlineData(17f, BossId, false, false, false)]
+    [InlineData(17f, BossId, false, false, true, 15f)]
+    [InlineData(18f, BossId, false, false, false, 15f)]
     [InlineData(0f, BossId, false, false, false)]
     [InlineData(2f, BossId, false, true, false)]
     [InlineData(2f, BossId, false, false, true)]
     public void DelayedEnemyBackstepRechecksTargetRangeDirectionAndActualLanding(
-        float playerX, ulong targetId, bool forbidden, bool unsafeLanding, bool shouldDispatch)
+        float playerX, ulong targetId, bool forbidden, bool unsafeLanding, bool shouldDispatch, float initialX = 6f)
     {
         const uint actionId = 112u;
         var state = MobilitySessionState.CreateDefault();
@@ -250,10 +253,10 @@ public sealed class Wave2MobilityClosedLoopTests : IDisposable
         {
             HasAction = true, ActionId = actionId, TargetEntityId = BossId,
             EdgeKind = PlannedMobilityEdgeKind.Evade, IsSurvivalMandatory = true,
-            LandingPosXZ = new Vector2(16f, 0f), ExecuteAtSec = 10.2f
+            LandingPosXZ = new Vector2(initialX + 10f, 0f), ExecuteAtSec = 10.2f
         };
 
-        Tick(10_000L, 6f, BossId, plan, []);
+        Tick(10_000L, initialX, BossId, plan, []);
         Assert.True(state.IsDelayingExecution);
         Assert.Null(state.LastRequest);
         if (forbidden)

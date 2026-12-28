@@ -214,12 +214,20 @@ public sealed class FacingConstraintSnapshot
     /// <summary>去重切片后的有效锁向上限。</summary>
     public const int MaxEffectiveLocks = 96;
     private const float Epsilon = 1e-5f;
-    private const float InstantWindowSec = 0.001f;
+    private const double EpsilonD = 1e-5d;
+    private const double SliceMinWidthD = 1e-7d;
+    private const double InstantWindowSecD = 0.001d;
 
     private readonly FacingArcObservation[] _observations = new FacingArcObservation[MaxObservations];
     private readonly FacingLockObservation[] _locks = new FacingLockObservation[MaxLocks];
     private readonly EffectiveFacingArc[] _effectiveArcs = new EffectiveFacingArc[MaxEffectiveArcs];
     private readonly EffectiveFacingLock[] _effectiveLocks = new EffectiveFacingLock[MaxEffectiveLocks];
+    // 与 _effectiveArcs/_effectiveLocks 对齐的相对双精度起止时间（相对 _originSec），避免 >32768s 下 float 精度坍塌。
+    private readonly double[] _effectiveArcStartRel = new double[MaxEffectiveArcs];
+    private readonly double[] _effectiveArcEndRel = new double[MaxEffectiveArcs];
+    private readonly double[] _effectiveLockStartRel = new double[MaxEffectiveLocks];
+    private readonly double[] _effectiveLockEndRel = new double[MaxEffectiveLocks];
+    private double _originSec;
     private int _observationCount;
     private int _lockCount;
     private int _effectiveArcCount;
@@ -246,6 +254,7 @@ public sealed class FacingConstraintSnapshot
     public void Begin(float sampledAtSec, bool available = true)
     {
         SampledAtSec = sampledAtSec;
+        _originSec = float.IsFinite(sampledAtSec) ? sampledAtSec : 0d;
         IsAvailable = available;
         HasUnresolvedInput = false;
         _observationCount = 0;
@@ -332,21 +341,23 @@ public sealed class FacingConstraintSnapshot
 
     private void SealArcs(in LatencyBudgetModel budget)
     {
+        var origin = _originSec;
         // 无身份观测：逐条保留，不参与去重（关联不明不得删除禁弧）。
         for (var i = 0; i < _observationCount; i++)
         {
             ref readonly var observation = ref _observations[i];
             if (observation.HasIdentity)
                 continue;
+            var gateStartRel = (observation.ActivateAtSec - origin) - budget.ComputeFacingPreLockSec(observation.IsReturnStun);
+            var expireRel = observation.ExpireAtSec - origin;
             EmitArcCore(observation.CenterAngleRad, MathF.Min(observation.HalfAngleRad, MathF.PI),
                 observation.ActivateAtSec, observation.ExpireAtSec,
-                observation.ActivateAtSec - budget.ComputeFacingPreLockSec(observation.IsReturnStun),
-                observation.ExpireAtSec,
+                gateStartRel, expireRel,
                 FacingConstraintReasonBits.FromReason(observation.Reason), 1, observation.IsReturnStun);
         }
 
         // 有身份观测：按身份分组，按该组全部原始弧的生效边界（含提前锁向量）切片，每片取当前生效弧的并集。
-        Span<float> boundaries = stackalloc float[MaxObservations * 4];
+        Span<double> boundaries = stackalloc double[MaxObservations * 4];
         Span<AngleInterval> union = stackalloc AngleInterval[MaxObservations * 2];
         for (var groupStart = 0; groupStart < _observationCount; groupStart++)
         {
@@ -362,9 +373,10 @@ public sealed class FacingConstraintSnapshot
                 ref readonly var observation = ref _observations[i];
                 if (!observation.HasIdentity || observation.ObservationKey != key)
                     continue;
-                var gateStart = observation.ActivateAtSec - budget.ComputeFacingPreLockSec(observation.IsReturnStun);
-                AddBoundary(boundaries, ref boundaryCount, gateStart);
-                AddBoundary(boundaries, ref boundaryCount, observation.ExpireAtSec);
+                var gateStartRel = (observation.ActivateAtSec - origin) - budget.ComputeFacingPreLockSec(observation.IsReturnStun);
+                var expireRel = observation.ExpireAtSec - origin;
+                AddBoundary(boundaries, ref boundaryCount, gateStartRel);
+                AddBoundary(boundaries, ref boundaryCount, expireRel);
             }
 
             if (boundaryCount < 2)
@@ -373,9 +385,9 @@ public sealed class FacingConstraintSnapshot
 
             for (var b = 0; b + 1 < boundaryCount; b++)
             {
-                var sliceStart = boundaries[b];
-                var sliceEnd = boundaries[b + 1];
-                if (sliceEnd - sliceStart <= Epsilon)
+                var sliceStartRel = boundaries[b];
+                var sliceEndRel = boundaries[b + 1];
+                if (sliceEndRel - sliceStartRel <= EpsilonD)
                     continue;
 
                 var unionCount = 0;
@@ -388,9 +400,10 @@ public sealed class FacingConstraintSnapshot
                     ref readonly var observation = ref _observations[i];
                     if (!observation.HasIdentity || observation.ObservationKey != key)
                         continue;
-                    var gateStart = observation.ActivateAtSec - budget.ComputeFacingPreLockSec(observation.IsReturnStun);
+                    var gateStartRel = (observation.ActivateAtSec - origin) - budget.ComputeFacingPreLockSec(observation.IsReturnStun);
+                    var expireRel = observation.ExpireAtSec - origin;
                     // 窗口未完整覆盖该切片时不参与本片（按实际生效窗，不延展宽弧）。
-                    if (gateStart > sliceStart + Epsilon || observation.ExpireAtSec < sliceEnd - Epsilon)
+                    if (gateStartRel > sliceStartRel + EpsilonD || expireRel < sliceEndRel - EpsilonD)
                         continue;
                     reasons |= FacingConstraintReasonBits.FromReason(observation.Reason);
                     activate = MathF.Min(activate, observation.ActivateAtSec);
@@ -408,7 +421,7 @@ public sealed class FacingConstraintSnapshot
                     var half = (interval.End - interval.Start) * 0.5f;
                     if (half <= Epsilon)
                         continue;
-                    EmitArcCore((interval.Start + interval.End) * 0.5f, half, activate, expire, sliceStart, sliceEnd,
+                    EmitArcCore((interval.Start + interval.End) * 0.5f, half, activate, expire, sliceStartRel, sliceEndRel,
                         reasons, 1, returnStun);
                 }
             }
@@ -417,16 +430,17 @@ public sealed class FacingConstraintSnapshot
 
     private void SealLocks()
     {
+        var origin = _originSec;
         for (var i = 0; i < _lockCount; i++)
         {
             ref readonly var observation = ref _locks[i];
             if (observation.ObservationKey != 0UL)
                 continue;
-            EmitLock(in observation, observation.StartSec, observation.EndSec,
+            EmitLock(in observation, observation.StartSec - origin, observation.EndSec - origin,
                 FacingConstraintReasonBits.FromReason(observation.Reason), 1);
         }
 
-        Span<float> boundaries = stackalloc float[MaxLocks * 2];
+        Span<double> boundaries = stackalloc double[MaxLocks * 2];
         for (var groupStart = 0; groupStart < _lockCount; groupStart++)
         {
             if (_locks[groupStart].ObservationKey == 0UL)
@@ -441,8 +455,8 @@ public sealed class FacingConstraintSnapshot
                 ref readonly var observation = ref _locks[i];
                 if (observation.ObservationKey != key)
                     continue;
-                AddBoundary(boundaries, ref boundaryCount, observation.StartSec);
-                AddBoundary(boundaries, ref boundaryCount, observation.EndSec);
+                AddBoundary(boundaries, ref boundaryCount, observation.StartSec - origin);
+                AddBoundary(boundaries, ref boundaryCount, observation.EndSec - origin);
             }
 
             if (boundaryCount < 2)
@@ -450,9 +464,9 @@ public sealed class FacingConstraintSnapshot
             SortBoundaries(boundaries, boundaryCount);
             for (var b = 0; b + 1 < boundaryCount; b++)
             {
-                var sliceStart = boundaries[b];
-                var sliceEnd = boundaries[b + 1];
-                if (sliceEnd - sliceStart <= Epsilon)
+                var sliceStartRel = boundaries[b];
+                var sliceEndRel = boundaries[b + 1];
+                if (sliceEndRel - sliceStartRel <= EpsilonD)
                     continue;
 
                 // 同一观测的多个表示取允许朝向的交集，合并后只计一次（角锥中心 + 半宽）。
@@ -466,7 +480,7 @@ public sealed class FacingConstraintSnapshot
                     ref readonly var observation = ref _locks[i];
                     if (observation.ObservationKey != key)
                         continue;
-                    if (observation.StartSec > sliceStart + Epsilon || observation.EndSec < sliceEnd - Epsilon)
+                    if ((observation.StartSec - origin) > sliceStartRel + EpsilonD || (observation.EndSec - origin) < sliceEndRel - EpsilonD)
                         continue;
                     hasAny = true;
                     reasons |= FacingConstraintReasonBits.FromReason(observation.Reason);
@@ -499,16 +513,16 @@ public sealed class FacingConstraintSnapshot
                     continue;
                 if (!hasCone)
                 {
-                    EmitLockCore(0f, MathF.PI, sliceStart, sliceEnd, reasons, 1);
+                    EmitLockCore(0f, MathF.PI, sliceStartRel, sliceEndRel, reasons, 1);
                     continue;
                 }
                 if (coneHalf < 0f)
                 {
                     // 同一观测的多个表示互相矛盾：发出无允许朝向的锁向（判定将明确无解）。
-                    EmitLockCore(0f, -1f, sliceStart, sliceEnd, reasons, 1);
+                    EmitLockCore(0f, -1f, sliceStartRel, sliceEndRel, reasons, 1);
                     continue;
                 }
-                EmitLockCore(coneCenter, coneHalf, sliceStart, sliceEnd, reasons, 1);
+                EmitLockCore(coneCenter, coneHalf, sliceStartRel, sliceEndRel, reasons, 1);
             }
         }
     }
@@ -550,24 +564,25 @@ public sealed class FacingConstraintSnapshot
             || preview.AngularHalfWidthRad < 0f)
             return new FacingGateResult { Verdict = FacingGateVerdict.Unknown };
 
-        var start = float.IsFinite(preview.StartSec) ? preview.StartSec : SampledAtSec;
-        var end = float.IsFinite(preview.EndSec) ? preview.EndSec : start;
-        if (end < start)
-            end = start;
-        // 瞬发动作的朝向判定发生在单点时刻；给一个极短切片以复用同一套边界/并集逻辑。
-        if (end - start <= Epsilon)
-            end = start + InstantWindowSec;
+        var origin = _originSec;
+        var startRel = float.IsFinite(preview.StartSec) ? preview.StartSec - origin : 0d;
+        var endRel = float.IsFinite(preview.EndSec) ? preview.EndSec - origin : startRel;
+        if (endRel < startRel)
+            endRel = startRel;
+        // 瞬发动作的朝向判定发生在单点时刻；以相对双精度给一个极短切片，避免 >32768s 时 float 舍入坍塌为 0 宽。
+        if (endRel - startRel <= EpsilonD)
+            endRel = startRel + InstantWindowSecD;
 
         if (!HasAnyConstraint)
             return new FacingGateResult { Verdict = FacingGateVerdict.Safe };
 
         // 收集窗口内所有约束边界；窗口本身也必须参与切片。
-        Span<float> boundaries = stackalloc float[(MaxEffectiveArcs * 2) + (MaxEffectiveLocks * 2) + 4];
+        Span<double> boundaries = stackalloc double[(MaxEffectiveArcs * 2) + (MaxEffectiveLocks * 2) + 4];
         var boundaryCount = 0;
-        boundaries[boundaryCount++] = start;
-        boundaries[boundaryCount++] = end;
-        CollectBoundaries(_effectiveArcs.AsSpan(0, _effectiveArcCount), start, end, boundaries, ref boundaryCount);
-        CollectLockBoundaries(_effectiveLocks.AsSpan(0, _effectiveLockCount), start, end, boundaries, ref boundaryCount);
+        boundaries[boundaryCount++] = startRel;
+        boundaries[boundaryCount++] = endRel;
+        CollectBoundaries(_effectiveArcStartRel.AsSpan(0, _effectiveArcCount), _effectiveArcEndRel.AsSpan(0, _effectiveArcCount), startRel, endRel, boundaries, ref boundaryCount);
+        CollectBoundaries(_effectiveLockStartRel.AsSpan(0, _effectiveLockCount), _effectiveLockEndRel.AsSpan(0, _effectiveLockCount), startRel, endRel, boundaries, ref boundaryCount);
         SortBoundaries(boundaries, boundaryCount);
 
         var bearing = preview.TargetBearingRad;
@@ -578,14 +593,16 @@ public sealed class FacingConstraintSnapshot
         var blockingReasons = FacingConstraintReasonMask.None;
         var blockedAt = float.PositiveInfinity;
         var sawForbidden = false;
+        var evaluatedAnySlice = false;
         Span<AngleInterval> allowed = stackalloc AngleInterval[(MaxEffectiveArcs + MaxEffectiveLocks + 2) * 2];
 
         for (var b = 0; b + 1 < boundaryCount; b++)
         {
-            var sliceStart = boundaries[b];
-            var sliceEnd = boundaries[b + 1];
-            if (sliceEnd - sliceStart <= 1e-7f)
+            var sliceStartRel = boundaries[b];
+            var sliceEndRel = boundaries[b + 1];
+            if (sliceEndRel - sliceStartRel <= SliceMinWidthD)
                 continue;
+            evaluatedAnySlice = true;
 
             var allowedCount = 0;
             allowed[allowedCount++] = new AngleInterval(-MathF.PI, MathF.PI);
@@ -594,9 +611,9 @@ public sealed class FacingConstraintSnapshot
 
             for (var i = 0; i < _effectiveArcCount; i++)
             {
-                ref readonly var arc = ref _effectiveArcs[i];
-                if (arc.StartSec > sliceStart + Epsilon || arc.EndSec < sliceEnd - Epsilon)
+                if (_effectiveArcStartRel[i] > sliceStartRel + EpsilonD || _effectiveArcEndRel[i] < sliceEndRel - EpsilonD)
                     continue;
+                ref readonly var arc = ref _effectiveArcs[i];
                 sliceHasConstraint = true;
                 sliceReasons |= arc.Reasons;
                 SubtractArcFromAllowed(allowed, ref allowedCount, arc.CenterAngleRad, arc.HalfAngleRad);
@@ -604,9 +621,9 @@ public sealed class FacingConstraintSnapshot
 
             for (var i = 0; i < _effectiveLockCount; i++)
             {
-                ref readonly var lockConstraint = ref _effectiveLocks[i];
-                if (lockConstraint.StartSec > sliceStart + Epsilon || lockConstraint.EndSec < sliceEnd - Epsilon)
+                if (_effectiveLockStartRel[i] > sliceStartRel + EpsilonD || _effectiveLockEndRel[i] < sliceEndRel - EpsilonD)
                     continue;
+                ref readonly var lockConstraint = ref _effectiveLocks[i];
                 sliceHasConstraint = true;
                 sliceReasons |= lockConstraint.Reasons;
                 IntersectLockWithAllowed(allowed, ref allowedCount, lockConstraint.RequiredFacingRad, lockConstraint.ToleranceRad);
@@ -615,6 +632,7 @@ public sealed class FacingConstraintSnapshot
             if (!sliceHasConstraint)
                 continue;
 
+            var sliceStartSec = (float)(origin + sliceStartRel);
             if (allowedCount == 0)
             {
                 // 窗口内不存在任何安全朝向：明确无解，不能把兜底翻转当作安全证明。
@@ -622,7 +640,7 @@ public sealed class FacingConstraintSnapshot
                 {
                     Verdict = FacingGateVerdict.NoSafeArc,
                     BlockingReasons = sliceReasons,
-                    BlockedAtSec = sliceStart
+                    BlockedAtSec = sliceStartSec
                 };
             }
 
@@ -633,8 +651,8 @@ public sealed class FacingConstraintSnapshot
 
             sawForbidden = true;
             blockingReasons |= sliceReasons;
-            if (sliceStart < blockedAt)
-                blockedAt = sliceStart;
+            if (sliceStartSec < blockedAt)
+                blockedAt = sliceStartSec;
         }
 
         if (sawForbidden)
@@ -646,6 +664,9 @@ public sealed class FacingConstraintSnapshot
                 BlockedAtSec = blockedAt
             };
         }
+
+        if (HasAnyConstraint && !evaluatedAnySlice)
+            return new FacingGateResult { Verdict = FacingGateVerdict.Unknown };
 
         return new FacingGateResult { Verdict = FacingGateVerdict.Safe };
     }
@@ -662,67 +683,73 @@ public sealed class FacingConstraintSnapshot
         return true;
     }
 
-    private void EmitArcCore(float center, float half, float activate, float expire, float startSec, float endSec, FacingConstraintReasonMask reasons, int observationCount, bool isReturnStun)
+    private void EmitArcCore(float center, float half, float activate, float expire, double startRel, double endRel, FacingConstraintReasonMask reasons, int observationCount, bool isReturnStun)
     {
         _ = isReturnStun;
-        if (_effectiveArcCount >= _effectiveArcs.Length || endSec - startSec <= Epsilon || half <= Epsilon)
+        if (_effectiveArcCount >= _effectiveArcs.Length || endRel - startRel <= EpsilonD || half <= Epsilon)
             return;
+        _effectiveArcStartRel[_effectiveArcCount] = startRel;
+        _effectiveArcEndRel[_effectiveArcCount] = endRel;
         _effectiveArcs[_effectiveArcCount++] = new EffectiveFacingArc
         {
             CenterAngleRad = MechanicsMath.WrapAngleRad(center),
             HalfAngleRad = MathF.Min(half, MathF.PI),
             ActivateAtSec = activate,
             ExpireAtSec = expire,
-            StartSec = startSec,
-            EndSec = endSec,
+            StartSec = (float)(_originSec + startRel),
+            EndSec = (float)(_originSec + endRel),
             Reasons = reasons,
             ObservationCount = observationCount
         };
     }
 
-    private void EmitLock(in FacingLockObservation observation, float startSec, float endSec, FacingConstraintReasonMask reasons, int observationCount)
+    private void EmitLock(in FacingLockObservation observation, double startRel, double endRel, FacingConstraintReasonMask reasons, int observationCount)
     {
-        if (_effectiveLockCount >= _effectiveLocks.Length || endSec - startSec <= Epsilon)
+        if (_effectiveLockCount >= _effectiveLocks.Length || endRel - startRel <= EpsilonD)
             return;
+        _effectiveLockStartRel[_effectiveLockCount] = startRel;
+        _effectiveLockEndRel[_effectiveLockCount] = endRel;
         _effectiveLocks[_effectiveLockCount++] = new EffectiveFacingLock
         {
             RequiredFacingRad = MechanicsMath.WrapAngleRad(observation.RequiredFacingRad),
             ToleranceRad = MathF.Min(observation.ToleranceRad, MathF.PI),
-            StartSec = startSec,
-            EndSec = endSec,
+            StartSec = (float)(_originSec + startRel),
+            EndSec = (float)(_originSec + endRel),
             Reasons = reasons,
             ObservationCount = observationCount
         };
     }
 
-    private void EmitLockCore(float required, float tolerance, float startSec, float endSec, FacingConstraintReasonMask reasons, int observationCount)
+    private void EmitLockCore(float required, float tolerance, double startRel, double endRel, FacingConstraintReasonMask reasons, int observationCount)
     {
-        if (_effectiveLockCount >= _effectiveLocks.Length || endSec - startSec <= Epsilon)
+        if (_effectiveLockCount >= _effectiveLocks.Length || endRel - startRel <= EpsilonD)
             return;
+        _effectiveLockStartRel[_effectiveLockCount] = startRel;
+        _effectiveLockEndRel[_effectiveLockCount] = endRel;
         _effectiveLocks[_effectiveLockCount++] = new EffectiveFacingLock
         {
             RequiredFacingRad = MechanicsMath.WrapAngleRad(required),
             ToleranceRad = tolerance < 0f ? -1f : MathF.Min(tolerance, MathF.PI),
-            StartSec = startSec,
-            EndSec = endSec,
+            StartSec = (float)(_originSec + startRel),
+            EndSec = (float)(_originSec + endRel),
             Reasons = reasons,
             ObservationCount = observationCount
         };
     }
 
-    private static void AddBoundary(Span<float> boundaries, ref int count, float value)
+    private static void AddBoundary(Span<double> boundaries, ref int count, double value)
     {
         if (count >= boundaries.Length)
             return;
         for (var i = 0; i < count; i++)
         {
-            if (MathF.Abs(boundaries[i] - value) <= Epsilon)
+            if (Math.Abs(boundaries[i] - value) <= EpsilonD)
                 return;
         }
         boundaries[count++] = value;
     }
 
-    private static void SortBoundaries(Span<float> boundaries, int count)
+    private static void SortBoundaries(Span<double> boundaries, int count)
     {
         for (var i = 1; i < count; i++)
         {
@@ -921,27 +948,16 @@ public sealed class FacingConstraintSnapshot
         return false;
     }
 
-    private static void CollectBoundaries(ReadOnlySpan<EffectiveFacingArc> arcs, float start, float end, Span<float> boundaries, ref int count)
+    private static void CollectBoundaries(ReadOnlySpan<double> starts, ReadOnlySpan<double> ends, double start, double end, Span<double> boundaries, ref int count)
     {
-        for (var i = 0; i < arcs.Length; i++)
+        for (var i = 0; i < starts.Length; i++)
         {
-            ref readonly var arc = ref arcs[i];
-            if (arc.EndSec <= start + Epsilon || arc.StartSec >= end - Epsilon)
+            var itemStart = starts[i];
+            var itemEnd = ends[i];
+            if (itemEnd <= start + EpsilonD || itemStart >= end - EpsilonD)
                 continue;
-            AddBoundary(boundaries, ref count, MathF.Max(start, arc.StartSec));
-            AddBoundary(boundaries, ref count, MathF.Min(end, arc.EndSec));
-        }
-    }
-
-    private static void CollectLockBoundaries(ReadOnlySpan<EffectiveFacingLock> locks, float start, float end, Span<float> boundaries, ref int count)
-    {
-        for (var i = 0; i < locks.Length; i++)
-        {
-            ref readonly var lockConstraint = ref locks[i];
-            if (lockConstraint.EndSec <= start + Epsilon || lockConstraint.StartSec >= end - Epsilon)
-                continue;
-            AddBoundary(boundaries, ref count, MathF.Max(start, lockConstraint.StartSec));
-            AddBoundary(boundaries, ref count, MathF.Min(end, lockConstraint.EndSec));
+            AddBoundary(boundaries, ref count, Math.Max(start, itemStart));
+            AddBoundary(boundaries, ref count, Math.Min(end, itemEnd));
         }
     }
 

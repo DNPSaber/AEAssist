@@ -10,6 +10,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// P3 随机多分支极小极大预站位、动态危险 4 子时刻采样、EncounterMechanicSink 五大存根实现、
 /// Layer A 按 ID 抑制、阵亡队友槽位固定惩罚与稳态零堆分配回归测试。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class StochasticAndSinkP3Tests
 {
     private const uint OwnedActionId = 30001u;

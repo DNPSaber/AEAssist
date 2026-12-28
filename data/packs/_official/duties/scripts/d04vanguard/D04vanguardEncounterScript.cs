@@ -60,7 +60,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             // BMR CalculateModuleAIHints sets all trash target priorities to 0 (default normal targeting).
             ActivatePersistentComponent(new SimpleAoeComponent(this, 39018u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 38451u, HazardShape.Donut, 10f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38051u, HazardShape.Rect, 20f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: true));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38051u, HazardShape.Rect, 20f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
         }
     }
 
@@ -84,7 +84,8 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new RapidRotaryComponent(this, ArenaCenterXZ));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 36573u, 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36570u, HazardShape.Circle, 14f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36569u, HazardShape.Rect, 20f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: true));
+            // The cast location is the destination. The charge starts at the sentry.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36569u, HazardShape.Rect, 20f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36571u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -522,7 +523,9 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
         private sealed class ProtectorArenaChangesComponent : EncounterComponent
         {
             private const uint AidElectrowave = 37161u;
+            private const uint AidElectroshock = 37158u;
             private const float FenceRadius = 0.51f;
+            private const float BlinkGuardLeadSec = 1f;
 
             private static readonly Vector2[] CirclePositions =
             [
@@ -588,6 +591,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidElectrowave);
+                sink.RegisterOwnedActionId(AidElectroshock);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -673,6 +677,8 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 var startSec = world.NowSec;
                 var endSec = _fencesPending ? _fencesActivationSec : world.NowSec + 10f;
                 var weight = _fencesSolid ? 5f : 2.5f;
+                // A delayed return planned during the warning may cross after activation.
+                var barrier = new BlinkBarrier(_fencesActivationSec - BlinkGuardLeadSec, world.NowSec + 10f);
 
                 for (var i = 0; i < rects.Length; i++)
                 {
@@ -685,7 +691,8 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     var facing = MechanicsMath.FacingFromDirection(delta);
                     sink.SubmitHazard(HazardSpec.Rect(
                         mid, facing, halfLen, FenceRadius, startSec, endSec, backLengthYalms: halfLen,
-                        id: 0xD0420200u + (uint)i, dangerWeight: weight, actionId: AidElectrowave));
+                        id: 0xD0420200u + (uint)i, dangerWeight: weight, actionId: AidElectroshock)
+                        with { BlinkBarrier = barrier });
                 }
 
                 for (var i = 0; i < circles.Length; i++)
@@ -693,7 +700,8 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     var pos = CirclePositions[circles[i]];
                     sink.SubmitHazard(HazardSpec.Circle(
                         pos, FenceRadius, startSec, endSec,
-                        id: 0xD0420300u + (uint)i, dangerWeight: weight, actionId: AidElectrowave));
+                        id: 0xD0420300u + (uint)i, dangerWeight: weight, actionId: AidElectroshock)
+                        with { BlinkBarrier = barrier });
                 }
             }
 
@@ -717,6 +725,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
 
         private sealed class BatteryCircuitComponent : EncounterComponent
         {
+            private const uint AidVisual = 37159u;
             private const uint AidFirst = 37351u;
             private const uint AidRest = 37344u;
             private const float ConeRange = 30f;
@@ -725,22 +734,25 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             private const float StepIntervalSec = 0.5f;
             private const int TotalHits = 34;
 
-            private bool _active;
-            private Vector2 _origin;
-            private float _facingRad;
-            private float _nextHitSec;
-            private int _remainingHits;
+            // Two opposite casters fire 34 shots each. Advance only the matching cannon.
+            private struct Cannon
+            {
+                public ulong CasterId;
+                public Vector2 Origin;
+                public float FacingRad;
+                public float NextHitSec;
+                public int Remaining;
+            }
+
+            private readonly Cannon[] _cannons = new Cannon[2];
 
             public BatteryCircuitComponent(EncounterModule module) : base(module) { }
 
-            public override void Reset()
-            {
-                _active = false;
-                _remainingHits = 0;
-            }
+            public override void Reset() => Array.Clear(_cannons);
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
+                sink.RegisterOwnedActionId(AidVisual);
                 sink.RegisterOwnedActionId(AidFirst);
                 sink.RegisterOwnedActionId(AidRest);
             }
@@ -749,57 +761,81 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId != AidFirst)
                     return;
-                _active = true;
-                _origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                _facingRad = cast.RotationRad;
-                _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
-                _remainingHits = TotalHits;
+                var slot = -1;
+                for (var i = 0; i < _cannons.Length; i++)
+                {
+                    if (_cannons[i].CasterId == caster.EntityId)
+                    {
+                        slot = i;
+                        break;
+                    }
+                    if (_cannons[i].Remaining == 0)
+                        slot = i;
+                }
+                if (slot < 0)
+                    return;
+
+                _cannons[slot] = new Cannon
+                {
+                    CasterId = caster.EntityId,
+                    Origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    FacingRad = cast.RotationRad,
+                    NextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f,
+                    Remaining = TotalHits
+                };
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (!_active)
+                if (cast.ActionId is not (AidFirst or AidRest))
                     return;
-                if (cast.ActionId == AidFirst || cast.ActionId == AidRest)
+                for (var i = 0; i < _cannons.Length; i++)
                 {
-                    _remainingHits--;
-                    if (_remainingHits <= 0)
-                    {
-                        _active = false;
-                    }
-                    else
-                    {
-                        _facingRad = MechanicsMath.NormalizeSignedAngle(_facingRad + StepRad);
-                        _nextHitSec = nowSec + StepIntervalSec;
-                    }
+                    ref var cannon = ref _cannons[i];
+                    if (cannon.Remaining == 0 || cannon.CasterId != caster.EntityId)
+                        continue;
+                    if (cannon.Remaining < TotalHits && (cast.ActionId == AidFirst || nowSec < cannon.NextHitSec - 0.25f))
+                        return;
+                    cannon.Remaining--;
+                    cannon.FacingRad = MechanicsMath.NormalizeSignedAngle(cannon.FacingRad + StepRad);
+                    cannon.NextHitSec = nowSec + StepIntervalSec;
+                    return;
                 }
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_active && world.NowSec > _nextHitSec + 2f)
-                    _active = false;
+                for (var i = 0; i < _cannons.Length; i++)
+                    if (_cannons[i].Remaining > 0 && world.NowSec > _cannons[i].NextHitSec + 2f)
+                        _cannons[i] = default;
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
-                    return;
-                const float angVel = StepRad / StepIntervalSec;
-                var shown = _remainingHits > 9 ? 9 : _remainingHits;
-                for (var i = 0; i < shown; i++)
+                // Keep the two-second lookahead in wave order so both cannons get equal priority.
+                for (var step = 0; step < 5; step++)
                 {
-                    var facing = MechanicsMath.NormalizeSignedAngle(_facingRad + (i * StepRad));
-                    var endSec = _nextHitSec + (i * StepIntervalSec);
-                    sink.SubmitHazard(HazardSpec.Cone(
-                        _origin, facing, ConeRange, ConeHalfAngle,
-                        world.NowSec, endSec,
-                        id: AidFirst ^ (uint)i,
-                        dangerWeight: i < 2 ? 2.5f : 1f,
-                        isRotating: i == 0,
-                        angularVelocityRadPerSec: i == 0 ? angVel : 0f,
-                        motionRefSec: world.NowSec,
-                        actionId: i == 0 ? AidFirst : AidRest));
+                    for (var i = 0; i < _cannons.Length; i++)
+                    {
+                        ref readonly var cannon = ref _cannons[i];
+                        if (step >= cannon.Remaining)
+                            continue;
+
+                        var shot = TotalHits - cannon.Remaining + step;
+                        var facing = MechanicsMath.NormalizeSignedAngle(cannon.FacingRad + step * StepRad);
+                        var endSec = MathF.Max(world.NowSec + 0.05f, cannon.NextHitSec) + step * StepIntervalSec;
+                        var cone = HazardSpec.Cone(
+                            cannon.Origin, facing, ConeRange, ConeHalfAngle,
+                            MathF.Max(world.NowSec, endSec - 0.35f), endSec,
+                            id: 0xD0420600u + (uint)(i * TotalHits + shot),
+                            dangerWeight: step < 2 ? 2.5f : 1f,
+                            actionId: shot == 0 ? AidFirst : AidRest);
+                        // The radar and stay check need the entire timed sweep. Reuse each
+                        // later shot's ID so the host merges its explicit and derived forecasts.
+                        sink.SubmitHazard(in cone);
+                        if (step > 0)
+                            sink.SubmitFutureHazard(in cone);
+                    }
                 }
             }
         }
@@ -808,60 +844,24 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
         {
             private const uint SidAccelerationBomb = 3802u;
             private const uint SidAccelerationBombNpc = 4144u;
-            private bool _active;
-            private uint _activeStatusId;
-            private float _startSec;
-            private float _endSec;
+            private const float StopLeadSec = 0.8f;
 
             public AccelerationBombComponent(EncounterModule module) : base(module) { }
 
-            public override void Reset()
-            {
-                _active = false;
-                _activeStatusId = 0u;
-            }
-
-            public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-            {
-                if (!actor.IsPlayer)
-                    return;
-                if (status.StatusId == SidAccelerationBomb || status.StatusId == SidAccelerationBombNpc)
-                {
-                    _active = true;
-                    _activeStatusId = status.StatusId;
-                    _startSec = nowSec;
-                    _endSec = nowSec + MathF.Max(0.5f, status.RemainingSec);
-                }
-            }
-
-            public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-            {
-                if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
-                {
-                    _active = false;
-                    _activeStatusId = 0u;
-                }
-            }
-
-            public override void Update(in EncounterWorldView world)
-            {
-                if (_active && world.NowSec > _endSec + 0.1f)
-                {
-                    _active = false;
-                    _activeStatusId = 0u;
-                }
-            }
-
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                // Timers differ per player. The host enforces stillness upon submission.
+                if (!world.TryGetStatus(world.Player.EntityId, SidAccelerationBomb, out var bomb)
+                    && !world.TryGetStatus(world.Player.EntityId, SidAccelerationBombNpc, out bomb))
+                    return;
+                if (bomb.RemainingSec > StopLeadSec)
                     return;
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Acceleration,
                     OriginXZ = world.Player.PosXZ,
-                    StartSec = _startSec,
-                    EndSec = _endSec,
+                    StartSec = world.NowSec,
+                    EndSec = world.NowSec + MathF.Max(0.05f, bomb.RemainingSec),
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
                 });
             }

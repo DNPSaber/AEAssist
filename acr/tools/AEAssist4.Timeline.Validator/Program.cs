@@ -1102,13 +1102,14 @@ internal static class Program
             }
 
             // BaseClassAI 为基础职业包：项目声明 GenerateTimelineApiDocs=false，且发布洁净门禁禁止其目录出现
-            // timeline-api.*；export-api 只跳过该目录的 API 文档写出（export-capabilities 仍可导出其能力清单）。
+            // timeline-api.*；未显式指定 --out-dir 时跳过该目录的 API 文档写出（export-capabilities 仍可导出其能力清单）。
             var apiExported = exported
-                .Where(static e => !string.Equals(e.FolderName, "BaseClassAI", StringComparison.OrdinalIgnoreCase))
+                .Where(e => !string.IsNullOrWhiteSpace(explicitOutDir)
+                    || !string.Equals(e.FolderName, "BaseClassAI", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             if (apiExported.Count == 0)
             {
-                Console.Error.WriteLine($"error: no ACR rotations exported from '{acrDir}'.");
+                Console.Error.WriteLine("error: BaseClassAI API export requires --out-dir.");
                 return 1;
             }
 

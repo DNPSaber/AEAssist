@@ -2182,7 +2182,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidThinIce)
+            if (actor.IsLocalPlayer && status.StatusId == SidThinIce)
             {
                 _thinIceActive = true;
                 _thinIceStartSec = nowSec;
@@ -2192,7 +2192,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == SidThinIce)
+            if (actor.IsLocalPlayer && status.StatusId == SidThinIce)
                 _thinIceActive = false;
         }
 
@@ -4396,7 +4396,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                 _aeroHolders[_aeroCount++] = actor.EntityId;
                 _aeroEndSec = nowSec + MathF.Max(0.5f, status.RemainingSec);
             }
-            else if (status.StatusId == SidReturn && actor.IsPlayer)
+            else if (status.StatusId == SidReturn && actor.IsLocalPlayer)
             {
                 _returnPosXZ = actor.PosXZ;
                 _returnEndSec = nowSec + MathF.Max(0.5f, status.RemainingSec);

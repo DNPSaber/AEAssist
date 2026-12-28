@@ -264,20 +264,26 @@ public sealed class QuestBattleDataCatalog
         _byClassName.Clear();
         _byInteractableId.Clear();
 
-        for (var i = 0; i < parsed.Flows.Count; i++)
+        if (parsed.Flows is { } flows)
         {
-            var flow = parsed.Flows[i];
-            if (flow is null || string.IsNullOrWhiteSpace(flow.ClassName))
-                continue;
-
-            _flows.Add(flow);
-            _byClassName[flow.ClassName] = flow;
-
-            for (var j = 0; j < flow.InteractableIds.Count; j++)
+            for (var i = 0; i < flows.Count; i++)
             {
-                var oid = flow.InteractableIds[j];
-                if (oid != 0u)
-                    _byInteractableId.TryAdd(oid, flow);
+                var flow = flows[i];
+                if (flow is null || string.IsNullOrWhiteSpace(flow.ClassName))
+                    continue;
+
+                _flows.Add(flow);
+                _byClassName[flow.ClassName] = flow;
+
+                if (flow.InteractableIds is { } interactableIds)
+                {
+                    for (var j = 0; j < interactableIds.Count; j++)
+                    {
+                        var oid = interactableIds[j];
+                        if (oid != 0u)
+                            _byInteractableId.TryAdd(oid, flow);
+                    }
+                }
             }
         }
     }
@@ -293,24 +299,30 @@ public sealed class QuestBattleDataCatalog
         _roleplayActionNames.Clear();
         _roleplayStatusNames.Clear();
 
-        for (var i = 0; i < parsed.ActionIds.Count; i++)
+        if (parsed.ActionIds is { } actionIds)
         {
-            var entry = parsed.ActionIds[i];
-            if (entry is null || entry.Id == 0u)
-                continue;
+            for (var i = 0; i < actionIds.Count; i++)
+            {
+                var entry = actionIds[i];
+                if (entry is null || entry.Id == 0u)
+                    continue;
 
-            _roleplayActions.Add(entry);
-            _roleplayActionNames[entry.Id] = entry.Name;
+                _roleplayActions.Add(entry);
+                _roleplayActionNames[entry.Id] = entry.Name;
+            }
         }
 
-        for (var i = 0; i < parsed.StatusIds.Count; i++)
+        if (parsed.StatusIds is { } statusIds)
         {
-            var entry = parsed.StatusIds[i];
-            if (entry is null || entry.Id == 0u)
-                continue;
+            for (var i = 0; i < statusIds.Count; i++)
+            {
+                var entry = statusIds[i];
+                if (entry is null || entry.Id == 0u)
+                    continue;
 
-            _roleplayStatuses.Add(entry);
-            _roleplayStatusNames[entry.Id] = entry.Name;
+                _roleplayStatuses.Add(entry);
+                _roleplayStatusNames[entry.Id] = entry.Name;
+            }
         }
     }
 }

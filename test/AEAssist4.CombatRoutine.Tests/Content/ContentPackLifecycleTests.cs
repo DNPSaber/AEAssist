@@ -389,6 +389,75 @@ public sealed class ContentPackLifecycleTests
         Assert.Contains("\"base\"", File.ReadAllText(StrategyFile(packsRoot, "zeta")));
     }
 
+    // 7. 分片受管包可整组安装，且本地稿可引用位于分片内的基包文件。
+    [Fact]
+    public void ShardedManagedPackInstallsAndSupportsDraftingShardEntry()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("sharded-lifecycle");
+        var sourceDir = Path.Combine(temp.Path, "src-sharded");
+        var dutiesDir = Path.Combine(sourceDir, "duties");
+        var timelineDir = Path.Combine(sourceDir, "timeline");
+        Directory.CreateDirectory(dutiesDir);
+        Directory.CreateDirectory(timelineDir);
+
+        var strategySha = ContentPackTestFixtures.WriteFile(dutiesDir, StrategyRelativePath, "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"root\"}]}");
+        var scriptSha = ContentPackTestFixtures.WriteFile(sourceDir, "duties/scripts/m10s/M10sEncounterScript.cs", "// original");
+        var groupSha = ContentPackPathPolicy.ComputeScriptGroupHash([new ContentPackFile("duties/scripts/m10s/M10sEncounterScript.cs", scriptSha)]);
+
+        var shardDoc = new JsonObject
+        {
+            ["schema"] = ContentPackValidator.ExpectedShardSchema,
+            ["schemaVersion"] = ContentPackValidator.ExpectedShardSchemaVersion,
+            ["packId"] = "shardedpack",
+            ["sourceId"] = "shardedpack",
+            ["shardId"] = "duties/encounter-scripts",
+            ["entries"] = new JsonArray
+            {
+                ContentPackTestFixtures.Entry("m10s", ContentPackRoles.EncounterScript, "main", "bundle", "duties/scripts/m10s", groupSha, e =>
+                {
+                    e["scriptDirectory"] = "duties/scripts/m10s";
+                    e["files"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["path"] = "duties/scripts/m10s/M10sEncounterScript.cs",
+                            ["sha256"] = scriptSha,
+                        },
+                    };
+                }),
+            },
+        };
+        var shardJson = shardDoc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        var shardSha = ContentPackTestFixtures.WriteFile(sourceDir, "shards/duties/encounter-scripts.shard.json", shardJson);
+
+        var rootDoc = ContentPackTestFixtures.PackDocument("shardedpack", "managed", "shardedpack",
+        [
+            ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Strategy, "default", "bundle", StrategyBundlePath, strategySha, e => e["strategyId"] = "default"),
+        ]);
+        rootDoc["shards"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["id"] = "duties/encounter-scripts",
+                ["path"] = "shards/duties/encounter-scripts.shard.json",
+                ["sha256"] = shardSha,
+                ["entryCount"] = 1,
+                ["roles"] = new JsonArray(ContentPackRoles.EncounterScript),
+            },
+        };
+        ContentPackTestFixtures.WritePackFile(sourceDir, rootDoc);
+
+        var packsRoot = Path.Combine(temp.Path, "packs");
+        using var service = new ContentPackLifecycleService(packsRoot);
+        var installed = service.InstallPack(sourceDir);
+        Assert.True(installed.Succeeded, installed.Error);
+        Assert.True(File.Exists(Path.Combine(packsRoot, "shardedpack", "shards", "duties", "encounter-scripts.shard.json")));
+
+        var draft = service.SaveLocalDraft("shardedpack", "draft-enc", "bundle", "duties/scripts/m10s/M10sEncounterScript.cs", "// edited");
+        Assert.NotNull(draft);
+        Assert.Equal(ContentPackDraftStatus.Active, draft!.Status);
+    }
+
     private static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);

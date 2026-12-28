@@ -87,11 +87,10 @@ internal readonly ref struct GunbreakerGcdContext(
         && Ammo >= MaxAmmoCap
         && (Combo == SolidBarrel || Combo == DemonSlaughter);
 
-    public bool HasSplashTarget => Hits > 0
-        || CanReach(Frame, KeenEdge, Target, WithinMeleeRange)
-        || (Frame.AoeDisabled && HasHostileInCircle(Frame));
+    // 音速破后的倍攻为自身 5 米圆形范围技，必须按真实圆形命中范围判定，避免开启长臂猿后在 5 米外空放。
+    public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
 
-    public bool DoubleDownReady => Level >= DoubleDownLevel && HasSplashTarget && Ammo >= 2 && Ready(Frame, DoubleDown);
+    public bool DoubleDownReady => Level >= DoubleDownLevel && HasCircleTarget && Ammo >= 2 && Ready(Frame, DoubleDown);
 
     // 续剑、命运之环和近战精通分别改变烈牙三连的收益；只限制起手，已开连击照常接完。
     public int GnashingTargetLimit => Level switch
@@ -163,8 +162,9 @@ internal readonly ref struct GunbreakerOgcdContext(
     public bool WithinBloodfestRange => Distance is <= BloodfestRange;
     public bool Melee => CanReach(Frame, KeenEdge, Target, WithinMeleeRange);
     public int Hits => Policy.GetNearbyTargets(Frame);
-    public bool HasUptime => Melee || Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
-    public bool HasSplashTarget => Hits > 0 || Melee || (Frame.AoeDisabled && HasHostileInCircle(Frame));
+    public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
+    public bool HasUptime => Melee || HasCircleTarget;
+    public bool HasSplashTarget => HasCircleTarget;
     public ResolverResult? Continuation => TryPickContinuation(Frame, Target, WithinMeleeRange, Hostile, Hits);
 
     public long GcdMs => GcdDuration(Frame);

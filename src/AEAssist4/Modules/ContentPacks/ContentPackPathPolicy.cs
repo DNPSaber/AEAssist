@@ -168,8 +168,8 @@ public static class ContentPackPathPolicy
         return ReservedDeviceNames.Contains(stem.Trim());
     }
 
-    /// <summary>把根内相对路径解析为绝对路径，并检查根内边界与任一已存在路径段的重解析点（符号链接/联接）。</summary>
-    public static bool TryResolveWithinRoot(
+    /// <summary>仅做词法边界校验：把根内相对路径解析为绝对路径并确认不越出根目录（不做磁盘 IO，供运行期懒校验使用）。</summary>
+    public static bool TryResolveWithinRootLexical(
         string rootDirectory,
         string relativePath,
         out string fullPath,
@@ -218,6 +218,29 @@ public static class ContentPackPathPolicy
             message = "resolved path escapes the configured root";
             return false;
         }
+
+        fullPath = candidate;
+        code = string.Empty;
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>把根内相对路径解析为绝对路径，并检查根内边界与任一已存在路径段的重解析点（符号链接/联接）。</summary>
+    public static bool TryResolveWithinRoot(
+        string rootDirectory,
+        string relativePath,
+        out string fullPath,
+        out string code,
+        out string message)
+    {
+        if (!TryResolveWithinRootLexical(rootDirectory, relativePath, out var candidate, out code, out message))
+        {
+            fullPath = string.Empty;
+            return false;
+        }
+
+        var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDirectory));
+        fullPath = string.Empty;
 
         // 逐段检查已存在的目录/文件是否带重解析点（symlink/junction），拒绝根内任何链接，防止指向根外。
         var segments = relativePath.Split('/');

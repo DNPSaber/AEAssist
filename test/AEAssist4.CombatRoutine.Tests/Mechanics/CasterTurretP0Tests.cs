@@ -11,6 +11,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// P0 读条职业炮台求解器回归测试：验证 <see cref="CasterMobilityHints"/> 88 字节 ABI 布局、
 /// 4 态读条门控（原地/1-2 步滑步棘轮/规划瞬发/紧急打断）、异步轨迹时间字段保真与稳态零分配。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class CasterTurretP0Tests
 {
     private static readonly WalkableDomain OpenArena =

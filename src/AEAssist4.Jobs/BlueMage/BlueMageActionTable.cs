@@ -26,6 +26,7 @@ public static class BlueMageActionTable
             },
             Spell(SonicBoom, 1000, 200, AttackRange, potency: 210),
             Spell(SharpenedKnife, 1000, 200, MeleeRange, potency: 220),
+            Spell(Loom, 1000, 200, 15f),
             Spell(GoblinPunch, 0, 200, MeleeRange, potency: 120),
             LineSpell(ConvictionMarcato, 2000, 200, AttackRange, potency: 220),
             LineSpell(WingedReprobation, 1000, 200, AttackRange, potency: 300, recastMs: WingedReprobationRecastMs, group: 13),

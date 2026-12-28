@@ -8,6 +8,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 框架线程模型门禁：通过计数上下文验证 `ContextFreeTask` 不捕获同步上下文，以及调度器/定时器的单线程与阻塞释放行为。
+[Collection(RuntimePerfCollection.Name)]
 public sealed class FrameworkThreadingTests
 {
     [Fact]

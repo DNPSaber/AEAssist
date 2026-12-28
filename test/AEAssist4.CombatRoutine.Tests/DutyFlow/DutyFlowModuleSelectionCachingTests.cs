@@ -1,0 +1,325 @@
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.DutyFlow;
+using AEAssist4.Framework;
+using AEAssist4.Framework.Di;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
+using AEAssist4.Movement;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
+
+/// <summary>
+/// 回归测试（Issue #324）：切到副本流程栏时不得触发食物全表扫描与全背包逐物品查询，
+/// 官方内容包 flow 应直接指向真实包内文件（零临时目录复制），且重复切页复用已缓存的预览目录。
+/// </summary>
+public sealed class DutyFlowModuleSelectionCachingTests
+{
+    private const uint OfficialTerritoryId = 1062u;
+    private const uint OfficialConditionId = 27u;
+
+    private sealed class CountingMemApiData(IMemApiData inner) : IMemApiData
+    {
+        public int GetFoodItemsCalls { get; private set; }
+        public int TryGetFoodItemCalls { get; private set; }
+        public Dictionary<uint, FoodItemInfo> FoodById { get; } = [];
+        public bool UseDirectFoodLookup { get; set; }
+
+        public string? GetActionName(uint actionId) => inner.GetActionName(actionId);
+        public bool TryGetActionText(uint actionId, out string name, out string description, out string macro) =>
+            inner.TryGetActionText(actionId, out name, out description, out macro);
+        public string? GetItemName(uint itemId) => inner.GetItemName(itemId);
+        public IReadOnlyList<PotionItemInfo> GetPotionItems() => inner.GetPotionItems();
+
+        public IReadOnlyList<FoodItemInfo> GetFoodItems()
+        {
+            GetFoodItemsCalls++;
+            return inner.GetFoodItems();
+        }
+
+        public FoodItemInfo? TryGetFoodItem(uint itemId)
+        {
+            TryGetFoodItemCalls++;
+            if (UseDirectFoodLookup)
+                return FoodById.TryGetValue(itemId, out var info) ? info : null;
+            return inner.TryGetFoodItem(itemId);
+        }
+    }
+
+    private sealed class CountingMemApiAction(IMemApiAction inner) : IMemApiAction
+    {
+        public int ReadItemStateCalls { get; private set; }
+        public int TryCollectOwnedCalls { get; private set; }
+        public bool SupportsInventoryCollect { get; set; }
+        public HashSet<uint> OwnedIds { get; } = [];
+
+        public float AnimationLock => inner.AnimationLock;
+        public uint? SkillSpeed => inner.SkillSpeed;
+        public uint? SpellSpeed => inner.SpellSpeed;
+        public uint? CriticalHit => inner.CriticalHit;
+        public uint? DirectHit => inner.DirectHit;
+        public uint? Determination => inner.Determination;
+        public bool IsUnlocked(uint spellId) => inner.IsUnlocked(spellId);
+        public bool IsReady(uint spellId) => inner.IsReady(spellId);
+        public bool AreUseConditionsMet(uint spellId, bool targetSelf = false) => inner.AreUseConditionsMet(spellId, targetSelf);
+        public bool IsLevelEnough(uint spellId) => inner.IsLevelEnough(spellId);
+        public bool IsActionOffCooldown(uint spellId) => inner.IsActionOffCooldown(spellId);
+        public bool IsResourceSufficient(uint spellId) => inner.IsResourceSufficient(spellId);
+        public float GetGCDDurationMs() => inner.GetGCDDurationMs();
+        public float GetRemainingGCDMs() => inner.GetRemainingGCDMs();
+        public float GetCooldownMs(uint spellId) => inner.GetCooldownMs(spellId);
+        public float GetNextChargeMs(uint spellId) => inner.GetNextChargeMs(spellId);
+        public TimeSpan GetRecastTime(uint spellId) => inner.GetRecastTime(spellId);
+        public uint CurrentCharges(uint spellId) => inner.CurrentCharges(spellId);
+        public int MaxCharges(uint spellId) => inner.MaxCharges(spellId);
+        public uint CheckActionChange(uint spellId) => inner.CheckActionChange(spellId);
+        public ActionRangeCheck CheckActionRange(uint spellId, ResolvedActionTarget target) => inner.CheckActionRange(spellId, target);
+        public float GetActionRange(uint spellId) => inner.GetActionRange(spellId);
+        public ushort? RecastGroup(uint spellId) => inner.RecastGroup(spellId);
+        public uint CurrentCastingActionId() => inner.CurrentCastingActionId();
+        public long GetCastTimeMs(uint spellId) => inner.GetCastTimeMs(spellId);
+        public ActionSequenceRead ReadActionSequence() => inner.ReadActionSequence();
+        public ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target) =>
+            inner.TryUseAction(actionId, actionKind, target);
+
+        public ItemStateRead ReadItemState(uint itemId)
+        {
+            ReadItemStateCalls++;
+            return inner.ReadItemState(itemId);
+        }
+
+        public bool TryCollectOwnedInventoryItemIds(ISet<uint> destination)
+        {
+            TryCollectOwnedCalls++;
+            if (!SupportsInventoryCollect)
+                return false;
+            destination.Clear();
+            foreach (var id in OwnedIds)
+                destination.Add(id);
+            return true;
+        }
+    }
+
+    private static (string OfficialPackDir, RuntimePathLayout Layout) CreateOfficialPackFixture(string tempRoot)
+    {
+        var installDir = Path.Combine(tempRoot, "installedPlugins", "AEAssist4", "1.7.0.0");
+        var configDir = Path.Combine(tempRoot, "pluginConfigs", "AEAssist4");
+        Directory.CreateDirectory(configDir);
+
+        var officialPackDir = Path.Combine(installDir, "Packs", "_official");
+        var officialFlowsDir = Path.Combine(officialPackDir, "duties", "flows");
+        Directory.CreateDirectory(officialFlowsDir);
+
+        var officialFlowPath = Path.Combine(officialFlowsDir, $"{OfficialTerritoryId}.flow.json");
+        var officialFlowJson = """
+            {
+              "schemaVersion": 1,
+              "territoryId": 1062,
+              "contentFinderConditionId": 27,
+              "dutyKey": "d26snowcloak",
+              "displayName": "Official Snowcloak",
+              "minLevel": 50,
+              "partySize": 4,
+              "nodes": [
+                { "id": "official_pull", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 } }
+              ]
+            }
+            """;
+        File.WriteAllText(officialFlowPath, officialFlowJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var flowSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(officialFlowPath))).ToLowerInvariant();
+        File.WriteAllText(
+            Path.Combine(officialPackDir, "pack.json"),
+            $$"""
+            {
+              "schema": "aeassist4-content-pack-v1",
+              "schemaVersion": 1,
+              "packId": "_official",
+              "origin": "official",
+              "sourceId": "_official",
+              "version": "1.0.0",
+              "priority": 0,
+              "entries": [
+                {
+                  "dutyKey": "d26snowcloak",
+                  "role": "flow",
+                  "variant": "default",
+                  "root": "bundle",
+                  "path": "duties/flows/{{OfficialTerritoryId}}.flow.json",
+                  "sha256": "{{flowSha256}}",
+                  "sourceId": "_official",
+                  "territoryId": {{OfficialTerritoryId}},
+                  "cfcId": {{OfficialConditionId}}
+                }
+              ]
+            }
+            """);
+
+        return (officialPackDir, RuntimePathLayout.Resolve(installDir, configDir));
+    }
+
+    private static void WriteCustomFlow(string dir, uint territoryId, string dutyKey, string displayName)
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(
+            Path.Combine(dir, $"{territoryId}.flow.json"),
+            $$"""
+            {
+              "schemaVersion": 1,
+              "territoryId": {{territoryId}},
+              "contentFinderConditionId": 1,
+              "dutyKey": "{{dutyKey}}",
+              "displayName": "{{displayName}}",
+              "minLevel": 50,
+              "partySize": 4,
+              "nodes": [
+                { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 } }
+              ]
+            }
+            """);
+    }
+
+    [Fact]
+    public void OnSelectedSkipsFoodScanUsesRealPackPathAndReusesPreviewCatalog()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("ae4-df-mod-cache-").FullName;
+        try
+        {
+            var (officialPackDir, layout) = CreateOfficialPackFixture(tempRoot);
+            var world = new SimulatedCombatWorld();
+            world.SetHeader(OfficialTerritoryId, 1);
+            world.SetPlayer(world.Player with { Level = 50, PositionYalms = new Vector3(1f, 1f, 0f) });
+            using var host = new MockDalamudHost(world);
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            services.AddSingleton(config);
+            services.AddSingleton(layout);
+            using var provider = services.BuildServiceProvider();
+
+            var dataProxy = new CountingMemApiData(provider.GetRequiredService<IMemApiData>());
+            var actionProxy = new CountingMemApiAction(provider.GetRequiredService<IMemApiAction>());
+            var dutyService = provider.GetRequiredService<DutyFlowService>();
+            var module = new DutyFlowModule(
+                config,
+                host.PluginInterface,
+                dutyService,
+                provider.GetRequiredService<MovementArbiter>(),
+                dataProxy,
+                actionProxy,
+                provider.GetRequiredService<IMemApiIcon>(),
+                provider.GetRequiredService<IMemApiTextures>(),
+                provider.GetRequiredService<IClock>());
+
+            module.OnSelected();
+            Assert.True(dutyService.WaitForPendingPreviewFlows());
+            var versionAfterFirst = dutyService.PreviewCatalogVersion;
+            Assert.False(dutyService.IsPreviewFlowsLoading);
+            var meta = dutyService.GetActiveDocumentMeta();
+            Assert.NotNull(meta);
+            var expectedRealPath = Path.GetFullPath(Path.Combine(officialPackDir, "duties", "flows", $"{OfficialTerritoryId}.flow.json"));
+            Assert.Equal(expectedRealPath, meta.Value.FilePath);
+            Assert.DoesNotContain("ae4-flow-overlay-", meta.Value.FilePath, StringComparison.OrdinalIgnoreCase);
+
+            // 连续多次切页不应触发食物表全表扫描、逐物品背包查询或后台重载，也不应递增预览目录版本号。
+            module.OnSelected();
+            module.OnSelected();
+            Assert.False(dutyService.IsPreviewFlowsLoading);
+            Assert.Equal(0, dataProxy.GetFoodItemsCalls);
+            Assert.Equal(0, actionProxy.ReadItemStateCalls);
+            Assert.Equal(0, actionProxy.TryCollectOwnedCalls);
+            Assert.Equal(versionAfterFirst, dutyService.PreviewCatalogVersion);
+
+            // 切换 CustomFlowsDirectory 后再次切页应异步切换到新目录。
+            var customDir = Path.Combine(tempRoot, "custom-flows");
+            WriteCustomFlow(customDir, 9998u, "custom_duty", "Custom Duty");
+            config.DutyFlow.CustomFlowsDirectory = customDir;
+
+            module.OnSelected();
+            Assert.True(dutyService.WaitForPendingPreviewFlows());
+            var switched = Assert.Single(dutyService.GetCachedAvailableFlows());
+            Assert.Equal(9998u, switched.TerritoryId);
+            Assert.Equal("Custom Duty", switched.DisplayName);
+            Assert.True(dutyService.PreviewCatalogVersion > versionAfterFirst);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RefreshOwnedFoodsUsesSinglePassInventoryCollectWithoutFullFoodSheetScan()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("ae4-df-food-collect-").FullName;
+        try
+        {
+            var (_, layout) = CreateOfficialPackFixture(tempRoot);
+            var world = new SimulatedCombatWorld();
+            world.SetHeader(OfficialTerritoryId, 1);
+            using var host = new MockDalamudHost(world);
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            services.AddSingleton(config);
+            services.AddSingleton(layout);
+            using var provider = services.BuildServiceProvider();
+
+            var dataProxy = new CountingMemApiData(provider.GetRequiredService<IMemApiData>())
+            {
+                UseDirectFoodLookup = true,
+            };
+            dataProxy.FoodById[5001u] = new FoodItemInfo(5001u, "Low Food", 640);
+            dataProxy.FoodById[5002u] = new FoodItemInfo(5002u, "High Food", 770);
+
+            var actionProxy = new CountingMemApiAction(provider.GetRequiredService<IMemApiAction>())
+            {
+                SupportsInventoryCollect = true,
+            };
+            actionProxy.OwnedIds.Add(5001u);
+            actionProxy.OwnedIds.Add(5002u);
+            actionProxy.OwnedIds.Add(9999u); // 非食物物品
+
+            var module = new DutyFlowModule(
+                config,
+                host.PluginInterface,
+                provider.GetRequiredService<DutyFlowService>(),
+                provider.GetRequiredService<MovementArbiter>(),
+                dataProxy,
+                actionProxy,
+                provider.GetRequiredService<IMemApiIcon>(),
+                provider.GetRequiredService<IMemApiTextures>(),
+                provider.GetRequiredService<IClock>());
+
+            // 触发内部 RefreshOwnedFoods 路径（模拟展开食物下拉框）。
+            var refreshMethod = typeof(DutyFlowModule).GetMethod(
+                "RefreshOwnedFoods",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(refreshMethod);
+            refreshMethod.Invoke(module, null);
+
+            Assert.Equal(1, actionProxy.TryCollectOwnedCalls);
+            Assert.Equal(0, actionProxy.ReadItemStateCalls);
+            Assert.Equal(0, dataProxy.GetFoodItemsCalls);
+            Assert.Equal(3, dataProxy.TryGetFoodItemCalls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+}

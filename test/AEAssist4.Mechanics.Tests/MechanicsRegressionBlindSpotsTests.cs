@@ -6,6 +6,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 // Targeted regression tests for AEAssist4.Mechanics audit blind spots (MECH-001, MECH-004, MECH-009, MECH-011, MECH-012).
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class MechanicsRegressionBlindSpotsTests
 {
     [Fact]

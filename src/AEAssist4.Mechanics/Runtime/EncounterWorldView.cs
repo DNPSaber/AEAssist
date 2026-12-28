@@ -69,6 +69,8 @@ public readonly ref struct EncounterWorldView
     public LiveWaymarkBuffer8 FieldWaymarks { get; init; }
     /// <summary>实时目标头顶标记 17 槽对象 ID 快照。</summary>
     public TargetSignBuffer17 TargetSigns { get; init; }
+    /// <summary>宿主防击退仲裁器是否已为本地玩家规划 Plan A 防击退（且高于 1.2s 安全确认回退窗）。</summary>
+    public bool IsAntiKnockbackPlanned { get; init; }
 
     /// <summary>查询指定槽位（0..7）的实时场地标点。</summary>
     public bool TryGetWaymark(int slot, out Vector3 positionYalms)
@@ -218,4 +220,9 @@ public readonly ref struct EncounterWorldView
         }
         return false;
     }
+
+    /// <summary>判断实体是否已持有防击退免疫状态，或本地玩家已由宿主规划 Plan A 防击退（且高于确认回退窗）。</summary>
+    public bool HasKnockbackImmunityOrPlanned(ulong entityId, float minRemainingSec = 0f) =>
+        HasKnockbackImmunity(entityId, minRemainingSec)
+        || (entityId != 0UL && entityId == Player.EntityId && IsAntiKnockbackPlanned);
 }

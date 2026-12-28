@@ -15,6 +15,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// V2.0 黑魔炮台 P1-B 契约与闭环测试：MovementPlanIntent / CasterMoveCommitment 尺寸与零分配、
 /// 不可选中窗口重叠标记、门面白名单、EmergencyBreak 硬否决、脱靶回中与 FRU S2 脚本安全编译。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class IntentCommitmentP1BTests
 {
     private const uint EntityDataIdLeyLines = 0x179u;

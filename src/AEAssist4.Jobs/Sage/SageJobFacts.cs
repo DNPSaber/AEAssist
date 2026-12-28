@@ -6,7 +6,7 @@ public static class SageJobFacts
     /// <summary>
     /// 贤者事实与动作表的确定性 SHA-256 指纹：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "bb1321618e613c75e03b151d15bb386b24315595462fa15244aa1817b34c5ebd";
+    public const string FactsHash = "b5988d0d7b5d2a6f7ee02ce0e97460fc8347f18dc87a80f01f3288c11a65b97b";
 
     public const byte MaxLevel = 100;
     public const byte PhlegmaLevel = 26;

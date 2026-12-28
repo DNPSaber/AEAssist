@@ -18,6 +18,7 @@ namespace AEAssist4.CombatRoutine.Tests.TargetSelector;
 /// P0 极速转火与帧序管线回归测试：验证 16 槽零分配 PriorityTargets、超距/遮挡/无敌/1HP 回退、
 /// 0ms 节流与手动锁定语义修正、定向格挡切火，以及 IPreTargetFrameConsumer → ApplyTargetSelection → ICombatFrameConsumer 同帧顺序。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class TargetPipelineFastSwitchTests
 {
     private const ulong PlayerId = 1;

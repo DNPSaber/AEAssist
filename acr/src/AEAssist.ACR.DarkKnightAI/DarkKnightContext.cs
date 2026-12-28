@@ -150,8 +150,9 @@ internal readonly ref struct DarkKnightOgcdContext(
     public (int Hits, bool PreferAreaSpenders) NearbyTargets => Policy.GetNearbyTargets(Frame);
     public int Hits => NearbyTargets.Hits;
     public bool PreferArea => NearbyTargets.PreferAreaSpenders;
-    public bool HasUptime => Melee || Hits > 0 || WithinLineLength || HasSplashTarget;
-    public bool HasSplashTarget => Hits > 0 || Melee || (Frame.AoeDisabled && DarkKnightPolicy.HasHostileInCircle(Frame));
+    public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && DarkKnightPolicy.HasHostileInCircle(Frame));
+    public bool HasUptime => Melee || WithinLineLength || HasCircleTarget;
+    public bool HasSplashTarget => HasCircleTarget;
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => DarkKnightPolicy.TimelineNowMs(Frame);

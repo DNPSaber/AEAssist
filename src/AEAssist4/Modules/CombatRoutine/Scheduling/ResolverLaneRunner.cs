@@ -83,7 +83,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                     if (supportsCandidates)
                     {
                         var candidateResolution = ResolveCandidates(
-                            rotation, registration, callbackFrame, epoch, in candidateFrame, in hostState, host, in castGate);
+                            rotation, registration, callbackFrame, epoch, in candidateFrame, in hostState, host, in castGate, filterGcd);
                         if (candidateResolution is { } resolved)
                             return resolved;
                         // v3 候选已启用：NoDecision / 整批拒绝都只继续扫描下一条规则，不回退调用该键旧 handler。
@@ -177,11 +177,13 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         in CombatFrame candidateFrame,
         in ExecutionHostState hostState,
         IActionExecutionHost? host,
-        in CastSubmissionGate castGate)
+        in CastSubmissionGate castGate,
+        bool filterGcd)
     {
         CandidateBuildResult build;
         try
         {
+            if (filterGcd) callbackFrame.GcdRejections = GcdRejections;
             build = rotation.BuildCandidates(callbackFrame, registration.Key, epoch);
         }
         catch (Exception exception)
@@ -189,6 +191,10 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
             diagnostics.RecordResolverError(registration.Key, exception.GetType().Name);
             diagnostics.EmitResolverFault(registration.Key, exception, callbackFrame.Header.SampledAtMs);
             return null;
+        }
+        finally
+        {
+            if (filterGcd) callbackFrame.GcdRejections = null;
         }
 
         switch (build.Outcome)
@@ -229,9 +235,12 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         var firstReason = CandidateSkipReason.None;
         var firstTargetObjectId = 0UL;
         var outOfRangeEvidenceCount = 0;
+        var envSkippedCount = 0;
         for (var candidateIndex = 0; candidateIndex < batch.Count; candidateIndex++)
         {
             var candidate = batch[candidateIndex];
+            if (filterGcd && GcdRejections.ShouldSkip(callbackFrame, candidate.Intent))
+                continue;
             var skipReason = ResolverCandidateGate.Evaluate(
                 in candidateFrame, in hostState, in castGate, host, in candidate, out var targetObjectId);
             if (skipReason == CandidateSkipReason.None)
@@ -245,14 +254,19 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
             }
 
             diagnostics.RecordCandidateSkipped(registration.Key, candidate.LocalId, skipReason);
-            if (candidateIndex == 0)
+            if (envSkippedCount == 0)
             {
                 firstReason = skipReason;
                 firstTargetObjectId = targetObjectId;
             }
+            envSkippedCount++;
             if (skipReason == CandidateSkipReason.TargetOutOfRange)
                 outOfRangeEvidenceCount++;
         }
+
+        // 所有候选均被 GCD 拒绝退避跳过（无环境预检拒绝）：继续扫描备选规则，防止候选路径死循环。
+        if (envSkippedCount == 0)
+            return null;
 
         // 合法非空批次全部被环境预检排除：本帧结束新动作选择，不回退旧 handler 或低优先规则。
         diagnostics.NoteRuleDecided();

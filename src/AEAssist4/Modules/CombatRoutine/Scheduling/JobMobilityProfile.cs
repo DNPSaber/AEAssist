@@ -1,5 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Beastmaster;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Dancer;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -484,7 +486,7 @@ public static class JobMobilityProfile
             UnlockLevel: 15,
             RecastMs: 30_000,
             BaseMaxCharges: 1,
-            CastRangeYalms: 5f,
+            CastRangeYalms: 15f,
             TravelDistanceYalms: 10f,
             IsFixedDistance: true,
             TargetMode: MobilityTargetMode.TargetEnemy,
@@ -500,12 +502,12 @@ public static class JobMobilityProfile
     private static readonly JobMobilityAbilitySpec[] DancerAbilities =
     [
         new(
-            ActionId: 16010u,
+            ActionId: DancerJobFacts.EnAvantId,
             Job: JobId.Dancer,
             AsciiName: "En Avant",
-            UnlockLevel: 50,
+            UnlockLevel: DancerJobFacts.EnAvantLevel,
             RecastMs: 30_000,
-            BaseMaxCharges: 2,
+            BaseMaxCharges: 1,
             CastRangeYalms: 0f,
             TravelDistanceYalms: 10f,
             IsFixedDistance: true,
@@ -516,7 +518,7 @@ public static class JobMobilityProfile
             BasePotency: 0,
             Tier: MobilityTier.Tier0PureUtility,
             Usage: MobilityUsageFlags.Evade | MobilityUsageFlags.ReEngage,
-            EnhancedChargesLevel: 78,
+            EnhancedChargesLevel: DancerJobFacts.EnAvantThreeChargesLevel,
             EnhancedMaxCharges: 3,
             RequiresPreFacing: true,
             AllowManualClipGcd: true),
@@ -553,7 +555,7 @@ public static class JobMobilityProfile
             ActionId: 24295u,
             Job: JobId.Sage,
             AsciiName: "Icarus",
-            UnlockLevel: 45,
+            UnlockLevel: 40,
             RecastMs: 45_000,
             BaseMaxCharges: 1,
             CastRangeYalms: 25f,
@@ -786,54 +788,52 @@ public static class JobMobilityProfile
             ActionId: 44930u,
             Job: JobId.Beastmaster,
             AsciiName: "Brutal Rage",
-            UnlockLevel: 50,
-            RecastMs: 5_000,
+            UnlockLevel: BeastmasterJobFacts.MaxLevel,
+            RecastMs: BeastmasterJobFacts.InstinctualRecastMs,
             BaseMaxCharges: 1,
-            CastRangeYalms: 25f,
-            TravelDistanceYalms: 25f,
+            CastRangeYalms: BeastmasterJobFacts.UpgradedInstinctualRange,
+            TravelDistanceYalms: BeastmasterJobFacts.UpgradedInstinctualRange,
             IsFixedDistance: false,
             TargetMode: MobilityTargetMode.TargetEnemy,
             Kinematics: MobilityKinematicsKind.SlideDash,
             AnimationLockMs: 800,
             DealsDamage: true,
-            BasePotency: 200,
+            BasePotency: BeastmasterJobFacts.UpgradedInstinctualPotency,
             Tier: MobilityTier.Tier2Damaging,
-            Usage: MobilityUsageFlags.ReEngage),
+            Usage: MobilityUsageFlags.ReEngage,
+            IsGcd: true,
+            SharedRecastGroup: BeastmasterJobFacts.InstinctualRecastGroup,
+            RequiredGaugeCost: BeastmasterJobFacts.TpCap),
         new(
             ActionId: 44931u,
             Job: JobId.Beastmaster,
             AsciiName: "Hawkish Talons",
-            UnlockLevel: 50,
-            RecastMs: 5_000,
+            UnlockLevel: BeastmasterJobFacts.MaxLevel,
+            RecastMs: BeastmasterJobFacts.InstinctualRecastMs,
             BaseMaxCharges: 1,
-            CastRangeYalms: 25f,
-            TravelDistanceYalms: 25f,
+            CastRangeYalms: BeastmasterJobFacts.UpgradedInstinctualRange,
+            TravelDistanceYalms: BeastmasterJobFacts.UpgradedInstinctualRange,
             IsFixedDistance: false,
             TargetMode: MobilityTargetMode.TargetEnemy,
             Kinematics: MobilityKinematicsKind.SlideDash,
             AnimationLockMs: 800,
             DealsDamage: true,
-            BasePotency: 200,
+            BasePotency: BeastmasterJobFacts.UpgradedInstinctualPotency,
             Tier: MobilityTier.Tier2Damaging,
-            Usage: MobilityUsageFlags.ReEngage),
-        new(
-            ActionId: 44932u,
-            Job: JobId.Beastmaster,
-            AsciiName: "Risen Fall",
-            UnlockLevel: 50,
-            RecastMs: 5_000,
-            BaseMaxCharges: 1,
-            CastRangeYalms: 25f,
-            TravelDistanceYalms: 25f,
-            IsFixedDistance: false,
-            TargetMode: MobilityTargetMode.TargetEnemy,
-            Kinematics: MobilityKinematicsKind.SlideDash,
-            AnimationLockMs: 800,
-            DealsDamage: true,
-            BasePotency: 200,
-            Tier: MobilityTier.Tier2Damaging,
-            Usage: MobilityUsageFlags.ReEngage),
+            Usage: MobilityUsageFlags.ReEngage,
+            IsGcd: true,
+            SharedRecastGroup: BeastmasterJobFacts.InstinctualRecastGroup,
+            RequiredGaugeCost: BeastmasterJobFacts.TpCap),
     ];
+
+    /// <summary>解析玩家生效等级：等级同步时按同步等级封顶，避免按未同步等级误判技能解锁与充能上限。</summary>
+    internal static byte EffectivePlayerLevel(in CombatFrame frame, byte fallback = 100)
+    {
+        var raw = frame.Player.Level;
+        if (frame.Encounter.IsLevelSynced == true && frame.Encounter.SyncedLevel is > 0 and var synced)
+            return raw is > 0 ? Math.Min(raw.Value, synced) : synced;
+        return raw ?? fallback;
+    }
 
     /// <summary>全部 21 个标准 PvE 战斗职业列表（零堆分配只读切片）。</summary>
     public static ReadOnlySpan<JobId> StandardPvEJobs => StandardPvEJobList;
@@ -1003,9 +1003,6 @@ public static class JobMobilityProfile
             case 44931u:
                 spec = BeastmasterAbilities[2];
                 return true;
-            case 44932u:
-                spec = BeastmasterAbilities[3];
-                return true;
             default:
                 spec = default;
                 return false;
@@ -1112,7 +1109,7 @@ public static class JobMobilityProfile
         if (abilities.IsEmpty)
             return 0;
 
-        var playerLevel = frame.Player.Level ?? 100;
+        var playerLevel = EffectivePlayerLevel(in frame, 100);
         var nowMs = frame.Header.SampledAtMs;
         var playerId = frame.Player.ObjectId;
         var actionStates = frame.ActionStates.Span;
@@ -1141,7 +1138,10 @@ public static class JobMobilityProfile
             HasLifeOfTheDragon: hasLifeOfTheDragon,
             SamuraiKenki: samuraiKenki,
             CurrentMp: currentMp,
-            PlayerIsMoving: isMoving);
+            PlayerIsMoving: isMoving)
+        {
+            BeastmasterTp = frame.JobGauge?.Beastmaster?.TpGauge ?? 0
+        };
 
         var count = 0;
         for (var i = 0; i < abilities.Length; i++)
@@ -1339,6 +1339,9 @@ public static class JobMobilityProfile
             return false;
 
         if (spec.RequiredGaugeCost > 0 && spec.Job == JobId.Samurai && env.SamuraiKenki < spec.RequiredGaugeCost)
+            return false;
+
+        if (spec.Job == JobId.Beastmaster && env.BeastmasterTp < spec.RequiredGaugeCost)
             return false;
 
         if (spec.RequiresLifeOfTheDragon && !env.HasLifeOfTheDragon)

@@ -125,6 +125,10 @@ public interface IMemApiAction
     /// <summary>按背包实际持有解析可提交的物品 ID：HQ 优先，只有 NQ 时回退基础 ID。</summary>
     uint ResolveUsableItemId(uint itemId) => itemId;
 
+    /// <summary>收集背包四页（不含装备栏与军械库）当前持有的全部物品基础 ID（去重写入 <paramref name="destination"/>）。
+    /// 返回 <c>true</c> 表示底层已完成单次容器扫描；返回 <c>false</c> 表示不支持或内存不可读，调用方应回退按物品查询。</summary>
+    bool TryCollectOwnedInventoryItemIds(ISet<uint> destination) => false;
+
     /// <summary>读取玩家动作序号, 并在序号推进时给出这一次动作的实际 id。
     /// 这是"动作真的发出去了"的唯一真实来源: 序号由游戏自己维护, 不是宿主推断出来的。</summary>
     ActionSequenceRead ReadActionSequence();

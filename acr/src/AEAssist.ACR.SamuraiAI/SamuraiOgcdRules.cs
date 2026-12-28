@@ -695,7 +695,6 @@ internal static class SamuraiOgcdRules
             && ctx.AutoDamageDashEnabled
             && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
-            && ctx.Frame.WorldHints.IsBackdashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Gyoten.Key, 500)

@@ -206,7 +206,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -14.716,
-        "y": 0,
+        "y": 1.85,
         "z": 195.504
       },
       "toleranceYalms": 2.5,
@@ -218,10 +218,27 @@
       "kind": "PullAnchor",
       "position": {
         "x": -9.813,
-        "y": -1,
+        "y": 2.55,
         "z": 129.159
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -13.87,
+          "y": 5.88,
+          "z": 175
+        },
+        {
+          "x": -12.5,
+          "y": 7,
+          "z": 165
+        },
+        {
+          "x": -12.01,
+          "y": 4.31,
+          "z": 140
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
@@ -343,7 +360,7 @@
       "kind": "BossArena",
       "position": {
         "x": 78.672,
-        "y": -1.952,
+        "y": 0,
         "z": -88.133
       },
       "toleranceYalms": 3,
@@ -353,7 +370,7 @@
         "shape": "Circle",
         "center": {
           "x": 78,
-          "y": -1.952,
+          "y": 0,
           "z": -82
         },
         "radius": 19.48
@@ -366,7 +383,7 @@
       "kind": "Interactable",
       "position": {
         "x": 78,
-        "y": -1.952,
+        "y": 0,
         "z": -94.263
       },
       "toleranceYalms": 2.5,

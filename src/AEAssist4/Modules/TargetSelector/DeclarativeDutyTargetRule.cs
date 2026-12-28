@@ -65,7 +65,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             {
                 var rule = _spec.StatusPairs[i];
                 if (TryFindPlayerStatusOffset(in frame, rule.PlayerStatusStart, rule.RangeLen, out var offset)
-                    && FrameQuery.Status(frame, candidate.ObjectId, rule.EnemyStatusStart + offset) is not null)
+                    && FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.EnemyStatusStart + offset))
                 {
                     return true;
                 }
@@ -75,7 +75,8 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
         for (var i = 0; i < _spec.DataIdRules.Count; i++)
         {
             var rule = _spec.DataIdRules[i];
-            if (rule.IsMechanicTarget && candidate.DataId == rule.DataId)
+            if ((rule.IsMechanicTarget && candidate.DataId == rule.DataId)
+                || IsReplacementAdd(in frame, rule, candidate.DataId))
                 return true;
         }
 
@@ -100,13 +101,24 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
         return false;
     }
 
-    public uint GetLockedTargetReplacementDataId(in CombatFrame frame)
+    public bool CanReplaceLockedTarget(in CombatFrame frame)
     {
-        if (_spec.StatusToDataIdCellRules.Count == 0 || !Applies(in frame)
+        if (!Applies(in frame)
             || frame.CurrentTarget.ObjectId is not { } currentId || currentId == 0UL
             || !TargetSelection.TryFindEntity(frame, currentId, out var current)
             || current.IsDead != false || current.CurrentHp == 0)
-            return 0u;
+            return false;
+
+        var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
+        for (var i = 0; i < _spec.DataIdRules.Count; i++)
+        {
+            var rule = _spec.DataIdRules[i];
+            if (rule.ReplacementAddDataIds.Length > 0 && IsReplacementSource(in frame, rule, in current))
+                return true;
+            if (inCombat && rule.IsMechanicTarget && rule.Priority > 0 && rule.DataId != current.DataId
+                && HasEligibleMechanicTarget(in frame, rule))
+                return true;
+        }
 
         foreach (var rule in _spec.StatusToDataIdCellRules)
         {
@@ -119,11 +131,47 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
                 continue;
             for (var i = 0; i < rule.PairedDataIds.Length; i++)
                 if (i != index && FrameQuery.HasPlayerStatus(frame, rule.PlayerStatusStart + (uint)i))
-                    return 0u;
+                    return false;
 
-            return rule.ProximityAddDataId;
+            return true;
         }
-        return 0u;
+        return false;
+    }
+
+    private static bool IsReplacementAdd(in CombatFrame frame, DataIdTargetRule rule, uint dataId) =>
+        rule.ReplacementAddDataIds.AsSpan().Contains(dataId)
+        && frame.CurrentTarget.ObjectId is > 0 and var currentId
+        && TargetSelection.TryFindEntity(frame, currentId, out var current)
+        && IsReplacementSource(in frame, rule, in current);
+
+    private static bool IsReplacementSource(in CombatFrame frame, DataIdTargetRule rule, in EntitySnapshot current) =>
+        current.DataId == rule.DataId && current.IsDead == false && current.CurrentHp != 0
+        && (frame.Encounter.InCombat ?? frame.Player.InCombat) == true
+        && rule.ExcludeIfTargetHasStatusId != 0u
+        && FrameQuery.HasStatus(in frame, current.ObjectId, rule.ExcludeIfTargetHasStatusId);
+
+    private static bool HasEligibleMechanicTarget(in CombatFrame frame, DataIdTargetRule rule)
+    {
+        if (rule.RequirePlayerStatusId != 0u
+            && !FrameQuery.HasStatus(in frame, frame.Player.ObjectId, rule.RequirePlayerStatusId))
+            return false;
+
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == 0 || entity.ObjectId == frame.Player.ObjectId || entity.DataId != rule.DataId)
+                continue;
+            if (entity.IsDead != false || entity.CurrentHp == 0 || entity.IsTargetable != true || entity.IsInvincible)
+                continue;
+            if (rule.ExcludeAtOneHp && entity.CurrentHp == 1)
+                continue;
+            if (rule.ExcludeIfTargetHasStatusId != 0u
+                && FrameQuery.HasStatus(in frame, entity.ObjectId, rule.ExcludeIfTargetHasStatusId))
+                continue;
+            return true;
+        }
+        return false;
     }
 
     public ulong? GetExclusiveTarget(in CombatFrame frame)
@@ -201,7 +249,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             var rule = _spec.StatusPairs[r];
             if (TryFindPlayerStatusOffset(in frame, rule.PlayerStatusStart, rule.RangeLen, out var offset))
             {
-                if (FrameQuery.Status(frame, candidate.ObjectId, rule.EnemyStatusStart + offset) is not null)
+                if (FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.EnemyStatusStart + offset))
                     return 1;
                 return rule.UnmatchedWhenActive == TargetDirectiveKind.Forbidden ? null : 0;
             }
@@ -223,7 +271,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
 
             var playerId = frame.Player.ObjectId;
             if (rule.BypassAllPlayerStatusId != 0u
-                && FrameQuery.Status(frame, playerId, rule.BypassAllPlayerStatusId) is not null)
+                && FrameQuery.HasStatus(in frame, playerId, rule.BypassAllPlayerStatusId))
             {
                 return isProximity ? null : 0;
             }
@@ -248,7 +296,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             // 开场未分配状态前：若处刑人尚未带捉拿标记可攻击，已带标记则等待自身状态或破狱。
             if (pairIdx < rule.EnemyCaptorStatusIds.Length
                 && rule.EnemyCaptorStatusIds[pairIdx] != 0u
-                && FrameQuery.Status(frame, candidate.ObjectId, rule.EnemyCaptorStatusIds[pairIdx]) is not null)
+                && FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.EnemyCaptorStatusIds[pairIdx]))
             {
                 return null;
             }
@@ -256,27 +304,36 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             return 0;
         }
 
+        int? directPriority = null;
+        var matchedReplacementAdd = false;
         for (var r = 0; r < _spec.DataIdRules.Count; r++)
         {
             var rule = _spec.DataIdRules[r];
-            if (candidate.DataId != rule.DataId)
+            if (IsReplacementAdd(in frame, rule, candidate.DataId))
+                matchedReplacementAdd = true;
+            if (directPriority.HasValue || candidate.DataId != rule.DataId)
                 continue;
 
             if (rule.ExcludeAtOneHp && candidate.CurrentHp == 1)
                 return null;
             if (rule.ExcludeIfTargetHasStatusId != 0u
-                && FrameQuery.Status(frame, candidate.ObjectId, rule.ExcludeIfTargetHasStatusId) is not null)
+                && FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.ExcludeIfTargetHasStatusId))
             {
                 return null;
             }
             if (rule.RequirePlayerStatusId != 0u
-                && FrameQuery.Status(frame, frame.Player.ObjectId, rule.RequirePlayerStatusId) is null)
+                && !FrameQuery.HasStatus(in frame, frame.Player.ObjectId, rule.RequirePlayerStatusId))
             {
                 return null;
             }
 
-            return rule.Priority;
+            directPriority = rule.Priority;
         }
+
+        if (directPriority is { } resolvedPriority)
+            return matchedReplacementAdd ? Math.Max(resolvedPriority, 1) : resolvedPriority;
+        if (matchedReplacementAdd)
+            return 1;
 
         return 0;
     }
@@ -292,7 +349,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             if (!rule.BypassStatusDamageGate)
                 continue;
             if (TryFindPlayerStatusOffset(in frame, rule.PlayerStatusStart, rule.RangeLen, out var offset)
-                && FrameQuery.Status(frame, candidate.ObjectId, rule.EnemyStatusStart + offset) is not null)
+                && FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.EnemyStatusStart + offset))
             {
                 return true;
             }
@@ -311,7 +368,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
 
             var playerId = frame.Player.ObjectId;
             if (rule.BypassAllPlayerStatusId != 0u
-                && FrameQuery.Status(frame, playerId, rule.BypassAllPlayerStatusId) is not null)
+                && FrameQuery.HasStatus(in frame, playerId, rule.BypassAllPlayerStatusId))
             {
                 return true;
             }
@@ -333,12 +390,12 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             if (rule.ExcludeAtOneHp && candidate.CurrentHp == 1)
                 continue;
             if (rule.ExcludeIfTargetHasStatusId != 0u
-                && FrameQuery.Status(frame, candidate.ObjectId, rule.ExcludeIfTargetHasStatusId) is not null)
+                && FrameQuery.HasStatus(in frame, candidate.ObjectId, rule.ExcludeIfTargetHasStatusId))
             {
                 continue;
             }
             if (rule.RequirePlayerStatusId != 0u
-                && FrameQuery.Status(frame, frame.Player.ObjectId, rule.RequirePlayerStatusId) is null)
+                && !FrameQuery.HasStatus(in frame, frame.Player.ObjectId, rule.RequirePlayerStatusId))
             {
                 continue;
             }
@@ -361,7 +418,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
 
         for (uint off = 0; off < rangeLen; off++)
         {
-            if (FrameQuery.Status(frame, playerId, startId + off) is not null)
+            if (FrameQuery.HasStatus(in frame, playerId, startId + off))
             {
                 offset = off;
                 return true;
@@ -377,7 +434,7 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
 
         for (uint off = 0; off < rangeLen; off++)
         {
-            if (FrameQuery.Status(frame, objectId, startId + off) is not null)
+            if (FrameQuery.HasStatus(in frame, objectId, startId + off))
                 return true;
         }
         return false;

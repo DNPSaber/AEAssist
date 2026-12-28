@@ -675,13 +675,20 @@ internal sealed partial class BlackMagePolicy
             && frame.JobGauge?.BlackMage is not null;
     }
 
-    /// <summary>统一检查技能就绪、AoE 禁用与原生目标准入（可选前瞻 GCD 窗）。</summary>
+    /// <summary>统一检查技能就绪、AoE 禁用与原生目标准入（可选前瞻 GCD 窗与显式退避目标）。</summary>
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry action, ulong? native = null, bool forecast = false,
-        bool ignoreAoeDisabled = false)
+        bool ignoreAoeDisabled = false, ulong? targetObjectId = null)
     {
         var state = FrameQuery.Action(frame, action.Key);
         var aoeDisabled = !ignoreAoeDisabled && frame.AoeDisabled;
-        if (ActionReadyQuery.TryReadyResolved(state, action, aoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(
+                frame,
+                state,
+                action,
+                aoeDisabled,
+                out var current,
+                targetObjectId: targetObjectId,
+                ignoreGcdRetryDeferral: forecast)
             && current == action.CanonicalId && ActionReadyQuery.AcceptsNativeTarget(state, native))
             return true;
         return forecast && ActionReadyQuery.TryReadyByResolved(state, action,

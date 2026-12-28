@@ -74,17 +74,18 @@ public interface IRotationCallbackHost : IDisposable, IAoeTargetingProvider
     LifecycleNoticeResult OnExitForFailedSelection()
         => OnExit();
     void OnUpdate(ICombatFrame frame, long epoch) { }
+    /// <summary>本 rotation 是否声明了指定键的设置项（用于框架共通技能让位判定）。</summary>
+    bool HasDeclaredSetting(string key) => false;
+    /// <summary>从当前 rotation 命名事实读取主动预报的近战身位（0=无, 1=背, 2=侧, 3=正）；未上报或无效时返回 null。</summary>
+    byte? TryReadDesiredPositional() => null;
     /// <summary>
     /// 提交前被宿主拒绝（如 ValidateLive / 请求门 / 冻结失败）的只读通知，用于弥补 resolver 来源无执行事件的观测盲区。
     /// </summary>
     /// <param name="actionKey">被拒的动作声明键。</param>
     /// <param name="errorCode">宿主给出的拒绝码（`ValidateLive` / 请求门 / 冻结失败等）。</param>
     /// <param name="frame">当帧；只在本次回调内有效。</param>
-    /// <summary>本 rotation 是否声明了指定键的设置项（用于框架共通技能让位判定）。</summary>
-    bool HasDeclaredSetting(string key) => false;
-    /// <summary>从当前 rotation 命名事实读取主动预报的近战身位（0=无, 1=背, 2=侧, 3=正）；未上报或无效时返回 null。</summary>
-    byte? TryReadDesiredPositional() => null;
-    void OnSubmissionFailed(ActionCatalogKey actionKey, AEAssist4.CombatRoutine.Contracts.ErrorCode errorCode, ICombatFrame frame) { }    void OnExecutionEvent(ExecutionEvent executionEvent, ICombatFrame frame) { }
+    void OnSubmissionFailed(ActionCatalogKey actionKey, AEAssist4.CombatRoutine.Contracts.ErrorCode errorCode, ICombatFrame frame) { }
+    void OnExecutionEvent(ExecutionEvent executionEvent, ICombatFrame frame) { }
 
     // ── v3 协作能力（仅声明契约版本 3 且显式注册的包启用；旧包默认实现保持不支持）──
 

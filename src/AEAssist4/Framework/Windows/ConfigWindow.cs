@@ -231,10 +231,9 @@ internal sealed class ConfigWindow
         }
 
         UiLayout.Spacer();
-        UiLayout.Width(320f, () =>
-        {
-            _ = UiInput.Text(SettingSearch.Label("config.storage_override_label") + "##DataRootOverride", ref _dataRootInput, 512); // 自定义数据根目录
-        });
+        var dataRootLabel = SettingSearch.Label("config.storage_override_label") + "##DataRootOverride"; // 自定义数据根目录
+        using (UiLayout.WithLabeledItemWidth(320f, dataRootLabel))
+            _ = UiInput.Text(dataRootLabel, ref _dataRootInput, 512);
         UiTooltip.ForLast(App.Loc("config.storage_override_hint")); // 留空使用默认 pluginConfigs/AEAssist4/；填入绝对路径后重载插件生效。
 
         if (ScaledButton.Draw(App.Loc("config.storage_save_btn"))) // 保存路径

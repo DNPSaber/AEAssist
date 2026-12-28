@@ -1104,6 +1104,54 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
+    public void BossModTankBusterPlayersMaskOnlyProtectsAllyTanksAndIgnoresNonTankAllies()
+    {
+        // 4 人本：Slot 1 为非坦克 DPS（8），Slot 2 为本地玩家战士（7）；即使掩码置位 bit 0 或 bit 0|1，也不得向 DPS 触发支援减。
+        var dungeonFrame = Frame(1_000, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7UL, JobId = JobId.Warrior, Role = JobRole.Tank, IsDead = false },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, 8UL, JobId.Pictomancer, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.MagicDps, IsTargetable = true },
+                new PartyMemberSnapshot(2, 7UL, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true }
+            }
+        };
+
+        var dpsOnlyScheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null, diagnosticsEnabled: false);
+        using var dpsOnlyRotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
+        Assert.False(dpsOnlyScheduler.ExecuteFrame(
+            dungeonFrame,
+            State(1_000, gcd: 0) with { TankBusterAtMs = 3_000, TankBusterPlayersMask = 0b0001UL },
+            new Host(),
+            dpsOnlyRotation,
+            true,
+            false).Succeeded);
+        Assert.Equal(0, dpsOnlyRotation.TankBusterCalls);
+
+        // 8 人本：置位非坦克与搭档坦克时，仅保护搭档坦克（9），忽略非坦克队友（8）。
+        var raidFrame = dungeonFrame with
+        {
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, 8UL, JobId.Pictomancer, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.MagicDps, IsTargetable = true },
+                new PartyMemberSnapshot(2, 7UL, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true },
+                new PartyMemberSnapshot(3, 9UL, JobId.Paladin, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true }
+            }
+        };
+        var raidScheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null, diagnosticsEnabled: false);
+        using var raidRotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
+        Assert.True(raidScheduler.ExecuteFrame(
+            raidFrame,
+            State(1_000, gcd: 0) with { TankBusterAtMs = 3_000, TankBusterPlayersMask = (1UL << 0) | (1UL << 2) },
+            new Host(),
+            raidRotation,
+            true,
+            false).Succeeded);
+        Assert.Equal(1, raidRotation.TankBusterCalls);
+        Assert.Equal(9UL, raidRotation.LastRequest.TargetObjectId);
+    }
+
+    [Fact]
     public void HostPublishesSurvivalForecastOnMitigationRequest()
     {
         var effects = new FakeEnemyActionEffects();

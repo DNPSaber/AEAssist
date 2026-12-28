@@ -14,6 +14,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 回放真实记录里的绝对防御与死亡变化，并通过生产帧发布器验证副本规则。
+[Collection(RuntimePerfCollection.Name)]
 public sealed class WindurstAlexanderTargetRuleTests
 {
     [Fact]

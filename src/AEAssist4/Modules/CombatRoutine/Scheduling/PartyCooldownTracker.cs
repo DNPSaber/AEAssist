@@ -1,11 +1,15 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
+using AEAssist4.Jobs.Bard;
+using AEAssist4.Jobs.Dancer;
+using AEAssist4.Jobs.Machinist;
+using AEAssist4.Jobs.Warrior;
 
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>
-/// 队伍 2 分钟团辅与打断冷却追踪器（单线程、零堆分配固定槽位）：
-/// 观测小队成员施放的 11 类 120s 团辅技能与 <c>Interject</c>/<c>HeadGraze</c>（30s CD），
-/// 在团灭 <c>DirectorUpdate</c>（<c>0x40000001</c>/<c>0x40000005</c>）或显式复位时清空。
+/// 用固定槽位记录团队增益和打断冷却，团灭或显式重置时清空。
 /// </summary>
 public sealed class PartyCooldownTracker
 {
@@ -29,6 +33,7 @@ public sealed class PartyCooldownTracker
     private struct CooldownEntry
     {
         public ulong CasterObjectId;
+        public JobId? CasterJob;
         public uint CanonicalActionId;
         public int PartySlot;
         public long ReadyAtMs;
@@ -42,6 +47,70 @@ public sealed class PartyCooldownTracker
 
     /// <summary>当前已知追踪条目数。</summary>
     public int TrackedCount => _entryCount;
+
+    internal (long? NextRaidBuffInMs, bool AnyInterruptReady) UpdateParty(in CombatFrame frame, IMemApiAction actions)
+    {
+        var now = frame.Header.SampledAtMs;
+        var party = frame.Party.Span;
+        var player = frame.Player;
+        var count = 0;
+        long? nextBuff = null;
+        for (var i = 0; i < _entryCount; i++)
+        {
+            var entry = _entries[i];
+            var slot = ResolvePartySlot(entry.CasterObjectId, player.ObjectId, party);
+            if (slot < 0)
+                continue;
+
+            var self = entry.CasterObjectId == player.ObjectId;
+            var job = self ? player.JobId : party[slot].JobId;
+            if (entry.CasterJob.HasValue && job.HasValue && entry.CasterJob != job)
+                continue;
+
+            // 保留倒地队员的冷却供复活后使用，当前不计入可用技能。
+            entry.CasterJob ??= job;
+            entry.PartySlot = slot;
+            _entries[count++] = entry;
+            if (!entry.IsRaidBuff || !(self
+                    ? player.IsDead == false && player.CurrentHp != 0
+                    : party[slot].IsDead == false && party[slot].CurrentHp != 0))
+                continue;
+
+            var remaining = Math.Max(0L, entry.ReadyAtMs - now);
+            if (!nextBuff.HasValue || remaining < nextBuff.Value)
+                nextBuff = remaining;
+        }
+        _entryCount = count;
+
+        var cap = frame.Encounter.IsLevelSynced == true ? frame.Encounter.SyncedLevel : null;
+        foreach (ref readonly var member in party)
+        {
+            if (member.ObjectId is 0 or 0xE0000000 || member.ObjectId == player.ObjectId || member.IsNpcBuddy
+                || member.IsDead != false || member.CurrentHp == 0)
+                continue;
+            var interrupt = InterruptFor(member.JobId, member.Role, member.Level, cap);
+            if (interrupt != 0 && GetCooldownRemainingMs(member.ObjectId, interrupt, now) == 0)
+                return (nextBuff, true);
+        }
+
+        // 队伍快照可能不含自己，也可能将自己列为首位。
+        var local = InterruptFor(player.JobId, player.Role, player.Level, cap);
+        var ready = local != 0 && player.ObjectId is not (0 or 0xE0000000)
+            && player.IsDead == false && player.CurrentHp != 0
+            && actions.IsUnlocked(local) && actions.IsLevelEnough(local) && actions.GetCooldownMs(local) <= 0;
+        return (nextBuff, ready);
+    }
+
+    private static uint InterruptFor(JobId? job, JobRole? role, byte? level, byte? cap)
+    {
+        var effectiveLevel = Math.Min(level.GetValueOrDefault(), cap ?? byte.MaxValue);
+        return (role ?? JobRoleFacts.RoleOf(job)) switch
+        {
+            JobRole.Tank when effectiveLevel >= WarriorJobFacts.InterjectLevel => InterjectActionId,
+            JobRole.RangedDps when effectiveLevel >= MachinistJobFacts.HeadGrazeLevel => HeadGrazeActionId,
+            _ => 0u
+        };
+    }
 
     /// <summary>
     /// 距离下一次任意已观测小队 2 分钟团辅就绪的剩余毫秒数；尚无任何观测记录时返回 null。
@@ -128,13 +197,19 @@ public sealed class PartyCooldownTracker
         if (slot < 0)
             return;
 
-        var readyAtMs = nowMs + cooldownMs;
+        var observedAt = evt.ObservedAtMs >= 0 && evt.ObservedAtMs <= nowMs ? evt.ObservedAtMs : nowMs;
+        var readyAtMs = observedAt + cooldownMs;
         for (var i = 0; i < _entryCount; i++)
         {
             if (_entries[i].CasterObjectId == evt.ActorObjectId && _entries[i].CanonicalActionId == canonicalId)
             {
                 _entries[i].PartySlot = slot;
-                _entries[i].ReadyAtMs = readyAtMs;
+                // 技巧舞步从起舞时开始冷却，缺失起舞事件时才采用舞步结束时间。
+                var previous = _entries[i].ReadyAtMs;
+                _entries[i].ReadyAtMs = canonicalId == DancerJobFacts.TechnicalFinishId
+                    && Math.Abs(readyAtMs - previous) <= DancerJobFacts.DanceStepWindowMs
+                    ? Math.Min(previous, readyAtMs)
+                    : Math.Max(previous, readyAtMs);
                 return;
             }
         }
@@ -196,7 +271,11 @@ public sealed class PartyCooldownTracker
         isInterrupt = false;
         switch (actionId)
         {
-            // 11 类 2 分钟团辅（120s CD，ID 已核对自 AEAssist4.Jobs）。
+            case BardActionIds.RadiantFinale:
+                canonicalActionId = actionId;
+                cooldownMs = BardJobFacts.RadiantFinaleRecastMs;
+                isRaidBuff = true;
+                return true;
             case 3557u: // Battle Litany
             case 7396u: // Brotherhood
             case 7520u: // Embolden
@@ -205,19 +284,19 @@ public sealed class PartyCooldownTracker
             case 24405u: // Arcane Circle
             case 25801u: // Searing Light
             case 118u: // Battle Voice
-            case 25785u: // Radiant Finale
             case 34675u: // Starry Muse
                 canonicalActionId = actionId;
                 cooldownMs = RaidBuffCooldownMs;
                 isRaidBuff = true;
                 return true;
-            case 16004u: // Technical Finish
-            case 16193u: // Single Technical Finish
-            case 16194u: // Double Technical Finish
-            case 16195u: // Triple Technical Finish
-            case 16196u: // Quadruple Technical Finish
-                canonicalActionId = 16004u;
-                cooldownMs = RaidBuffCooldownMs;
+            case DancerJobFacts.TechnicalStepId:
+            case DancerJobFacts.TechnicalFinishId:
+            case DancerJobFacts.SingleTechnicalFinishId:
+            case DancerJobFacts.DoubleTechnicalFinishId:
+            case DancerJobFacts.TripleTechnicalFinishId:
+            case DancerJobFacts.QuadrupleTechnicalFinishId:
+                canonicalActionId = DancerJobFacts.TechnicalFinishId;
+                cooldownMs = DancerJobFacts.TechnicalStepRecastMs;
                 isRaidBuff = true;
                 return true;
             case 2248u: // Mug

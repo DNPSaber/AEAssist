@@ -1,0 +1,64 @@
+# Issue 关闭或删除时，自动清理关联的 Discord Issue 附件资产；
+# 若对应附件 Release（discord-issue-attachments 或 discord-issue-attachments-*）已无剩余资产，
+# 则同步删除该空 Release 与对应的 Git Tag。
+#
+# - 触发：issues（closed / deleted）自动触发；也支持 workflow_dispatch 手动按 Issue 清理或全量巡检孤儿附件。
+# - 安全保护：清理前会核对所有开放 Issue（含评论）的引用，绝不删除仍被其他开放 Issue 使用的资产；
+#   删除资产后会重新拉取 Release，确认资产数为 0 才删除 Release 与 Git Tag，避免与并发上传竞态。
+
+name: Cleanup Discord issue attachments
+
+on:
+  issues:
+    types: [closed, deleted]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Optional closed issue number to clean up (leave empty to sweep orphaned attachments)
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: Preview deletions without modifying releases or tags
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: issue-attachments-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        !github.event.issue.pull_request &&
+        (
+          contains(github.event.issue.body || '', 'discord-issue-attachments') ||
+          github.event.issue.comments > 0
+        )
+      )
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Clean up Discord issue attachments
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number || '' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node tools/issue-attachments-cleanup.mjs

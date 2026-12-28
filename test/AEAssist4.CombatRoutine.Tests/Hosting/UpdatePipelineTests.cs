@@ -104,62 +104,65 @@ public sealed class UpdatePipelineTests
         Assert.False(FrameworkUpdateScope.IsActive);
     }
 
-    // 失败时本次发布槽失效、后续服务仍执行；作用域 finally 封闭，下一次 Update 从干净槽恢复。
+    // 无关每帧服务（如 UI/浮层）抛异常时不抹掉本帧已发布的有效战斗运动/副本流程槽；
+    // 各发布者已在自身 try/catch 内作废各自槽位，作用域 finally 仍确保下一次 Update 从干净槽开始。
     [Fact]
-    public void RunUpdatesFailureInvalidatesPublications_NextUpdateStartsClean()
+    public void RunUpdatesUnrelatedFailurePreservesPublications_NextUpdateStartsClean()
     {
-        FrameworkUpdateScope? failingScope = null;
-        // B05 作用域按线程池化复用：旧作用域对象会被下一次 Update 复位，序号须在当次 Update 内读取。
+        FrameworkUpdateScope? currentScope = null;
         var failingSequence = 0L;
-        var afterFailureSawValidPublication = true;
+        var afterFailureSawCombat = false;
+        var afterFailureSawDuty = false;
         var failures = new List<(IFrameworkUpdate Update, Exception Error)>();
-        var failing = new CallbackUpdate(() =>
+        var publisher = new CallbackUpdate(() =>
         {
-            failingScope = FrameworkUpdateScope.Current;
-            failingSequence = failingScope!.Sequence;
+            currentScope = FrameworkUpdateScope.Current;
+            failingSequence = currentScope!.Sequence;
             var micro = AEAssist4.Movement.MicroMovementRequest.None;
             var range = AEAssist4.Movement.CombatPositioningRangeFeedback.None;
             var macro = AEAssist4.Movement.MacroMovementRequest.None;
             var dutyContext = AEAssist4.Movement.CombatPositioningDutyContext.None;
-            failingScope!.PublishCombatMovement(in micro, in range, 100);
-            failingScope.PublishDutyMovement(in macro, in dutyContext);
-            Assert.True(failingScope.TryGetCombatMovement(out _));
-            Assert.True(failingScope.TryGetDutyMovement(out _));
-            throw new InvalidOperationException("boom");
+            currentScope.PublishCombatMovement(in micro, in range, 100);
+            currentScope.PublishDutyMovement(in macro, in dutyContext);
+            Assert.True(currentScope.TryGetCombatMovement(out _));
+            Assert.True(currentScope.TryGetDutyMovement(out _));
         });
+        var failingUi = new CallbackUpdate(() => throw new InvalidOperationException("ui boom"));
         var after = new CallbackUpdate(() =>
         {
-            Assert.Same(failingScope, FrameworkUpdateScope.Current);
-            afterFailureSawValidPublication = failingScope!.TryGetCombatMovement(out _) || failingScope.TryGetDutyMovement(out _);
+            Assert.Same(currentScope, FrameworkUpdateScope.Current);
+            afterFailureSawCombat = currentScope!.TryGetCombatMovement(out _);
+            afterFailureSawDuty = currentScope.TryGetDutyMovement(out _);
         });
 
-        App.RunUpdates([failing, after], (update, error) => failures.Add((update, error)));
+        App.RunUpdates([publisher, failingUi, after], (update, error) => failures.Add((update, error)));
 
         Assert.Single(failures);
-        Assert.Same(failing, failures[0].Update);
+        Assert.Same(failingUi, failures[0].Update);
         Assert.IsType<InvalidOperationException>(failures[0].Error);
-        Assert.False(afterFailureSawValidPublication, "Failed update must invalidate this update's publications.");
+        Assert.True(afterFailureSawCombat, "Unrelated failing service must not wipe combat movement publication.");
+        Assert.True(afterFailureSawDuty, "Unrelated failing service must not wipe duty movement publication.");
         Assert.False(FrameworkUpdateScope.IsActive);
 
-        // 下一次 Update：新序号、新配额，发布槽重新有效。
+        // 下一次 Update：新序号、新配额，旧发布槽不再残留。
         var recoveredSequence = 0L;
         var recoveredQuota = false;
-        var recoveredPublication = false;
+        var staleCombatVisible = true;
+        var staleDutyVisible = true;
         App.RunUpdates(
             [new CallbackUpdate(() =>
             {
                 var scope = FrameworkUpdateScope.Current!;
                 recoveredSequence = scope.Sequence;
                 recoveredQuota = FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.Combat);
-                var micro = AEAssist4.Movement.MicroMovementRequest.None;
-                var range = AEAssist4.Movement.CombatPositioningRangeFeedback.None;
-                scope.PublishCombatMovement(in micro, in range, 200);
-                recoveredPublication = scope.TryGetCombatMovement(out _);
+                staleCombatVisible = scope.TryGetCombatMovement(out _);
+                staleDutyVisible = scope.TryGetDutyMovement(out _);
             })],
             static (_, _) => { });
         Assert.True(recoveredSequence > failingSequence);
         Assert.True(recoveredQuota);
-        Assert.True(recoveredPublication);
+        Assert.False(staleCombatVisible);
+        Assert.False(staleDutyVisible);
         Assert.False(FrameworkUpdateScope.IsActive);
     }
 

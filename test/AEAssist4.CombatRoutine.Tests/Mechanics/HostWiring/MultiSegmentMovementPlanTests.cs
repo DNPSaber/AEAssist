@@ -13,6 +13,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics.HostWiring;
 /// 多段 <see cref="MovementPlanIntent"/> 与 <see cref="MovementSegmentDirections"/> 行为测试：
 /// 验证 Stage 0 / +1 / +2 / +3 完整映射、同阶段拐点折叠、长等待分段、方向角约定、ABI 尺寸与热路径零分配。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class MultiSegmentMovementPlanTests
 {
     private const ulong PlayerId = 2101UL;

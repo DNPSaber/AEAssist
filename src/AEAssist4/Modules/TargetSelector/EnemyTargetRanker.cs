@@ -48,7 +48,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
         TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
         IReadOnlySet<ulong>? parriedTargets = null, IReadOnlySet<ulong>? preferredTargets = null,
-        bool suppressTimelineFocusOverride = false, uint lockedTargetReplacementDataId = 0u)
+        bool suppressTimelineFocusOverride = false, IDutyTargetRule? lockedTargetReplacementRule = null)
     {
         aoeDecision = default;
         triggeredDutyRule = null;
@@ -243,8 +243,8 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                 }
             }
             // Restrict only the hard target after normal admission and AoE scoring.
-            if (keepCurrent && (lockedTargetReplacementDataId == 0u || entity.DataId != lockedTargetReplacementDataId
-                || !mechanicTarget || isParried))
+            if (keepCurrent && (!mechanicTarget || isParried || lockedTargetReplacementRule is null
+                || !lockedTargetReplacementRule.IsMechanicTarget(in frame, in entity)))
                 continue;
 
             // 同分时先保留当前目标。处于定向格挡扇区内的目标降权但不硬排除，避免单 Boss 战清掉唯一目标。
@@ -277,7 +277,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                     }
         }
         // 硬目标继续按用户和副本的优先级排序；AoE建议只供对应技能指定目标。
-        if (keepCurrent && (lockedTargetReplacementDataId == 0u || bestIndex < 0))
+        if (keepCurrent && (lockedTargetReplacementRule is null || bestIndex < 0))
             return null;
         if (bestIndex < 0)
         {
@@ -339,13 +339,13 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
     public ulong? GetExclusiveTarget(in CombatFrame frame) =>
         _dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules) ? GetExclusiveTarget(rules, frame, out _) : null;
 
-    public uint GetLockedTargetReplacementDataId(in CombatFrame frame)
+    public IDutyTargetRule? GetLockedTargetReplacementRule(in CombatFrame frame)
     {
         if (_dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules))
             foreach (var rule in rules)
-                if (rule.GetLockedTargetReplacementDataId(in frame) is > 0 and var dataId)
-                    return dataId;
-        return 0u;
+                if (rule.CanReplaceLockedTarget(in frame))
+                    return rule;
+        return null;
     }
 
     internal bool ShouldBypassStatusDamageGate(in CombatFrame frame, in EntitySnapshot candidate)

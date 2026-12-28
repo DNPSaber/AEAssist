@@ -724,11 +724,11 @@ public sealed partial class Ba1artEncounterScript
                     TargetPartyMask = mask
                 });
 
-                if (!world.HasKnockbackImmunity(world.Player.EntityId) && world.HasPrimaryBoss)
+                if (world.HasPrimaryBoss)
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         world.PrimaryBoss.PosXZ, 21.5f, 80f, _startSec, _endSec,
-                        id: 0xB4040001u, dangerWeight: 2f, actionId: AidHoly));
+                        id: 0xB4040001u, dangerWeight: 2f, actionId: AidHoly) with { KnockbackDependent = true });
                 }
             }
         }
@@ -804,7 +804,6 @@ public sealed partial class Ba1artEncounterScript
                     return;
 
                 var selfPos = world.Player.PosXZ;
-                var immune = world.HasKnockbackImmunity(world.Player.EntityId);
                 var mask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
                 var transitionShape = _transitions.FirstShape;
                 var isDonut = transitionShape == OzmaTransitionShape.Donut;
@@ -827,9 +826,6 @@ public sealed partial class Ba1artEncounterScript
                         ImmuneCanNegate = true,
                         TargetPartyMask = mask
                     });
-
-                    if (immune)
-                        continue;
 
                     var deg1 = float.NaN;
                     var deg2 = float.NaN;
@@ -885,7 +881,8 @@ public sealed partial class Ba1artEncounterScript
                             Weight = 7f,
                             StartSec = c.StartSec,
                             EndSec = c.EndSec,
-                            IsMandatory = true
+                            IsMandatory = true,
+                            KnockbackDependent = true
                         });
                     }
                 }
@@ -1147,7 +1144,7 @@ public sealed partial class Ba1artEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer || status.StatusId != SidAccelerationBomb)
+                if (!actor.IsLocalPlayer || status.StatusId != SidAccelerationBomb)
                     return;
                 _active = true;
                 _expireAtSec = nowSec + MathF.Max(0.5f, status.RemainingSec);
@@ -1155,7 +1152,7 @@ public sealed partial class Ba1artEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidAccelerationBomb)
+                if (actor.IsLocalPlayer && status.StatusId == SidAccelerationBomb)
                     Reset();
             }
 

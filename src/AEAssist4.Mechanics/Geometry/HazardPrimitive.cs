@@ -145,6 +145,38 @@ public readonly struct HazardPrimitive
     /// <summary>是否反转安全区语义（true = 形状内部安全，形状外部危险）。</summary>
     public bool IsInvertedSafeZone { get; init; }
 
+    /// <summary>禁止瞬移穿越此几何的时间窗。普通地面危险保持默认空窗。</summary>
+    public BlinkBarrier BlinkBarrier { get; init; }
+
+    /// <summary>宿主与多波求解共用的朝向判定。即使 ID 相同，也不能合并指向不同区域的预告。</summary>
+    public bool HasSameForecastOrientation(in HazardPrimitive other)
+    {
+        if (Kind != other.Kind)
+            return false;
+        if (Kind == HazardKind.Capsule)
+            return Vector2.DistanceSquared(SecondaryPoint, other.SecondaryPoint) <= 0.15f * 0.15f;
+        if (Kind == HazardKind.LineOfSight && LoSMode != other.LoSMode)
+            return false;
+        if (Kind is not (HazardKind.Cone or HazardKind.DonutSector or HazardKind.Rect or HazardKind.Cross or HazardKind.ArcCapsule)
+            && !(Kind == HazardKind.LineOfSight && LoSMode == LineOfSightMode.Rect))
+            return true;
+
+        // 旋转原语在同一参考时刻比较，避免同向反转的两束射线在交汇时被合并。
+        if (AngularVelocityRadPerSec != other.AngularVelocityRadPerSec)
+            return false;
+        var otherFacing = other.FacingRadians + AngularVelocityRadPerSec * (MotionRefSec - other.MotionRefSec);
+        const float tolerance = 0.001f;
+        var delta = MathF.Abs(MechanicsMath.AngleDelta(FacingRadians, otherFacing));
+        if (delta <= tolerance)
+            return true;
+
+        // 十字形每 90 度重合，前后等长的矩形每 180 度重合。
+        if (Kind == HazardKind.Cross)
+            return MathF.Abs(delta - MathF.PI * 0.5f) <= tolerance || MathF.Abs(delta - MathF.PI) <= tolerance;
+        return Kind == HazardKind.Rect && Param1 == Param3 && other.Param1 == other.Param3
+            && MathF.Abs(delta - MathF.PI) <= tolerance;
+    }
+
     /// <summary>创建圆形危险原语。</summary>
     public static HazardPrimitive CreateCircle(
         Vector2 origin, float radiusYalms, float startSec, float endSec,
@@ -458,6 +490,9 @@ public readonly struct HazardPrimitive
     public float SignedDistanceAt(Vector2 p, float timeSec) =>
         IsMovingOrRotating ? AtTime(timeSec).SignedDistance(p) : SignedDistance(p);
 
+    internal float GetEscapeRadius(float margin) =>
+        IsInvertedSafeZone ? MathF.Max(0f, Param1 - margin) : Param1 + margin;
+
     /// <summary>将点沿最短解析路径推到危险原语外侧。</summary>
     public Vector2 ProjectOutside(Vector2 p, float margin)
     {
@@ -498,7 +533,7 @@ public readonly struct HazardPrimitive
                 var delta = p - Origin;
                 var len = delta.Length();
                 var dir = len > 1e-6f ? delta / len : new Vector2(1f, 0f);
-                AddIfRoom(dest, ref count, Origin + (dir * (Param1 + m)));
+                AddIfRoom(dest, ref count, Origin + (dir * GetEscapeRadius(m)));
                 break;
             }
             case HazardKind.Donut:
@@ -506,6 +541,22 @@ public readonly struct HazardPrimitive
                 var delta = p - Origin;
                 var len = delta.Length();
                 var dir = len > 1e-6f ? delta / len : new Vector2(1f, 0f);
+                if (IsInvertedSafeZone)
+                {
+                    var minSafe = Param2 + m;
+                    var maxSafe = Param1 - m;
+                    if (maxSafe >= minSafe)
+                    {
+                        AddIfRoom(dest, ref count, Origin + (dir * Math.Clamp(len, minSafe, maxSafe)));
+                        AddIfRoom(dest, ref count, Origin + (dir * minSafe));
+                        AddIfRoom(dest, ref count, Origin + (dir * maxSafe));
+                    }
+                    else
+                    {
+                        AddIfRoom(dest, ref count, Origin + (dir * (0.5f * (Param1 + Param2))));
+                    }
+                    break;
+                }
                 if (Param2 > m + 0.05f)
                     AddIfRoom(dest, ref count, Origin + (dir * MathF.Max(0f, Param2 - m)));
                 else if (Param2 > m)
@@ -521,8 +572,26 @@ public readonly struct HazardPrimitive
                 var outerR = Param1;
                 ToLocal(Origin, FacingRadians, p, out var fwd, out var side);
                 var (edgeSin, edgeCos) = MathF.SinCos(halfAngle);
-                var isWideCone = halfAngle > MathF.PI * 0.5f && halfAngle < MathF.PI - 1e-3f;
                 var sinSafe = MathF.Max(0.15f, edgeSin);
+                if (IsInvertedSafeZone)
+                {
+                    var maxSafeR = MathF.Max(0f, outerR - m);
+                    var minApexR = halfAngle < MathF.PI - 1e-3f ? m / sinSafe : 0f;
+                    var minSafeR = MathF.Max(innerR + m, minApexR);
+                    var clampedR = maxSafeR >= minSafeR
+                        ? Math.Clamp((p - Origin).Length(), minSafeR, maxSafeR)
+                        : MathF.Max(0f, 0.5f * (innerR + outerR));
+                    var curAngle = MathF.Atan2(side, fwd);
+                    var safeHalfAngle = halfAngle < MathF.PI - 1e-3f && clampedR > m
+                        ? MathF.Max(0f, halfAngle - MathF.Asin(Math.Clamp(m / clampedR, 0f, 1f)))
+                        : halfAngle;
+                    var clampedAngle = Math.Clamp(curAngle, -safeHalfAngle, safeHalfAngle);
+                    var (cSin, cCos) = MathF.SinCos(clampedAngle);
+                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, clampedR * cCos, clampedR * cSin));
+                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, clampedR, 0f));
+                    break;
+                }
+                var isWideCone = halfAngle > MathF.PI * 0.5f && halfAngle < MathF.PI - 1e-3f;
                 // 宽扇形（半角 > 90°，edgeCos < 0）在 t 过小时沿边法线外推会跨越对称轴落入另一侧扇形内，
                 // 须将 t 下界钳位至两外推边界交点 t_min = m * (-cos α) / sin α；
                 // 当 t_min > outerR（小半径极宽扇形或大余量）时跳过侧边投影，避免 Math.Clamp(min > max) 抛异常，改由外弧与背面安全楔逃逸。
@@ -556,6 +625,16 @@ public readonly struct HazardPrimitive
             case HazardKind.Rect:
             {
                 ToLocal(Origin, FacingRadians, p, out var fwd, out var side);
+                if (IsInvertedSafeZone)
+                {
+                    var minFwd = -Param3 + m;
+                    var maxFwd = Param1 - m;
+                    var clampedFwd = maxFwd >= minFwd ? Math.Clamp(fwd, minFwd, maxFwd) : 0.5f * (Param1 - Param3);
+                    var safeHw = MathF.Max(0f, Param2 - m);
+                    var clampedSide = Math.Clamp(side, -safeHw, safeHw);
+                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, clampedFwd, clampedSide));
+                    break;
+                }
                 var hw = Param2 + m;
                 AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, fwd, hw));
                 AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, fwd, -hw));
@@ -566,6 +645,15 @@ public readonly struct HazardPrimitive
             case HazardKind.Cross:
             {
                 ToLocal(Origin, FacingRadians, p, out var fwd, out var side);
+                if (IsInvertedSafeZone)
+                {
+                    var safeHw = MathF.Max(0f, Param2 - m);
+                    var safeLen = MathF.Max(0f, Param1 - m);
+                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, Math.Clamp(fwd, -safeLen, safeLen), Math.Clamp(side, -safeHw, safeHw)));
+                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, Math.Clamp(fwd, -safeHw, safeHw), Math.Clamp(side, -safeLen, safeLen)));
+                    AddIfRoom(dest, ref count, Origin);
+                    break;
+                }
                 var hw = Param2 + m;
                 var len = Param1 + m;
                 AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, hw, hw));
@@ -588,6 +676,7 @@ public readonly struct HazardPrimitive
             }
             case HazardKind.Capsule:
             {
+                var radius = GetEscapeRadius(m);
                 var ab = SecondaryPoint - Origin;
                 var lenSq = ab.LengthSquared();
                 var t = lenSq > 1e-6f ? Math.Clamp(Vector2.Dot(p - Origin, ab) / lenSq, 0f, 1f) : 0f;
@@ -598,18 +687,18 @@ public readonly struct HazardPrimitive
                 var normal = abLen > 1e-6f ? new Vector2(-ab.Y / abLen, ab.X / abLen) : new Vector2(1f, 0f);
                 if (dLen > 1e-6f)
                 {
-                    AddIfRoom(dest, ref count, closest + ((delta / dLen) * (Param1 + m)));
+                    AddIfRoom(dest, ref count, closest + ((delta / dLen) * radius));
                     // 同时发射两侧法向候选点，确保处于迎面移动队友胶囊正前方时可优先侧步让道而非被直推。
                     if (abLen > 0.1f)
                     {
-                        AddIfRoom(dest, ref count, closest + (normal * (Param1 + m)));
-                        AddIfRoom(dest, ref count, closest - (normal * (Param1 + m)));
+                        AddIfRoom(dest, ref count, closest + (normal * radius));
+                        AddIfRoom(dest, ref count, closest - (normal * radius));
                     }
                 }
                 else
                 {
-                    AddIfRoom(dest, ref count, closest + (normal * (Param1 + m)));
-                    AddIfRoom(dest, ref count, closest - (normal * (Param1 + m)));
+                    AddIfRoom(dest, ref count, closest + (normal * radius));
+                    AddIfRoom(dest, ref count, closest - (normal * radius));
                 }
                 break;
             }
@@ -619,6 +708,12 @@ public readonly struct HazardPrimitive
                 var buf = PolygonVertices;
                 Span<Vector2> verts = stackalloc Vector2[vc];
                 for (var i = 0; i < vc; i++) verts[i] = buf[i];
+                if (IsInvertedSafeZone)
+                {
+                    AddIfRoom(dest, ref count, PolygonGeometry.ProjectInside(p, verts, m));
+                    AddIfRoom(dest, ref count, Origin);
+                    break;
+                }
                 AddIfRoom(dest, ref count, PolygonGeometry.ProjectOutside(p, verts, m));
                 break;
             }
@@ -633,6 +728,17 @@ public readonly struct HazardPrimitive
                 var rel = p - Origin;
                 var len = rel.Length();
                 var dir = len > 1e-5f ? rel / len : DirectionFromFacing(FacingRadians);
+                if (IsInvertedSafeZone)
+                {
+                    var angDiff = MechanicsMath.AngleDelta(FacingRadians, MechanicsMath.FacingFromDirection(dir));
+                    var clampedAng = FacingRadians + Math.Clamp(angDiff, -Param2, Param2);
+                    var clampedDir = DirectionFromFacing(clampedAng);
+                    var safeBand = MathF.Max(0f, Param3 - m);
+                    var clampedR = Math.Clamp(len, MathF.Max(0f, Param1 - safeBand), Param1 + safeBand);
+                    AddIfRoom(dest, ref count, Origin + (clampedDir * clampedR));
+                    AddIfRoom(dest, ref count, Origin + (clampedDir * Param1));
+                    break;
+                }
                 if (Param1 - Param3 > m)
                     AddIfRoom(dest, ref count, Origin + (dir * MathF.Max(0f, Param1 - Param3 - m)));
                 AddIfRoom(dest, ref count, Origin + (dir * (Param1 + Param3 + m)));

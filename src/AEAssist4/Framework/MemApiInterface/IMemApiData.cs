@@ -51,6 +51,20 @@ public interface IMemApiData
     /// <summary>列出全部食物，按物品品级降序；来源未提供时返回空表。</summary>
     IReadOnlyList<FoodItemInfo> GetFoodItems() => [];
 
+    /// <summary>按物品 ID 查询单个食物条目（单行索引查询，避免整表扫描）；非食物或物品表不可用时返回 <c>null</c>。</summary>
+    FoodItemInfo? TryGetFoodItem(uint itemId)
+    {
+        if (itemId == 0)
+            return null;
+        var foods = GetFoodItems();
+        for (var i = 0; i < foods.Count; i++)
+        {
+            if (foods[i].ItemId == itemId)
+                return foods[i];
+        }
+        return null;
+    }
+
     /// <summary>列出指定职业在 PvE 中可用的玩家技能（含职业技能与对应职能技能）。</summary>
     IReadOnlyList<JobActionInfo> GetJobActions(JobId job) => [];
 

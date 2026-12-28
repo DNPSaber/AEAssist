@@ -26,8 +26,8 @@ dotnet build AEAssist4.sln -c Release -p:Platform=x64
 dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false
 
 # 3) 宿主与 ACR 自动化测试（-p:Platform=x64 必填，使用 in-process runner）
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.RuntimePerfGateTests -automated -noColor
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -trait- gate=perf -automated -noColor
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -trait gate=perf -automated -noColor
 dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
 
 # 4) 时间轴 schema v4 与 ACR 无头校验
@@ -63,7 +63,7 @@ openspec validate --all --strict
 
 `AEAssist4.CombatRoutine.Benchmarks` 对比 `acr/test/AEAssist4.CombatRoutine.Benchmarks/Assets/benchmark-baseline.json` 的每档 `B/frame`：任一档同时超过相对 `+20%` 且绝对 `+0.05 B/frame` 时返回退出码 1；基线文件缺失同样返回 1。`cap <= 32` 的零分配档位在测量窗口内不允许触发任何 GC（`Gen0 == 0 && Gen1 == 0 && Gen2 == 0`），其余档位不允许触发 `Gen2` GC。门禁只比较分配量与 GC 代次、不比较耗时。有意的分配变动需显式运行 `--update-baseline` 并随代码提交。
 
-宿主侧另由 `RuntimePerfGateTests`（`Perf & GC gate`）守卫核心热路径零分配、快照/IPC 调用次数复杂度与可回收 ALC 卸载。
+宿主侧另由 `gate=perf` 测试（`Perf & GC gate`）守卫核心热路径零分配、快照/IPC 调用次数复杂度与可回收 ALC 卸载。
 
 ### 协作新增热路径性能专档（B14）
 
@@ -135,7 +135,7 @@ PR 检查独立运行：
 | `host` | `Build host` | `dotnet build AEAssist4.sln -c Release -p:Platform=x64`（`rebuild=true` 时加 `-t:Rebuild`） |
 | `host` | `Plugin output layout gate` | 核对扁平 `Output/Release/AEAssist4` 与 `artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll`，禁遗留 `Core/`、`AEAssist4.Loader.*` 与 `*.log` |
 | `host` | `Test host` | `run-tests.ps1 -Dll ...CombatRoutine.Tests.dll -Shards 4 -TraitNot gate=perf` + `dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"` |
-| `host` | `Perf & GC gate` | `dotnet test` 串行运行 `RuntimePerfGateTests` 与 `NativeLayout.Tests`（`gate=perf`） |
+| `host` | `Perf & GC gate` | `dotnet test` 串行运行 `CombatRoutine.Tests` 与 `NativeLayout.Tests` 的全部 `gate=perf` 用例 |
 | `acr` | `Verify Dalamud dev assemblies` | 同上 |
 | `acr` | `Build ACR` | `dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false`（`rebuild=true` 时加 `-t:Rebuild`；不再冗余构建 `AEAssist4.sln`） |
 | `acr` | `Export timeline API docs` | `dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Release/ACR`（单次批量导出，取代 23 次按工程触发） |

@@ -102,13 +102,23 @@ public sealed partial class AutoHazardSensor
             if (!hasCasterPos)
                 return false;
 
-            var chargeTargetId = explicitCastTargetId != 0UL && explicitCastTargetId != caster.ObjectId
-                ? explicitCastTargetId
-                : (resolvedTargetId != 0UL && resolvedTargetId != caster.ObjectId ? resolvedTargetId : 0UL);
+            var chargeTargetId = !geom.TargetArea
+                ? (explicitCastTargetId != 0UL && explicitCastTargetId != caster.ObjectId
+                    ? explicitCastTargetId
+                    : (resolvedTargetId != 0UL && resolvedTargetId != caster.ObjectId ? resolvedTargetId : 0UL))
+                : 0UL;
+
+            // 非定点冲锋若锁定玩家自身，矩形终点会每帧随玩家实时坐标移动，无法靠走位躲开；
+            // 与 CastType 2 自身分散圆、自身头标及自身连线保持一致，直接跳过以免触发无休止避险追逐。
+            if (playerId != 0UL && chargeTargetId == playerId)
+                return false;
 
             var chargeCertainty = chargeTargetId != 0UL && IsAllyTarget(chargeTargetId, playerId, entities, party)
                 ? HazardCertainty.AllyOwnedDynamic
                 : HazardCertainty.DeterministicStatic;
+            // 指向活跃直线分摊宿主（525/527/568/719）的 CastType 8 直线读条属于直线分摊而非规避冲锋，直接抑制避让矩形。
+            if (chargeCertainty == HazardCertainty.AllyOwnedDynamic && IsActiveLineStackCarrier(chargeTargetId, nowSec))
+                return false;
             var chargeOwnerId = chargeCertainty == HazardCertainty.AllyOwnedDynamic ? chargeTargetId : caster.ObjectId;
 
             Vector2 chargeEnd = default;
@@ -189,10 +199,8 @@ public sealed partial class AutoHazardSensor
                     origin = targetOrigin;
                     if (IsAllyTarget(resolvedTargetId, playerId, entities, party))
                     {
-                        // 仅对无显式 Omen 预警的目标跟随圆在圆形分摊宿主上抑制，保留有 Omen 的分散圈。
-                        if (IsActiveUniversalStackCarrier(resolvedTargetId, nowSec)
-                            && geom.OmenId == 0
-                            && !geom.HasOmenPath)
+                        // 活跃圆形分摊宿主上的 CastType 2 目标跟随圆（含显式 OmenId!=0 的分摊读条）属于分摊而非规避圈，直接抑制。
+                        if (IsActiveCircleStackCarrier(resolvedTargetId, nowSec))
                         {
                             return false;
                         }
@@ -237,7 +245,18 @@ public sealed partial class AutoHazardSensor
                 else if (resolvedTargetId != 0UL
                     && resolvedTargetId != caster.ObjectId
                     && TryResolveEntityPos(resolvedTargetId, playerId, entities, party, in player, out var targetOrigin))
+                {
+                    // 非定点 CastType 7 退回到实时目标时，锁定玩家自身无法靠走位躲避（与 CastType 2/8 保持一致）。
+                    if (playerId != 0UL && resolvedTargetId == playerId)
+                        return false;
+
                     origin = targetOrigin;
+                    if (IsAllyTarget(resolvedTargetId, playerId, entities, party))
+                    {
+                        certainty = HazardCertainty.AllyOwnedDynamic;
+                        ownerEntityId = resolvedTargetId;
+                    }
+                }
                 else if (hasCasterPos)
                     origin = casterPosXZ;
                 else
@@ -259,9 +278,11 @@ public sealed partial class AutoHazardSensor
                     return false;
 
                 // 若服务端未填 CastRotation 且有明确非自身目标，按施法者指向目标方向推导朝向。
+                // 锁定玩家自身时禁止每帧追踪玩家实时坐标重算朝向（避免与 CastType 8 类似的无休止躲避循环），保留施法者当前朝向。
                 if (!caster.CastRotation.HasValue
                     && explicitCastTargetId != 0UL
                     && explicitCastTargetId != caster.ObjectId
+                    && (playerId == 0UL || explicitCastTargetId != playerId)
                     && TryResolveEntityPos(explicitCastTargetId, playerId, entities, party, in player, out var aimTargetPos))
                 {
                     var aimDelta = aimTargetPos - origin;

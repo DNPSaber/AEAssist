@@ -5,6 +5,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 以独立布阵验证AoE收益、衰减、排除范围与稳定决胜，不调用游戏对象。
+[Collection(RuntimePerfCollection.Name)]
 public sealed class AoeTargetingQueryTests
 {
     private static readonly ActionCatalogKey Key = new("test.aoe");

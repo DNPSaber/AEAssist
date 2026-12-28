@@ -372,7 +372,7 @@ public sealed class BmrParityCoreTests
         Assert.Equal(new Vector2(12f, -3f), sink.Goals[0].TargetXZ);
 
         // ThinIce dynamic slide distance 0.1 * ExtraParam
-        var playerActor = party[0] with { IsPlayer = true };
+        var playerActor = party[0] with { IsPlayer = true, IsLocalPlayer = true };
         var ice = new ThinIceComponent(module, statusId: 911u, slideDistanceYalms: 10f, stopAtWall: true, createForbiddenZones: true);
         ice.OnStatusGain(in playerActor, new ActorStatusEvent { StatusId = 911u, ExtraParam = 150, RemainingSec = 4f }, 1f);
         Assert.InRange(ice.ActiveSlideDistanceYalms, 14.9f, 15.1f);

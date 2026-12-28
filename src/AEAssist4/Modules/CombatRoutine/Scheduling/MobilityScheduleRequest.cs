@@ -26,6 +26,8 @@ public readonly record struct MobilityScheduleRequest(
     int AnimationLockMs = 600,
     string Source = MobilityScheduleRequest.DefaultMechanicsSource)
 {
+    internal bool RequiresFreeWeave { get; init; }
+
     /// <summary>机制避险主动离散位移调度的默认来源标识。</summary>
     public const string DefaultMechanicsSource = "mechanics.mobility";
 
@@ -71,4 +73,7 @@ internal interface IMobilityScheduleSource
 
     /// <summary>当调度器成功提交离散位移技能时同帧回调，用于联动机制侧在途防重复施放锁与位移归属预期。</summary>
     void ConfirmMobilityActionSubmitted(uint actionId, long nowMs, AttemptId attempt);
+
+    /// <summary>当已提交的机制离散位移尝试进入终态（拒绝/超时/取消）时回调，用于清理位移归属预期与陈旧在途锁。</summary>
+    void NotifyMobilityAttemptTerminal(AttemptId attempt, ActionAttemptState state, long nowMs) { }
 }

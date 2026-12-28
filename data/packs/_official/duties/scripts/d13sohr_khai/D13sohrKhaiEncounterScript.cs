@@ -617,12 +617,11 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Rect(
                             new Vector2(ArenaCenterXZ.X, wallZ), 0f, 5f, 4.5f,
                             _startSec, _endSec, backLengthYalms: 5f,
-                            ownerEntityId: _casterId, id: GallopKbActionId ^ (uint)(i + 1), dangerWeight: 3f, actionId: GallopKbActionId));
+                            ownerEntityId: _casterId, id: GallopKbActionId ^ (uint)(i + 1), dangerWeight: 3f, actionId: GallopKbActionId) with { KnockbackDependent = true });
                     }
                 }
 
-                var remSec = MathF.Max(0f, _endSec - world.NowSec);
-                if (foundSafeWall && !world.HasKnockbackImmunity(world.Player.EntityId, remSec))
+                if (foundSafeWall)
                 {
                     sink.SubmitGoal(new GoalHintSpec
                     {
@@ -633,7 +632,8 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                         Weight = 6f,
                         StartSec = _startSec,
                         EndSec = _endSec,
-                        IsMandatory = true
+                        IsMandatory = true,
+                        KnockbackDependent = true
                     });
                 }
             }

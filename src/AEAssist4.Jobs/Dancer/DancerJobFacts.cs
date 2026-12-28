@@ -6,7 +6,7 @@ public static class DancerJobFacts
     /// <summary>
     /// 这份舞者事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "5a77df454c5652dbaa4b9e803d43bb027c8ab257072aa4688d5c2e65aa1695ae";
+    public const string FactsHash = "4ac97151557fe222c2a490f2410d0b7c43a501043a8a7cef26c2833a6589a564";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -32,6 +32,8 @@ public static class DancerJobFacts
     public const byte ClosedPositionLevel = 60;
     public const byte DevilmentLevel = 62;
     public const byte FanDanceIIILevel = 66;
+    /// <summary>前冲步增加到两层充能的等级。</summary>
+    public const byte EnAvantTwoChargesLevel = 68;
     public const byte TechnicalStepLevel = 70;
     public const byte FlourishLevel = 72;
     public const byte SaberDanceLevel = 76;

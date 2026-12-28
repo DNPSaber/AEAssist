@@ -27,8 +27,7 @@ internal static class ContentPackTestFixtures
         {
             try
             {
-                if (Directory.Exists(Path))
-                    Directory.Delete(Path, recursive: true);
+                TemporaryDirectory.DeleteWithRetry(Path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

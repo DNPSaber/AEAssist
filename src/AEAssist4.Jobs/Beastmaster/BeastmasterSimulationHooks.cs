@@ -8,11 +8,15 @@ namespace AEAssist4.Jobs.Beastmaster;
 /// <summary>驯兽师离线模拟钩子：结算 TP/魔兽 TP 累积消耗、兽心技属性循环协作、本能之心与兽笛同调。</summary>
 internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
 {
+    /// <inheritdoc/>
+    public bool AllowActionReplacement(uint actionId, ISimulatedWorldView world) =>
+        !IsUpgradedAxe(actionId) || Read(world, TpGaugeSlot) >= TpCap;
+
     public bool? EvaluateCondition(uint actionId, ISimulatedWorldView world)
     {
         if (IsInstinctualAxe(actionId, out _))
         {
-            return Read(world, TpGaugeSlot) >= TpCost;
+            return Read(world, TpGaugeSlot) >= (IsUpgradedAxe(actionId) ? TpCap : TpCost);
         }
 
         if (actionId == SignatureMove.CanonicalId)
@@ -41,7 +45,7 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
         if (IsInstinctualAxe(actionId, out var nextAffinity))
         {
             var tp = Read(world, TpGaugeSlot);
-            var scaled = tp >= TpCost ? InstinctualFullTpPotency : InstinctualBasePotency;
+            var scaled = tp >= TpCost ? basePotency : InstinctualBasePotency;
             return scaled + CollaborationBonus(world, nextAffinity);
         }
 

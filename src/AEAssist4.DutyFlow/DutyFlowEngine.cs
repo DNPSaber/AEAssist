@@ -99,6 +99,8 @@ public sealed class DutyFlowEngine
     private const float DefaultArenaRadiusYalms = 20f;
     private const float PullEngageTimeoutSec = 30f;
     private const float HealerWaitTimeoutSec = 30f;
+    // 治疗等待超时后跨相邻拉怪节点保留的冷却秒数，防止节点推进后立刻再次进入 30s 停等。
+    private const float HealerWaitTimeoutCooldownSec = 20f;
     // 停止距离略小于判定半径，避免恰好停在边界外而永远不算到达。
     private const float StopDistanceFactor = 0.8f;
     // 高度差超过该值视为不同楼层：多层副本里上下层坐标会水平重叠。
@@ -180,6 +182,7 @@ public sealed class DutyFlowEngine
     private float _npcTankWaitStartSec = float.NegativeInfinity;
     private bool _npcTankWaitTimedOut;
     private float _healerWaitStartSec = float.NegativeInfinity;
+    private float _healerWaitCooldownUntilSec = float.NegativeInfinity;
     private bool _isWaitingForHealer;
     private bool _wasPullCombatActive;
     private float _combatClearSinceSec = float.NegativeInfinity;
@@ -238,6 +241,7 @@ public sealed class DutyFlowEngine
     private Vector3 _latchedSlopeBypassTarget;
     private bool _hasSuppressedAutoSlopeBypass;
     private Vector3 _suppressedAutoSlopeTarget;
+    private bool _wasAutoSlopeBypassLastTick;
     private bool _emittedMoveRequestLastTick;
 
     private float _waitStartSec = float.NegativeInfinity;
@@ -303,6 +307,9 @@ public sealed class DutyFlowEngine
     /// <summary>当前失败详情文本。</summary>
     public string FailureDetail => _failureDetail;
 
+    /// <summary>当前防卡死看门狗真实所处阶段（外部占用或暂停冻结期间保留冻结前阶段，不回退为 Normal）。</summary>
+    public StuckRecoveryStage WatchdogStage => _watchdog.Stage;
+
     /// <summary>当前节点 ID（无活跃文档时为空串）。</summary>
     public string CurrentNodeId =>
         _document is not null && (uint)_nodeIndex < (uint)_document.Nodes.Count
@@ -327,7 +334,9 @@ public sealed class DutyFlowEngine
     /// <summary>
     /// 校验文档本身，并确认其中每个节点需要的宿主能力都已提供；排本前调用，避免进本后才在某个节点失败。
     /// </summary>
-    public DutyFlowValidationResult CheckRunnable(DutyFlowDocument document)
+    public DutyFlowValidationResult CheckRunnable(DutyFlowDocument document) => CheckRunnable(document, null);
+
+    private DutyFlowValidationResult CheckRunnable(DutyFlowDocument document, HashSet<string>? staleScripts)
     {
         ArgumentNullException.ThrowIfNull(document);
 
@@ -370,13 +379,18 @@ public sealed class DutyFlowEngine
                         DutyFlowValidationSeverity.Error, "DF_SCRIPT_LOAD_FAILED", node.Id,
                         $"Node '{node.Id}' requires script '{node.ScriptKey}', but no script resolver is configured."));
                 }
-                else if (!_scriptResolver.TryResolve(node.ScriptKey!, out _, out var err))
+                else if (!_scriptResolver.TryResolve(node.ScriptKey!, out var resolved, out var err) || resolved is null)
                 {
                     var detail = string.IsNullOrWhiteSpace(err)
                         ? $"Script '{node.ScriptKey}' failed to load."
                         : err;
                     (missing ??= []).Add(new DutyFlowValidationIssue(
                         DutyFlowValidationSeverity.Error, "DF_SCRIPT_LOAD_FAILED", node.Id, detail));
+                }
+                else if (staleScripts is not null && _activeScripts.TryGetValue(node.ScriptKey!, out var active)
+                    && ReferenceEquals(active, resolved))
+                {
+                    staleScripts.Remove(node.ScriptKey!);
                 }
             }
         }
@@ -487,7 +501,9 @@ public sealed class DutyFlowEngine
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var validation = CheckRunnable(document);
+        // 重载时只保留同一脚本实例的状态。
+        var staleScripts = _activeScripts.Count == 0 ? null : new HashSet<string>(_activeScripts.Keys, _activeScripts.Comparer);
+        var validation = CheckRunnable(document, staleScripts);
         if (!validation.IsValid)
         {
             _failureReason = DutyFlowFailureReason.ValidationFailed;
@@ -529,6 +545,12 @@ public sealed class DutyFlowEngine
             _completedNodeIds.Clear();
             ClearActiveScripts();
             _scriptSkipCount = 0;
+            _healerWaitCooldownUntilSec = float.NegativeInfinity;
+        }
+        else if (staleScripts is not null)
+        {
+            foreach (var key in staleScripts)
+                _activeScripts.Remove(key);
         }
 
         _document = document;
@@ -904,7 +926,10 @@ public sealed class DutyFlowEngine
             }
 
             // 若需等待治疗回蓝或远离治疗超过牵引距离，限时暂缓推进并挂起自动选敌；带进入/退出迟滞防 25y 边沿抖动。
-            if (NeedsHealerWait(in ctx, profile))
+            // 若上次治疗等待刚超时，在短冷却窗口内直接放行推进，防止跨相邻拉怪节点立即二次停等。
+            var healerWaitCoolingDown = !float.IsNegativeInfinity(_healerWaitCooldownUntilSec)
+                && ctx.NowSec < _healerWaitCooldownUntilSec;
+            if (!healerWaitCoolingDown && NeedsHealerWait(in ctx, profile))
             {
                 if (float.IsNegativeInfinity(_healerWaitStartSec))
                     _healerWaitStartSec = ctx.NowSec;
@@ -918,10 +943,14 @@ public sealed class DutyFlowEngine
                 }
 
                 _isWaitingForHealer = false;
+                _healerWaitStartSec = float.NegativeInfinity;
+                _healerWaitCooldownUntilSec = ctx.NowSec + HealerWaitTimeoutCooldownSec;
             }
             else
             {
                 _healerWaitStartSec = float.NegativeInfinity;
+                if (healerWaitCoolingDown)
+                    _isWaitingForHealer = false;
             }
 
             if (IsWithin(ctx.PlayerPosition, target, node.ToleranceYalms))
@@ -3125,20 +3154,27 @@ public sealed class DutyFlowEngine
 
         _moveBusyStartSec = float.NegativeInfinity;
         var externallyPaused = IsExternallyPausedForWatchdog(in ctx);
+        var isMacroNavFailing = ctx.MacroBlockKind == MacroNavigationBlockKind.NavexFailed
+            && ctx.MacroNavConsecutiveFailures >= 2;
         var stuck = _watchdog.Evaluate(
             ctx.PlayerPosition,
             target - ctx.PlayerPosition,
             isSupposedToMove: !externallyPaused,
             ctx.NowSec,
-            isExternallyPaused: externallyPaused);
+            isExternallyPaused: externallyPaused,
+            isMacroNavFailing: isMacroNavFailing);
         if (stuck.ShouldAbortDuty)
             return Fail(DutyFlowFailureReason.StuckAbort, $"Watchdog aborted after {stuck.StuckDurationSec:F1}s stuck.", abortDuty: true, stuck: stuck);
 
-        // Auto 启发式斜坡直走若被看门狗判定卡住并要求重算（例如折返楼梯或带护栏坡道）：
+        // Auto 启发式斜坡直走若在直走本身执行期间被看门狗升阶至 NavexReplan（例如折返楼梯或带护栏坡道）：
         // 解除当前目标段的自动直走锁存并回退至 Navex 寻路脱困（显式 DirectWalk / BypassNavmesh 节点不受影响）。
+        // 严禁在 Navex 失败触发的 MicroDeflect 恢复（Stage==Normal）首帧误置抑制标记，避免永久锁死回失败的 Navex。
         var effectiveBypass = bypassNavmesh;
         if (effectiveBypass
             && stuck.ShouldReplan
+            && stuck.Stage == StuckRecoveryStage.NavexReplan
+            && _wasAutoSlopeBypassLastTick
+            && ctx.MacroBlockKind != MacroNavigationBlockKind.NavexFailed
             && _hasLatchedSlopeBypass
             && Vector3.DistanceSquared(_latchedSlopeBypassTarget, target) <= 0.25f
             && !IsCurrentNodeExplicitDirectWalk())
@@ -3148,6 +3184,11 @@ public sealed class DutyFlowEngine
             _suppressedAutoSlopeTarget = target;
             effectiveBypass = false;
         }
+
+        _wasAutoSlopeBypassLastTick = effectiveBypass
+            && _hasLatchedSlopeBypass
+            && Vector3.DistanceSquared(_latchedSlopeBypassTarget, target) <= 0.25f
+            && !IsCurrentNodeExplicitDirectWalk();
 
         var move = new DutyFlowMoveRequest(
             IsActive: true,
@@ -3273,6 +3314,7 @@ public sealed class DutyFlowEngine
         _scriptSkipCount = 0;
         _lastPauseTickSec = float.NegativeInfinity;
         _nextReviveAttemptSec = float.NegativeInfinity;
+        _healerWaitCooldownUntilSec = float.NegativeInfinity;
         ResetRecoveryShortcutState();
         ResetPerNodeState();
         _watchdog.Clear();
@@ -3431,6 +3473,7 @@ public sealed class DutyFlowEngine
         Shift(ref _engageWaitStartSec, delta);
         Shift(ref _npcTankWaitStartSec, delta);
         Shift(ref _healerWaitStartSec, delta);
+        Shift(ref _healerWaitCooldownUntilSec, delta);
         Shift(ref _combatClearSinceSec, delta);
         Shift(ref _moveBusyStartSec, delta);
         Shift(ref _approachStartSec, delta);
@@ -3773,6 +3816,7 @@ public sealed class DutyFlowEngine
         _latchedSlopeBypassTarget = Vector3.Zero;
         _hasSuppressedAutoSlopeBypass = false;
         _suppressedAutoSlopeTarget = Vector3.Zero;
+        _wasAutoSlopeBypassLastTick = false;
     }
 
     private Vector3? ResolveWaypointSegmentOrigin(DutyFlowNode node, int targetWaypointIndex)

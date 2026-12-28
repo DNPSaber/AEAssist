@@ -49,6 +49,7 @@ internal sealed class MovementStartLatch
     /// <param name="targetKey">当前目标键（目标失效或切换立即解除）。</param>
     /// <param name="manualTakeover">玩家手动移动是否接管。</param>
     /// <param name="arrivedAndReleased">已到达且驱动释放。</param>
+    /// <param name="isCasting">当前是否仍在读条；读条期间暂缓武装起算，使完整 800ms 留给读条结束后起步。</param>
     public bool Evaluate(
         long nowMs,
         bool active,
@@ -58,7 +59,8 @@ internal sealed class MovementStartLatch
         int sessionKey,
         int targetKey,
         bool manualTakeover,
-        bool arrivedAndReleased)
+        bool arrivedAndReleased,
+        bool isCasting = false)
     {
         if (!active)
         {
@@ -137,6 +139,10 @@ internal sealed class MovementStartLatch
             return false;
 
         if (_suppressed)
+            return false;
+
+        // 仍在读条时暂缓起算 800ms 锁存，避免锁存在读条完成前就提前耗尽。
+        if (isCasting)
             return false;
 
         // 新一次起步：按会话、运动归属与本次请求建立一次 800ms 上限。

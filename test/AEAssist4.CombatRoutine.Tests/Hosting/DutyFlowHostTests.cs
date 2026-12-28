@@ -485,6 +485,28 @@ public sealed class DutyFlowHostTests : IDisposable
     }
 
     [Fact]
+    public void PausingSuppressesCutsceneSkipsEvenWithoutAWorldFrame()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().AutoSkipCutscene = true;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunUntil(DutyCycleState.RunningDuty);
+
+        _duty.PauseCycle();
+        _control.InCutscene = true;
+        ((IFrameworkUpdate)_duty).OnFrameworkUpdate();
+        Frame();
+        Assert.True(_control.InCutscene);
+        Assert.Equal(0, _control.SkipCutsceneCount);
+
+        _duty.ResumeCycle();
+        Frame();
+        Assert.False(_control.InCutscene);
+        Assert.Equal(1, _control.SkipCutsceneCount);
+    }
+
+    [Fact]
     public void AbortingInDutyStopsWithoutLeavingDutyAndKeepsTraceBuffer()
     {
         var trace = _provider.GetRequiredService<DutyFlowTraceBuffer>();
@@ -519,6 +541,37 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.True(catalog.TryGetByTerritory(Territory, out _));
         Assert.True(catalog.TryGetMetadata(Territory, out var keptMeta));
         Assert.Equal(originalMeta.Sha256Hex, keptMeta.Sha256Hex);
+    }
+
+    [Fact]
+    public void NearestResumeKeepsDefeatedBossesOnlyUntilLeavingTheDuty()
+    {
+        WriteFlow("""
+            { "id": "boss", "kind": "BossArena", "primaryBossDataId": 272, "waitForParty": false,
+              "position": { "x": 10, "y": 1, "z": 0 } },
+            { "id": "after", "kind": "PullAnchor", "position": { "x": 40, "y": 1, "z": 0 } }
+            """);
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        SetBoss(dead: false, inCombat: false);
+        RunSeconds(4f);
+        SetBoss(dead: true, inCombat: false, CombatEntityCategory.Friendly);
+        RunUntilNode(1);
+
+        _duty.AbortCycle();
+        _world.SetPlayer(_world.Player with { PositionYalms = new Vector3(0f, 1f, 0f) });
+        Frame();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out var resume), resume);
+        Assert.Equal(1, _duty.CurrentNodeIndex);
+
+        _duty.AbortCycle();
+        Outside();
+        Frame();
+        Inside(started: true);
+        Frame();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out var reentry), reentry);
+        Assert.Equal(0, _duty.CurrentNodeIndex);
     }
 
     [Fact]

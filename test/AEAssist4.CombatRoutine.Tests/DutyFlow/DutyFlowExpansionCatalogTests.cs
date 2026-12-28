@@ -13,6 +13,7 @@ public sealed class DutyFlowExpansionCatalogTests
         public Dictionary<uint, string> CfcNames { get; } = [];
         public Dictionary<uint, string> TerritoryNames { get; } = [];
         public IReadOnlyList<DawnDutyInfo> DawnDuties { get; set; } = [];
+        public int GetDawnSupportedDutiesCalls { get; private set; }
 
         public string? GetActionName(uint actionId) => null;
         public bool TryGetActionText(uint actionId, out string name, out string description, out string macro)
@@ -30,7 +31,11 @@ public sealed class DutyFlowExpansionCatalogTests
             TerritoryNames.TryGetValue(territoryId, out var name) ? name : null;
         public byte? GetTerritoryExVersion(uint territoryId) =>
             ExVersions.TryGetValue(territoryId, out var ex) ? ex : null;
-        public IReadOnlyList<DawnDutyInfo> GetDawnSupportedDuties() => DawnDuties;
+        public IReadOnlyList<DawnDutyInfo> GetDawnSupportedDuties()
+        {
+            GetDawnSupportedDutiesCalls++;
+            return DawnDuties;
+        }
     }
 
     private static DutyFlowExpansionCatalog.LabelFormatter CreateFormatter() => new()
@@ -217,5 +222,51 @@ public sealed class DutyFlowExpansionCatalogTests
         catalog.EnsureUpToDate(flows, data, null, filterOnlyWithFlow: true, filterMatchEntryMode: false, DutyEntryMode.DutySupport, "no-such-duty", "en", in formatter);
         Assert.Empty(catalog.Rows);
         Assert.Equal(0, catalog.MatchingDutyCount);
+    }
+
+    [Fact]
+    public void SkipsDawnSheetLookupWhenOnlyShowingFlowsAndLoadsLazilyWhenDisabled()
+    {
+        var data = new FakeMemApiData
+        {
+            DawnDuties =
+            [
+                new DawnDutyInfo(301, 2001, "Holminster Dawn", 71),
+            ],
+        };
+        var flows = new[]
+        {
+            MakeFlow(1040, 6, "sastasha", "Sastasha", 28, support: true, trust: false, finder: true),
+        };
+
+        var catalog = new DutyFlowExpansionCatalog();
+        var formatter = CreateFormatter();
+
+        Assert.True(catalog.EnsureUpToDate(
+            flows,
+            data,
+            filterExpansion: null,
+            filterOnlyWithFlow: true,
+            filterMatchEntryMode: false,
+            DutyEntryMode.DutySupport,
+            search: string.Empty,
+            languageKey: "en",
+            in formatter));
+        Assert.Equal(0, data.GetDawnSupportedDutiesCalls);
+        Assert.Single(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.Flow);
+
+        // 取消「仅显示有流程文件」后应按需拉取 DawnContent 并显示无流程副本行。
+        Assert.True(catalog.EnsureUpToDate(
+            flows,
+            data,
+            filterExpansion: null,
+            filterOnlyWithFlow: false,
+            filterMatchEntryMode: false,
+            DutyEntryMode.DutySupport,
+            search: string.Empty,
+            languageKey: "en",
+            in formatter));
+        Assert.Equal(1, data.GetDawnSupportedDutiesCalls);
+        Assert.Contains(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.DawnNoFlow && r.TerritoryId == 2001u);
     }
 }

@@ -479,14 +479,13 @@ public sealed class TacticalPlannerRuntime : IDisposable
         for (var i = 0; i < existing.Length; i++)
         {
             ref readonly var e = ref existing[i];
-            if (e.Kind != candidate.Kind)
+            if (MathF.Abs(e.StartSec - candidate.StartSec) > 0.15f || !e.HasSameForecastOrientation(in candidate))
                 continue;
-            if (e.Id != 0u && e.Id == candidate.Id && MathF.Abs(e.StartSec - candidate.StartSec) <= 0.15f)
+            if (e.Id != 0u && e.Id == candidate.Id)
                 return true;
             if (Vector2.DistanceSquared(e.Origin, candidate.Origin) <= 0.0225f
                 && MathF.Abs(e.Param1 - candidate.Param1) <= 0.15f
                 && MathF.Abs(e.Param2 - candidate.Param2) <= 0.15f
-                && MathF.Abs(e.StartSec - candidate.StartSec) <= 0.15f
                 && MathF.Abs(e.EndSec - candidate.EndSec) <= 0.15f)
             {
                 return true;

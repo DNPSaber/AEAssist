@@ -747,7 +747,9 @@ public sealed partial class TimelineInterpreter
                     var history = frame.ExecutionHistory.Entries.Span;
                     var watermark = history.IsEmpty ? 0L : history[^1].Sequence;
                     _watchRetryArmedNowMs[idx] = nowMs;
-                    if (isRetryableCommand)
+                    var deferConfirmUntilAccepted = isRetryableCommand
+                        || watch.Kind is TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime;
+                    if (deferConfirmUntilAccepted)
                     {
                         _watchRetryArmedWatermark[idx] = watermark;
                         _watchRetryArmedTransitionCount[idx] = transitionCount;

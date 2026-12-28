@@ -20,7 +20,8 @@ public sealed partial class AutoHazardSensor
     private const float AutoDirectionalOrDonutMaxRangeYalms = 100f;
     private const float MaxAutoLineHalfWidthYalms = 15f;
     private const float DefaultDonutInnerRadiusYalms = 5.0f;
-    private const float UnmarkedRaidwideMinRadiusYalms = 35f;
+    private const float UnmarkedRaidwideMinRadiusYalms = 30f;
+    private const float DefaultAutoStackRadiusYalms = 5.0f;
     private const float CastSettlementWindowSec = 0.35f;
     private const float AutoGazeForbiddenHalfAngleRad = MathF.PI * 0.25f;
     private const float DefaultConeHalfAngleRad = MathF.PI / 2f;
@@ -68,7 +69,10 @@ public sealed partial class AutoHazardSensor
     private struct UniversalStackCarrier
     {
         public ulong TargetEntityId;
+        public uint HeadmarkerId;
+        public float StartSec;
         public float ExpireAtSec;
+        public bool IsLineStack;
     }
 
     private readonly IMemApiData _data;
@@ -399,12 +403,15 @@ public sealed partial class AutoHazardSensor
 
                 if (ev.ActionId != 0u && IsKnownPartyStackHeadmarker(ev.ActionId))
                 {
-                    // 仅圆形分摊头标（62/93/161/305/318）登记为分摊宿主；直线分摊（527/719）不抑制同目标分散圈。
-                    if (IsCirclePartyStackHeadmarker(ev.ActionId))
+                    var stackTargetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                    if (stackTargetId != 0UL)
                     {
-                        var stackTargetId = ev.TargetObjectId ?? ev.ActorObjectId;
-                        if (stackTargetId != 0UL)
-                            UpsertUniversalStackCarrier(stackTargetId, nowSec + UniversalStackCarrierDurationSec);
+                        UpsertUniversalStackCarrier(
+                            stackTargetId,
+                            ev.ActionId,
+                            nowSec,
+                            nowSec + UniversalStackCarrierDurationSec,
+                            isLineStack: IsLinePartyStackHeadmarker(ev.ActionId));
                     }
                     continue;
                 }
@@ -615,16 +622,20 @@ public sealed partial class AutoHazardSensor
 
     /// <summary>
     /// 识别 FFXIV 通用全员分摊头顶标点（绝不可被通用传感转换为避让禁区）：
-    /// 62 = 经典四向分摊（com_share0c）、93 = 7.x 常规圆形分摊（0x005D）、161 = 标准单段分摊、
-    /// 305 = 多段连击分摊（com_share4a1）、318 = 7.x 陨石/六秒分摊（com_share3_6s0p）、
-    /// 527 = 7.x 直线分摊（share_laser）、719 = 7.x 多段直线分摊。
+    /// 圆形分摊：62 / 93 / 100 / 161 / 305 / 316 / 317 / 318 / 542 / 543 / 545 / 590 / 608 / 659；
+    /// 直线分摊：525 / 527 / 568 / 719（均已对照官方副本脚本逐项核实无分散/死刑复用）。
     /// </summary>
     private static bool IsKnownPartyStackHeadmarker(uint headmarkerId) =>
-        headmarkerId is 62u or 93u or 161u or 305u or 318u or 527u or 719u;
+        IsCirclePartyStackHeadmarker(headmarkerId) || IsLinePartyStackHeadmarker(headmarkerId);
 
-    /// <summary>识别圆形分摊头顶标点（排除 527/719 直线分摊，避免误吞同队友携带 Omen 的圆形分散）。</summary>
+    /// <summary>识别圆形分摊头顶标点（用于抑制同队友上的分摊读条圆并生成安全分摊目标）。</summary>
     private static bool IsCirclePartyStackHeadmarker(uint headmarkerId) =>
-        headmarkerId is 62u or 93u or 161u or 305u or 318u;
+        headmarkerId is 62u or 93u or 100u or 161u or 305u or 316u or 317u or 318u
+            or 542u or 543u or 545u or 590u or 608u or 659u;
+
+    /// <summary>识别直线分摊头顶标点（用于抑制同队友上的 CastType 8 直线分摊读条，不误吞圆形分散）。</summary>
+    private static bool IsLinePartyStackHeadmarker(uint headmarkerId) =>
+        headmarkerId is 525u or 527u or 568u or 719u;
 
     /// <summary>
     /// 识别 FFXIV 通用非规避型圆形 Omen（绝不可作为硬不可穿行圆发射以免在无界场地驱使玩家掉崖或拒踩塔）：
@@ -647,12 +658,13 @@ public sealed partial class AutoHazardSensor
         }
     }
 
-    private void UpsertUniversalStackCarrier(ulong targetEntityId, float expireAtSec)
+    private void UpsertUniversalStackCarrier(ulong targetEntityId, uint headmarkerId, float startSec, float expireAtSec, bool isLineStack)
     {
         for (var i = 0; i < _stackCarrierCount; i++)
         {
-            if (_stackCarriers[i].TargetEntityId == targetEntityId)
+            if (_stackCarriers[i].TargetEntityId == targetEntityId && _stackCarriers[i].IsLineStack == isLineStack)
             {
+                _stackCarriers[i].HeadmarkerId = headmarkerId;
                 _stackCarriers[i].ExpireAtSec = MathF.Max(_stackCarriers[i].ExpireAtSec, expireAtSec);
                 return;
             }
@@ -663,7 +675,10 @@ public sealed partial class AutoHazardSensor
             _stackCarriers[_stackCarrierCount++] = new UniversalStackCarrier
             {
                 TargetEntityId = targetEntityId,
-                ExpireAtSec = expireAtSec
+                HeadmarkerId = headmarkerId,
+                StartSec = startSec,
+                ExpireAtSec = expireAtSec,
+                IsLineStack = isLineStack
             };
             return;
         }
@@ -677,20 +692,102 @@ public sealed partial class AutoHazardSensor
         _stackCarriers[oldestIdx] = new UniversalStackCarrier
         {
             TargetEntityId = targetEntityId,
-            ExpireAtSec = expireAtSec
+            HeadmarkerId = headmarkerId,
+            StartSec = startSec,
+            ExpireAtSec = expireAtSec,
+            IsLineStack = isLineStack
         };
     }
 
-    private bool IsActiveUniversalStackCarrier(ulong targetEntityId, float nowSec)
+    private bool IsActiveCircleStackCarrier(ulong targetEntityId, float nowSec)
     {
         if (targetEntityId == 0UL || _stackCarrierCount == 0)
             return false;
         for (var i = 0; i < _stackCarrierCount; i++)
         {
-            if (_stackCarriers[i].TargetEntityId == targetEntityId && _stackCarriers[i].ExpireAtSec > nowSec)
+            if (!_stackCarriers[i].IsLineStack
+                && _stackCarriers[i].TargetEntityId == targetEntityId
+                && _stackCarriers[i].ExpireAtSec > nowSec)
+            {
                 return true;
+            }
         }
         return false;
+    }
+
+    private bool IsActiveLineStackCarrier(ulong targetEntityId, float nowSec)
+    {
+        if (targetEntityId == 0UL || _stackCarrierCount == 0)
+            return false;
+        for (var i = 0; i < _stackCarrierCount; i++)
+        {
+            if (_stackCarriers[i].IsLineStack
+                && _stackCarriers[i].TargetEntityId == targetEntityId
+                && _stackCarriers[i].ExpireAtSec > nowSec)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 在无脚本目标接管时，为已观测到的通用分摊头标构造安全的 <see cref="GoalHintKind.StackOnAlly"/> 承伤目标（零堆分配）。
+    /// </summary>
+    public bool TryBuildAutoStackGoal(in CombatFrame frame, float nowSec, out GoalHintSpec goal)
+    {
+        goal = default;
+        if (_stackCarrierCount == 0 || frame.Player.InCombat != true || frame.Player.IsDead == true)
+            return false;
+
+        var playerId = frame.Player.ObjectId;
+        var entities = frame.Entities.Span;
+        var party = frame.Party.Span;
+        var player = frame.Player;
+
+        var bestIdx = -1;
+        var bestExpire = float.PositiveInfinity;
+        Vector2 bestPos = default;
+
+        for (var i = 0; i < _stackCarrierCount; i++)
+        {
+            ref readonly var carrier = ref _stackCarriers[i];
+            if (carrier.ExpireAtSec <= nowSec || carrier.TargetEntityId == 0UL)
+                continue;
+            if (IsEntityDead(carrier.TargetEntityId, playerId, in player, entities, party))
+                continue;
+            if (!TryResolveEntityPos(carrier.TargetEntityId, playerId, entities, party, in player, out var pos))
+                continue;
+
+            // 优先选择队友携带的分摊目标以便主动靠拢；仅当所有分摊标点都在自己身上时才回退自身锚点。
+            var preferThis = bestIdx < 0
+                || (_stackCarriers[bestIdx].TargetEntityId == playerId && carrier.TargetEntityId != playerId)
+                || ((_stackCarriers[bestIdx].TargetEntityId == playerId) == (carrier.TargetEntityId == playerId)
+                    && carrier.ExpireAtSec < bestExpire);
+            if (preferThis)
+            {
+                bestIdx = i;
+                bestExpire = carrier.ExpireAtSec;
+                bestPos = pos;
+            }
+        }
+
+        if (bestIdx < 0)
+            return false;
+
+        ref readonly var chosen = ref _stackCarriers[bestIdx];
+        goal = new GoalHintSpec
+        {
+            Kind = GoalHintKind.StackOnAlly,
+            TargetXZ = bestPos,
+            RadiusYalms = DefaultAutoStackRadiusYalms,
+            TargetEntityId = chosen.TargetEntityId,
+            Weight = 5f,
+            StartSec = chosen.StartSec,
+            EndSec = chosen.ExpireAtSec,
+            IsMandatory = false
+        };
+        return true;
     }
 
     private static bool IsOwnedEntityId(ulong entityId, ReadOnlySpan<ulong> ownedIds)

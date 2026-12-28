@@ -173,6 +173,8 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
     private bool _shouldCancelPendingMobility;
     private uint _lastConfirmedMobilityActionId;
     private long _lastConfirmedMobilityAtMs = long.MinValue;
+    private AttemptId _lastConfirmedMobilityAttempt;
+    private bool _hasLastConfirmedMobilityAttempt;
     private readonly DisplacementAttributionTracker _displacement = new();
     private bool _pendingMobilityHasExpectation;
     private uint _pendingMobilityActionId;
@@ -312,6 +314,8 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         _pendingMobilityHasExpectation = false;
         _lastConfirmedMobilityActionId = actionId;
         _lastConfirmedMobilityAtMs = nowMs;
+        _lastConfirmedMobilityAttempt = attempt;
+        _hasLastConfirmedMobilityAttempt = true;
         if (hasExpectation)
         {
             _displacement.Begin(new DisplacementExpectation
@@ -329,6 +333,47 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
             });
             // 受理回执（含当帧确认）已到；坐标尚未变化时仍只等待实测，不提前重锚。
             _displacement.ObserveReceipt(attempt, nowMs);
+        }
+    }
+
+    /// <summary>
+    /// 当调度器把在途离散位移尝试结算为 Rejected/TimedOut/Cancelled 时回调，
+    /// 清理对应的位移归属预期以及仍匹配的确认/挂起去重锁。
+    /// </summary>
+    public void NotifyMobilityAttemptTerminal(AttemptId attempt, ActionAttemptState state, long nowMs)
+    {
+        _ = nowMs;
+        if (state is not (ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled))
+            return;
+
+        var matchedAttempt = _hasLastConfirmedMobilityAttempt && _lastConfirmedMobilityAttempt == attempt;
+        var matchedActive = _displacement.HasExpectation && _displacement.ActiveExpectation.Attempt == attempt;
+        var matchedActionId = matchedActive
+            ? _displacement.ActiveExpectation.ActualId
+            : (matchedAttempt ? _lastConfirmedMobilityActionId : 0u);
+
+        _ = state switch
+        {
+            ActionAttemptState.Rejected => _displacement.ObserveRejected(attempt),
+            ActionAttemptState.TimedOut => _displacement.ObserveTimedOut(attempt),
+            ActionAttemptState.Cancelled => _displacement.ObserveCancelled(attempt),
+            _ => DisplacementAttributionOutcome.None
+        };
+
+        if (matchedAttempt || (matchedActionId != 0u && _lastConfirmedMobilityActionId == matchedActionId))
+        {
+            _lastConfirmedMobilityActionId = 0u;
+            _lastConfirmedMobilityAtMs = long.MinValue;
+            _lastConfirmedMobilityAttempt = default;
+            _hasLastConfirmedMobilityAttempt = false;
+        }
+
+        if (matchedActionId != 0u && _pendingMobilityActionId == matchedActionId)
+        {
+            _hasPendingMobility = false;
+            _pendingMobilityRequest = default;
+            _pendingMobilityHasExpectation = false;
+            _pendingMobilityActionId = 0u;
         }
     }
 
@@ -382,6 +427,8 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         _shouldCancelPendingMobility = true;
         _lastConfirmedMobilityActionId = 0u;
         _lastConfirmedMobilityAtMs = long.MinValue;
+        _lastConfirmedMobilityAttempt = default;
+        _hasLastConfirmedMobilityAttempt = false;
         _displacement.Reset();
         _pendingMobilityHasExpectation = false;
         _mobilityGeneration++;

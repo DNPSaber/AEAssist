@@ -382,7 +382,8 @@ internal static class MonkGcdRules
         var frame = ctx.Frame;
         var target = ctx.Target;
         var forecast = ctx.Forecast;
-        var hasSelfBlitzTarget = ctx.Hits > 0 || ctx.MeleeReachable;
+        // 自身圆形必杀技（苍气炮/绝空拳/爆裂脚/凤凰舞）均为 5 米范围技，必须按真实圆形命中判定，避免开启长臂猿后空放。
+        var hasSelfBlitzTarget = ctx.Hits > 0;
         var blitzState = FrameQuery.Action(frame, MasterfulBlitz.Key);
         var resolvedOk = ActionReadyQuery.TryReadyResolved(blitzState, MasterfulBlitz, frame.AoeDisabled, out var resolvedBlitzId)
             || (forecast && ActionReadyQuery.TryReadyByResolved(blitzState, MasterfulBlitz,

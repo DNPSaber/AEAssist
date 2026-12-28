@@ -554,11 +554,14 @@ public sealed partial class HybridAvoidanceSolver
                     {
                         // 瞬移（Blink）路径穿越致命危险，或队友/回锚位移待触发时，保留原安全步行/站桩回退结果，
                         // 绝不用远点覆盖 NextWaypoint，避免等待插技期间跑偏或拉断读条。
+                        var keepSurvivalSprintForOptionalAlly = !plannedMob.IsSurvivalMandatory
+                            && plannedMob.EdgeKind == PlannedMobilityEdgeKind.Evade
+                            && plannedMob.TargetEntityId != 0UL;
                         finalResult = finalResult with
                         {
                             Tier = rescuedFromUnavoidable ? SolveTier.L0Analytic : finalResult.Tier,
                             UrgencyTier = rescuedFromUnavoidable ? GuideUrgencyTier.Critical : finalResult.UrgencyTier,
-                            WantSprint = false,
+                            WantSprint = keepSurvivalSprintForOptionalAlly && finalResult.WantSprint,
                             PlannedMobility = plannedMob
                         };
                     }

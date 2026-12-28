@@ -1240,8 +1240,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         var liveWaymarks = _nativeSource is not null ? _nativeSource.ReadLiveFieldWaymarks() : publishedFrame.FieldWaymarks;
         var liveTargetSigns = _nativeSource is not null ? _nativeSource.ReadLiveTargetSigns() : publishedFrame.TargetSigns;
-        var nextPartyBuffInMs = _partyCooldownTracker.GetNextPartyRaidBuffInMs(publishedFrame.Header.SampledAtMs) ?? publishedFrame.NextPartyRaidBuffInMs;
-        var anyPartyInterruptReady = _partyCooldownTracker.IsAnyPartyInterruptReady(publishedFrame.Header.SampledAtMs);
+        var (nextPartyBuffInMs, anyPartyInterruptReady) = _partyCooldownTracker.UpdateParty(in publishedFrame, _actions);
+        nextPartyBuffInMs ??= publishedFrame.NextPartyRaidBuffInMs;
 
         var initialBurstDisabled = BurstDisabledAt(publishedFrame.Header.SampledAtMs);
         var aoeDisabled = AoeDisabledAt();
@@ -1586,7 +1586,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var movementHoldCasts = EvaluateMovementHoldCasts(
             frame.Header.SampledAtMs,
             executionEnabled && !IsPaused && !IsStopped && !actionsSuppressed,
-            in frame);
+            in frame,
+            isAnyCasting);
         _execution.SetCastSettleHold(castSettleHold || forceCancelHold, worldHintsOutput.HoldCasts || movementHoldCasts || forceCancelHold);
         SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped, frame.Player.IsMoving == true);
         // 暂停/停止/禁用不消费预告：撤销旧纯预告，避免 P11 或下一帧沿用。
@@ -1594,6 +1595,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _outlookPreview?.Clear();
 
         var gcdRemainingMs = gcdRemMsForPonr;
+        var startDelayMs = gcdRemainingMs > 0f && gcdRemainingMs <= CombatScheduler.ActionQueueWindowMs
+            ? (long)MathF.Ceiling(gcdRemainingMs)
+            : 0L;
         var state = new ExecutionHostState(
             frame.Header.SampledAtMs,
             frame.Player.ObjectId,
@@ -1614,11 +1618,15 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             MaxCastTimeMs = forceCancelHold
                 ? (effectiveMaxCastTimeMs is { } clampedMaxCast ? Math.Min(clampedMaxCast, 0L) : 0L)
                 : effectiveMaxCastTimeMs,
+            IsTerrainOnlyCastLimit = worldHintsOutput.IsTerrainOnlyCastLimit && worldHintsOutput.IsExclusive
+                && !noCasting.MaxCastTimeMs.HasValue && !actionsSuppressed && !forceCancelHold
+                && !worldHintsOutput.SuppressTargetFacingActions && !effectiveWorldHints.ForbiddenDirectionsActive
+                && effectiveWorldHints.ImminentSpecialMode == WorldSpecialMode.None,
             MaxStationaryMs = effectiveWorldHints.MaxStationaryMs,
             ExternalMaxCastTimeMs = forceCancelHold || effectiveForceCancelCast
                 ? 0L
                 : noCasting.MaxCastTimeMs,
-            StartDelayMs = 0L,
+            StartDelayMs = startDelayMs,
             ForceCancelCast = effectiveForceCancelCast,
             SuppressActions = worldHintsOutput.SuppressActions,
             ExternalNoCasting = externalNoCasting || externalCombatSuppressed,
@@ -2356,7 +2364,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         };
     }
 
-    private bool EvaluateMovementHoldCasts(long nowMs, bool active, in CombatFrame frame)
+    private bool EvaluateMovementHoldCasts(long nowMs, bool active, in CombatFrame frame, bool isCasting = false)
     {
         if (!active || _movementArbiter is null)
         {
@@ -2366,8 +2374,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         var arbiter = _movementArbiter;
         var starvation = arbiter.ShouldHoldCastsForMovement;
-        // 同一持续饥饿信号只能建立一次 800ms 上限；即使当前仍在读条也立即武装，
-        // 让本条读完后运动立即获得起步机会，但重复采样绝不刷新期限。
+        // 同一持续饥饿信号只能建立一次 800ms 上限；读条期间暂缓起算，待读条结束后获得完整起步机会，
+        // 且重复采样绝不刷新期限。
         var sessionKey = ComputeMovementLatchSessionKey(in frame, arbiter.SessionGeneration);
         var targetKey = ComputeMovementLatchTargetKey(frame.CurrentTarget.ObjectId ?? 0UL);
         var arrivedAndReleased = arbiter.LastDecision.WithinArrivalDeadband
@@ -2381,7 +2389,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             sessionKey,
             targetKey,
             arbiter.IsManualTakeoverActive,
-            arrivedAndReleased);
+            arrivedAndReleased,
+            isCasting);
     }
 
     private static int ComputeMovementLatchSessionKey(in CombatFrame frame, int arbiterSessionGeneration)

@@ -59,31 +59,19 @@ public static class HealerThreatQuery
             out var tlEvent,
             minSeverity);
 
-        var tlSupersededByLiveCast = false;
+        var hasMatchingCast = false;
         TimelineEncounterEvent? bestLiveEvent = null;
         var bestLiveRemain = long.MaxValue;
 
         foreach (ref readonly var enemy in frame.Entities.Span)
         {
-            if (enemy is not
-                {
-                    ObjectId: > 0,
-                    Category: CombatEntityCategory.Hostile,
-                    IsHostile: true,
-                    IsDead: false,
-                    IsDummy: not true,
-                    IsCasting: true,
-                    CastActionId: > 0 and var actionId,
-                    CastRemainingMs: > 0 and var castRemain
-                })
-            {
+            if (!AcrTimelineView.TryReadHostileCast(in enemy, out var actionId, out var castRemain))
                 continue;
-            }
 
             TimelineEncounterEvent? castEvent;
             if (tlEvent is not null && tlEvent.MatchesActionId(actionId))
             {
-                tlSupersededByLiveCast = true;
+                hasMatchingCast = true;
                 castEvent = tlEvent;
             }
             else if (!timeline.TryMatchCastEvent(actionId, out castEvent) || castEvent is null)
@@ -113,9 +101,12 @@ public static class HealerThreatQuery
         var next = bestLiveEvent;
         soonestImpactInMs = bestLiveRemain;
 
-        if (!tlSupersededByLiveCast
-            && tlEvent is not null
-            && tlRemain >= minLeadMs
+        // 实际读条沿用匹配事件的信息，其他预告独立判断。
+        if ((hasMatchingCast || tlRemain < minLeadMs) && tlRemain <= withinMs && tlRemain < soonestImpactInMs)
+            tlRemain = timeline.NextEncounterEventInMs(
+                timelineNowMs, TimelineEventKindMask.PartyDamage, out tlEvent, minSeverity, frame.Entities.Span, minLeadMs);
+
+        if (tlEvent is not null
             && tlRemain <= withinMs
             && tlRemain < soonestImpactInMs)
         {
@@ -159,33 +150,19 @@ public static class HealerThreatQuery
 
         foreach (ref readonly var enemy in frame.Entities.Span)
         {
-            if (enemy is not
-                {
-                    ObjectId: > 0,
-                    Category: CombatEntityCategory.Hostile,
-                    IsHostile: true,
-                    IsDead: false,
-                    IsDummy: not true,
-                    IsCasting: true,
-                    CastActionId: > 0 and var actionId,
-                    CastRemainingMs: > 0 and var castRemain
-                }
-                || castRemain <= minLeadMs
-                || castRemain > withinMs)
-            {
+            if (!AcrTimelineView.TryReadHostileCast(in enemy, out var actionId, out var castRemain)
+                || castRemain <= minLeadMs || castRemain > withinMs)
                 continue;
-            }
 
             var matched = timeline is not null && timeline.TryMatchCastEvent(actionId, out var castEvent) ? castEvent : null;
             if (matched is not null && matched.Kind != TimelineEncounterEventKind.TankBuster)
                 continue;
 
             ulong? candidateTank = null;
-            if (enemy.CastTargetObjectId is > 0 and var castTarget
-                && castTarget != enemy.ObjectId
-                && IsReachableTank(frame, castTarget, healRangeYalms))
+            if (enemy.CastTargetObjectId is > 0 and var castTarget && castTarget != enemy.ObjectId)
             {
-                if (matched is not null || (enemy.IsBoss == true && enemy.IsCastInterruptible != true))
+                if (IsReachableTank(frame, castTarget, healRangeYalms)
+                    && (matched is not null || (enemy.IsBoss == true && enemy.IsCastInterruptible != true)))
                     candidateTank = castTarget;
             }
             else if (matched is not null
@@ -211,8 +188,10 @@ public static class HealerThreatQuery
             timelineNowMs,
             TimelineEventKindMask.TankBuster,
             out var tlEvent,
-            TimelineEventSeverity.Medium);
-        if (tlEvent is null || tlRemain > withinMs || tlRemain < minLeadMs)
+            TimelineEventSeverity.Medium,
+            frame.Entities.Span,
+            minLeadMs);
+        if (tlEvent is null || tlRemain > withinMs)
             return false;
 
         var fallbackTank = FindPrimaryTank(frame, healRangeYalms);

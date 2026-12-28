@@ -293,20 +293,31 @@ public sealed partial class HybridAvoidanceSolver
         switch (hz.Kind)
         {
             case HazardKind.Circle:
-                count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest);
+                count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.GetEscapeRadius(margin), dest);
                 break;
             case HazardKind.Donut:
-                count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest);
-                if (hz.Param2 > margin + 0.05f && count < dest.Length)
-                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param2 - margin, dest[count..]);
+                if (hz.IsInvertedSafeZone)
+                {
+                    if (hz.Param1 > margin + 0.05f)
+                        count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 - margin, dest);
+                    if (count < dest.Length)
+                        count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param2 + margin, dest[count..]);
+                }
+                else
+                {
+                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest);
+                    if (hz.Param2 > margin + 0.05f && count < dest.Length)
+                        count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param2 - margin, dest[count..]);
+                }
                 break;
             case HazardKind.Rect:
             {
                 var fwd = HazardPrimitive.DirectionFromFacing(hz.FacingRadians);
                 var right = new Vector2(fwd.Y, -fwd.X);
-                var hw = hz.Param2 + margin;
-                var fl = hz.Param1 + margin;
-                var bl = hz.Param3 + margin;
+                var sign = hz.IsInvertedSafeZone ? -1f : 1f;
+                var hw = MathF.Max(0f, hz.Param2 + (sign * margin));
+                var fl = hz.Param1 + (sign * margin);
+                var bl = hz.Param3 + (sign * margin);
                 count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (right * hw), fwd, dest);
                 if (count < dest.Length)
                     count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (right * hw), fwd, dest[count..]);
@@ -320,7 +331,7 @@ public sealed partial class HybridAvoidanceSolver
             {
                 var fwd = HazardPrimitive.DirectionFromFacing(hz.FacingRadians);
                 var right = new Vector2(fwd.Y, -fwd.X);
-                var hw = hz.Param2 + margin;
+                var hw = MathF.Max(0f, hz.IsInvertedSafeZone ? hz.Param2 - margin : hz.Param2 + margin);
                 count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (right * hw), fwd, dest);
                 if (count < dest.Length)
                     count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (right * hw), fwd, dest[count..]);
@@ -337,11 +348,12 @@ public sealed partial class HybridAvoidanceSolver
                 var dir2 = HazardPrimitive.DirectionFromFacing(hz.FacingRadians - halfAngle);
                 var n1 = new Vector2(dir1.Y, -dir1.X);
                 var n2 = new Vector2(-dir2.Y, dir2.X);
-                count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n1 * margin), dir1, dest);
+                var sign = hz.IsInvertedSafeZone ? -1f : 1f;
+                count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n1 * (sign * margin)), dir1, dest);
                 if (count < dest.Length)
-                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n2 * margin), dir2, dest[count..]);
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n2 * (sign * margin)), dir2, dest[count..]);
                 if (count < dest.Length)
-                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest[count..]);
+                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.GetEscapeRadius(margin), dest[count..]);
                 break;
             }
         }
@@ -607,7 +619,7 @@ public sealed partial class HybridAvoidanceSolver
         SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float evalSec,
         float speed, ulong blockedCircles, float escapeMargin, in SolverConfig cfg, Vector2 fallback)
     {
-        Span<Vector2> exits = stackalloc Vector2[CircleExitRayCount + 2];
+        Span<Vector2> exits = stackalloc Vector2[CircleExitRayCount + 8];
         var remainingCandidates = 32;
         var best = fallback;
         var bestDistSq = float.PositiveInfinity;
@@ -656,13 +668,18 @@ public sealed partial class HybridAvoidanceSolver
         var length = offset.Length();
         var radial = length > 1e-6f ? offset / length : Vector2.UnitX;
         var tangent = new Vector2(-radial.Y, radial.X);
-        var radius = circle.Param1 + margin;
+        var radius = circle.GetEscapeRadius(margin);
         var remaining = MathF.Max(0f, radius * radius - offset.LengthSquared());
         var count = Math.Min(CircleExitRayCount, dest.Length);
         for (var i = 0; i < count; i++)
         {
             var side = (i & 1) == 0 ? tangent : -tangent;
             var direction = i < 2 ? side : (radial + side) * 0.70710678f;
+            if (circle.IsInvertedSafeZone)
+            {
+                dest[i] = circle.Origin + direction * radius;
+                continue;
+            }
             var dot = Vector2.Dot(offset, direction);
             var distance = MathF.Sqrt(dot * dot + remaining) - dot;
             dest[i] = player + direction * distance;
@@ -674,9 +691,51 @@ public sealed partial class HybridAvoidanceSolver
             ? arena.Holes[0]
             : arena;
         if (outer.Kind == ArenaBoundsKind.Circle && count < dest.Length)
+        {
             count += EmitCircleCircleIntersections(outer.Center, outer.Param1 - outer.PlayerEdgeInsetYalms - boundarySlackYalms,
                 circle.Origin, radius, dest[count..]);
+        }
+        else if (outer.Kind == ArenaBoundsKind.Rect && count < dest.Length)
+        {
+            var inset = outer.PlayerEdgeInsetYalms + boundarySlackYalms;
+            var effW = outer.Param1 - inset;
+            var effL = outer.Param2 - inset;
+            if (effW > 0f && effL > 0f)
+            {
+                var fwd = HazardPrimitive.DirectionFromFacing(outer.RotationRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                count += EmitBoundedEdgeCircleIntersections(circle.Origin, radius, outer.Center + (right * effW), fwd, effL, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitBoundedEdgeCircleIntersections(circle.Origin, radius, outer.Center - (right * effW), fwd, effL, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitBoundedEdgeCircleIntersections(circle.Origin, radius, outer.Center + (fwd * effL), right, effW, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitBoundedEdgeCircleIntersections(circle.Origin, radius, outer.Center - (fwd * effL), right, effW, dest[count..]);
+            }
+        }
         return count;
+    }
+
+    private static int EmitBoundedEdgeCircleIntersections(
+        Vector2 circleCenter,
+        float radius,
+        Vector2 edgeMid,
+        Vector2 edgeDir,
+        float halfSpan,
+        Span<Vector2> dest)
+    {
+        if (dest.IsEmpty)
+            return 0;
+        Span<Vector2> hits = stackalloc Vector2[2];
+        var hitCount = EmitLineCircleIntersections(circleCenter, radius, edgeMid, edgeDir, hits);
+        var written = 0;
+        for (var i = 0; i < hitCount && written < dest.Length; i++)
+        {
+            var proj = Vector2.Dot(hits[i] - edgeMid, edgeDir);
+            if (MathF.Abs(proj) <= halfSpan + 1e-4f)
+                dest[written++] = hits[i];
+        }
+        return written;
     }
 
     private static bool TryResolveEmergencyWalkableCandidate(
@@ -731,6 +790,7 @@ public sealed partial class HybridAvoidanceSolver
                 continue;
             var hz = raw.AtTime(evalSec);
             if (hz.Kind == HazardKind.Cone
+                && !hz.IsInvertedSafeZone
                 && hz.Param2 >= MathF.PI * 0.45f
                 && hz.Param2 < MathF.PI - 0.05f
                 && hz.Param1 > 0.5f
@@ -765,9 +825,9 @@ public sealed partial class HybridAvoidanceSolver
                     if (rawJ.EndSec <= evalSec || rawJ.StartSec - snapshotCushionSec > evalSec)
                         continue;
                     var hj = rawJ.AtTime(evalSec);
-                    if (hj.Kind != HazardKind.Donut || hj.Param2 <= escapeMargin + 0.2f)
+                    if (hj.Kind != HazardKind.Donut || hj.IsInvertedSafeZone || hj.Param2 <= escapeMargin + 0.2f)
                         continue;
-                    count += EmitCircleCircleIntersections(hi.Origin, hi.Param1 + escapeMargin, hj.Origin, hj.Param2 - escapeMargin, dest[count..]);
+                    count += EmitCircleCircleIntersections(hi.Origin, hi.GetEscapeRadius(escapeMargin), hj.Origin, hj.Param2 - escapeMargin, dest[count..]);
                 }
             }
         }

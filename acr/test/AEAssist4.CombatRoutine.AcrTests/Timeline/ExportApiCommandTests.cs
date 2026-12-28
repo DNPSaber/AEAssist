@@ -14,6 +14,30 @@ namespace AEAssist4.CombatRoutine.AcrTests.Timeline;
 public sealed class ExportApiCommandTests
 {
     [Fact]
+    public void BaseClassApiExportRequiresAnExplicitOutputDirectory()
+    {
+        var acrDir = CapabilitiesCommand.TryResolveAcrDirectory(null);
+        Assert.NotNull(acrDir);
+        var validatorDll = Path.Combine(
+            AEAssist4.CombatRoutine.Tests.RepositoryRoots.OutputRoot(),
+            "Output", "Tools", "Timeline.Validator", "AEAssist4.Timeline.Validator.dll");
+        var command = $"export-api --acr-dir \"{acrDir}\" --acr BaseClassAI";
+        Assert.Equal(1, RunCli(validatorDll, command));
+
+        var output = Directory.CreateTempSubdirectory("ae-base-class-api-");
+        try
+        {
+            Assert.Equal(0, RunCli(validatorDll, $"{command} --out-dir \"{output.FullName}\""));
+            Assert.True(File.Exists(Path.Combine(output.FullName, "timeline-api.md")));
+            Assert.True(File.Exists(Path.Combine(output.FullName, "timeline-api.json")));
+        }
+        finally
+        {
+            output.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ExportApiCliProducesDeterministicMarkdownAndJsonForBardAi()
     {
         var acrDir = CapabilitiesCommand.TryResolveAcrDirectory(null);

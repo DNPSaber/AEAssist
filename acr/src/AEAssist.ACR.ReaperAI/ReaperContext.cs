@@ -116,9 +116,46 @@ internal readonly ref struct ReaperGcdContext(
             }
 
             var enabled = SettingQuery.ReadBoolOrDefault(CallbackContext, ReaperSettings.AutoRangedFiller, true);
+            if (!enabled)
+                return false;
+
+            // 机制避险正在驱动近战自动贴近回圈时让出静止读条勾刃，避免读条反向锁死 AutoApproachTargetInCombat；
+            // 真实强制远离（活跃机制期间 IsMoveToAddOnly=false）、Boss 即将上天/斩杀与强化勾刃瞬发不受影响。
+            var imminentFlush = DowntimeInMs is > 0 and <= MeleeEngagementSnapshot.ImminentDowntimeFlushMs
+                || FrameQuery.HpPercent(Target) is <= 1;
+            if (!imminentFlush && IsMechanicsApproaching(Frame))
+                return false;
+
             return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
                 Frame, in Target, Distance, DowntimeInMs, enabled, MeleeRange);
         }
+    }
+
+    private static bool IsMechanicsApproaching(ICombatFrame frame)
+    {
+        var hints = frame.WorldHints;
+        if (!hints.IsAvailable)
+            return false;
+
+        if (hints.CasterMobility is { IsAvailable: true, IsMoveToAddOnly: true } mobility
+            && (mobility.RequiredMoveDistanceYalms > 0.35f
+                || (mobility.RequiredMoveDistanceYalms == 0f && mobility.RequiredMoveDurationMs > 60)))
+        {
+            return true;
+        }
+
+        if (hints.MovementPlan is { IsAvailable: true, SegmentCount: > 0 } plan)
+        {
+            var first = plan.GetSegment(0);
+            if ((first.Flags & MovementSegmentFlags.IsAddRangeOnly) != 0
+                && first.StartEarliestMs <= 250
+                && first.DistanceYalms > 0.35f)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
     public bool HasImmortalSacrifice => ReaperPolicy.HasStatus(Frame, ImmortalSacrificeStatus);
     public long BloodsownRemaining => ReaperPolicy.Remaining(Frame, BloodsownCircleStatus);

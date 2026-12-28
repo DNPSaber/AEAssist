@@ -93,6 +93,7 @@ public sealed class HostMechanicsWiringTests
                     public MultiSpyScript()
                     {
                         RegisterBoss(new Boss1Mod(), 18497u, ArenaBoundsSpec.Rect(new Vector2(84f, 370f), 19.5f, 19.5f));
+                        RegisterBoss(new Boss1Mod(), 18498u);
                     }
 
                     private sealed class Boss1Mod : EncounterModule
@@ -155,6 +156,8 @@ public sealed class HostMechanicsWiringTests
                                 sink.SubmitRadarMarker(new RadarMarkerSpec { Id = 2u, Label = "destroyed", PosXZ = Vector2.Zero });
                             if (_mapEffects > 0)
                                 sink.SubmitRadarMarker(new RadarMarkerSpec { Id = 3u, Label = "mapeffect", PosXZ = Vector2.Zero });
+                            if (world.TryGetWaymark(0, out var mark) && world.GetTargetSignObjectId(0) == {{BossId}}UL)
+                                sink.SubmitRadarMarker(new RadarMarkerSpec { Id = 4u, Label = "waymark", PosXZ = new Vector2(mark.X, mark.Z) });
                         }
                     }
                 }
@@ -205,6 +208,29 @@ public sealed class HostMechanicsWiringTests
             sink.BeginFrame(2f);
             Assert.True(host.EvaluateFrame(in f2, 2f, 1L, sink));
             Assert.Equal(3, sink.RadarMarkers.Length);
+
+            var nextBoss = boss with { DataId = 18498u, IsCasting = false, CastActionId = null, CastRemainingMs = null };
+            var stageChange = f2 with
+            {
+                Header = new CombatFrameHeader(3_000L, territoryId, 1UL),
+                Entities = new[] { nextBoss },
+                FieldWaymarks = new FieldWaymarkSnapshot().With(FieldWaymarkSlot.A, new Vector3(88f, 0f, 371f)),
+                TargetSigns = new TargetSignSnapshot().With(TargetSignSlot.Attack1, BossId)
+            };
+            sink.BeginFrame(3f);
+            Assert.True(host.EvaluateFrame(in stageChange, 3f, 1L, sink));
+            Assert.Equal(1, sink.RadarMarkers.Length);
+            Assert.Equal(new Vector2(88f, 371f), sink.RadarMarkers[0].PosXZ);
+
+            var cleared = stageChange with
+            {
+                Header = new CombatFrameHeader(4_000L, territoryId, 1UL),
+                FieldWaymarks = default,
+                TargetSigns = default
+            };
+            sink.BeginFrame(4f);
+            Assert.True(host.EvaluateFrame(in cleared, 4f, 1L, sink));
+            Assert.True(sink.RadarMarkers.IsEmpty);
         }
         finally
         {

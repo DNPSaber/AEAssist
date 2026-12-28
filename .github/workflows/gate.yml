@@ -184,7 +184,7 @@ jobs:
           exit $code
 
       # 第 3 条：宿主测试。CombatRoutine.Tests 走分片 runner（与 tools/gate/gate-run.ps1 同口径）；
-      # 下一步 Perf & GC gate 会单独跑 RuntimePerfGateTests，此处排除 gate=perf 避免重复执行。
+      # 下一步 Perf & GC gate 会单独运行全部 gate=perf 性能测试，此处排除 gate=perf 避免重复执行。
       - name: Test host
         shell: powershell
         run: |
@@ -200,7 +200,7 @@ jobs:
       - name: Perf & GC gate
         shell: powershell
         run: |
-          dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter FullyQualifiedName~RuntimePerfGateTests
+          dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter "gate=perf"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate=perf"
           exit $LASTEXITCODE

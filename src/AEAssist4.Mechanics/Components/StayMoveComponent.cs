@@ -39,7 +39,7 @@ public sealed class StayMoveComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (!actor.IsPlayer)
+        if (!actor.IsLocalPlayer)
             return;
         if (PyreticStatusId != 0u && status.StatusId == PyreticStatusId)
             Activate(KinematicsKind.Pyretic, status.StatusId, nowSec, status.RemainingSec);
@@ -52,7 +52,7 @@ public sealed class StayMoveComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
+        if (actor.IsLocalPlayer && _active && status.StatusId == _activeStatusId)
         {
             _active = false;
             _activeStatusId = 0u;

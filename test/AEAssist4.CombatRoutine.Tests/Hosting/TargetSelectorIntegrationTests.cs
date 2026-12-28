@@ -985,6 +985,105 @@ public sealed class TargetSelectorIntegrationTests
     }
 
     [Theory]
+    [InlineData(17990u, 17991u)]
+    [InlineData(17991u, 17990u)]
+    public void HalataliRanksBothUnlistedFlamesAndRespectsManualSelection(uint nearerId, uint fartherId)
+    {
+        var world = World();
+        world.SetHeader(1245, 1);
+        world.SetEncounter(world.Encounter with { ContentId = 7 });
+        var boss = new SimEntity(EnemyTargetRankerTests.Enemy(11, 4) with { DataId = 17989 }, "Tangata");
+        var near = new SimEntity(EnemyTargetRankerTests.Enemy(12, 12) with { DataId = nearerId, InCombat = false }, "Near");
+        var far = new SimEntity(EnemyTargetRankerTests.Enemy(13, 20) with
+        {
+            DataId = fartherId, Category = CombatEntityCategory.Friendly, IsHostile = false, InCombat = false
+        }, "Far") { ObjectKind = SimObjectKind.BattleNpc };
+        var other = new SimEntity(EnemyTargetRankerTests.Enemy(14, 1) with { DataId = 1412 }, "Other");
+        world.SetEntities([boss]);
+        world.SetEnemyList([11]);
+        using var provider = Services(world, new HashSet<uint> { 4175, 325 });
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.Enabled = settings.KeepCurrentTarget = true;
+        settings.Priority = TargetSelectorPriority.Nearest;
+
+        Publish(provider, routine);
+        Assert.Equal(11UL, world.CurrentTargetObjectId);
+        world.SetEntities([boss, other, far, near]);
+        world.SetEnemyList([11, 14]);
+        world.SetStatuses([new(11, 4175, null, null, null)]);
+        AssertTarget(160, 12);
+        Assert.Equal("target_selector.duty_rules.halatali.name",
+            provider.GetRequiredService<ICombatFrameTargetSelector>().LastSwitchDutyRuleNameKey);
+
+        world.SetCurrentTarget(14);
+        AssertTarget(160, 14);
+        AssertTarget(1_500, 14);
+        world.SetCurrentTarget(11);
+        AssertTarget(160, 11);
+        AssertTarget(1_199, 11);
+        world.SetStatuses([new(11, 4175, null, null, null), new(12, 325, null, null, null)]);
+        AssertTarget(160, 13);
+        world.SetStatuses([new(11, 4175, null, null, null)]);
+        AssertTarget(1_500, 13);
+
+        void AssertTarget(int elapsed, ulong expected)
+        {
+            world.Advance(elapsed);
+            Publish(provider, routine);
+            Assert.Equal(expected, world.CurrentTargetObjectId);
+            Assert.Equal(expected, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
+        }
+    }
+
+    [Fact]
+    public void HalataliKeepsTheLockedBossUnlessBurningWardAndAnEligibleFlameArePresent()
+    {
+        var world = World();
+        world.SetHeader(1245, 1);
+        world.SetEncounter(world.Encounter with { ContentId = 7 });
+        var boss = new SimEntity(EnemyTargetRankerTests.Enemy(11, 4) with { DataId = 17989 }, "Tangata");
+        var flame = EnemyTargetRankerTests.Enemy(12, 8) with { DataId = 17990 };
+        var other = new SimEntity(EnemyTargetRankerTests.Enemy(13, 1) with { DataId = 1412 }, "Other");
+        var ward = new StatusSnapshot(11, 4175, null, null, null);
+        world.SetCurrentTarget(11);
+        world.SetEnemyList([11, 12, 13]);
+        using var provider = Services(world, new HashSet<uint> { 4175, 325 });
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.KeepCurrentTarget = settings.ExcludeIgnoreMarkedTargets = true;
+
+        AssertKept(flame, ward);
+        settings.Enabled = true;
+        AssertKept(flame);
+        AssertKept(flame, new StatusSnapshot(13, 4175, null, null, null));
+        AssertKept(flame, new StatusSnapshot(11, 325, null, null, null));
+        AssertKept(flame with { IsTargetable = false }, ward);
+        AssertKept(flame with { CurrentHp = 0, IsDead = true }, ward);
+        AssertKept(flame with { CurrentHp = 1 }, ward);
+        AssertKept(flame with { HasIgnoreMarker = true }, ward);
+        AssertKept(flame with { PositionYalms = new(40, 0, 0) }, ward);
+        AssertKept(flame with { DataId = 1412 }, ward);
+        var selector = provider.GetRequiredService<ICombatFrameTargetSelector>();
+        selector.SetExternalSuspendAutoTarget(true);
+        AssertKept(flame, ward);
+        selector.SetExternalSuspendAutoTarget(false);
+        world.SetEncounter(world.Encounter with { ContentId = 8 });
+        AssertKept(flame, ward);
+        world.SetEncounter(world.Encounter with { ContentId = 7, InCombat = false });
+        AssertKept(flame, ward);
+
+        void AssertKept(EntitySnapshot candidate, params StatusSnapshot[] statuses)
+        {
+            world.SetEntities([boss, other, new(candidate, "Flame")]);
+            world.SetStatuses(statuses);
+            world.Advance(1_500);
+            Publish(provider, routine);
+            Assert.Equal(11UL, world.CurrentTargetObjectId);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void TitanPrioritizesTargetableGraniteGaolOutsideTheEnemyList(bool hostile)

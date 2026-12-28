@@ -582,10 +582,13 @@ public sealed partial class CombatObjectiveBuilder
         halfAngleRad = 0f;
 
         var currentTargetId = frame.CurrentTarget.ObjectId ?? 0UL;
+        if (currentTargetId == 0UL)
+            return false;
+
         for (var i = 0; i < directionalParries.Length; i++)
         {
             ref readonly var parry = ref directionalParries[i];
-            if (parry.SourceEntityId != 0UL && currentTargetId != 0UL && parry.SourceEntityId != currentTargetId)
+            if (parry.SourceEntityId != 0UL && parry.SourceEntityId != currentTargetId)
                 continue;
             if (TryExtractParryArcForHint(in frame, in parry, out sourceXZ, out centerAngleRad, out halfAngleRad))
                 return true;
@@ -609,6 +612,40 @@ public sealed partial class CombatObjectiveBuilder
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 聚合判定玩家是否位于当前目标任一生效定向招架弧段内（覆盖四向位掩码同时开启多面的情况，如拉瓦那/索菲娅/瓦厉斯）。
+    /// </summary>
+    internal static bool IsPlayerInAnyDirectionalParryArc(
+        in CombatFrame frame,
+        ReadOnlySpan<CombatHintSpec> directionalParries,
+        bool directionalParryActive,
+        Vector2 playerXZ)
+    {
+        var currentTargetId = frame.CurrentTarget.ObjectId ?? 0UL;
+        if (currentTargetId == 0UL)
+            return false;
+
+        var matchedAnyHint = false;
+        for (var i = 0; i < directionalParries.Length; i++)
+        {
+            ref readonly var parry = ref directionalParries[i];
+            if (parry.SourceEntityId != 0UL && parry.SourceEntityId != currentTargetId)
+                continue;
+            if (!TryExtractParryArcForHint(in frame, in parry, out var srcXZ, out var centerRad, out var halfRad))
+                continue;
+            matchedAnyHint = true;
+            if (IsPointInsideDirectionalArc(playerXZ, srcXZ, centerRad, halfRad))
+                return true;
+        }
+
+        if (matchedAnyHint || !directionalParryActive)
+            return false;
+
+        return TryResolveDirectionalParryArc(in frame, ReadOnlySpan<CombatHintSpec>.Empty, directionalParryActive: true,
+                out var fallbackSrcXZ, out var fallbackCenterRad, out var fallbackHalfRad)
+            && IsPointInsideDirectionalArc(playerXZ, fallbackSrcXZ, fallbackCenterRad, fallbackHalfRad);
     }
 
     private static bool TryExtractParryArcForHint(

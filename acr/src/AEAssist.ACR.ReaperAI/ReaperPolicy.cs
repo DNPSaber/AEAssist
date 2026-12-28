@@ -667,7 +667,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return true;
 
         var soulsowState = FrameQuery.Action(frame, Soulsow.Key);
-        if (ActionReadyQuery.TryReadyResolved(soulsowState, Soulsow, frame.AoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(frame, soulsowState, Soulsow, frame.AoeDisabled, out var current, ignoreGcdRetryDeferral: forecast)
             && current == HarvestMoonId
             && ActionReadyQuery.AcceptsNativeTarget(soulsowState, native))
         {
@@ -701,7 +701,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         }
 
         var state = FrameQuery.Action(frame, baseAction.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, baseAction, frame.AoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, baseAction, frame.AoeDisabled, out var current, ignoreGcdRetryDeferral: forecast)
             && current == replacement.CanonicalId
             && ActionReadyQuery.AcceptsNativeTarget(state, native))
         {
@@ -833,7 +833,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     internal static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, ulong? native = null, bool forecast = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var current, ignoreGcdRetryDeferral: forecast)
             && (action.RequiresReplacementResolution || current == action.CanonicalId)
             && ActionReadyQuery.AcceptsNativeTarget(state, native))
         {

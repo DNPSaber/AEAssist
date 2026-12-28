@@ -12,10 +12,13 @@ using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 namespace AEAssist4.Timeline.Validator.Validation;
 
 /// <summary>
-/// B02 合成回放夹具：复用 ReplayInputLoader / ReplayWorldPlayer / SimulatedCombatWorld 推进回放与合成受击，
-/// 复用 CombatFramePublisher + CombatScheduler（无头帧驱动）提交真实动作请求，并按 16ms/33ms/同毫秒双更新/
-/// 帧抖动/后台阻塞/高延迟输入六档节奏采集公开可观察事件（输入、请求、动作效果、对本地玩家的可避免受击）。
-/// 当前生产代码尚无 B04+ 新能力 ABI，故固定以黑魔 Scathe 作为唯一 GCD 动作与真实职业数据驱动。
+/// 合成回放比较夹具：复用 ReplayInputLoader / ReplayWorldPlayer / SimulatedCombatWorld 推进回放与合成受击，
+/// 复用 CombatFramePublisher + CombatScheduler（无头帧驱动）提交动作请求，并按 16ms/33ms/同毫秒双更新/
+/// 帧抖动/后台阻塞/高延迟效果（33ms 节奏 + EffectLandDelayMs）六档采集公开可观察事件
+/// （输入、请求、动作效果、对本地玩家的可避免受击）。
+/// 注意：本夹具不挂载真实职业 ACR 策略，也不消费 WorldHints 机动提示；它仅驱动仅含黑魔 Scathe（156）的
+/// 桩 <see cref="CollaborationRotation"/> 与脚本化躲避策略（<see cref="CollaborationReplayPolicy.ShouldDodge"/>），
+/// 用于校验比较器指标、帧节奏与负对照逻辑。
 /// </summary>
 public static class CollaborationReplayHarness
 {
@@ -50,7 +53,7 @@ public static class CollaborationReplayHarness
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(run);
         if (scenario.Job != JobId.BlackMage)
-            throw new NotSupportedException("B02 synthetic harness drives BlackMage Scathe until the B04+ capability ABI lands.");
+            throw new NotSupportedException("Synthetic comparison harness only drives a stub BlackMage Scathe rotation and does not run real job ACR policies.");
 
         var timeline = ReplayInputLoader.LoadFromFflogsJson(scenario.ReplayJson);
         var appliedInputs = new List<CollaborationInputDescriptor>(timeline.Events.Count);

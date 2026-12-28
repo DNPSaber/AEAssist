@@ -181,6 +181,58 @@ public sealed class BlackMageForecastBudgetTests
     }
 
     [Fact]
+    public void FarDowntime120s_DoesNotConstrainCastsOrBypassPolyglotReserve()
+    {
+        using var fixture = new BlmWindowFixture();
+        var gaugeWithOnePoly = new BlackMageGauge(1, 0, 3, 2, 0, 20_000, false, false, true, true);
+        var savePolySettings = new Dictionary<string, SettingValue>
+        {
+            ["save-polyglot"] = SettingValue.FromBool(true),
+        };
+        var savePolyCtx = new ResolverContext(BlmWindowFixture.Epoch, default, savePolySettings);
+
+        // 停手在 120s 之外（远超读条约束预算），玩家站定且无世界 MaxCastTimeMs 限制；
+        // 带爆发药（非高难单人 soloCasualBurst 置位 dumpForBuff，但 inHighBuff=false）以暴露 bypassPolyReserve。
+        var farFrame = BlmWindowFixture.BuildFrame(
+            gaugeWithOnePoly,
+            mp: 8_000,
+            moving: false,
+            statuses: [new StatusSnapshot(1, 49u, 1, 20_000, 0)],
+            worldHints: new WorldHints { IsAvailable = true, NextDowntimeInMs = 120_000 },
+            nowMs: 5_000,
+            canSubmitGcd: true) with
+        {
+            Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 1, false, IsHighEndDuty: false, false, 100),
+            Party = new PartyMemberSnapshot[]
+            {
+                new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 8_000, 10_000, false),
+            },
+        };
+
+        fixture.Observe(farFrame);
+
+        // 1. 远期停手不得把帧标记为 CastConstrained（候选通道应产出 0 项）。
+        var farBuilt = fixture.Proxy.BuildCandidates(farFrame, BlmWindowFixture.WindowResolverKey, BlmWindowFixture.Epoch);
+        Assert.Equal(CandidateBuildOutcome.NoCandidates, farBuilt.Outcome);
+
+        // 2. 远期停手不得绕过用户 SavePolyglot 保留开关：1 层通晓必须保留，继续打火四而非异言。
+        var legacyResult = fixture.Frozen.ResolverHandlers[BlmWindowFixture.LegacyGcdResolverKey](farFrame, savePolyCtx);
+        Assert.Equal(ResolverOutcome.Execute, legacyResult.Outcome);
+        Assert.Equal("fire-iv", legacyResult.Intent.ActionKey.Value);
+
+        // 3. 正对照：当停手真正迫近（3000ms）且来自世界提示时，CastConstrained 生效并产出候选倾泻异言。
+        var nearFrame = farFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 3_000 },
+        };
+        fixture.Observe(nearFrame);
+        var nearBuilt = fixture.Proxy.BuildCandidates(nearFrame, BlmWindowFixture.WindowResolverKey, BlmWindowFixture.Epoch);
+        Assert.Equal(CandidateBuildOutcome.Candidates, nearBuilt.Outcome);
+        Assert.Equal(1, nearBuilt.Batch.Count);
+        Assert.Equal("xenoglossy", nearBuilt.Batch.First.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void NoTimelineNoPrior_UnknownOrUncovered_StaysConservative()
     {
         var blm = LoadBlackMageReflective();

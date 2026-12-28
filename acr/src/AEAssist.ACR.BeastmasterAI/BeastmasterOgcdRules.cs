@@ -161,7 +161,8 @@ internal static class BeastmasterOgcdRules
             return ResolverResult.NoDecision;
 
         var dist = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target);
-        if (!ReadyOnTarget(ctx.Frame, ShieldBash, target, dist is { } bashDist && bashDist <= ShieldBashRange - ctx.RangeMargin))
+        if (!DamageDashRangeGuard.Allows(ctx.Frame, dist)
+            || !ReadyOnTarget(ctx.Frame, ShieldBash, target, dist is { } bashDist && bashDist <= ShieldBashRange - ctx.RangeMargin))
             return ResolverResult.NoDecision;
 
         if (dist is > MeleeRange || ctx.DumpBeforeFightEnd || NearbyTargets(ctx.Frame, target) >= 2)

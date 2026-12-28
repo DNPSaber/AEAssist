@@ -103,6 +103,10 @@ public static class BeastmasterActionTable
             ActionId = action.AoeReplacementId,
             CanonicalId = action.CanonicalId,
             ReplacementMinLevel = MaxLevel,
+            Potency = UpgradedInstinctualPotency,
+            RangeYalms = AxeRange(action.AoeReplacementId),
+            AoeRadiusYalms = action == GaleAxe ? UpgradedGaleAxeRange : UpgradedInstinctualRadius,
+            AoeLineHalfWidthYalms = action == GaleAxe ? UpgradedGaleAxeHalfWidth : 0f,
             AnimationLockMs = 900f
         };
 

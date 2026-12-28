@@ -60,6 +60,8 @@ public sealed class DataIdTargetRule
     public bool IsMechanicTarget { get; init; }
     /// <summary>若目标持有该状态 ID 则排除（0 表示不检查）。</summary>
     public uint ExcludeIfTargetHasStatusId { get; init; }
+    /// <summary>Mechanic adds allowed to replace this target while its exclusion status is active.</summary>
+    public uint[] ReplacementAddDataIds { get; init; } = [];
     /// <summary>玩家必须持有该状态 ID 才能攻击（0 表示不检查）。</summary>
     public uint RequirePlayerStatusId { get; init; }
     /// <summary>若目标锁在 1 HP 则排除。</summary>

@@ -23,11 +23,16 @@ public sealed partial class EncounterMechanicSink
         {
             StartSec = ShiftTime(hazard.StartSec),
             EndSec = ShiftTime(hazard.EndSec),
+            BlinkBarrier = ShiftBarrier(hazard.BlinkBarrier),
             MotionRefSec = hazard.IsMovingOrRotating ? ShiftTime(hazard.MotionRefSec) : hazard.MotionRefSec,
             ActionEffectConfirmedAtSec = ShiftOptionalTime(hazard.ActionEffectConfirmedAtSec)
         };
         AddHazardCore(in shifted);
     }
+
+    private BlinkBarrier ShiftBarrier(BlinkBarrier barrier) => barrier.IsDefined
+        ? new BlinkBarrier(ShiftTime(barrier.StartSec), ShiftTime(barrier.EndSec))
+        : default;
 
     private void AddHazardCore(in HazardSpec hazard)
     {
@@ -36,7 +41,10 @@ public sealed partial class EncounterMechanicSink
 
         _hazards[_hazardCount] = hazard.ToPrimitive();
         var actionId = hazard.ActionId != 0u ? hazard.ActionId : MatchRegisteredActionId(hazard.Id);
-        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource);
+        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource)
+        {
+            KnockbackDependent = hazard.KnockbackDependent
+        };
         _hazardCount++;
         if (hazard.OwnerEntityId != 0UL)
             AddActiveScriptHazardOwner(hazard.OwnerEntityId);
@@ -64,6 +72,7 @@ public sealed partial class EncounterMechanicSink
         {
             StartSec = ShiftTime(hazard.StartSec),
             EndSec = ShiftTime(hazard.EndSec),
+            BlinkBarrier = ShiftBarrier(hazard.BlinkBarrier),
             MotionRefSec = hazard.IsMovingOrRotating ? ShiftTime(hazard.MotionRefSec) : hazard.MotionRefSec,
             ActionEffectConfirmedAtSec = ShiftOptionalTime(hazard.ActionEffectConfirmedAtSec)
         };
@@ -108,6 +117,7 @@ public sealed partial class EncounterMechanicSink
     {
         HasGoal = true;
         GoalIsMandatory = goal.IsMandatory;
+        GoalIsKnockbackDependent = goal.KnockbackDependent;
         var requiresExactOccupancy = goal.RequiresExactOccupancy ?? true;
         LastGoalHintKind = goal.Kind;
         GoalDeadlineSec = goal.EndSec > 0f && float.IsFinite(goal.EndSec)
@@ -190,7 +200,9 @@ public sealed partial class EncounterMechanicSink
 
         var startSec = shifted.EndSec > shifted.StartSec ? shifted.StartSec : _nowSec;
         var endSec = shifted.EndSec > startSec ? shifted.EndSec : startSec + 1.0f;
-        var snapshotStartSec = MathF.Max(_nowSec, endSec - 0.35f);
+        var hazardStartSec = shifted.IsContinuous || shifted.Kind == CoupledBandKind.PairDistanceBand
+            ? _nowSec
+            : MathF.Max(_nowSec, endSec - 0.35f);
         var dangerWeight = shifted.Weight > 0f ? shifted.Weight : 1f;
 
         var radius = shifted.Kind switch
@@ -207,12 +219,13 @@ public sealed partial class EncounterMechanicSink
             AddHazardCore(HazardSpec.Circle(
                 shifted.AnchorXZ,
                 radius,
-                snapshotStartSec,
+                hazardStartSec,
                 endSec,
                 certainty: HazardCertainty.DeterministicStatic,
                 ownerEntityId: shifted.PartnerEntityId,
                 id: shifted.RuleId,
-                dangerWeight: dangerWeight));
+                dangerWeight: dangerWeight,
+                actionId: shifted.ActionId));
         }
 
         if (shifted.Kind == CoupledBandKind.PairDistanceBand && shifted.MaxDistanceYalms > radius + 0.1f && !HasGoal)
@@ -626,7 +639,10 @@ public sealed partial class EncounterMechanicSink
                 NextTankBusterInSec = MinPositive(NextTankBusterInSec, triggerAtSec - _nowSec);
                 TankBusterPlayersMask |= (byte)(hint.TargetPartyMask.Bits & 0xFFu);
                 if (hint.TargetEntityId != 0UL)
+                {
                     RecordActiveTankBusterTarget(hint.TargetEntityId, MathF.Max(triggerAtSec, _nowSec) + TankBusterTargetGraceSec);
+                    RecordLiveTankBusterTarget(hint.TargetEntityId, triggerAtSec);
+                }
                 break;
             case CombatHintKind.Cleanse:
                 ShouldCleanseMask |= (byte)(hint.TargetPartyMask.Bits & 0xFFu);
@@ -660,6 +676,11 @@ public sealed partial class EncounterMechanicSink
                     var soakExpiry = MathF.Max(triggerAtSec, _nowSec) + 1.0f;
                     if (soakExpiry > _expectedSoakExpirySec)
                         _expectedSoakExpirySec = soakExpiry;
+                }
+                else if (hint.HintCode is not null
+                    && hint.HintCode.Contains("spread", StringComparison.OrdinalIgnoreCase))
+                {
+                    HasLocalSpreadMarker = true;
                 }
                 break;
             case CombatHintKind.EnemySpikes:
@@ -750,6 +771,32 @@ public sealed partial class EncounterMechanicSink
 
         _activeTankBusterTargetIds[earliestIdx] = targetEntityId;
         _activeTankBusterExpirySec[earliestIdx] = expirySec;
+    }
+
+    private void RecordLiveTankBusterTarget(ulong targetEntityId, float triggerAtSec)
+    {
+        if (float.IsFinite(triggerAtSec) && triggerAtSec < _nowSec)
+            return;
+
+        for (var i = 0; i < _liveTankBusterTargetCount; i++)
+        {
+            if (_liveTankBusterTargetIds[i] == targetEntityId)
+            {
+                if (!float.IsFinite(triggerAtSec)
+                    || (float.IsFinite(_liveTankBusterTriggerAtSec[i]) && triggerAtSec > _liveTankBusterTriggerAtSec[i]))
+                {
+                    _liveTankBusterTriggerAtSec[i] = triggerAtSec;
+                }
+                return;
+            }
+        }
+
+        if (_liveTankBusterTargetCount < MaxActiveTankBusterTargets)
+        {
+            _liveTankBusterTargetIds[_liveTankBusterTargetCount] = targetEntityId;
+            _liveTankBusterTriggerAtSec[_liveTankBusterTargetCount] = triggerAtSec;
+            _liveTankBusterTargetCount++;
+        }
     }
 
     private void RecordKnownRaidwide(uint actionId, float expirySec)

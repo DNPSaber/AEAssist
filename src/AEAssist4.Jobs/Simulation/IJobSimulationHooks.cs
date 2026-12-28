@@ -6,6 +6,9 @@ namespace AEAssist4.Jobs;
 /// </summary>
 public interface IJobSimulationHooks
 {
+    /// <summary>检查达到等级要求的动作是否满足职业替换条件。</summary>
+    bool AllowActionReplacement(uint actionId, ISimulatedWorldView world) => true;
+
     /// <summary>
     /// 自定义动作可用性条件判定。
     /// 返回 <c>null</c> 表示不干预、交由通用前提判定；返回 <c>true</c>/<c>false</c> 表示覆写条件结果。

@@ -57,14 +57,14 @@ internal sealed class BlackMageTargeting(BlackMagePolicy policy)
             return false;
 
         var timeline = policy.RefreshTimeline();
-        var despawnMs = timeline.TargetDespawnMs(currentDataId);
+        var nowMs = frame.Encounter.CombatElapsedMs ?? 0L;
+        var despawnMs = timeline.TargetDespawnMs(currentDataId, nowMs);
         if (despawnMs is null)
             return true;
 
         var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var raw
             ? Math.Clamp(raw, 1_500L, 3_000L)
             : 2_500L;
-        var nowMs = frame.Encounter.CombatElapsedMs ?? 0L;
         return despawnMs.Value - nowMs > gcdMs * 2L;
     }
 

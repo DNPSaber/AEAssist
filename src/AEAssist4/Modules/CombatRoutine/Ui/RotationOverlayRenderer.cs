@@ -20,13 +20,14 @@ using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using Dalamud.Plugin;
 
 namespace AEAssist4.CombatRoutine;
 
 // 战斗浮层的渲染器：统一绘制三大独立浮窗（Popup 1 热键浮层 / Popup 2 胶囊开关浮层 / Popup 3 ACR 总览窗）
 // 与已弹出的 IAcrStandalonePanel 独立工具窗口。
 [Service(typeof(IUiOverlayRenderer))]
-public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRenderer
+public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRenderer, IDisposable
 {
     public const long LayoutFlushThrottleMs = 500;
     private const long HotkeyActiveMs = 600;
@@ -50,6 +51,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
     private readonly Configuration? _configuration;
+    private readonly IDalamudPluginInterface? _pluginInterface;
     private readonly HostWindowSwitchboard? _hostWindows;
     private readonly HudEditModeService? _hudEditMode;
     private readonly HotkeyIconSkin _skin;
@@ -97,7 +99,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         ILocalization? localization = null,
         HudEditModeService? hudEditMode = null,
         IMemApiAura? aura = null,
-        IMemApiDuty? duty = null)
+        IMemApiDuty? duty = null,
+        IDalamudPluginInterface? pluginInterface = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
@@ -112,6 +115,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
         _configuration = configuration;
+        _pluginInterface = pluginInterface;
         _hostWindows = hostWindows;
         _hudEditMode = hudEditMode;
         _skin = new HotkeyIconSkin(icons);
@@ -132,21 +136,75 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             _hudEditMode.ResetAllRequested += OnHudEditResetAll;
     }
 
-    private void OnHudEditResetAll()
+    /// <summary>注销 HUD 布局编辑器的重置事件订阅。</summary>
+    public void Dispose()
     {
-        if (_ui.Current is not { } session)
-            return;
-        var current = OverlayLayoutEdit.SetCapsulePosition(session.OverlayLayout, float.NaN, float.NaN);
-        var viewport = ImGui.GetMainViewport();
+        if (_hudEditMode is not null)
+            _hudEditMode.ResetAllRequested -= OnHudEditResetAll;
+    }
+
+    internal static OverlayLayout BuildResetAllLayout(OverlayLayout layout, Vector2 viewportPos, Vector2 viewportSize)
+    {
+        var current = OverlayLayoutEdit.SetCapsulePosition(layout, float.NaN, float.NaN);
         var placed = new List<OverlayPaneLayout>(current.Panes.Count);
         for (var i = 0; i < current.Panes.Count; i++)
         {
             var pane = current.Panes[i];
-            var pos = OverlayGrid.NextPanePosition(placed, viewport.Pos, viewport.Size);
+            var pos = OverlayGrid.NextPanePosition(placed, viewportPos, viewportSize);
             placed.Add(pane with { X = pos.X, Y = pos.Y });
             current = OverlayLayoutEdit.Recentre(current, pane.PaneKey, pos);
         }
-        ApplyImmediateLayout(session, current);
+
+        for (var i = 0; i < current.StandalonePanels.Count; i++)
+        {
+            var panel = current.StandalonePanels[i];
+            var panelX = viewportPos.X + OverlayLayoutLimits.DefaultOriginX + 360f + i * 24f;
+            var panelY = viewportPos.Y + OverlayLayoutLimits.DefaultOriginY + i * 24f;
+            current = OverlayLayoutEdit.UpdateStandalonePanel(current, panel.PanelKey, p => p with { X = panelX, Y = panelY });
+        }
+
+        return current;
+    }
+
+    internal static bool ResetHostOverlayPositions(Configuration configuration)
+    {
+        var changed = false;
+        if (configuration.SharedOverlay is { } shared)
+        {
+            var resetShared = shared.WithResetPositions();
+            if (!ReferenceEquals(resetShared, shared))
+            {
+                configuration.SharedOverlay = resetShared;
+                changed = true;
+            }
+        }
+
+        if (configuration.StatusCapsule is { } capsule && (capsule.X is not null || capsule.Y is not null))
+        {
+            configuration.StatusCapsule = capsule with { X = null, Y = null };
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private void OnHudEditResetAll()
+    {
+        if (_ui.Current is not { } session)
+        {
+            if (_configuration is not null && ResetHostOverlayPositions(_configuration) && _pluginInterface is not null)
+                _configuration.Save(_pluginInterface);
+            return;
+        }
+
+        var viewport = ImGui.GetMainViewport();
+        var reset = BuildResetAllLayout(session.OverlayLayout, viewport.Pos, viewport.Size);
+        for (var i = 0; i < _panes.Count; i++)
+            _panes[i].PushGeometry = true;
+        foreach (var state in _panelStates.Values)
+            state.PushGeometry = true;
+        ApplyImmediateLayout(session, reset);
+        _ui.FlushHostOverlaySettings();
     }
 
     public int Priority => UpdatePriorities.OverlayLayoutFlush;

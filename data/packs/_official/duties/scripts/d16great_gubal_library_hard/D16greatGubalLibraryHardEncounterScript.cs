@@ -151,10 +151,6 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     TargetPartyMask = mask
                 });
 
-                var rem = MathF.Max(0f, _activationSec - world.NowSec);
-                if (world.HasKnockbackImmunity(world.Player.EntityId, rem))
-                    return;
-
                 for (var i = 0; i < _middleCount; i++)
                 {
                     ref readonly var m = ref _middle[i];
@@ -169,7 +165,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                         certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: m.CasterId,
                         id: AidIssueTopPush ^ unchecked((uint)m.CasterId),
-                        dangerWeight: 3f, actionId: AidIssueTopPush));
+                        dangerWeight: 3f, actionId: AidIssueTopPush) with { KnockbackDependent = true });
                 }
             }
 
@@ -293,10 +289,6 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     TargetPartyMask = mask
                 });
 
-                var rem = MathF.Max(0f, _activationSec - world.NowSec);
-                if (world.HasKnockbackImmunity(world.Player.EntityId, rem))
-                    return;
-
                 if (same)
                 {
                     // Repel: stay close to boss so push lands inside safe ring (4y..18y).
@@ -309,7 +301,8 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                         Weight = 6f,
                         StartSec = startSec,
                         EndSec = _activationSec,
-                        IsMandatory = true
+                        IsMandatory = true,
+                        KnockbackDependent = true
                     });
                 }
                 else
@@ -317,7 +310,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     // Magnetism: stay outside 14.5y of boss so pull avoids center fire circle (4y).
                     sink.SubmitHazard(HazardSpec.Circle(
                         bossPos, 14.5f, startSec, _activationSec,
-                        HazardCertainty.DeterministicStatic, world.PrimaryBoss.EntityId, AidMagnetism, dangerWeight: 3f, actionId: AidMagnetism));
+                        HazardCertainty.DeterministicStatic, world.PrimaryBoss.EntityId, AidMagnetism, dangerWeight: 3f, actionId: AidMagnetism) with { KnockbackDependent = true });
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StayOutside,
@@ -327,7 +320,8 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                         Weight = 5f,
                         StartSec = startSec,
                         EndSec = _activationSec,
-                        IsMandatory = true
+                        IsMandatory = true,
+                        KnockbackDependent = true
                     });
                 }
             }

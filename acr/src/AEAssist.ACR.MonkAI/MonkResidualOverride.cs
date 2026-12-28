@@ -563,14 +563,14 @@ internal static class MonkResidualOverride
                 Math.Max(0, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0), ctx.Frame.AoeDisabled, out resolvedId));
         if (resolvedOk
             && (resolvedId == expectedId1 || (expectedId2 != 0 && resolvedId == expectedId2))
-            && (selfTarget ? (ctx.Hits > 0 || ctx.MeleeReachable) : MonkPolicy.CanReach(ctx.Frame, MonkActions.MasterfulBlitz, ctx.Target, ctx.WithinMeleeRange)))
+            && (selfTarget ? ctx.Hits > 0 : MonkPolicy.CanReach(ctx.Frame, MonkActions.MasterfulBlitz, ctx.Target, ctx.WithinMeleeRange)))
         {
             result = IntentBuild.Gcd(MonkActions.MasterfulBlitz.Key, selfTarget ? ActionTarget.Self : ctx.Hostile);
             return true;
         }
 
         var directReady = selfTarget
-            ? (ctx.Hits > 0 || ctx.MeleeReachable) && MonkPolicy.Ready(ctx.Frame, fallbackEntry, ctx.Forecast)
+            ? ctx.Hits > 0 && MonkPolicy.Ready(ctx.Frame, fallbackEntry, ctx.Forecast)
             : MonkPolicy.ReadyOnTarget(ctx.Frame, fallbackEntry, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast);
         if (directReady)
         {

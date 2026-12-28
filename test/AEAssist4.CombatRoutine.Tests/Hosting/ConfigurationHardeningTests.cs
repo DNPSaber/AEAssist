@@ -122,6 +122,20 @@ public sealed class ConfigurationHardeningTests
     }
 
     [Fact]
+    public void NormalizeIgnoresMissingTimelineOptions()
+    {
+        var config = new Configuration();
+        var settings = config.CombatRoutine;
+        settings.TimelineOptions[CombatRoutineSettings.MakeTimelineOptionsKey(1, "acr", "timeline")] = null!;
+
+        config.Normalize();
+
+        Assert.False(settings.SetTimelineOption(1, "acr", "timeline", "phase", null));
+        Assert.True(settings.SetTimelineOption(1, "acr", "timeline", "phase", "second"));
+        Assert.Equal("second", settings.GetTimelineOptions(1, "acr", "timeline")!["phase"]);
+    }
+
+    [Fact]
     public void RotationPreferencesSurviveConfigRoundTripAndPreserveLegacySelection()
     {
         using var directory = new TemporaryDirectory();

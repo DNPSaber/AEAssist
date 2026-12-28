@@ -45,7 +45,7 @@ public sealed class ThinIceComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (!actor.IsPlayer || status.StatusId != StatusId)
+        if (!actor.IsLocalPlayer || status.StatusId != StatusId)
             return;
         _active = true;
         _startSec = nowSec;
@@ -56,7 +56,7 @@ public sealed class ThinIceComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (actor.IsPlayer && status.StatusId == StatusId)
+        if (actor.IsLocalPlayer && status.StatusId == StatusId)
         {
             _active = false;
             _activeSlideDistanceYalms = SlideDistanceYalms;

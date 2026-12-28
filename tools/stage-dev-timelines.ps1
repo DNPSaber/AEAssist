@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
@@ -64,13 +64,43 @@ try {
 } catch {
     throw "Staged content-pack index is not valid JSON: $PackIndexPath"
 }
-$PackEntries = @($PackDoc.entries)
-$PackEntryCount = $PackEntries.Count
+$AllPackEntries = New-Object System.Collections.Generic.List[object]
+foreach ($entry in @($PackDoc.entries)) {
+    [void]$AllPackEntries.Add($entry)
+}
+$ShardCount = 0
+if ($PackDoc.PSObject.Properties["shards"]) {
+    foreach ($shard in @($PackDoc.shards)) {
+        $shardRel = [string]$shard.path
+        if ([string]::IsNullOrWhiteSpace($shardRel) -or -not $shardRel.StartsWith("shards/", [System.StringComparison]::Ordinal) -or $shardRel.Contains('\') -or $shardRel -match '(^|/)\.\.(/|$)') {
+            throw "Staged content-pack shard path is invalid: '$shardRel' ($PackIndexPath)"
+        }
+        $shardPath = Join-Path $PackDestination ($shardRel -replace '/', [System.IO.Path]::DirectorySeparatorChar)
+        if (-not (Test-Path -LiteralPath $shardPath -PathType Leaf)) {
+            throw "Staged content-pack shard is missing: $shardPath"
+        }
+        $shardDoc = $null
+        try {
+            $shardDoc = Get-Content -LiteralPath $shardPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            throw "Staged content-pack shard is not valid JSON: $shardPath"
+        }
+        $shardEntries = @($shardDoc.entries)
+        if ($shardEntries.Count -ne [int]$shard.entryCount) {
+            throw "Staged content-pack shard entryCount mismatch for '$shardRel': declared=$([int]$shard.entryCount) actual=$($shardEntries.Count)"
+        }
+        foreach ($entry in $shardEntries) {
+            [void]$AllPackEntries.Add($entry)
+        }
+        $ShardCount++
+    }
+}
+$PackEntryCount = $AllPackEntries.Count
 if ($PackEntryCount -lt 1) {
     throw "Staged content-pack index has no entries: $PackIndexPath"
 }
-$EncounterAxisCount = @($PackEntries | Where-Object { [string]$_.role -eq "encounterAxis" }).Count
-$JobAxisCount = @($PackEntries | Where-Object { [string]$_.role -eq "jobAxis" }).Count
+$EncounterAxisCount = @($AllPackEntries | Where-Object { [string]$_.role -eq "encounterAxis" }).Count
+$JobAxisCount = @($AllPackEntries | Where-Object { [string]$_.role -eq "jobAxis" }).Count
 if ($EncounterAxisCount -lt 1 -or $JobAxisCount -lt 1) {
     throw "Staged content-pack index is incomplete: encounterAxis=$EncounterAxisCount jobAxis=$JobAxisCount ($PackIndexPath)"
 }
@@ -95,4 +125,4 @@ if ((Test-Path -LiteralPath $LegacyTimelines) -and -not (Get-ChildItem -LiteralP
     Remove-Item -LiteralPath $LegacyTimelines -Force
 }
 
-Write-Host ("OK   staged official Packs -> {0} ({1} entries, encounterAxis={2}, jobAxis={3})" -f $PacksRoot, $PackEntryCount, $EncounterAxisCount, $JobAxisCount)
+Write-Host ("OK   staged official Packs -> {0} ({1} entries, {2} shards, encounterAxis={3}, jobAxis={4})" -f $PacksRoot, $PackEntryCount, $ShardCount, $EncounterAxisCount, $JobAxisCount)

@@ -54,7 +54,9 @@ public sealed partial class CombatRoutineService
     private long _lastEventLossLoggedMs = long.MinValue;
     private byte? _lastObservedWeatherId;
     private const int MaxTrackedStatusExtraParams = 256;
-    private const int MaxActorSnapshotCount = 32;
+    private const int MaxActorSnapshotCount = 48;
+    private const int MaxUntargetableMechanicActorCount = 16;
+    private const float UntargetableMechanicActorMaxRangeSq = 60f * 60f;
     private const int ActorSnapshotPeriodMs = 500;
 
     private readonly HashSet<uint> _seenTargetDataIds = new(16);
@@ -932,6 +934,11 @@ public sealed partial class CombatRoutineService
         }
 
         var entities = frame.Entities.Span;
+        var hasPlayerPos = frame.Player.PositionYalms is { } playerPos && IsFiniteVec3(playerPos);
+        var playerPosVal = hasPlayerPos ? frame.Player.PositionYalms!.Value : default;
+        var inCombat = frame.Player.InCombat == true || frame.Encounter.InCombat == true;
+
+        // 第一遍：始终优先记录 Boss、EventObj 与敌对实体，避免不可选中机制实体挤占主实体配额。
         for (var i = 0; i < entities.Length && items.Count < MaxActorSnapshotCount; i++)
         {
             ref readonly var entity = ref entities[i];
@@ -952,20 +959,47 @@ public sealed partial class CombatRoutineService
             if (entity.IsDead == true && entity.IsBoss != true)
                 continue;
 
-            var eFields = new List<CombatLogField>(8)
+            items.Add(BuildActorSnapshotField(in entity, ep, kind));
+        }
+
+        // 第二遍：战斗中在场地邻近范围（<= 60y）内补充记录非小队不可选中 BattleNpc 机制实体（如行进骑士/场地机关），
+        // 携带 dataId / bnpcNameId / rf 供真机回放识别，并优先可见实体与施法实体且施加上限防止日志膨胀。
+        if (inCombat && hasPlayerPos && items.Count < MaxActorSnapshotCount)
+        {
+            var mechanicLogged = 0;
+            for (var pass = 0; pass < 2 && mechanicLogged < MaxUntargetableMechanicActorCount && items.Count < MaxActorSnapshotCount; pass++)
             {
-                CombatLog.Field("id", entity.ObjectId),
-                CombatLog.Field("x", Round3(ep.X)),
-                CombatLog.Field("z", Round3(ep.Z)),
-                CombatLog.Field("f", Round3(entity.FacingRadians is { } ef && float.IsFinite(ef) ? ef : 0f)),
-                CombatLog.Field("tgt", entity.IsTargetable ?? false),
-                CombatLog.Field("kind", kind),
-            };
-            if (entity.CurrentHp is { } ehp)
-                eFields.Add(CombatLog.Field("hp", (long)ehp));
-            if (entity.DataId > 0u)
-                eFields.Add(CombatLog.Field("dataId", (long)entity.DataId));
-            items.Add(CombatLogField.ItemObj(eFields));
+                for (var i = 0; i < entities.Length && mechanicLogged < MaxUntargetableMechanicActorCount && items.Count < MaxActorSnapshotCount; i++)
+                {
+                    ref readonly var entity = ref entities[i];
+                    if (entity.ObjectId == 0UL || entity.ObjectId == frame.Player.ObjectId)
+                        continue;
+                    if (entity.ObjectKind != EntityObjectKind.BattleNpc
+                        || entity.IsTargetable != false
+                        || entity.IsBoss == true
+                        || entity.Category == CombatEntityCategory.Hostile
+                        || entity.IsDead == true)
+                    {
+                        continue;
+                    }
+                    if (IsPartyMemberObjectId(entity.ObjectId, party))
+                        continue;
+                    if (entity.PositionYalms is not { } ep || !IsFiniteVec3(ep))
+                        continue;
+
+                    var dx = ep.X - playerPosVal.X;
+                    var dz = ep.Z - playerPosVal.Z;
+                    if ((dx * dx) + (dz * dz) > UntargetableMechanicActorMaxRangeSq)
+                        continue;
+
+                    var isPrimaryVisibleOrCasting = entity.RenderFlags == 0 || entity.IsCasting == true;
+                    if (pass == 0 ? !isPrimaryVisibleOrCasting : isPrimaryVisibleOrCasting)
+                        continue;
+
+                    items.Add(BuildActorSnapshotField(in entity, ep, "mechanic", includeMechanicMetadata: true));
+                    mechanicLogged++;
+                }
+            }
         }
 
         if (items.Count == 0)
@@ -978,6 +1012,45 @@ public sealed partial class CombatRoutineService
             nameof(CombatRoutineService),
             null,
             CombatLogField.Arr("actors", items));
+    }
+
+    private static CombatLogField BuildActorSnapshotField(
+        in EntitySnapshot entity,
+        in System.Numerics.Vector3 ep,
+        string kind,
+        bool includeMechanicMetadata = false)
+    {
+        var eFields = new List<CombatLogField>(includeMechanicMetadata ? 10 : 8)
+        {
+            CombatLog.Field("id", entity.ObjectId),
+            CombatLog.Field("x", Round3(ep.X)),
+            CombatLog.Field("z", Round3(ep.Z)),
+            CombatLog.Field("f", Round3(entity.FacingRadians is { } ef && float.IsFinite(ef) ? ef : 0f)),
+            CombatLog.Field("tgt", entity.IsTargetable ?? false),
+            CombatLog.Field("kind", kind),
+        };
+        if (entity.CurrentHp is { } ehp)
+            eFields.Add(CombatLog.Field("hp", (long)ehp));
+        if (entity.DataId > 0u)
+            eFields.Add(CombatLog.Field("dataId", (long)entity.DataId));
+        if (includeMechanicMetadata)
+        {
+            if (entity.BattleNpcNameId is > 0u and var bnpcNameId)
+                eFields.Add(CombatLog.Field("bnpcNameId", (long)bnpcNameId));
+            if (entity.RenderFlags is { } rf)
+                eFields.Add(CombatLog.Field("rf", (long)rf));
+        }
+        return CombatLogField.ItemObj(eFields);
+    }
+
+    private static bool IsPartyMemberObjectId(ulong objectId, ReadOnlySpan<PartyMemberSnapshot> party)
+    {
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == objectId)
+                return true;
+        }
+        return false;
     }
 
     private void ObserveCountdownLog(in CombatFrame frame)

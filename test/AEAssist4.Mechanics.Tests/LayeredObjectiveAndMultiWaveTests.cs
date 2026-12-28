@@ -6,6 +6,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 /// <summary>分层目标（多硬约束交集 + 全职业连续输出价值场）、统一防击退仲裁与多波连续 AOE 联合优化业务行为测试。</summary>
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class LayeredObjectiveAndMultiWaveTests
 {
     [Fact]

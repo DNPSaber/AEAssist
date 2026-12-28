@@ -73,7 +73,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
                 if (status.StatusId == EasterlyStatus)
                 {
@@ -530,7 +530,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
                 if (status.StatusId == EpicHeroStatus)
                     _assignedBossOid = GreenHeadOid;
@@ -1198,7 +1198,7 @@ public sealed partial class Criticalengagement1346EncounterScript
             {
                 for (var i = 0; i < _count; i++)
                 {
-                    if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _casters[i].ActivationSec - world.NowSec)))
+                    if (world.HasKnockbackImmunityOrPlanned(world.Player.EntityId, MathF.Max(0f, _casters[i].ActivationSec - world.NowSec)))
                         continue;
                     if (Vector2.DistanceSquared(world.Player.PosXZ, _casters[i].OriginXZ) <= 225f)
                         return true;
@@ -1211,8 +1211,6 @@ public sealed partial class Criticalengagement1346EncounterScript
                 var activeIdx = -1;
                 for (var i = 0; i < _count; i++)
                 {
-                    if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _casters[i].ActivationSec - world.NowSec)))
-                        continue;
                     if (Vector2.DistanceSquared(world.Player.PosXZ, _casters[i].OriginXZ) <= 225f)
                     {
                         activeIdx = i;
@@ -1245,7 +1243,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                             continue;
                         if (Vector2.DistanceSquared(_casters[i].OriginXZ, kb.OriginXZ) > 1f)
                         {
-                            var spec = HazardSpec.Circle(_casters[i].OriginXZ, r, world.NowSec, kb.ActivationSec, id: CastId + 50u + (uint)i, actionId: CastId);
+                            var spec = HazardSpec.Circle(_casters[i].OriginXZ, r, world.NowSec, kb.ActivationSec, id: CastId + 50u + (uint)i, actionId: CastId) with { KnockbackDependent = true };
                             sink.SubmitHazard(in spec);
                         }
                     }
@@ -1389,8 +1387,6 @@ public sealed partial class Criticalengagement1346EncounterScript
                 if (_count == 0)
                     return;
                 ref readonly var kb = ref _kbs[0];
-                if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, kb.ActivationSec - world.NowSec)))
-                    return;
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Knockback,
@@ -1411,7 +1407,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                         RadiusYalms = 7f,
                         Weight = 4f,
                         StartSec = world.NowSec,
-                        EndSec = kb.ActivationSec
+                        EndSec = kb.ActivationSec,
+                        KnockbackDependent = true
                     });
                 }
             }
@@ -2141,7 +2138,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
                 if (status.StatusId is ForwardStatus or AboutFaceStatus)
                 {
@@ -2153,7 +2150,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId is ForwardStatus or AboutFaceStatus)
+                if (actor.IsLocalPlayer && status.StatusId is ForwardStatus or AboutFaceStatus)
                     _active = false;
             }
 

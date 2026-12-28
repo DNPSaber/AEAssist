@@ -15,6 +15,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// 动态地形性能与零分配回归测试：
 /// 覆盖地砖挖空稳态零分配缓存、输入槽地形快照增量复用、以及多帧扫描与 MapEffect 波次下不饿死后台异步求解器。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class DynamicTerrainPerfRegressionTests
 {
     private const ulong LocalPlayerId = 268637223UL;

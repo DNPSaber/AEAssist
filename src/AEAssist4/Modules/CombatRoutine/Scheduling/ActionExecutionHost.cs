@@ -45,6 +45,8 @@ public readonly record struct ExecutionHostState(
     internal long? TankBusterAtMs { get; init; }
     // BMR 允许新动作使用的最大读条时长；空表示没有时限。
     internal long? MaxCastTimeMs { get; init; }
+    // 仅由未知地面采样触发的读条限制（供手动热栏在角色站稳时放行）。
+    internal bool IsTerrainOnlyCastLimit { get; init; }
     // 同源纯驻留上限毫秒（来自内置机制求解器 WorldHints.MaxStationaryMs）；null 表示未知/仅有旧保守上限。
     internal long? MaxStationaryMs { get; init; }
     // 外部硬上限毫秒（停手状态/强制断条等），仅已知纯驻留预算路径使用；null 表示无外部硬上限。

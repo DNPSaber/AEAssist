@@ -1747,7 +1747,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer || status.StatusId != SidAccelerationBomb)
+                if (!actor.IsLocalPlayer || status.StatusId != SidAccelerationBomb)
                     return;
 
                 _active = true;
@@ -1756,7 +1756,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidAccelerationBomb)
+                if (actor.IsLocalPlayer && status.StatusId == SidAccelerationBomb)
                     _active = false;
             }
 
@@ -1818,7 +1818,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
 
                 switch (status.StatusId)
@@ -1840,7 +1840,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
+                if (actor.IsLocalPlayer && _active && status.StatusId == _activeStatusId)
                 {
                     _active = false;
                     _activeStatusId = 0u;
@@ -1980,7 +1980,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
 
                 if (status.StatusId == SidPositiveCharge)
@@ -1991,7 +1991,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer)
+                if (!actor.IsLocalPlayer)
                     return;
 
                 if (status.StatusId == SidPositiveCharge)

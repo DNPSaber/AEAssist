@@ -251,7 +251,7 @@ public sealed partial class SimulatedCombatWorld
         _replacementCount++;
     }
 
-    // 沿等级允许的替换链走到底。无效的环停在最后一个未重复的形态。
+    // 遇到不可用或重复的替换动作时停止。
     private uint ResolveActionId(uint actionId)
     {
         var current = actionId;
@@ -264,7 +264,8 @@ public sealed partial class SimulatedCombatWorld
         do
         {
             var edge = _replacements[slot];
-            if (edge.MinLevel != 0 && EffectivePlayerLevel < edge.MinLevel)
+            if ((edge.MinLevel != 0 && EffectivePlayerLevel < edge.MinLevel)
+                || _simulationHooks?.AllowActionReplacement(edge.To, HookWorldView) == false)
                 break;
             visited[length++] = current;
             if (visited[..length].Contains(edge.To))
@@ -281,8 +282,7 @@ public sealed partial class SimulatedCombatWorld
         SortedSlotOf<Replacement, uint, ReplacementFromSelector>(_replacements, _replacementCount, from, out found);
 
     // 一条单步替换边。多步链由多条边接起来，`Declare` 负责把规格里那两个字段翻成边。
-    // `MinLevel` 是这一跳生效的最低等级（0 = 无条件）；它就是 `SimulatedActionSpec.ReplacementMinLevel`
-    // 落到边上的那份，所以"什么时候开始替换"的答案仍然只有一处。
+    // 每一级替换先检查等级，再检查职业条件。
     private readonly record struct Replacement(uint From, uint To, byte MinLevel);
 
     // 窄口子的一组声明：BaseId 是不是全方位。

@@ -257,10 +257,11 @@ internal sealed class IntegrationsModule : IModule
             }
 
             var raidwideLead = settings.EffectiveBossModRaidwideLeadSeconds;
-            using (UiLayout.WithItemWidth(ControlWidth))
+            var raidwideLabel = SettingSearch.Label("actions.bmr_raidwide_lead"); // 团伤预测提前窗（秒）
+            using (UiLayout.WithLabeledItemWidth(ControlWidth, raidwideLabel))
             {
-                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_raidwide_lead"), ref raidwideLead,
-                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 团伤预测提前窗（秒）
+                if (UiInput.SliderFloat(raidwideLabel, ref raidwideLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s"))
                 {
                     settings.BossModRaidwideLeadSeconds = Math.Clamp(
                         raidwideLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);
@@ -270,10 +271,11 @@ internal sealed class IntegrationsModule : IModule
             UiTooltip.ForLast(App.Loc("actions.bmr_raidwide_lead_hint")); // 团伤预测提前窗说明
 
             var tankbusterLead = settings.EffectiveBossModTankbusterLeadSeconds;
-            using (UiLayout.WithItemWidth(ControlWidth))
+            var tankbusterLabel = SettingSearch.Label("actions.bmr_tankbuster_lead"); // 死刑预测提前窗（秒）
+            using (UiLayout.WithLabeledItemWidth(ControlWidth, tankbusterLabel))
             {
-                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_tankbuster_lead"), ref tankbusterLead,
-                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 死刑预测提前窗（秒）
+                if (UiInput.SliderFloat(tankbusterLabel, ref tankbusterLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s"))
                 {
                     settings.BossModTankbusterLeadSeconds = Math.Clamp(
                         tankbusterLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);
@@ -283,10 +285,11 @@ internal sealed class IntegrationsModule : IModule
             UiTooltip.ForLast(App.Loc("actions.bmr_tankbuster_lead_hint")); // 死刑预测提前窗说明
 
             var knockbackLead = settings.EffectiveBossModKnockbackLeadSeconds;
-            using (UiLayout.WithItemWidth(ControlWidth))
+            var knockbackLabel = SettingSearch.Label("actions.bmr_knockback_lead"); // 防击退预测提前窗（秒）
+            using (UiLayout.WithLabeledItemWidth(ControlWidth, knockbackLabel))
             {
-                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_knockback_lead"), ref knockbackLead,
-                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 防击退预测提前窗（秒）
+                if (UiInput.SliderFloat(knockbackLabel, ref knockbackLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s"))
                 {
                     settings.BossModKnockbackLeadSeconds = Math.Clamp(
                         knockbackLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);

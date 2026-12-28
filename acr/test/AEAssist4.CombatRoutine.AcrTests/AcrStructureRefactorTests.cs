@@ -1567,7 +1567,12 @@ public sealed class AcrStructureRefactorTests
         // GcdForecastFrame 在 GCD 滚动期内将已解锁且冷却 <= GcdRemainingMs 的 GCD 推进至就绪。
         var rollingFrame = frame with
         {
+            DamageDashMaxRangeYalms = 8f,
             ExecutionWindow = frame.ExecutionWindow with { CanSubmitGcd = false, GcdRemainingMs = 600 },
+            FieldWaymarks = default(FieldWaymarkSnapshot).With(FieldWaymarkSlot.A, Vector3.UnitZ),
+            TargetSigns = default(TargetSignSnapshot).With(TargetSignSlot.Attack1, PrimaryEnemyId),
+            NextPartyRaidBuffInMs = 1_200L,
+            AnyPartyInterruptReady = true,
             ActionStates = new[]
             {
                 new ActionStateSnapshot(
@@ -1595,8 +1600,15 @@ public sealed class AcrStructureRefactorTests
         var prepared = forecast.Prepare(rollingFrame, DragoonActions.Catalog);
         try
         {
+            Assert.Equal(8f, prepared.DamageDashMaxRangeYalms);
             Assert.True(prepared.ExecutionWindow.CanSubmitGcd);
             Assert.Equal(0L, prepared.ExecutionWindow.GcdRemainingMs);
+            Assert.True(prepared.FieldWaymarks.TryGet(FieldWaymarkSlot.A, out var position));
+            Assert.Equal(Vector3.UnitZ, position);
+            Assert.True(prepared.TargetSigns.TryGetTarget(TargetSignSlot.Attack1, out var target));
+            Assert.Equal(PrimaryEnemyId, target);
+            Assert.Equal(1_200L, prepared.NextPartyRaidBuffInMs);
+            Assert.True(prepared.AnyPartyInterruptReady);
             var stateAfter = FrameQuery.Action(prepared, DragoonActions.DoomSpike.Key);
             Assert.True(stateAfter?.IsUsable);
             Assert.True(stateAfter?.IsOffCooldown);

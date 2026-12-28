@@ -277,7 +277,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                 if (status.StatusId == SidSpinning)
                 {
                     _numBlades = 0;
-                    if (actor.IsPlayer)
+                    if (actor.IsLocalPlayer)
                     {
                         _spinning = true;
                         _startSec = nowSec;
@@ -288,7 +288,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == SidSpinning)
+                if (actor.IsLocalPlayer && status.StatusId == SidSpinning)
                     _spinning = false;
             }
 

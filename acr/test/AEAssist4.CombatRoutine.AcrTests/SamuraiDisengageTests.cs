@@ -676,9 +676,9 @@ public sealed class SamuraiDisengageTests
         Assert.Equal("gyoten", ogcd(GyotenFrame(12f, damageDashMaxRange: 15f), ctx).Intent.ActionKey.Value);
         Assert.NotEqual("gyoten", ogcd(GyotenFrame(18f, damageDashMaxRange: 15f), ctx).Intent.ActionKey.Value ?? string.Empty);
 
-        // 危险落点/无回场：IsDashSafe=false、IsBackdashSafe=false、NoMovement 一律否决。
+        // 危险落点/无回场：IsDashSafe=false 与 NoMovement 一律否决；晓天为前向突进，不受后跳标记 IsBackdashSafe=false 阻断。
         Assert.NotEqual("gyoten", ogcd(GyotenFrame(12f, dashSafe: false), ctx).Intent.ActionKey.Value ?? string.Empty);
-        Assert.NotEqual("gyoten", ogcd(GyotenFrame(12f, backdashSafe: false), ctx).Intent.ActionKey.Value ?? string.Empty);
+        Assert.Equal("gyoten", ogcd(GyotenFrame(12f, dashSafe: true, backdashSafe: false), ctx).Intent.ActionKey.Value);
         Assert.NotEqual("gyoten", ogcd(GyotenFrame(12f, special: WorldSpecialMode.NoMovement), ctx).Intent.ActionKey.Value ?? string.Empty);
 
         // 人工/实测移动中：默认 HoldGyotenWhileMoving 一律否决（不自动突进）。

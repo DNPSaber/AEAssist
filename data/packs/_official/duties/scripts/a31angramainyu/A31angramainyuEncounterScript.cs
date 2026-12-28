@@ -469,7 +469,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (!actor.IsPlayer || status.StatusId != DoomStatusId)
+                if (!actor.IsLocalPlayer || status.StatusId != DoomStatusId)
                     return;
 
                 _playerHasDoom = true;
@@ -478,7 +478,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
-                if (actor.IsPlayer && status.StatusId == DoomStatusId)
+                if (actor.IsLocalPlayer && status.StatusId == DoomStatusId)
                     _playerHasDoom = false;
             }
 

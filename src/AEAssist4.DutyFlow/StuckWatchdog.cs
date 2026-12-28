@@ -238,13 +238,14 @@ public sealed class StuckWatchdog
         float nowSec) =>
         Evaluate(currentPos, desiredForwardOrToTarget, isSupposedToMove, nowSec, isExternallyPaused: !isSupposedToMove);
 
-    /// <summary>评估当前帧是否卡死并产出对应阶段的脱困决策，显式区分外部合法冻结与正常推进。</summary>
+    /// <summary>评估当前帧是否卡死并产出对应阶段的脱困决策，显式区分外部合法冻结、正常推进与宏观寻路持续失败。</summary>
     public StuckRecoveryDecision Evaluate(
         Vector3 currentPos,
         Vector3 desiredForwardOrToTarget,
         bool isSupposedToMove,
         float nowSec,
-        bool isExternallyPaused)
+        bool isExternallyPaused,
+        bool isMacroNavFailing = false)
     {
         if (!float.IsFinite(nowSec) || !float.IsFinite(currentPos.X) || !float.IsFinite(currentPos.Z))
         {
@@ -368,41 +369,54 @@ public sealed class StuckWatchdog
         else
         {
             // 非 Normal 阶段仅在真正脱离卡死气泡（>= 1.5y）或净目标进展 >= 1.5y 时恢复，防止微小侧移反复重置计时。
+            // 但当宏观 Navex 持续失败时，短暂 1.5y 微偏位移不得把阶段清零回 Normal 或重置连续卡死计时，
+            // 否则会陷入“3s 停顿 -> 1.5y 微偏 -> 回 Normal -> 再次 3s 停顿”的尺蠖循环；仅推进卡死原点以保持持续脱困与正常升阶。
             var distFromStuckOrigin = _hasStuckOrigin
                 ? MathF.Sqrt(DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _stuckOriginPos))
                 : 0f;
             if (distFromStuckOrigin >= StuckBubbleEscapeRadiusYalms || netTargetProgress >= StuckBubbleEscapeRadiusYalms)
             {
-                var wasMicroDeflect = _stage == StuckRecoveryStage.MicroDeflect;
-                var escapedPocket = _hasStuckOrigin ? _stuckOriginPos : _anchorPos;
-                _anchorPos = currentPos;
-                if (distToTarget < _bestDistToTarget)
-                    _bestDistToTarget = distToTarget;
-                _lastProgressSec = nowSec;
-                _lastReplanTriggerSec = float.NegativeInfinity;
-                _lastJumpTriggerSec = float.NegativeInfinity;
-                _replanDeflectUntilSec = float.NegativeInfinity;
-                _lastStuckPocketPos = escapedPocket;
-                _hasLastStuckPocket = true;
-                _stuckOriginPos = Vector3.Zero;
-                _hasStuckOrigin = false;
-                _stage = StuckRecoveryStage.Normal;
-
-                if (wasMicroDeflect)
+                if (isMacroNavFailing)
                 {
-                    // 微偏脱离气泡后强制发一次性重算，避免旧缓存路点立刻将角色拉回原死胡同形成 3s 乒乓死循环。
-                    _replanCount++;
-                    return new StuckRecoveryDecision(
-                        StuckRecoveryStage.Normal,
-                        ShouldDeflect: false,
-                        DeflectDirectionXZ: Vector2.Zero,
-                        ShouldJump: false,
-                        ShouldReplan: true,
-                        ShouldAbortDuty: false,
-                        StuckDurationSec: 0f);
+                    _anchorPos = currentPos;
+                    _stuckOriginPos = currentPos;
+                    _hasStuckOrigin = true;
+                    if (distToTarget < _bestDistToTarget)
+                        _bestDistToTarget = distToTarget;
                 }
+                else
+                {
+                    var wasMicroDeflect = _stage == StuckRecoveryStage.MicroDeflect;
+                    var escapedPocket = _hasStuckOrigin ? _stuckOriginPos : _anchorPos;
+                    _anchorPos = currentPos;
+                    if (distToTarget < _bestDistToTarget)
+                        _bestDistToTarget = distToTarget;
+                    _lastProgressSec = nowSec;
+                    _lastReplanTriggerSec = float.NegativeInfinity;
+                    _lastJumpTriggerSec = float.NegativeInfinity;
+                    _replanDeflectUntilSec = float.NegativeInfinity;
+                    _lastStuckPocketPos = escapedPocket;
+                    _hasLastStuckPocket = true;
+                    _stuckOriginPos = Vector3.Zero;
+                    _hasStuckOrigin = false;
+                    _stage = StuckRecoveryStage.Normal;
 
-                return NormalDecision(0f);
+                    if (wasMicroDeflect)
+                    {
+                        // 微偏脱离气泡后强制发一次性重算，避免旧缓存路点立刻将角色拉回原死胡同形成 3s 乒乓死循环。
+                        _replanCount++;
+                        return new StuckRecoveryDecision(
+                            StuckRecoveryStage.Normal,
+                            ShouldDeflect: false,
+                            DeflectDirectionXZ: Vector2.Zero,
+                            ShouldJump: false,
+                            ShouldReplan: true,
+                            ShouldAbortDuty: false,
+                            StuckDurationSec: 0f);
+                    }
+
+                    return NormalDecision(0f);
+                }
             }
         }
 

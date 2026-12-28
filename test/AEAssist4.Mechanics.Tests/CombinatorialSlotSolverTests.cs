@@ -6,6 +6,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 // Regression tests for CombinatorialSlotSolver multi-stage state isolation (no cross-stage ResetState thrashing).
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class CombinatorialSlotSolverTests
 {
     private static SlotAssignmentSpec BuildRule(uint ruleId, byte stageIndex, Vector2 basePos, float resolveAtSec)

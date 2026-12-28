@@ -132,6 +132,7 @@ public sealed class DutyFlowExpansionCatalog
     private int _lastFlowsCount = -1;
     private IReadOnlyList<DawnDutyInfo>? _lastDawnRef;
     private int _lastDawnCount = -1;
+    private bool _lastIncludedDawn;
     private byte? _lastFilterExpansion;
     private bool _lastFilterOnlyWithFlow;
     private bool _lastFilterMatchEntryMode;
@@ -187,11 +188,13 @@ public sealed class DutyFlowExpansionCatalog
         string languageKey,
         in LabelFormatter formatter)
     {
-        var dawnDuties = data.GetDawnSupportedDuties();
+        var includeDawn = !filterOnlyWithFlow;
+        var dawnDuties = includeDawn ? data.GetDawnSupportedDuties() : Array.Empty<DawnDutyInfo>();
         var normalizedSearch = search ?? string.Empty;
         var normalizedLang = languageKey ?? string.Empty;
 
         var sourceChanged = _dirty
+            || _lastIncludedDawn != includeDawn
             || !ReferenceEquals(_lastFlowsRef, flows)
             || _lastFlowsCount != flows.Count
             || !ReferenceEquals(_lastDawnRef, dawnDuties)
@@ -216,6 +219,7 @@ public sealed class DutyFlowExpansionCatalog
             _lastFlowsCount = flows.Count;
             _lastDawnRef = dawnDuties;
             _lastDawnCount = dawnDuties.Count;
+            _lastIncludedDawn = includeDawn;
             _lastLanguageKey = normalizedLang;
         }
 

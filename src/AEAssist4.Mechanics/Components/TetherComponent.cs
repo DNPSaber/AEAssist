@@ -298,7 +298,9 @@ public sealed class TetherComponent : EncounterComponent
                     MaxDistanceYalms = requiredDist,
                     StartSec = t.StartSec,
                     EndSec = t.StartSec + DurationSec,
-                    Weight = 8f
+                    Weight = 8f,
+                    ActionId = ActionId,
+                    IsContinuous = Kind == TetherMechanicKind.Chains
                 });
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -324,7 +326,9 @@ public sealed class TetherComponent : EncounterComponent
                     MinDistanceYalms = requiredDist,
                     StartSec = t.StartSec,
                     EndSec = t.StartSec + DurationSec,
-                    Weight = 8f
+                    Weight = 8f,
+                    ActionId = ActionId,
+                    IsContinuous = Kind == TetherMechanicKind.Chains
                 });
                 sink.SubmitGoal(new GoalHintSpec
                 {

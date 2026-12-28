@@ -233,7 +233,7 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
     private bool Ready(uint actionId) => Learned(actionId) && actions.IsReady(actionId);
 
     private static bool HasStatus(in CombatFrame frame, ulong target, uint id) =>
-        FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null or > 0);
+        FrameQuery.HasStatus(in frame, target, id);
 
     private static FrameworkActionChoice Preparation(ActionCatalogKey key, uint id) =>
         new(new(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "host.action"), id);

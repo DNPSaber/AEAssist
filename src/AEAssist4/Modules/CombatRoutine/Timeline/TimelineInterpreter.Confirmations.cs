@@ -101,36 +101,6 @@ public sealed partial class TimelineInterpreter
         }
     }
 
-    /// <summary>派发被拒时按监听下标撤掉本次刚挂上的确认槽位：同帧同名命令互不误删，被拒的命令也不会留下等不到结果的确认。</summary>
-    private void CancelArmedConfirmation(int watchIndex)
-    {
-        for (var i = 0; i < _pendingConfirms.Length; i++)
-        {
-            ref var slot = ref _pendingConfirms[i];
-            if (!slot.Active || slot.WatchIndex != watchIndex)
-                continue;
-
-            slot.Active = false;
-            if (slot.UndecidableReported)
-            {
-                slot.UndecidableReported = false;
-                UndecidableConfirmations--;
-            }
-            if (CombatLog.IsActive)
-            {
-                EmitConfirm(
-                    "cancelled",
-                    slot.CommandName,
-                    slot.ActionKey,
-                    CountActiveConfirms(),
-                    slot.DeadlineMs - slot.StartedAtMs,
-                    CombatLogLevel.Info,
-                    "dispatch_rejected");
-            }
-            return;
-        }
-    }
-
     private void UpdatePendingConfirmations(in CombatFrame frame, long nowMs, int transitionCount)
     {
         var history = frame.ExecutionHistory.Entries.Span;

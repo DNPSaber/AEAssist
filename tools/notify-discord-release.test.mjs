@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   buildChannelMessage,
+  isVersionReleaseTag,
   notifyRelease,
   sendWebhookMessages,
+  shouldNotifyRelease,
   splitDiscordMessage,
   withWaitQuery,
 } from './notify-discord-release.mjs'
@@ -310,4 +312,60 @@ test('notifyRelease handles both channels, single channel, none configured, and 
   assert.equal(failZhUrls.filter(u => u.includes('zh-secret')).length, 1)
   assert.equal(failZhUrls.filter(u => u.includes('en-secret')).length, rPartial.results[0].sent)
   assert.ok(!logger.errors.join('\n').includes('zh-secret'))
+})
+
+test('isVersionReleaseTag matches strict vX.Y.Z tags only', () => {
+  assert.equal(isVersionReleaseTag('v1.7.0'), true)
+  assert.equal(isVersionReleaseTag('v1.0.3'), true)
+  assert.equal(isVersionReleaseTag('V2.10.0'), true)
+  assert.equal(isVersionReleaseTag('discord-issue-attachments'), false)
+  assert.equal(isVersionReleaseTag('1.7.0'), false)
+  assert.equal(isVersionReleaseTag('v1.8.0-rc.1'), false)
+  assert.equal(isVersionReleaseTag('v-test'), false)
+  assert.equal(isVersionReleaseTag(''), false)
+})
+
+test('shouldNotifyRelease and notifyRelease skip non-version, prerelease, and draft releases without calling fetch', async () => {
+  assert.deepEqual(shouldNotifyRelease({ tag: 'v1.7.0' }), { eligible: true, reason: null })
+  assert.deepEqual(shouldNotifyRelease({ tag: 'discord-issue-attachments' }), { eligible: false, reason: 'non-version-tag' })
+  assert.deepEqual(shouldNotifyRelease({ tag: 'discord-issue-attachments', prerelease: true }), { eligible: false, reason: 'prerelease' })
+  assert.deepEqual(shouldNotifyRelease({ tag: 'v1.8.0', prerelease: true }), { eligible: false, reason: 'prerelease' })
+  assert.deepEqual(shouldNotifyRelease({ tag: 'v1.8.0', draft: true }), { eligible: false, reason: 'draft' })
+
+  let fetchCalled = false
+  const failFetch = async () => {
+    fetchCalled = true
+    throw new Error('fetch should not be called for ineligible releases')
+  }
+  const webhooks = {
+    zh: 'https://discord.com/api/webhooks/1/zh',
+    en: 'https://discord.com/api/webhooks/2/en',
+  }
+
+  const cases = [
+    { tag: 'discord-issue-attachments', prerelease: false, draft: false, expectedReason: 'non-version-tag' },
+    { tag: 'discord-issue-attachments', prerelease: true, draft: false, expectedReason: 'prerelease' },
+    { tag: 'v1.8.0', prerelease: true, draft: false, expectedReason: 'prerelease' },
+    { tag: 'v1.8.0', prerelease: false, draft: true, expectedReason: 'draft' },
+    { tag: 'nightly-20261229', prerelease: false, draft: false, expectedReason: 'non-version-tag' },
+  ]
+
+  for (const c of cases) {
+    const logger = makeLogger()
+    const outcome = await notifyRelease({
+      tag: c.tag,
+      prerelease: c.prerelease,
+      draft: c.draft,
+      webhooks,
+      fetchImpl: failFetch,
+      logger,
+    })
+    assert.equal(outcome.skipped, true)
+    assert.equal(outcome.reason, c.expectedReason)
+    assert.equal(outcome.results.length, 0)
+    assert.equal(outcome.failures.length, 0)
+    assert.ok(logger.logs.length > 0)
+  }
+
+  assert.equal(fetchCalled, false)
 })

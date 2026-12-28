@@ -48,6 +48,8 @@ public sealed class DutyFlowCatalog
     private string? _directoryPath;
     private string? _bundledDirectoryPath;
     private string? _userDirectoryPath;
+    private string[]? _bundledFilePaths;
+    private int _version;
 
     /// <summary>构造副本流程目录。</summary>
     public DutyFlowCatalog(DutyFlowValidationOptions? validationOptions = null)
@@ -56,6 +58,9 @@ public sealed class DutyFlowCatalog
         _documentsReadOnly = _documents.AsReadOnly();
         _lastErrorsReadOnly = _lastErrors.AsReadOnly();
     }
+
+    /// <summary>当前目录有效内容版本号（每次有效集合变化时单调递增）。</summary>
+    public int Version => _version;
 
     /// <summary>当前已绑定的流程 JSON 主目录路径（双目录模式下为用户目录）。</summary>
     public string? DirectoryPath => _directoryPath;
@@ -112,10 +117,56 @@ public sealed class DutyFlowCatalog
             normalizedBundled = null;
         }
 
+        _bundledFilePaths = null;
         _bundledDirectoryPath = normalizedBundled;
         _userDirectoryPath = normalizedUser;
         _directoryPath = normalizedUser ?? normalizedBundled;
         return Reload();
+    }
+
+    /// <summary>
+    /// 从显式内置物理文件列表与可选用户目录合并加载 <c>*.flow.json</c>：避免创建临时 overlay 目录或复制文件，
+    /// 保留每个文档真实的源文件路径供元数据与哈希增量复用。
+    /// </summary>
+    public int LoadFromBundledFilesAndUserDirectory(
+        IReadOnlyList<string> bundledFilePaths,
+        string? userDirectoryPath,
+        string? bundledDirectoryPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(bundledFilePaths);
+        _bundledFilePaths = NormalizeFilePaths(bundledFilePaths);
+        _bundledDirectoryPath = NormalizeOptionalDirectory(bundledDirectoryPath);
+        _userDirectoryPath = NormalizeOptionalDirectory(userDirectoryPath);
+        _directoryPath = _userDirectoryPath ?? _bundledDirectoryPath;
+        return Reload();
+    }
+
+    /// <summary>
+    /// 原子同步流程源（显式内置物理文件列表或内置目录 + 用户目录）并执行基于内容哈希的增量重载。
+    /// 不预先清空旧文档，确保未变更文件直接复用既有实例且不触发无效反序列化。
+    /// </summary>
+    public bool TrySyncSourcesAtomic(
+        IReadOnlyList<string>? bundledFilePaths,
+        string? bundledDirectoryPath,
+        string? userDirectoryPath,
+        out DutyFlowReloadResult result,
+        bool keepLastValidOnError = true)
+    {
+        var normalizedBundledDir = NormalizeOptionalDirectory(bundledDirectoryPath);
+        var normalizedUserDir = NormalizeOptionalDirectory(userDirectoryPath);
+        if (bundledFilePaths is null
+            && normalizedBundledDir is not null
+            && normalizedUserDir is not null
+            && string.Equals(normalizedBundledDir, normalizedUserDir, StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedBundledDir = null;
+        }
+
+        _bundledFilePaths = bundledFilePaths is null ? null : NormalizeFilePaths(bundledFilePaths);
+        _bundledDirectoryPath = normalizedBundledDir;
+        _userDirectoryPath = normalizedUserDir;
+        _directoryPath = normalizedUserDir ?? normalizedBundledDir;
+        return TryReloadAtomic(out result, keepLastValidOnError);
     }
 
     /// <summary>全量重新扫描当前绑定目录并更新索引与内容哈希快照。</summary>
@@ -172,6 +223,8 @@ public sealed class DutyFlowCatalog
             }
         }
 
+        if (_documents.Count > 0)
+            _version++;
         return _documents.Count;
     }
 
@@ -182,9 +235,7 @@ public sealed class DutyFlowCatalog
     /// </summary>
     public bool TryReloadAtomic(out DutyFlowReloadResult result, bool keepLastValidOnError = true)
     {
-        var hasAnyExistingDir = (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
-            || (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath));
-        if (!hasAnyExistingDir)
+        if (!HasAnyConfiguredSource())
         {
             var hadContent = _documents.Count > 0 || _fileHashes.Count > 0;
             if (!keepLastValidOnError)
@@ -338,6 +389,8 @@ public sealed class DutyFlowCatalog
         _documents.AddRange(nextDocs);
         _lastErrors.Clear();
         _lastErrors.AddRange(nextErrors);
+        if (changed)
+            _version++;
 
         result = new DutyFlowReloadResult(changed, _documents.Count, _lastErrors.Count, _lastErrors.ToArray());
         return _lastErrors.Count == 0;
@@ -367,9 +420,7 @@ public sealed class DutyFlowCatalog
     /// </summary>
     public bool ReloadIfChanged()
     {
-        var hasAnyExistingDir = (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
-            || (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath));
-        if (!hasAnyExistingDir)
+        if (!HasAnyConfiguredSource())
         {
             if (_documents.Count == 0 && _fileHashes.Count == 0)
                 return false;
@@ -427,6 +478,7 @@ public sealed class DutyFlowCatalog
     /// <summary>直接清空当前已装载文档与错误缓存。</summary>
     public void Clear()
     {
+        var hadContent = _documents.Count > 0 || _lastMetaByPath.Count > 0;
         _byTerritory.Clear();
         _byDutyKey.Clear();
         _byConditionId.Clear();
@@ -438,14 +490,90 @@ public sealed class DutyFlowCatalog
         _fileHashes.Clear();
         _documents.Clear();
         _lastErrors.Clear();
+        if (hadContent)
+            _version++;
     }
+
+    /// <summary>
+    /// 接管另一个已完成加载的 <see cref="DutyFlowCatalog"/> 快照（用于后台预热后的框架线程原子交接）。
+    /// 当有效文档集合或错误列表发生变化时递增 <see cref="Version"/>。
+    /// </summary>
+    public bool AdoptFrom(DutyFlowCatalog source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (ReferenceEquals(this, source))
+            return false;
+
+        var changed = HasEffectiveCatalogChanged(_lastMetaByPath, source._lastMetaByPath)
+            || _documents.Count != source._documents.Count
+            || _lastErrors.Count != source._lastErrors.Count;
+
+        ReplaceDictionary(_byTerritory, source._byTerritory);
+        ReplaceDictionary(_byDutyKey, source._byDutyKey);
+        ReplaceDictionary(_byConditionId, source._byConditionId);
+        ReplaceDictionary(_metaByTerritory, source._metaByTerritory);
+        ReplaceDictionary(_metaByDutyKey, source._metaByDutyKey);
+        ReplaceDictionary(_metaByConditionId, source._metaByConditionId);
+        ReplaceDictionary(_lastDocByPath, source._lastDocByPath);
+        ReplaceDictionary(_lastMetaByPath, source._lastMetaByPath);
+        ReplaceDictionary(_fileHashes, source._fileHashes);
+
+        _documents.Clear();
+        _documents.AddRange(source._documents);
+        _lastErrors.Clear();
+        _lastErrors.AddRange(source._lastErrors);
+
+        _directoryPath = source._directoryPath;
+        _bundledDirectoryPath = source._bundledDirectoryPath;
+        _userDirectoryPath = source._userDirectoryPath;
+        _bundledFilePaths = source._bundledFilePaths is { } files ? [.. files] : null;
+
+        if (changed || (_version == 0 && _documents.Count > 0))
+            _version++;
+        return changed;
+    }
+
+    private bool HasAnyConfiguredSource() =>
+        _bundledFilePaths is { Length: > 0 }
+        || (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
+        || (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath));
 
     private List<(string Path, bool IsUser)> EnumerateSourceFiles(List<DutyFlowLoadError> errors)
     {
         var list = new List<(string Path, bool IsUser)>();
-        EnumerateDirectory(_bundledDirectoryPath, isUser: false, list, errors);
+        if (_bundledFilePaths is { } explicitBundled)
+        {
+            for (var i = 0; i < explicitBundled.Length; i++)
+                list.Add((explicitBundled[i], false));
+        }
+        else
+        {
+            EnumerateDirectory(_bundledDirectoryPath, isUser: false, list, errors);
+        }
+
         EnumerateDirectory(_userDirectoryPath, isUser: true, list, errors);
         return list;
+    }
+
+    private static string[] NormalizeFilePaths(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+            return [];
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new List<string>(paths.Count);
+        for (var i = 0; i < paths.Count; i++)
+        {
+            var raw = paths[i];
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            var full = Path.GetFullPath(raw.Trim());
+            if (seen.Add(full))
+                normalized.Add(full);
+        }
+
+        normalized.Sort(StringComparer.OrdinalIgnoreCase);
+        return [.. normalized];
     }
 
     private static void EnumerateDirectory(

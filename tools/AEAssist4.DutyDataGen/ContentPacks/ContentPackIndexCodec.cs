@@ -30,6 +30,14 @@ internal static class ContentPackIndexCodec
             writer.WriteString("sourceId", document.SourceId);
             writer.WriteString("version", document.Version);
             writer.WriteNumber("priority", document.Priority);
+            if (document.Shards.Count > 0)
+            {
+                writer.WriteStartArray("shards");
+                foreach (var shard in document.Shards)
+                    WriteShardDescriptor(writer, shard);
+                writer.WriteEndArray();
+            }
+
             writer.WriteStartArray("entries");
             foreach (var entry in document.Entries)
                 WriteEntry(writer, entry);
@@ -42,6 +50,52 @@ internal static class ContentPackIndexCodec
         if (!text.EndsWith('\n'))
             text += "\n";
         return text;
+    }
+
+    /// <summary>序列化分片索引为确定性 JSON 文本（LF、结尾换行、无 BOM）。</summary>
+    public static string SerializeShard(ContentPackShardDocument document)
+    {
+        var options = new JsonWriterOptions
+        {
+            Indented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, options))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("schema", document.Schema);
+            writer.WriteNumber("schemaVersion", document.SchemaVersion);
+            writer.WriteString("packId", document.PackId);
+            writer.WriteString("sourceId", document.SourceId);
+            writer.WriteString("shardId", document.ShardId);
+            writer.WriteStartArray("entries");
+            foreach (var entry in document.Entries)
+                WriteEntry(writer, entry);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.Flush();
+        }
+
+        var text = Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!text.EndsWith('\n'))
+            text += "\n";
+        return text;
+    }
+
+    private static void WriteShardDescriptor(Utf8JsonWriter writer, ContentPackShardDescriptor shard)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("id", shard.Id);
+        writer.WriteString("path", shard.Path);
+        writer.WriteString("sha256", shard.Sha256);
+        writer.WriteNumber("entryCount", shard.EntryCount);
+        WriteStringArray(writer, "roles", shard.Roles);
+        WriteStringArray(writer, "dutyKeys", shard.DutyKeys);
+        WriteUIntArray(writer, "territoryIds", shard.TerritoryIds);
+        WriteStringArray(writer, "encounterIds", shard.EncounterIds);
+        WriteStringArray(writer, "acrIds", shard.AcrIds);
+        writer.WriteEndObject();
     }
 
     private static void WriteEntry(Utf8JsonWriter writer, ContentPackIndexEntry entry)
@@ -124,6 +178,16 @@ internal static class ContentPackIndexCodec
         writer.WriteStartArray(name);
         foreach (var value in values)
             writer.WriteStringValue(value);
+        writer.WriteEndArray();
+    }
+
+    private static void WriteUIntArray(Utf8JsonWriter writer, string name, IReadOnlyList<uint> values)
+    {
+        if (values.Count == 0)
+            return;
+        writer.WriteStartArray(name);
+        foreach (var value in values)
+            writer.WriteNumberValue(value);
         writer.WriteEndArray();
     }
 }

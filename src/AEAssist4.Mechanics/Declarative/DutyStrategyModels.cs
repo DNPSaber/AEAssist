@@ -103,7 +103,7 @@ public sealed class DutyStrategyCatalog
     /// <summary>从攻略配置列表构造目录。</summary>
     public DutyStrategyCatalog(IEnumerable<DutyStrategyProfile> profiles)
     {
-        _profiles = profiles.ToArray();
+        _profiles = profiles.Where(static p => p is not null).ToArray();
         _byId = new Dictionary<string, DutyStrategyProfile>(_profiles.Length, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < _profiles.Length; i++)
         {

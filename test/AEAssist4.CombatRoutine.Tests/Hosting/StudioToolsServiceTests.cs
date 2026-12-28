@@ -57,6 +57,64 @@ public sealed class StudioToolsServiceTests
         Assert.Equal("1.5.0", upgraded.Snapshot.TargetVersion);
     }
 
+    [Theory]
+    [InlineData(null, "new", "new")]
+    [InlineData(" ", "new", "new")]
+    [InlineData("1.5.0", "", "new")]
+    [InlineData("1.5.0", "new", "")]
+    public async Task IncompleteToolsNeverReplaceAnInstalledVersion(string? version, string timeline, string duty)
+    {
+        using var root = new TemporaryDirectory();
+        var layout = RuntimePathLayout.Resolve(Path.Combine(root.Path, "installedPlugins", "AEAssist4", "1.5.0.0"),
+            Path.Combine(root.Path, "pluginConfigs", "AEAssist4"));
+        var archive = CreateToolsArchive("1.4.0");
+        using var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(archive)
+        });
+        using var service = new StudioToolsService(layout, "1.5.0", "https://example.invalid/tools.zip", "https://example.invalid/latest.zip", handler);
+        Assert.True(service.StartInstallOrUpdate());
+        await service.WaitForCurrentInstallAsync();
+        Assert.Equal(StudioToolsState.UpdateAvailable, service.Snapshot.State);
+
+        archive = CreateToolsArchive(version, timeline, duty);
+        Assert.True(service.StartInstallOrUpdate());
+        await service.WaitForCurrentInstallAsync();
+        Assert.Equal(StudioToolsState.Failed, service.Snapshot.State);
+        Assert.Equal("1.4.0", service.RefreshStatus().InstalledVersion);
+        Assert.Equal("fake", File.ReadAllText(service.ResolveTimelineStudioDllPath()!));
+        Assert.Equal("fake", File.ReadAllText(service.ResolveDutyFlowStudioDllPath()!));
+
+        var path = Path.Combine(root.Path, "broken.zip");
+        File.WriteAllBytes(path, archive);
+        var brokenLayout = RuntimePathLayout.Resolve(layout.RuntimeRoot, Path.Combine(root.Path, "other"));
+        Assert.NotNull(brokenLayout.ToolsDirectory);
+        StudioToolsService.ExtractArchiveSafely(path, brokenLayout.ToolsDirectory, TestContext.Current.CancellationToken);
+        using var broken = new StudioToolsService(brokenLayout, "1.5.0", null, null, handler);
+        Assert.Equal(StudioToolsState.NotInstalled, broken.Snapshot.State);
+        if (timeline.Length == 0)
+            Assert.Null(broken.ResolveTimelineStudioDllPath());
+        if (duty.Length == 0)
+            Assert.Null(broken.ResolveDutyFlowStudioDllPath());
+    }
+
+    [Fact]
+    public async Task InstallReportsFailureWhenParentDirectoryCannotBeCreated()
+    {
+        using var root = new TemporaryDirectory();
+        var dataDir = Path.Combine(root.Path, "blocked");
+        File.WriteAllText(dataDir, "preserve");
+        var layout = RuntimePathLayout.Resolve(Path.Combine(root.Path, "installedPlugins", "AEAssist4", "1.4.0.0"), dataDir);
+        using var handler = new StubHttpHandler(_ => throw new InvalidOperationException("Unexpected download"));
+        using var service = new StudioToolsService(layout, "1.4.0", "https://example.invalid/tools.zip", null, handler);
+
+        Assert.True(service.StartInstallOrUpdate());
+        await service.WaitForCurrentInstallAsync();
+
+        Assert.Equal(StudioToolsState.Failed, service.Snapshot.State);
+        Assert.Equal("preserve", File.ReadAllText(dataDir));
+    }
+
     [Fact]
     public void SafeExtractRejectsPathTraversalEntries()
     {
@@ -183,7 +241,7 @@ public sealed class StudioToolsServiceTests
         Assert.False(string.IsNullOrWhiteSpace(missing.ErrorMessage));
     }
 
-    private static byte[] CreateToolsArchive(string version)
+    private static byte[] CreateToolsArchive(string? version, string timeline = "fake", string duty = "fake")
     {
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
@@ -195,8 +253,8 @@ public sealed class StudioToolsServiceTests
                 timelineStudioEntry = "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll",
                 dutyFlowStudioEntry = "Studio/AEAssist4.Studio.dll",
             }));
-            WriteTextEntry(archive, "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll", "fake");
-            WriteTextEntry(archive, "Studio/AEAssist4.Studio.dll", "fake");
+            WriteTextEntry(archive, "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll", timeline);
+            WriteTextEntry(archive, "Studio/AEAssist4.Studio.dll", duty);
         }
         return ms.ToArray();
     }

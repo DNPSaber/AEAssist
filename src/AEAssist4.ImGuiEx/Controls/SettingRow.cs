@@ -211,6 +211,15 @@ public static class SettingRow
         return changed;
     }
 
+    /// <summary>纯函数：计算设置行右侧控件槽位的实际屏幕宽度（按可用宽度的 58% 上限与逻辑目标宽度的较小值）。</summary>
+    public static float ComputeRightColumnWidth(float availableWidth, float rightWidthLogical, float scale)
+    {
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        var availW = MathF.Max(120f * safeScale, float.IsFinite(availableWidth) ? availableWidth : 0f);
+        var desired = MathF.Max(24f, float.IsFinite(rightWidthLogical) ? rightWidthLogical : 24f) * safeScale;
+        return MathF.Min(availW * 0.58f, desired);
+    }
+
     /// <summary>绘制自定义右侧控件行。</summary>
     public static void Custom(
         string id,
@@ -225,6 +234,20 @@ public static class SettingRow
         Vector4? badgeColor = null)
         => DrawLayout(id, label, description, modified, onReset, resetTooltip, badge, badgeColor, rightWidthLogical, drawRight);
 
+    /// <summary>绘制自定义右侧控件行，并向回调传入按当前可用宽度钳制后的右侧槽位屏幕宽度。</summary>
+    public static void Custom(
+        string id,
+        string label,
+        float rightWidthLogical,
+        Action<float> drawRight,
+        string? description = null,
+        bool modified = false,
+        Action? onReset = null,
+        string? resetTooltip = null,
+        string? badge = null,
+        Vector4? badgeColor = null)
+        => DrawLayout(id, label, description, modified, onReset, resetTooltip, badge, badgeColor, rightWidthLogical, drawRight: null, drawRightWithWidth: drawRight);
+
     private static void DrawLayout(
         string id,
         string label,
@@ -235,15 +258,16 @@ public static class SettingRow
         string? badge,
         Vector4? badgeColor,
         float rightWidthLogical,
-        Action drawRight,
-        bool fitItemWidth = false)
+        Action? drawRight,
+        bool fitItemWidth = false,
+        Action<float>? drawRightWithWidth = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var startScreen = ImGui.GetCursorScreenPos();
         var startX = ImGui.GetCursorPosX();
         var availW = MathF.Max(120f * scale, ImGui.GetContentRegionAvail().X);
         var hasReset = onReset is not null;
-        var rightW = MathF.Min(availW * 0.58f, MathF.Max(24f, rightWidthLogical) * scale);
+        var rightW = ComputeRightColumnWidth(availW, rightWidthLogical, scale);
         var leftInset = modified ? 9f * scale : 0f;
 
         using var scopeId = ImRaii.PushId(id);
@@ -283,7 +307,10 @@ public static class SettingRow
         {
             if (fitItemWidth)
                 ImGui.SetNextItemWidth(rightW);
-            drawRight();
+            if (drawRightWithWidth is not null)
+                drawRightWithWidth(rightW);
+            else
+                drawRight?.Invoke();
         }
 
         var rightBottomY = ImGui.GetItemRectMax().Y;

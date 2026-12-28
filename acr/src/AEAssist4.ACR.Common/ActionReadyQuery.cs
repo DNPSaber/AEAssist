@@ -9,6 +9,19 @@ public static class ActionReadyQuery
     public static bool CanSpendTankDashCharge(ICallbackContext? context, byte? charges) =>
         charges is > 1 || !SettingQuery.ReadBoolOrDefault(context, MobilitySettingKeys.ReserveDash, false);
 
+    /// <summary>常规 GCD 回调内，检查该敌对 GCD 对指定（或当前）目标是否因连续本地拒绝而短暂让位。</summary>
+    public static bool IsGcdRetryDeferred(
+        ICombatFrame frame,
+        in ActionCatalogEntry entry,
+        ulong? targetObjectId = null)
+    {
+        if (entry.Kind != ActionKind.Gcd || entry.TargetCompatibility != ActionTargetCompatibility.Hostile)
+            return false;
+
+        var targetId = targetObjectId ?? frame.CurrentTarget.ObjectId;
+        return targetId is > 0 and var id && frame.IsGcdRetryDeferred(entry.Key, id);
+    }
+
     /// <summary>检查动作就绪、AoE 开关与声明的精确 ID 约束，命中时输出实时动作 ID。</summary>
     public static bool TryReadyResolved(
         ActionStateSnapshot? state,
@@ -28,9 +41,29 @@ public static class ActionReadyQuery
         return false;
     }
 
+    /// <summary>检查动作就绪、AoE 开关、精确 ID 约束与常规 GCD 连续本地拒绝退避，命中时输出实时动作 ID。</summary>
+    public static bool TryReadyResolved(
+        ICombatFrame frame,
+        ActionStateSnapshot? state,
+        in ActionCatalogEntry entry,
+        bool aoeDisabled,
+        out uint resolvedId,
+        ulong? targetObjectId = null,
+        bool ignoreGcdRetryDeferral = false)
+    {
+        if ((!ignoreGcdRetryDeferral && IsGcdRetryDeferred(frame, in entry, targetObjectId))
+            || !TryReadyResolved(state, in entry, aoeDisabled, out resolvedId))
+        {
+            resolvedId = 0;
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>检查动作在当前帧是否就绪、遵守 AoE 开关，且在不要求替换解析时与规范 ID 一致。</summary>
     public static bool IsReady(ICombatFrame frame, in ActionCatalogEntry entry) =>
-        TryReadyResolved(FrameQuery.Action(frame, entry.Key), entry, frame.AoeDisabled, out var resolvedId)
+        TryReadyResolved(frame, FrameQuery.Action(frame, entry.Key), entry, frame.AoeDisabled, out var resolvedId)
         && (entry.RequiresReplacementResolution || resolvedId == entry.CanonicalId);
 
     /// <summary>

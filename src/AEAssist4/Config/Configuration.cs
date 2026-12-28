@@ -140,6 +140,12 @@ public class Configuration : IPluginConfiguration
         CombatRoutine.LastReloadFolder ??= string.Empty;
         CombatRoutine.PotionChoices ??= new();
         CombatRoutine.JobPartyPositions ??= new();
+        CombatRoutine.TimelineOptions ??= new();
+        foreach (var (key, options) in CombatRoutine.TimelineOptions.ToArray())
+        {
+            if (options is null)
+                CombatRoutine.TimelineOptions.Remove(key);
+        }
         TargetSelector ??= new();
         DutyActions ??= new();
         DutyActions.DisabledOccultCrescentActions ??= [];

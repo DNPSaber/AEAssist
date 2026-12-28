@@ -23,6 +23,7 @@ const MJS = join(ROOT, '.agents', 'scripts', 'verify.mjs')
 const OLD_SCHEDULES = 'Timeline.Validator --dir Schedules'
 const SYNC_CHECK = 'apply-sync-overrides.py --check'
 const PACK_DUTY = 'ContentPack validate-pack'
+const DUTY_VALIDATE = 'DutyDataGen validate (cached)'
 const PACK_TIMELINE = 'Timeline pack validate --level=all'
 const FORECAST_L1 = 'Timeline forecast companion L1'
 const AXIS_ENCOUNTER = 'Timeline encounter axis L1,L2'
@@ -40,7 +41,13 @@ const SAMPLES = [
   {
     id: 'duties-asset',
     files: 'data/packs/_official/duties/manifest.json',
-    checks: [PACK_DUTY, PACK_TIMELINE],
+    checks: [PACK_DUTY, DUTY_VALIDATE, PACK_TIMELINE],
+    route: 'pack=data/packs/_official',
+  },
+  {
+    id: 'duties-script',
+    files: 'data/packs/_official/duties/scripts/m10s/M10sEncounterScript.cs',
+    checks: [PACK_DUTY, DUTY_VALIDATE, PACK_TIMELINE],
     route: 'pack=data/packs/_official',
   },
   {

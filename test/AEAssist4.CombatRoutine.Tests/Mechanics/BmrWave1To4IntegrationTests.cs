@@ -13,6 +13,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 
 /// <summary>覆盖 BMR Wave 1–3 导入的机制组件、几何、目录、调度门控、感知传感器与野外/深宫/探索辅助回归测试。</summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class BmrWave1To4IntegrationTests
 {
     private const ulong LocalPlayerId = 0x1001UL;
@@ -142,7 +143,7 @@ public sealed class BmrWave1To4IntegrationTests
         var bounds = ArenaBoundsSpec.Circle(Vector2.Zero, 20f);
         var module = new StubEncounterModule(bounds);
         var comp = new ThinIceComponent(module, statusId: 911u, slideDistanceYalms: 10f, stopAtWall: true, createForbiddenZones: true);
-        var player = new EncounterActor { EntityId = LocalPlayerId, IsPlayer = true, PositionYalms = new Vector3(0f, 0f, 5f) };
+        var player = new EncounterActor { EntityId = LocalPlayerId, IsPlayer = true, IsLocalPlayer = true, PositionYalms = new Vector3(0f, 0f, 5f) };
         var world = MakeWorld(1f, player, [player], [player], bounds);
 
         comp.OnStatusGain(in player, new ActorStatusEvent { StatusId = 911u, RemainingSec = 5f, ExtraParam = 145 }, nowSec: 1f);
@@ -426,9 +427,27 @@ public sealed class BmrWave1To4IntegrationTests
         Assert.True(geom.IsAutoGaze);
     }
 
+    [Fact]
+    public void RaidBuffReadinessUsesActualRecastAndTechnicalStepStart()
+    {
+        var tracker = new PartyCooldownTracker();
+        PartyMemberSnapshot[] party =
+        [
+            new(0, LocalPlayerId, JobId.Bard, 100, 100u, 100u, 10u, 10u, IsDead: false),
+            new(1, AllyId, JobId.Dancer, 100, 100u, 100u, 10u, 10u, IsDead: false)
+        ];
+        tracker.ObserveEvent(new(CombatEventKind.ActionEffect, LocalPlayerId, 25785u, 1000L, 1, 1), LocalPlayerId, party, 1000L);
+        Assert.Equal(110_000L, tracker.GetNextPartyRaidBuffInMs(1000L));
+        tracker.ObserveEvent(new(CombatEventKind.ActionEffect, AllyId, 15998u, 2000L, 1, 2), LocalPlayerId, party, 2000L);
+        tracker.ObserveEvent(new(CombatEventKind.ActionEffect, AllyId, 16196u, 7500L, 1, 3), LocalPlayerId, party, 7500L);
+        Assert.Equal(114_500L, tracker.GetCooldownRemainingMs(AllyId, 16004u, 7500L));
+        Assert.Equal(114_500L, tracker.GetCooldownRemainingMs(AllyId, 15998u, 7500L));
+        Assert.Equal(2, tracker.TrackedCount);
+    }
+
     // 5. PartyCooldownTracker
     [Fact]
-    public void PartyCooldownTrackerTracks11RaidBuffsInterruptsAndResetsOnWipeDirectorUpdate()
+    public void PartyCooldownTrackerTracksRaidBuffsInterruptsAndResetsOnWipeDirectorUpdate()
     {
         var tracker = new PartyCooldownTracker();
         var party = new PartyMemberSnapshot[]
@@ -437,11 +456,11 @@ public sealed class BmrWave1To4IntegrationTests
             new(1, AllyId, JobId.Dancer, 100, 100u, 100u, 10u, 10u, IsDead: false)
         };
 
-        uint[] allElevenCanonical =
+        uint[] canonicalActions =
         [
             3557u, 7396u, 7520u, 16552u, 7436u, 24405u, 25801u, 118u, 25785u, 34675u, 16004u, 2248u
         ];
-        foreach (var id in allElevenCanonical)
+        foreach (var id in canonicalActions)
             Assert.True(PartyCooldownTracker.TryNormalizeActionId(id, out _));
 
         Assert.True(PartyCooldownTracker.TryNormalizeActionId(16196u, out var techCanon));
@@ -563,8 +582,7 @@ public sealed class BmrWave1To4IntegrationTests
 
         Assert.True(MovementActionCatalog.TryGet(41595u, out _));
         Assert.True(MovementActionCatalog.TryGet(41600u, out _));
-        Assert.True(MovementActionCatalog.TryGet(49077u, out var occultJump));
-        Assert.Equal(MovementActionKind.TargetDash, occultJump.Kind);
+        Assert.False(MovementActionCatalog.TryGet(49077u, out _));
         Assert.True(MovementActionCatalog.TryGet(49078u, out var phantomGround));
         Assert.Equal(MovementActionKind.GroundTeleport, phantomGround.Kind);
         Assert.True(MovementActionCatalog.TryGet(22354u, out var lostSeraphStrike));

@@ -253,10 +253,11 @@ internal sealed class TargetSelectorModule : IModule
             UiText.Wrapped(App.Loc("target_selector.priority_hint")); // 仅用于普通副本排序说明
         UiLayout.Spacer();
 
+        var priorityLabel = SettingSearch.Label("target_selector.priority"); // 固定选敌优先级
         using (UiLayout.Disabled(!settings.Enabled))
-        using (UiLayout.WithItemWidth(PriorityComboWidth))
+        using (UiLayout.WithLabeledItemWidth(PriorityComboWidth, priorityLabel))
         {
-            UiSelect.Combo(SettingSearch.Label("target_selector.priority"), Label(settings.Priority), _drawPriorityOptions); // 固定选敌优先级
+            UiSelect.Combo(priorityLabel, Label(settings.Priority), _drawPriorityOptions);
             UiTooltip.ForLast(App.Loc("target_selector.priority_hint")); // 仅用于普通副本排序说明
         }
     }

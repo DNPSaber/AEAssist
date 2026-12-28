@@ -540,7 +540,91 @@ public sealed class MotionConstraintBoundaryTests
 
         var final = dispatcher.GetStats();
         Assert.True(final.CompletedSolveCount > 20, $"Expected continuous async refreshes, got {final.CompletedSolveCount}.");
-        Assert.True(final.GuardFallbackCount >= warmupFallbacks);
+        Assert.Equal(warmupFallbacks, final.GuardFallbackCount);
+    }
+
+    [Fact]
+    public void HoldCastsAndZeroStationary_AllowTrueInstantGcdAndOgcd_WhileBlockingLocksChannelsAndHardcasts()
+    {
+        var gate = new CastSubmissionGate(
+            holdCasts: true,
+            maxCastTimeMs: 0L,
+            diagnostics: null,
+            atMs: SampledAtMs,
+            forceCancelCast: false,
+            slackToDeadlineSec: 0f,
+            maxStationaryMs: 0L,
+            startDelayMs: 0L,
+            externalHardCapMs: null,
+            measuredMoving: false);
+
+        var instantGcd = new ActionCatalogKey("test.instant-gcd");
+        var instantOgcd = new ActionCatalogKey("test.instant-ogcd");
+        var hardcast = new ActionCatalogKey("test.hardcast");
+        var jump = new ActionCatalogKey("drg.jump");
+        var tcj = new ActionCatalogKey("nin.tcj");
+        var meditate = new ActionCatalogKey("sam.meditate");
+        var poa = new ActionCatalogKey("pld.poa");
+        var flamethrower = new ActionCatalogKey("mch.flamethrower");
+
+        // 真瞬发 GCD/oGCD 不受 HoldCasts / MaxStationaryMs=0 / ForceCancelCast 拦截。
+        Assert.False(gate.Blocks(ActionKind.Gcd, 0L, instantGcd, 150u));
+        Assert.False(gate.Blocks(ActionKind.Ogcd, 0L, instantOgcd, 151u));
+        var cancelGate = new CastSubmissionGate(holdCasts: false, maxCastTimeMs: 0L, forceCancelCast: true, maxStationaryMs: 0L);
+        Assert.False(cancelGate.Blocks(ActionKind.Gcd, 0L, instantGcd, 150u));
+        Assert.False(cancelGate.Blocks(ActionKind.Ogcd, 0L, instantOgcd, 151u));
+
+        // 读条、位置锁（DRG Jump）、引导（天地人/默想/武装戍卫/火焰喷射器）仍被拦截。
+        Assert.True(gate.Blocks(ActionKind.Gcd, 1_300L, hardcast, 152u));
+        Assert.True(gate.Blocks(ActionKind.Ogcd, 0L, jump, 92u));
+        Assert.True(gate.Blocks(ActionKind.Ogcd, 0L, tcj, 7403u));
+        Assert.True(gate.Blocks(ActionKind.Ogcd, 0L, meditate, 7497u));
+        Assert.True(gate.Blocks(ActionKind.Ogcd, 0L, poa, 7385u));
+        Assert.True(gate.Blocks(ActionKind.Ogcd, 0L, flamethrower, 7418u));
+
+        // 有 2900ms 驻留时：天地人（3200ms 引导）与默想（3000ms 引导）因引导时长不足被拒。
+        var dwellGate = new CastSubmissionGate(holdCasts: false, maxCastTimeMs: 2_900L, maxStationaryMs: 2_900L);
+        Assert.True(dwellGate.TryPreviewBlock(ActionKind.Ogcd, 0L, 7403u, out var tcjReason));
+        Assert.Equal(MotionCastBlockReason.Channel, tcjReason);
+        Assert.True(dwellGate.TryPreviewBlock(ActionKind.Ogcd, 0L, 7497u, out var medReason));
+        Assert.Equal(MotionCastBlockReason.Channel, medReason);
+    }
+
+    [Fact]
+    public void SafeDwellWithoutNetDeadline_DeductsEvacuationTravelAndBlocksWhenInsufficient()
+    {
+        var evacResult = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            MovePermittedNow = false,
+            Tier = SolveTier.L0Analytic,
+            TimeUntilMandatoryMoveSec = float.PositiveInfinity,
+            PathLengthYalms = 6f, // 6y / 6y/s = 1000ms 撤离耗时
+            RequiredMoveDistanceYalms = 6f
+        };
+        var sufficient = MechanicsSolverHintsAdapter.Convert(
+            in evacResult,
+            MechanicsSolverHintsContext.Create(SampledAtMs) with
+            {
+                EffectiveMoveSpeedYalmsPerSec = 6f,
+                ExpectedSafeDwellAtCurrentMs = 2_000
+            });
+        // 静态安全停留 2000ms - 撤离耗时 1000ms = 1000ms 纯驻留预算。
+        Assert.Equal(1_000L, sufficient.WorldHints.MaxStationaryMs);
+        Assert.Equal(1_000L, sufficient.WorldHints.MaxCastTimeMs);
+
+        // 撤离耗时（2000ms）>= 静态安全停留（1800ms）：判定为已不安全（0），绝不返回 null（未知）。
+        var longerEvac = evacResult with { PathLengthYalms = 12f, RequiredMoveDistanceYalms = 12f };
+        var insufficient = MechanicsSolverHintsAdapter.Convert(
+            in longerEvac,
+            MechanicsSolverHintsContext.Create(SampledAtMs) with
+            {
+                EffectiveMoveSpeedYalmsPerSec = 6f,
+                ExpectedSafeDwellAtCurrentMs = 1_800
+            });
+        Assert.Equal(0L, insufficient.WorldHints.MaxStationaryMs);
+        Assert.Equal(0L, insufficient.WorldHints.MaxCastTimeMs);
     }
 
     // ── 辅助 ──

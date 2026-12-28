@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Agent 用的"改完就验"入口：按改动推断最小构建/测试集合，输出精简摘要，完整日志落盘。
 
@@ -187,10 +187,25 @@ $timelinePlanTouched = @($changedPlanningFiles | Where-Object {
 # `data/packs/_official/timeline/{encounters,jobs}/**`：逐文件 L1/L2 校验（旧轴校验对象，索引面由 --pack 核对）。
 # 作者规划源 `acr/config/timelines/tools/**`、`plans/**`（含 pos-plan/evidence）：校时点覆盖、工具单测、位置矩阵审计。
 $packValidateDirs = New-Object System.Collections.Generic.List[string]
+$packDutyFilters = @{}
 foreach ($pf in $changedPackFiles) {
     if ($pf -match '^data/packs/([^/]+)/') {
         $packDir = "data/packs/$($Matches[1])"
         if ((Test-Path -LiteralPath (Join-Path $packDir 'pack.json')) -and -not $packValidateDirs.Contains($packDir)) { $packValidateDirs.Add($packDir) }
+        $dutyPrefix = "$packDir/duties/"
+        if ($pf.StartsWith($dutyPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            if (-not $packDutyFilters.ContainsKey($packDir)) {
+                $packDutyFilters[$packDir] = @{
+                    Keys = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+                    ValidateAll = $false
+                }
+            }
+            $state = $packDutyFilters[$packDir]
+            $sub = $pf.Substring($dutyPrefix.Length)
+            if ($sub -match '^scripts/([^/]+)/') { [void]$state.Keys.Add($Matches[1]) }
+            elseif ($sub -match '^(?:strategies|waymarks)/([^/]+?)(?:\.(?:strategies|waymarks))?\.json$') { [void]$state.Keys.Add($Matches[1]) }
+            else { $state.ValidateAll = $true }
+        }
     }
 }
 $forecastParents = New-Object System.Collections.Generic.List[string]
@@ -425,12 +440,26 @@ function Invoke-DataChecks {
         }
     }
 
-    # ── 内容包索引 data/packs/**：DutyDataGen 索引完整性 + Timeline --pack 分层校验 ──
+    # ── 内容包索引 data/packs/**：DutyDataGen 索引完整性 + 副本脚本 Roslyn 编译/安全扫描 + Timeline --pack 分层校验 ──
     if ($packValidateDirs.Count -gt 0) {
         foreach ($pd in $packValidateDirs) {
             if (Test-CheckToolDll 'ContentPack validate-pack' $dutyDll 'tools/AEAssist4.DutyDataGen') {
                 if ((Invoke-CheckedProcess 'ContentPack validate-pack' 'dotnet' @($dutyDll, 'validate-pack', '--pack', $pd) "--pack $pd") -ne 0) { $checkFailed = $true }
             } else { $checkFailed = $true }
+            if ($packDutyFilters.ContainsKey($pd)) {
+                $dutyFilter = $packDutyFilters[$pd]
+                $dutiesDir = "$pd/duties"
+                if (Test-CheckToolDll 'DutyDataGen validate (cached)' $dutyDll 'tools/AEAssist4.DutyDataGen') {
+                    $valArgs = @($dutyDll, 'validate', '--data', $dutiesDir, '--strict-warnings')
+                    $suffix = "--data $dutiesDir"
+                    if (-not $dutyFilter.ValidateAll -and $dutyFilter.Keys.Count -gt 0) {
+                        $dutyArg = (@($dutyFilter.Keys) | Sort-Object) -join ','
+                        $valArgs += @('--duty', $dutyArg)
+                        $suffix += " --duty $dutyArg"
+                    }
+                    if ((Invoke-CheckedProcess 'DutyDataGen validate (cached)' 'dotnet' $valArgs $suffix) -ne 0) { $checkFailed = $true }
+                } else { $checkFailed = $true }
+            }
             if (Test-CheckToolDll 'Timeline pack validate --level=all' $valDll 'acr/tools/AEAssist4.Timeline.Validator') {
                 if ((Invoke-CheckedProcess 'Timeline pack validate --level=all' 'dotnet' @($valDll, 'validate', '--level=all', '--pack', $pd) "--pack $pd") -ne 0) { $checkFailed = $true }
             } else { $checkFailed = $true }

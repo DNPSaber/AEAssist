@@ -281,7 +281,7 @@ internal readonly ref struct SamuraiContext
 
     private bool TimelineConfirmsLongLivedTrash =>
         _target.DataId != 0
-        && Timeline.TargetDespawnMs(_target.DataId) is { } despawn
+        && Timeline.TargetDespawnMs(_target.DataId, TimelineNowMs) is { } despawn
         && Math.Max(0, despawn - TimelineNowMs) >= HiganbanaMinHorizonMs;
 
     public bool SkipTrashHiganbana

@@ -29,8 +29,10 @@ internal sealed class BossModRebornReflectionFallback
     private int _retryCountdown;
     private int _loggedForbiddenError;
     private int _loggedTankbusterError;
+    private int _loggedPartySlotsError;
     private Func<float?>? _readForbiddenDirNextInSeconds;
     private Func<ulong?>? _readNextTankbusterDamagePlayers;
+    private Func<ulong[], int>? _readPartySlotEntityIds;
     private Func<bool?>? _readAiEnabled;
 
     public BossModRebornReflectionFallback()
@@ -138,16 +140,45 @@ internal sealed class BossModRebornReflectionFallback
         }
     }
 
+    /// <summary>只读拷贝 BMR <c>WorldState.Party</c> 槽位上的实体 ID 表（零堆分配），返回写入槽位数；不可用返回 0。</summary>
+    public int TryReadPartySlotEntityIds(ulong[] destination, long nowMs = 0L)
+    {
+        if (destination is null || destination.Length == 0)
+            return 0;
+
+        EnsureBound(nowMs);
+        var reader = Volatile.Read(ref _readPartySlotEntityIds);
+        if (reader is null)
+            return 0;
+
+        try
+        {
+            return reader(destination);
+        }
+        catch (Exception ex)
+        {
+            Volatile.Write(ref _readPartySlotEntityIds, null);
+            if (Volatile.Read(ref _loggedPartySlotsError) == 0)
+            {
+                Volatile.Write(ref _loggedPartySlotsError, 1);
+                CoreLogger.Warning($"BMR reflection fallback disabled for PartySlotEntityIds: {ex.Message}");
+            }
+            return 0;
+        }
+    }
+
     /// <summary>清空编译委托与绑定状态，防止持有已卸载 BossModReborn 程序集的强引用。</summary>
     public void Reset()
     {
         Volatile.Write(ref _readForbiddenDirNextInSeconds, null);
         Volatile.Write(ref _readNextTankbusterDamagePlayers, null);
+        Volatile.Write(ref _readPartySlotEntityIds, null);
         Volatile.Write(ref _readAiEnabled, null);
         Volatile.Write(ref _nextRetryAtMs, long.MinValue);
         Volatile.Write(ref _retryCountdown, 0);
         Volatile.Write(ref _loggedForbiddenError, 0);
         Volatile.Write(ref _loggedTankbusterError, 0);
+        Volatile.Write(ref _loggedPartySlotsError, 0);
         Volatile.Write(ref _attempted, 0);
     }
 
@@ -192,9 +223,13 @@ internal sealed class BossModRebornReflectionFallback
             var forbiddenReader = wsField is not null
                 ? CompileForbiddenDirectionsReader(instanceMember, hintsField, wsField)
                 : null;
+            var partySlotsReader = wsField is not null
+                ? CompilePartySlotEntityIdsReader(instanceMember, wsField)
+                : null;
             var tbReader = CompileTankbusterPlayersReader(instanceMember, hintsField);
 
             Volatile.Write(ref _readForbiddenDirNextInSeconds, forbiddenReader);
+            Volatile.Write(ref _readPartySlotEntityIds, partySlotsReader);
             Volatile.Write(ref _readNextTankbusterDamagePlayers, tbReader);
             Volatile.Write(ref _nextRetryAtMs, long.MinValue);
             Volatile.Write(ref _retryCountdown, 0);
@@ -244,6 +279,7 @@ internal sealed class BossModRebornReflectionFallback
     private void ResetToFailed()
     {
         Volatile.Write(ref _readForbiddenDirNextInSeconds, null);
+        Volatile.Write(ref _readPartySlotEntityIds, null);
         Volatile.Write(ref _readNextTankbusterDamagePlayers, null);
     }
 
@@ -574,5 +610,144 @@ internal sealed class BossModRebornReflectionFallback
             Expression.Label(returnTarget, Expression.Constant(null, typeof(ulong?))));
 
         return Expression.Lambda<Func<ulong?>>(body).Compile();
+    }
+
+    private static Func<ulong[], int>? CompilePartySlotEntityIdsReader(
+        MemberInfo instanceMember,
+        FieldInfo wsField)
+    {
+        var partyMember = (MemberInfo?)wsField.FieldType.GetField("Party", InstanceAnyFlags)
+            ?? wsField.FieldType.GetProperty("Party", InstanceAnyFlags);
+        if (partyMember is null)
+            return null;
+
+        var partyType = partyMember switch
+        {
+            FieldInfo fi => fi.FieldType,
+            PropertyInfo pi => pi.PropertyType,
+            _ => null
+        };
+        if (partyType is null)
+            return null;
+
+        var actorsField = partyType.GetField("_actors", InstanceAnyFlags);
+        var useArray = actorsField is not null && actorsField.FieldType.IsArray;
+        PropertyInfo? indexerProp = null;
+        Type? actorType;
+        int maxSlots = 16;
+
+        if (useArray)
+        {
+            actorType = actorsField!.FieldType.GetElementType();
+        }
+        else
+        {
+            indexerProp = partyType.GetProperty("Item", InstanceAnyFlags, null, null, [typeof(int)], null);
+            if (indexerProp is null)
+                return null;
+            actorType = indexerProp.PropertyType;
+
+            var maxField = (MemberInfo?)partyType.GetField("MaxAllies", StaticAnyFlags)
+                ?? partyType.GetField("MaxPartySize", StaticAnyFlags)
+                ?? (MemberInfo?)partyType.GetProperty("MaxAllies", StaticAnyFlags)
+                ?? partyType.GetProperty("MaxPartySize", StaticAnyFlags);
+            if (maxField is not null && ReadStaticMember(maxField) is int declaredMax && declaredMax > 0)
+                maxSlots = Math.Min(16, declaredMax);
+        }
+
+        if (actorType is null || actorType.IsValueType)
+            return null;
+
+        var instanceIdMember = (MemberInfo?)actorType.GetField("InstanceID", InstanceAnyFlags)
+            ?? actorType.GetProperty("InstanceID", InstanceAnyFlags);
+        var idType = instanceIdMember switch
+        {
+            FieldInfo fi => fi.FieldType,
+            PropertyInfo pi => pi.PropertyType,
+            _ => null
+        };
+        if (instanceIdMember is null || idType != typeof(ulong))
+            return null;
+
+        var destParam = Expression.Parameter(typeof(ulong[]), "destination");
+        var returnTarget = Expression.Label(typeof(int));
+        var breakLoop = Expression.Label();
+        var instanceVar = Expression.Variable(instanceMember.DeclaringType!, "inst");
+        var wsVar = Expression.Variable(wsField.FieldType, "ws");
+        var partyVar = Expression.Variable(partyType, "party");
+        var limitVar = Expression.Variable(typeof(int), "limit");
+        var indexVar = Expression.Variable(typeof(int), "i");
+        var actorVar = Expression.Variable(actorType, "actor");
+
+        var actorsVar = useArray ? Expression.Variable(actorsField!.FieldType, "actors") : null;
+        var variables = useArray
+            ? new[] { instanceVar, wsVar, partyVar, actorsVar!, limitVar, indexVar, actorVar }
+            : new[] { instanceVar, wsVar, partyVar, limitVar, indexVar, actorVar };
+
+        var destLengthExpr = Expression.ArrayLength(destParam);
+        var readActorExpr = useArray
+            ? Expression.ArrayIndex(actorsVar!, indexVar)
+            : (Expression)Expression.MakeIndex(partyVar, indexerProp!, [indexVar]);
+
+        var loop = Expression.Loop(
+            Expression.Block(
+                Expression.IfThen(
+                    Expression.GreaterThanOrEqual(indexVar, limitVar),
+                    Expression.Break(breakLoop)),
+                Expression.Assign(actorVar, readActorExpr),
+                Expression.Assign(
+                    Expression.ArrayAccess(destParam, indexVar),
+                    Expression.Condition(
+                        Expression.NotEqual(actorVar, Expression.Constant(null, actorType)),
+                        Expression.MakeMemberAccess(actorVar, instanceIdMember),
+                        Expression.Constant(0UL, typeof(ulong)))),
+                Expression.PostIncrementAssign(indexVar)),
+            breakLoop);
+
+        var statements = new List<Expression>
+        {
+            Expression.Assign(instanceVar, Expression.MakeMemberAccess(null, instanceMember)),
+            Expression.IfThen(
+                Expression.Equal(instanceVar, Expression.Constant(null, instanceVar.Type)),
+                Expression.Return(returnTarget, Expression.Constant(0))),
+            Expression.Assign(wsVar, Expression.Field(instanceVar, wsField)),
+            Expression.IfThen(
+                Expression.Equal(wsVar, Expression.Constant(null, wsVar.Type)),
+                Expression.Return(returnTarget, Expression.Constant(0))),
+            Expression.Assign(partyVar, Expression.MakeMemberAccess(wsVar, partyMember)),
+        };
+
+        if (!partyType.IsValueType)
+        {
+            statements.Add(Expression.IfThen(
+                Expression.Equal(partyVar, Expression.Constant(null, partyType)),
+                Expression.Return(returnTarget, Expression.Constant(0))));
+        }
+
+        if (useArray)
+        {
+            statements.Add(Expression.Assign(actorsVar!, Expression.Field(partyVar, actorsField!)));
+            statements.Add(Expression.IfThen(
+                Expression.Equal(actorsVar!, Expression.Constant(null, actorsField!.FieldType)),
+                Expression.Return(returnTarget, Expression.Constant(0))));
+            var arrLen = Expression.ArrayLength(actorsVar!);
+            statements.Add(Expression.Assign(
+                limitVar,
+                Expression.Condition(Expression.LessThan(arrLen, destLengthExpr), arrLen, destLengthExpr)));
+        }
+        else
+        {
+            var maxConst = Expression.Constant(maxSlots);
+            statements.Add(Expression.Assign(
+                limitVar,
+                Expression.Condition(Expression.LessThan(maxConst, destLengthExpr), maxConst, destLengthExpr)));
+        }
+
+        statements.Add(Expression.Assign(indexVar, Expression.Constant(0)));
+        statements.Add(loop);
+        statements.Add(Expression.Return(returnTarget, limitVar));
+        statements.Add(Expression.Label(returnTarget, Expression.Constant(0)));
+
+        return Expression.Lambda<Func<ulong[], int>>(Expression.Block(variables, statements), destParam).Compile();
     }
 }

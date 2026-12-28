@@ -9,6 +9,7 @@ namespace AEAssist4.Mechanics.Tests;
 /// 近战 ±135° 贴缝身位、8° 安全内缩、±10° 左右拐角迟滞、真北层数解耦、Slot[1] 预站位、
 /// 零分配身位可行性评估器与 P0 抢占边沿哈希量化回归测试。
 /// </summary>
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class MeleePositionalMechanicsTests
 {
     [Fact]

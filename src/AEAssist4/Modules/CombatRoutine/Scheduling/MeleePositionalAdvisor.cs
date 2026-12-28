@@ -94,7 +94,7 @@ internal static class MeleePositionalAdvisor
             else if (statusId == ViperJobFacts.SwiftscaledStatus)
                 swiftscaledMs = Math.Max(swiftscaledMs, status.RemainingMs ?? 0L);
         }
-        var level = frame.Player.Level ?? 100;
+        var level = JobMobilityProfile.EffectivePlayerLevel(in frame, 100);
         var comboId = frame.Player.Combo is { RemainingMs: > 0 } combo ? combo.LastActionId : 0u;
 
         return frame.Player.JobId switch

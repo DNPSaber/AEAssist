@@ -27,7 +27,7 @@ public static class DancerActionTable
         var doubleStandardPotency = dynamic ? 850 : 720;
         var quadTechnicalPotency = dynamic ? 1300 : 1200;
         var shieldSambaRecast = level >= EnhancedShieldSambaLevel ? EnhancedShieldSambaRecastMs : ShieldSambaRecastMs;
-        var enAvantCharges = (byte)(level >= EnAvantThreeChargesLevel ? 3 : 2);
+        var enAvantCharges = (byte)(level >= EnAvantThreeChargesLevel ? 3 : level >= EnAvantTwoChargesLevel ? 2 : 1);
 
         var standardFinishStatuses = BuildStandardFinishStatuses(level);
         var technicalFinishStatuses = BuildTechnicalFinishStatuses(level);

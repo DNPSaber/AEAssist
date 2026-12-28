@@ -168,8 +168,8 @@ public static class App
                 }
                 catch (Exception exception)
                 {
-                    // 失败时本次发布槽失效：后续服务仍可执行，但不得沿用本帧未完成或上帧残留的战斗运动/流程发布。
-                    FrameworkUpdateScope.InvalidateCurrentPublications();
+                    // 各发布者（CombatRoutineService/DutyFlowService）已在自身 try/catch 内作废各自槽位；
+                    // 此处不再无差别清槽，避免 UI/浮层等无关服务异常抹掉本帧有效的战斗运动或副本流程发布。
                     onFailure(update, exception);
                 }
             }

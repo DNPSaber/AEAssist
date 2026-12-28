@@ -48,7 +48,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private const float MeleeEnterRangeYalms = 2.8f;
     private const float MeleeStopRangeYalms = 1.8f;
     private const float DefaultRangedEnterRangeYalms = 21.0f;
-    private const float DefaultRangedStopRangeYalms = 17.0f;
+    internal const float DefaultRangedStopRangeYalms = 17.0f;
     private const float RangedCloseAoeEnterRangeYalms = 11.0f;
     private const float RangedCloseAoeStopRangeYalms = 8.0f;
     private const float HealerTankEnterRangeYalms = 20.0f;
@@ -410,7 +410,15 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
         _lastTrackedTargetId = target.ObjectId;
 
-        var rawGroundLosClear = nav.HasLineOfSight is null || nav.HasLineOfSight(playerPos, targetPos);
+        var hasCollisionLos = _collision is { IsAvailable: true } && _collisionHasLoS is not null;
+        var suppressNavmeshEdgeLosInBossArena = mechanicsContext.HasActiveBoundedArena
+            || (dutyContext.IsBossArena && dutyContext.IsInsideBossArena && targetHitboxDist <= MeleeEnterRangeYalms);
+        // 具备真实 3D 碰撞视线时以其为准；处于机制有界平面首领场地或首领房近战贴脸距离内且无 3D 碰撞时，
+        // 不把导航网格边缘 QueryGroundHasLineOfSight=false 当作视线遮挡（避免 Boss 冲锋至场地边沿时触发假 los_blocked 抢锁；
+        // 真实遮挡仍由服务端 feedbackLosBlocked / 562 或真实 3D 碰撞兜底）。
+        var rawGroundLosClear = hasCollisionLos
+            ? _collisionHasLoS!(playerPos, targetPos)
+            : (suppressNavmeshEdgeLosInBossArena || nav.HasLineOfSight is null || nav.HasLineOfSight(playerPos, targetPos));
         var groundLosClear = _router.UpdateDebouncedGroundLos(rawGroundLosClear, nowSec);
         var losClear = groundLosClear && !feedbackLosBlocked;
         _router.UpdateFailedLosTracking(losClear, targetPos, in navexFeedback);

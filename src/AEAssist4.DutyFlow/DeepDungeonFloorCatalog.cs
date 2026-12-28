@@ -212,14 +212,18 @@ public sealed class DeepDungeonFloorCatalog
         _trashCasts.Clear();
         _trashCastById.Clear();
 
-        for (var i = 0; i < parsed.Casts.Count; i++)
+        var casts = parsed.Casts;
+        if (casts is not null)
         {
-            var cast = parsed.Casts[i];
-            if (cast is null || cast.ActionId == 0u)
-                continue;
+            for (var i = 0; i < casts.Count; i++)
+            {
+                var cast = casts[i];
+                if (cast is null || cast.ActionId == 0u)
+                    continue;
 
-            _trashCasts.Add(cast);
-            _trashCastById[cast.ActionId] = cast;
+                _trashCasts.Add(cast);
+                _trashCastById[cast.ActionId] = cast;
+            }
         }
     }
 
@@ -236,45 +240,57 @@ public sealed class DeepDungeonFloorCatalog
         _trapsByTerritory.Clear();
         TotalTerritoryTrapCount = 0;
 
-        for (var i = 0; i < parsed.RevealedTrapOids.Count; i++)
+        if (parsed.RevealedTrapOids is { } revealedOids)
         {
-            var oid = parsed.RevealedTrapOids[i];
-            if (oid != 0u)
-                _revealedTrapOids.Add(oid);
-        }
-
-        for (var i = 0; i < parsed.BronzeChestOids.Count; i++)
-        {
-            var oid = parsed.BronzeChestOids[i];
-            if (oid != 0u)
-                _bronzeChestOids.Add(oid);
-        }
-
-        for (var i = 0; i < parsed.BadTraps.Count; i++)
-        {
-            var pair = parsed.BadTraps[i];
-            if (pair is { Length: >= 2 })
-                _badTraps.Add(new DeepDungeonTrapPoint(pair[0], pair[1]));
-        }
-
-        foreach (var (territoryKey, rawPoints) in parsed.TrapsByTerritory)
-        {
-            if (!uint.TryParse(territoryKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var territoryId))
-                continue;
-
-            var points = new List<DeepDungeonTrapPoint>(rawPoints?.Count ?? 0);
-            if (rawPoints is not null)
+            for (var i = 0; i < revealedOids.Count; i++)
             {
-                for (var i = 0; i < rawPoints.Count; i++)
-                {
-                    var pair = rawPoints[i];
-                    if (pair is { Length: >= 2 })
-                        points.Add(new DeepDungeonTrapPoint(pair[0], pair[1]));
-                }
+                var oid = revealedOids[i];
+                if (oid != 0u)
+                    _revealedTrapOids.Add(oid);
             }
+        }
 
-            _trapsByTerritory[territoryId] = points.AsReadOnly();
-            TotalTerritoryTrapCount += points.Count;
+        if (parsed.BronzeChestOids is { } bronzeOids)
+        {
+            for (var i = 0; i < bronzeOids.Count; i++)
+            {
+                var oid = bronzeOids[i];
+                if (oid != 0u)
+                    _bronzeChestOids.Add(oid);
+            }
+        }
+
+        if (parsed.BadTraps is { } badTraps)
+        {
+            for (var i = 0; i < badTraps.Count; i++)
+            {
+                var pair = badTraps[i];
+                if (pair is { Length: >= 2 })
+                    _badTraps.Add(new DeepDungeonTrapPoint(pair[0], pair[1]));
+            }
+        }
+
+        if (parsed.TrapsByTerritory is { } trapsByTerritory)
+        {
+            foreach (var (territoryKey, rawPoints) in trapsByTerritory)
+            {
+                if (!uint.TryParse(territoryKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var territoryId))
+                    continue;
+
+                var points = new List<DeepDungeonTrapPoint>(rawPoints?.Count ?? 0);
+                if (rawPoints is not null)
+                {
+                    for (var i = 0; i < rawPoints.Count; i++)
+                    {
+                        var pair = rawPoints[i];
+                        if (pair is { Length: >= 2 })
+                            points.Add(new DeepDungeonTrapPoint(pair[0], pair[1]));
+                    }
+                }
+
+                _trapsByTerritory[territoryId] = points.AsReadOnly();
+                TotalTerritoryTrapCount += points.Count;
+            }
         }
     }
 
@@ -288,15 +304,18 @@ public sealed class DeepDungeonFloorCatalog
         _floors.Clear();
         TotalFloorTrapCount = 0;
 
-        for (var i = 0; i < parsed.Floors.Count; i++)
+        if (parsed.Floors is { } floors)
         {
-            var entry = parsed.Floors[i];
-            if (entry is null || string.IsNullOrWhiteSpace(entry.FloorKey))
-                continue;
+            for (var i = 0; i < floors.Count; i++)
+            {
+                var entry = floors[i];
+                if (entry is null || string.IsNullOrWhiteSpace(entry.FloorKey))
+                    continue;
 
-            var obstacles = entry.Traps.AsReadOnly();
-            _floors[entry.FloorKey] = obstacles;
-            TotalFloorTrapCount += obstacles.Count;
+                var obstacles = (entry.Traps ?? []).AsReadOnly();
+                _floors[entry.FloorKey] = obstacles;
+                TotalFloorTrapCount += obstacles.Count;
+            }
         }
     }
 

@@ -154,8 +154,10 @@ public static class TankDungeonEnmity
                 continue;
             }
 
+            var rangedAvailable = canRanged && !ActionReadyQuery.IsGcdRetryDeferred(frame, spec.Ranged, enemy.ObjectId);
+            var meleeAvailable = canMelee && !ActionReadyQuery.IsGcdRetryDeferred(frame, spec.Melee, enemy.ObjectId);
             var rangedInRange = distance <= spec.RangedReach
-                && (canRanged || area is not null && nearby && level >= spec.RangedLevel)
+                && (rangedAvailable || area is not null && nearby && level >= spec.RangedLevel)
                 && frame.IsActionTargetReachable(spec.Ranged.Key, enemy.ObjectId) == true;
             var useArea = area is not null && nearby && (level < spec.RangedLevel || rangedInRange);
             var rank = (priority, useArea, -distance, ulong.MaxValue - enemy.ObjectId);
@@ -164,9 +166,9 @@ public static class TankDungeonEnmity
 
             if (useArea && area is { } aoe)
                 best = ResolverResult.Execute(new(aoe.Key, ActionKind.Gcd, ActionLane.Gcd, ActionTarget.Self) { DungeonTrash = true });
-            else if (canRanged && rangedInRange)
+            else if (rangedAvailable && rangedInRange)
                 best = TargetedIntent(spec.Ranged, enemy.ObjectId);
-            else if (canMelee && distance <= spec.MeleeRange && frame.IsActionTargetReachable(spec.Melee.Key, enemy.ObjectId) == true)
+            else if (meleeAvailable && distance <= spec.MeleeRange && frame.IsActionTargetReachable(spec.Melee.Key, enemy.ObjectId) == true)
                 best = TargetedIntent(spec.Melee, enemy.ObjectId);
             else
                 continue;
@@ -266,8 +268,8 @@ public static class TankDungeonEnmity
         && MathF.Abs(center.Y - position.Y) <= circleRadius
         && new AoeCircle(center, circleRadius).Contains(enemy);
 
-    private static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, TankActionAcceptPredicate accepts) =>
-        ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, action.Key), action, frame.AoeDisabled, out var id)
+    private static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, TankActionAcceptPredicate accepts, ulong? targetObjectId = null) =>
+        ActionReadyQuery.TryReadyResolved(frame, FrameQuery.Action(frame, action.Key), action, frame.AoeDisabled, out var id, targetObjectId: targetObjectId)
         && accepts(action, id);
 
     // 当前没有硬目标时，动作采样可能报不可用。显式目标仍走原生射程和宿主提交时的就绪复检。

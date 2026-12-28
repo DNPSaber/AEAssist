@@ -193,8 +193,9 @@ internal static class GunbreakerOgcdRules
             ? SelfOgcd(BowShock)
             : ResolverResult.NoDecision;
 
+    // 弓形冲波为自身 5 米圆形范围技，必须按真实圆形命中范围判定，避免开启长臂猿后单体近战可达但超出 5 米空放。
     private static bool CanCastBowShock(in GunbreakerOgcdContext ctx) =>
-        ctx.HasSplashTarget
+        ctx.HasCircleTarget
         && !HoldForNoMercy(in ctx)
         && Ready(ctx.Frame, BowShock)
         && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || ctx.NoMercyCdMs > 15_000 || ctx.Frame.BurstDisabled);

@@ -19,6 +19,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
     public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
     public const float ArenaRadiusYalms = 16f;
     private const float DegToRad = MathF.PI / 180f;
+    private const float SnapshotWindowSec = 0.35f;
 
     // -------------------------------------------------------------------------
     // Object IDs (Ex4ZeleniaEnums.cs)
@@ -91,6 +92,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
     // -------------------------------------------------------------------------
     public const uint SidThornyVine = 445u;
     public const uint SidEscelonsFall = 2970u;
+    public const uint SidSlashResDown = 3130u;
 
     // -------------------------------------------------------------------------
     // Icon IDs (Ex4ZeleniaEnums.cs)
@@ -339,13 +341,15 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             if (_centerCircleActive)
             {
+                var centerStartSec = MathF.Max(world.NowSec, _centerCircleEndSec - SnapshotWindowSec);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    ArenaCenterXZ, 2f, world.NowSec, _centerCircleEndSec, id: 72001u, dangerWeight: 4f, actionId: AidQueensCrusade));
+                    ArenaCenterXZ, 2f, centerStartSec, _centerCircleEndSec, id: 72001u, dangerWeight: 4f, actionId: AidQueensCrusade));
             }
 
             if (!_activeTilesHazard)
                 return;
 
+            var tileStartSec = MathF.Max(world.NowSec, _activeTilesEndSec - SnapshotWindowSec);
             var halfCone = 22.5f * DegToRad;
             for (var i = 0; i < 8; i++)
             {
@@ -353,13 +357,13 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 {
                     sink.SubmitHazard(HazardSpec.Cone(
                         ArenaCenterXZ, TileAnglesRad[i], 8f, halfCone,
-                        world.NowSec, _activeTilesEndSec, id: (uint)(72010 + i), dangerWeight: 3.5f, actionId: AidQueensCrusade));
+                        tileStartSec, _activeTilesEndSec, id: (uint)(72010 + i), dangerWeight: 3.5f, actionId: AidQueensCrusade));
                 }
                 if (OuterActive[i])
                 {
                     var h = MakeDonutSectorHazard(
                         ArenaCenterXZ, TileAnglesRad[i], 8f, 16f, halfCone,
-                        world.NowSec, _activeTilesEndSec, (uint)(72020 + i), 3.5f, AidQueensCrusade);
+                        tileStartSec, _activeTilesEndSec, (uint)(72020 + i), 3.5f, AidQueensCrusade);
                     sink.SubmitHazard(in h);
                 }
             }
@@ -582,10 +586,27 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 _towerCount = 0;
         }
 
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidSpearpointPush1 or AidSpearpointPush2)
+                _aoeCount = 0;
+            else if (cast.ActionId == AidExplosion2)
+                _towerCount = 0;
+        }
+
         public override void Update(in EncounterWorldView world)
         {
-            for (var i = 0; i < _baitCount; i++)
+            for (var i = _baitCount - 1; i >= 0; i--)
             {
+                if (world.NowSec > _baits[i].EndSec + 0.5f)
+                {
+                    var rem = _baitCount - i - 1;
+                    if (rem > 0)
+                        Array.Copy(_baits, i + 1, _baits, i, rem);
+                    _baits[--_baitCount] = default;
+                    continue;
+                }
+
                 if (world.TryFindActor(_baits[i].SourceId, out var src))
                 {
                     _baits[i].SourcePosXZ = src.PosXZ;
@@ -596,6 +617,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 _aoeCount = 0;
             if (_towerCount > 0 && world.NowSec > _towerEndSec + 0.5f)
                 _towerCount = 0;
+            if (_baitCount == 0 && _towerCount == 0)
+                _towerForbiddenMask = 0;
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -605,8 +628,9 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 ref readonly var b = ref _baits[i];
                 var rot = b.SourceFacingRad + _shadeOffsetRad;
+                var startSec = MathF.Max(world.NowSec, b.EndSec - SnapshotWindowSec);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    b.SourcePosXZ, rot, 32f, 37f, world.NowSec, b.EndSec,
+                    b.SourcePosXZ, rot, 32f, 37f, startSec, b.EndSec,
                     backLengthYalms: 1f,
                     certainty: b.TargetId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: b.TargetId, id: (uint)(72100 + i), dangerWeight: 4f, actionId: AidSpearpointPush1));
@@ -621,7 +645,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                         TargetXZ = b.SourcePosXZ + new Vector2(0f, offsetDir * 8f),
                         RadiusYalms = 1f,
                         Weight = 5f,
-                        StartSec = world.NowSec,
+                        StartSec = startSec,
                         EndSec = b.EndSec,
                         IsMandatory = true
                     });
@@ -630,9 +654,10 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
             for (var i = 0; i < _aoeCount; i++)
             {
+                var startSec = MathF.Max(world.NowSec, _aoes[i].EndSec - SnapshotWindowSec);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _aoes[i].PosXZ, _aoes[i].FacingRad, 33f, 37f,
-                    world.NowSec, _aoes[i].EndSec, id: (uint)(72110 + i), dangerWeight: 5f, actionId: AidSpearpointPush2));
+                    startSec, _aoes[i].EndSec, id: (uint)(72110 + i), dangerWeight: 5f, actionId: AidSpearpointPush2));
             }
 
             if (_towerCount > 0)
@@ -717,6 +742,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
+            sink.RegisterOwnedActionId(AidShock);
             sink.RegisterOwnedActionId(AidExplosion1);
             sink.RegisterOwnedActionId(AidShockCircleLock);
             sink.RegisterOwnedActionId(AidShockDonutLock);
@@ -798,8 +824,16 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_baitCount > 0 && world.NowSec > _baits[0].EndSec + 0.5f)
-                _baitCount = 0;
+            for (var i = _baitCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _baits[i].EndSec + 0.5f)
+                {
+                    var rem = _baitCount - i - 1;
+                    if (rem > 0)
+                        Array.Copy(_baits, i + 1, _baits, i, rem);
+                    _baits[--_baitCount] = default;
+                }
+            }
             if (_poolCount > 0 && world.NowSec > _poolEndSec + 0.5f)
                 ClearPools();
             if (_towerCount > 0 && world.NowSec > _towerEndSec + 0.5f)
@@ -807,6 +841,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 _towerCount = 0;
                 _towerForbiddenMask = 0;
             }
+            if (_baitCount == 0 && _towerCount == 0)
+                _towerForbiddenMask = 0;
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -814,12 +850,14 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             var selfId = world.Player.EntityId;
             for (var i = 0; i < _baitCount; i++)
             {
-                if (!world.TryFindActor(_baits[i].TargetId, out var target))
+                if (_baits[i].TargetId == selfId)
                     continue;
-                var cert = target.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic;
+                if (!world.TryFindActor(_baits[i].TargetId, out var target) || target.IsDead)
+                    continue;
+                var startSec = MathF.Max(world.NowSec, _baits[i].EndSec - SnapshotWindowSec);
                 var h = _baits[i].IsDonut
-                    ? HazardSpec.Donut(target.PosXZ, 1f, 6f, world.NowSec, _baits[i].EndSec, cert, target.EntityId, (uint)(72200 + i), 3.5f, actionId: AidShockDonutLock)
-                    : HazardSpec.Circle(target.PosXZ, 4f, world.NowSec, _baits[i].EndSec, cert, target.EntityId, (uint)(72200 + i), 3.5f, actionId: AidShockCircleLock);
+                    ? HazardSpec.Donut(target.PosXZ, 1f, 6f, startSec, _baits[i].EndSec, HazardCertainty.AllyOwnedDynamic, target.EntityId, (uint)(72200 + i), 3.5f, actionId: AidShockDonutLock)
+                    : HazardSpec.Circle(target.PosXZ, 4f, startSec, _baits[i].EndSec, HazardCertainty.AllyOwnedDynamic, target.EntityId, (uint)(72200 + i), 3.5f, actionId: AidShockCircleLock);
                 sink.SubmitHazard(in h);
             }
 
@@ -876,9 +914,14 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
     // -------------------------------------------------------------------------
     private sealed class EscelonsFallComponent : EncounterComponent
     {
+        private const float CastEndToFirstWaveSec = 0.9f;
+        private const float WaveIntervalSec = 3.1f;
+        private const float WaveExpiryPadSec = 0.6f;
+
         private readonly byte[] _order = new byte[4]; // 1=Near, 2=Far
         private int _orderCount;
         private float _activationSec;
+        private bool _anchoredFromCast;
         private float _lastWaveSec;
         private readonly ulong[] _targetIds = new ulong[4];
         private readonly Vector2[] _targetPos = new Vector2[4];
@@ -890,17 +933,53 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             _orderCount = 0;
             _activationSec = 0f;
+            _anchoredFromCast = false;
             _lastWaveSec = 0f;
             _targetCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
+            sink.RegisterOwnedActionId(AidEscelonsFallVisual1);
+            sink.RegisterOwnedActionId(AidEscelonsFallVisual2);
             sink.RegisterOwnedActionId(AidEscelonsFall);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidEscelonsFallVisual1 or AidEscelonsFallVisual2))
+                return;
+            var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12.9f;
+            _activationSec = castEnd + CastEndToFirstWaveSec;
+            _anchoredFromCast = true;
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidEscelonsFallVisual1 or AidEscelonsFallVisual2))
+                return;
+            _activationSec = nowSec + CastEndToFirstWaveSec;
+            _anchoredFromCast = true;
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidEscelonsFallVisual1 or AidEscelonsFallVisual2))
+                return;
+            _orderCount = 0;
+            _activationSec = 0f;
+            _anchoredFromCast = false;
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
+            if (status.StatusId == SidSlashResDown)
+            {
+                if (_orderCount > 0 && nowSec > _lastWaveSec + 1f && nowSec >= _activationSec - 1.5f)
+                    PopWave(nowSec);
+                return;
+            }
+
             if (status.StatusId != SidEscelonsFall)
                 return;
             byte kind = status.ExtraParam switch
@@ -911,8 +990,9 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             };
             if (kind == 0 || _orderCount >= 4)
                 return;
+            if (_orderCount == 0 && !_anchoredFromCast)
+                _activationSec = nowSec + MathF.Max(1f, status.RemainingSec) + 11.0f;
             _order[_orderCount++] = kind;
-            _activationSec = nowSec + MathF.Max(1f, status.RemainingSec) + 12.9f;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -920,21 +1000,23 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (cast.ActionId != AidEscelonsFall)
                 return;
             if (nowSec > _lastWaveSec + 1f)
-            {
-                _lastWaveSec = nowSec;
-                if (_orderCount > 0)
-                {
-                    _orderCount--;
-                    for (var i = 0; i < _orderCount; i++)
-                        _order[i] = _order[i + 1];
-                }
-            }
-            _activationSec = nowSec + 3.1f;
+                PopWave(nowSec);
         }
 
         public override void Update(in EncounterWorldView world)
         {
             _targetCount = 0;
+            while (_orderCount > 0 && _activationSec > 0f && world.NowSec > _activationSec + WaveExpiryPadSec)
+            {
+                _orderCount--;
+                for (var i = 0; i < _orderCount; i++)
+                    _order[i] = _order[i + 1];
+                if (_orderCount > 0)
+                    _activationSec += WaveIntervalSec;
+                else
+                    _anchoredFromCast = false;
+            }
+
             if (_orderCount == 0)
                 return;
             var isNear = _order[0] == 1;
@@ -977,14 +1059,35 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 return;
             var bossPos = world.PrimaryBoss.PosXZ;
             var halfAngle = 22.5f * DegToRad;
+            var selfId = world.Player.EntityId;
+            var selfHasSlashVuln = world.HasStatus(selfId, SidSlashResDown);
+            var startSec = MathF.Max(world.NowSec, _activationSec - SnapshotWindowSec);
             for (var i = 0; i < _targetCount; i++)
             {
+                // Skip emitting the local player's own mandatory bait cone unless they already carry Slash Res Down (3130).
+                if (_targetIds[i] == selfId && !selfHasSlashVuln)
+                    continue;
                 var facing = MechanicsMath.FacingBetween(bossPos, _targetPos[i]);
                 sink.SubmitHazard(HazardSpec.Cone(
-                    bossPos, facing, 24f, halfAngle, world.NowSec, _activationSec,
-                    certainty: _targetIds[i] == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
+                    bossPos, facing, 24f, halfAngle, startSec, _activationSec,
+                    certainty: _targetIds[i] == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: _targetIds[i], id: (uint)(72300 + i), dangerWeight: 4f, actionId: AidEscelonsFall));
             }
+        }
+
+        private void PopWave(float nowSec)
+        {
+            _lastWaveSec = nowSec;
+            if (_orderCount > 0)
+            {
+                _orderCount--;
+                for (var i = 0; i < _orderCount; i++)
+                    _order[i] = _order[i + 1];
+            }
+            if (_orderCount > 0)
+                _activationSec = nowSec + WaveIntervalSec;
+            else
+                _anchoredFromCast = false;
         }
     }
 
@@ -1167,9 +1270,10 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 return;
 
             var halfAngle = 22.5f * DegToRad;
+            var startSec = MathF.Max(world.NowSec, _nextSec - SnapshotWindowSec);
             for (var i = 0; i < _seqCount; i++)
             {
-                var h0 = HazardSpec.Cone(ArenaCenterXZ, _seqAngles[i], 24f, halfAngle, world.NowSec, _nextSec, id: (uint)(72400 + i), dangerWeight: 4f, isRotating: true, angularVelocityRadPerSec: _incrementRad, motionRefSec: _nextSec, actionId: AidAlexandrianThunderIIFirst);
+                var h0 = HazardSpec.Cone(ArenaCenterXZ, _seqAngles[i], 24f, halfAngle, startSec, _nextSec, id: (uint)(72400 + i), dangerWeight: 4f, isRotating: true, angularVelocityRadPerSec: _incrementRad, motionRefSec: _nextSec, actionId: AidAlexandrianThunderIIFirst);
                 sink.SubmitHazard(in h0);
                 if (_stepsLeft >= 2)
                 {
@@ -1254,9 +1358,10 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             if (_count == 0)
                 return;
+            var firstStartSec = MathF.Max(world.NowSec, _entries[0].EndSec - SnapshotWindowSec);
             var first = _entries[0].IsDonut
-                ? HazardSpec.Donut(_entries[0].PosXZ, 8f, 24f, world.NowSec, _entries[0].EndSec, id: 72450u, dangerWeight: 4.5f, actionId: AidAlexandrianThunderIVDonut)
-                : HazardSpec.Circle(_entries[0].PosXZ, 8f, world.NowSec, _entries[0].EndSec, id: 72450u, dangerWeight: 4.5f, actionId: AidAlexandrianThunderIVCircle);
+                ? HazardSpec.Donut(_entries[0].PosXZ, 8f, 24f, firstStartSec, _entries[0].EndSec, id: 72450u, dangerWeight: 4.5f, actionId: AidAlexandrianThunderIVDonut)
+                : HazardSpec.Circle(_entries[0].PosXZ, 8f, firstStartSec, _entries[0].EndSec, id: 72450u, dangerWeight: 4.5f, actionId: AidAlexandrianThunderIVCircle);
             sink.SubmitHazard(in first);
             if (_count >= 2)
             {
@@ -1778,7 +1883,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (!world.TryFindActor(_targetId, out var target))
                 return;
 
-            sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 4f, world.NowSec, _endSec, id: 72700u, dangerWeight: 4f, actionId: AidAlexandrianBanishIII));
+            var startSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
+            sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 4f, startSec, _endSec, id: 72700u, dangerWeight: 4f, actionId: AidAlexandrianBanishIII));
 
             var tiles = Module.FindComponent<FloorTilesAndArenaComponent>();
             if (tiles == null)
@@ -1816,7 +1922,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                     var j = id & 7;
                     var h = MakeDonutSectorHazard(
                         ArenaCenterXZ, TileAnglesRad[j], ring == 0 ? 2f : 8f, ring == 0 ? 8f : 16f, halfCone,
-                        world.NowSec, _endSec, (uint)(72710 + id), 4f);
+                        startSec, _endSec, (uint)(72710 + id), 4f, AidAlexandrianBanishIII);
                     sink.SubmitHazard(in h);
 
                     var prev = ((j + 7) & 7) + ring * 8;
@@ -1892,9 +1998,10 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             var emitCount = Math.Min(_count, 2);
             for (var i = 0; i < emitCount; i++)
             {
+                var startSec = MathF.Max(world.NowSec, _aoes[i].EndSec - SnapshotWindowSec);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _aoes[i].PosXZ, _aoes[i].FacingRad, 40f, 4f,
-                    world.NowSec, _aoes[i].EndSec, id: (uint)(72800 + i), dangerWeight: 4f, actionId: AidValorousAscensionRect));
+                    startSec, _aoes[i].EndSec, id: (uint)(72800 + i), dangerWeight: 4f, actionId: AidValorousAscensionRect));
             }
         }
     }

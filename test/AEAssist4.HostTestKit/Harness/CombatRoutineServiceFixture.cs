@@ -280,8 +280,7 @@ public static class CombatRoutineServiceStubs
                 {
                     try
                     {
-                        if (Directory.Exists(dir))
-                            Directory.Delete(dir, true);
+                        TemporaryDirectory.DeleteWithRetry(dir, timeoutMs: 2_000);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {

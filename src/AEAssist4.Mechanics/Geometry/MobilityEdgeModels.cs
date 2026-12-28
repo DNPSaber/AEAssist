@@ -25,7 +25,7 @@ public enum MobilityEdgeKinematics : byte
 {
     /// <summary>直线滑步/冲刺（须校验整条起止线段不穿越致命威胁、空洞与死亡墙）。</summary>
     SlideDash = 0,
-    /// <summary>瞬移（仅校验落点在可行走台面内且无生效威胁覆盖）。</summary>
+    /// <summary>瞬移须安全落地，可以跨越普通地面危险和空洞，但不能穿过生效中的瞬移屏障。</summary>
     Blink = 1
 }
 
@@ -69,7 +69,7 @@ public readonly struct MobilityEdgeOption
     public ulong TargetEntityId { get; init; }
     /// <summary>固定目标或锚点坐标 XZ（用于敌方目标、友方队友或魔纹/回归锚点）。</summary>
     public Vector2 FixedTargetPosXZ { get; init; }
-    /// <summary>目标实体目标圈半径（雅尔姆；用于 <see cref="MobilityEdgeTargetMode.TargetEnemy"/> 计算落点贴边位置）。</summary>
+    /// <summary>Target radius for a dash that stops at the near edge.</summary>
     public float TargetHitboxRadiusYalms { get; init; }
     /// <summary>目标指向模式。</summary>
     public MobilityEdgeTargetMode TargetMode { get; init; }
@@ -91,11 +91,17 @@ public readonly struct MobilityEdgeOption
     public bool CanBreakCast { get; init; }
     /// <summary>是否仅限生存救命危局使用（如未获租约的带威力突进）。</summary>
     public bool IsSurvivalOnly { get; init; }
+    /// <summary>Use an optional ally dash only when the landing supports melee attacks.</summary>
+    public bool PreferMeleeUptime { get; init; }
     /// <summary>允许参与规划的用途标志位。</summary>
     public MobilityEdgeUsageFlags UsageFlags { get; init; }
 
     internal bool IsEnemyBackstep => TargetMode == MobilityEdgeTargetMode.TargetEnemy
         && (UsageFlags & MobilityEdgeUsageFlags.Backstep) != 0;
+
+    public static bool CanMaintainMelee(in CombatValueField combatValue, Vector2 landing) =>
+        combatValue.IsActive && combatValue.IsMelee && combatValue.HasCombatTarget
+        && combatValue.IsWithinAttackRange(landing) && !combatValue.IsInsideDirectionalParry(landing);
 
     /// <summary>按目标中心和碰撞半径检查射程，再按位移方向计算落点。</summary>
     public bool TryGetTargetLanding(Vector2 player, out Vector2 landing)
@@ -118,8 +124,7 @@ public readonly struct MobilityEdgeOption
         else
         {
             landing = FixedTargetPosXZ;
-            if (TargetMode == MobilityEdgeTargetMode.TargetEnemy && TargetHitboxRadiusYalms > 0f
-                && distance > TargetHitboxRadiusYalms && distance > 0.001f)
+            if (TargetHitboxRadiusYalms > 0f && distance > TargetHitboxRadiusYalms && distance > 0.001f)
                 landing += (away / distance) * TargetHitboxRadiusYalms;
         }
         return float.IsFinite(landing.X) && float.IsFinite(landing.Y);

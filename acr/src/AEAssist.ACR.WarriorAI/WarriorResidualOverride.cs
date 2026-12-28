@@ -460,14 +460,14 @@ internal static class WarriorResidualOverride
                 }
                 return false;
             case 5:
-                if (!ctx.Frame.AoeDisabled && Ready(ctx.Frame, Overpower))
+                if (!ctx.Frame.AoeDisabled && ctx.Hits > 0 && Ready(ctx.Frame, Overpower))
                 {
                     result = WeaponSkill(Overpower, ctx.Hostile);
                     return true;
                 }
                 return false;
             case 6:
-                if (!ctx.Frame.AoeDisabled && Ready(ctx.Frame, Tempest))
+                if (!ctx.Frame.AoeDisabled && ctx.Hits > 0 && Ready(ctx.Frame, Tempest))
                 {
                     result = WeaponSkill(Tempest, ctx.Hostile);
                     return true;
@@ -483,6 +483,7 @@ internal static class WarriorResidualOverride
                 return false;
             case 8:
                 if (!ctx.Frame.AoeDisabled
+                    && ctx.Hits > 0
                     && (ctx.Beast is >= BeastCost || ctx.ReleaseStacks > 0)
                     && Ready(ctx.Frame, AreaSpender))
                 {
@@ -501,6 +502,7 @@ internal static class WarriorResidualOverride
                 return false;
             case 10:
                 if (!ctx.Frame.AoeDisabled
+                    && ctx.Hits > 0
                     && ctx.Beast is >= BeastCost
                     && HasStatus(ctx.Frame, NascentChaosStatus)
                     && Ready(ctx.Frame, ChaoticCyclone))
@@ -542,7 +544,7 @@ internal static class WarriorResidualOverride
         switch (actionCode)
         {
             case 101:
-                if (ctx.HasSplashTarget && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath))
+                if (ctx.HasCircleTarget && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath))
                 {
                     result = SelfOgcd(Wrath);
                     return true;

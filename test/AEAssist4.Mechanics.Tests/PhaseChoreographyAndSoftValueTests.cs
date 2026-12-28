@@ -6,6 +6,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 /// <summary>声明式阶段编排规划器与软预站位价值场业务行为测试。</summary>
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class PhaseChoreographyAndSoftValueTests
 {
     private static void AssertVecClose(Vector2 expected, Vector2 actual, float eps = 0.05f)

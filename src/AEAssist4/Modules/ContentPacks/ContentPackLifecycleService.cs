@@ -55,6 +55,8 @@ public sealed class ContentPackLifecycleService : IDisposable
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(manifest));
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return new ContentPackInstallResult(false, string.Empty, null, null, "pack.json root must be a JSON object", false);
             packId = document.RootElement.TryGetProperty("packId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? string.Empty : string.Empty;
             version = document.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
         }
@@ -100,14 +102,28 @@ public sealed class ContentPackLifecycleService : IDisposable
                 beforeCommit?.Invoke(packId);
                 Directory.Move(staging, target);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex)
             {
-                // 失败回滚：恢复旧包，不留下半安装状态。
+                // 失败回滚：恢复旧包，不留下半安装状态；回滚自身若受文件锁阻挡，保留 backup 供恢复且保留原错误。
+                var rolledBack = true;
                 if (Directory.Exists(target))
                     TryDelete(target);
                 if (wasUpdate && Directory.Exists(backup) && !Directory.Exists(target))
-                    Directory.Move(backup, target);
-                return new ContentPackInstallResult(false, packId, version, null, $"commit failed and rolled back: {ex.Message}", wasUpdate);
+                {
+                    try
+                    {
+                        Directory.Move(backup, target);
+                    }
+                    catch (Exception rollbackEx) when (rollbackEx is IOException or UnauthorizedAccessException)
+                    {
+                        rolledBack = false;
+                    }
+                }
+
+                var prefix = rolledBack
+                    ? "commit failed and rolled back"
+                    : "commit failed (rollback incomplete, backup preserved)";
+                return new ContentPackInstallResult(false, packId, version, null, $"{prefix}: {ex.Message}", wasUpdate);
             }
 
             if (wasUpdate && Directory.Exists(backup))
@@ -218,7 +234,8 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
 
         var record = new ContentPackAuthorizationRecord(packId, version, contentHash, roleList);
-        var records = LoadAuthorizations();
+        if (!TryLoadAuthorizations(out var records))
+            return null;
         records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
         records.Add(record);
         SaveAuthorizations(records);
@@ -228,7 +245,8 @@ public sealed class ContentPackLifecycleService : IDisposable
     /// <summary>撤销整个包的授权并持久化。</summary>
     public bool RevokePack(string packId)
     {
-        var records = LoadAuthorizations();
+        if (!TryLoadAuthorizations(out var records))
+            return false;
         var removed = records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase)) > 0;
         if (removed)
             SaveAuthorizations(records);
@@ -238,7 +256,8 @@ public sealed class ContentPackLifecycleService : IDisposable
     /// <summary>撤销某包的一个角色授权；剩余角色保留。</summary>
     public bool RevokeRole(string packId, string role)
     {
-        var records = LoadAuthorizations();
+        if (!TryLoadAuthorizations(out var records))
+            return false;
         var record = records.FirstOrDefault(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
         if (record is null || !record.Roles.Contains(role, StringComparer.Ordinal))
             return false;
@@ -350,7 +369,8 @@ public sealed class ContentPackLifecycleService : IDisposable
         if (roleList.Length == 0)
             return null;
         var authorization = new ContentPackAuthorizationRecord(draftId, "draft", DraftContentHash(record), roleList);
-        var records = LoadAuthorizations();
+        if (!TryLoadAuthorizations(out var records))
+            return null;
         records.RemoveAll(r => string.Equals(r.PackId, draftId, StringComparison.OrdinalIgnoreCase));
         records.Add(authorization);
         SaveAuthorizations(records);
@@ -481,6 +501,12 @@ public sealed class ContentPackLifecycleService : IDisposable
             return false;
         }
 
+        if (!string.Equals(ContentPackPathPolicy.Sha256File(candidate), file.Sha256, StringComparison.Ordinal))
+        {
+            reason = "hash-mismatch";
+            return false;
+        }
+
         fullPath = candidate;
         reason = null;
         return true;
@@ -514,6 +540,62 @@ public sealed class ContentPackLifecycleService : IDisposable
         TryDelete(_temporaryOverlayRoot);
     }
 
+    /// <summary>清理超过保留期的 <c>.staging</c>、<c>.trash</c> 与 <c>.backups</c> 目录；活跃包缺失时保留对应备份。</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0008",
+        Justification = "Stale staging/backup pruning evaluates folder age on a maintenance path outside combat frames.")]
+    public void PruneStaleFolders(int maxAgeMinutes = 60) =>
+        PruneStaleFoldersBefore(DateTime.UtcNow.AddMinutes(-Math.Max(1, maxAgeMinutes)));
+
+    internal void PruneStaleFoldersBefore(DateTime cutoffUtc)
+    {
+        if (!Directory.Exists(_packsRoot))
+            return;
+
+        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".staging"), cutoffUtc, checkActivePack: false);
+        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".trash"), cutoffUtc, checkActivePack: false);
+        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".backups"), cutoffUtc, checkActivePack: true);
+    }
+
+    private void PruneStaleSubdirectories(string containerDir, DateTime cutoffUtc, bool checkActivePack)
+    {
+        if (!Directory.Exists(containerDir))
+            return;
+
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(containerDir, "*", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (Directory.GetLastWriteTimeUtc(dir) > cutoffUtc)
+                        continue;
+
+                    if (checkActivePack)
+                    {
+                        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
+                        var dash = name.LastIndexOf('-');
+                        if (dash <= 0 || dash + 33 != name.Length || !Guid.TryParseExact(name.AsSpan(dash + 1), "N", out _))
+                            continue;
+                        var packId = name[..dash];
+                        if (!ContentPackPathPolicy.IsValidPackId(packId, out _))
+                            continue;
+                        var activePackManifest = Path.Combine(ManagedPackDirectory(packId), "pack.json");
+                        if (new FileInfo(activePackManifest) is not { Exists: true, Length: > 0 })
+                            continue;
+                    }
+
+                    TryDelete(dir);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose() => ClearTemporaryReplayOverrides();
 
@@ -522,6 +604,8 @@ public sealed class ContentPackLifecycleService : IDisposable
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(packPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
             return doc.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -556,33 +640,65 @@ public sealed class ContentPackLifecycleService : IDisposable
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseDir, "pack.json")));
-            if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return false;
-            foreach (var entry in entries.EnumerateArray())
+            if (doc.RootElement.TryGetProperty("entries", out var entries)
+                && entries.ValueKind == JsonValueKind.Array
+                && EntriesArrayContainsFile(entries, rootAlias, relativePath))
+                return true;
+
+            if (doc.RootElement.TryGetProperty("shards", out var shards)
+                && shards.ValueKind == JsonValueKind.Array)
             {
-                if (entry.ValueKind != JsonValueKind.Object)
-                    continue;
-                var root = entry.TryGetProperty("root", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
-                var path = entry.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                if (!string.Equals(root, rootAlias, StringComparison.Ordinal) || string.IsNullOrEmpty(path))
-                    continue;
-                if (string.Equals(path, relativePath, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (entry.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+                foreach (var shard in shards.EnumerateArray())
                 {
-                    foreach (var file in files.EnumerateArray())
-                    {
-                        if (file.ValueKind == JsonValueKind.Object
-                            && file.TryGetProperty("path", out var fp)
-                            && fp.ValueKind == JsonValueKind.String
-                            && string.Equals(fp.GetString(), relativePath, StringComparison.OrdinalIgnoreCase))
-                            return true;
-                    }
+                    if (shard.ValueKind != JsonValueKind.Object)
+                        continue;
+                    var shardPath = shard.TryGetProperty("path", out var sp) && sp.ValueKind == JsonValueKind.String ? sp.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(shardPath)
+                        || !shardPath.StartsWith("shards/", StringComparison.Ordinal)
+                        || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, shardPath, out var shardFull, out _, out _)
+                        || !File.Exists(shardFull))
+                        continue;
+                    using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardFull));
+                    if (shardDoc.RootElement.ValueKind == JsonValueKind.Object
+                        && shardDoc.RootElement.TryGetProperty("entries", out var shardEntries)
+                        && shardEntries.ValueKind == JsonValueKind.Array
+                        && EntriesArrayContainsFile(shardEntries, rootAlias, relativePath))
+                        return true;
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+        }
+
+        return false;
+    }
+
+    private static bool EntriesArrayContainsFile(JsonElement entries, string rootAlias, string relativePath)
+    {
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+                continue;
+            var root = entry.TryGetProperty("root", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            var path = entry.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            if (!string.Equals(root, rootAlias, StringComparison.Ordinal) || string.IsNullOrEmpty(path))
+                continue;
+            if (string.Equals(path, relativePath, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (entry.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var file in files.EnumerateArray())
+                {
+                    if (file.ValueKind == JsonValueKind.Object
+                        && file.TryGetProperty("path", out var fp)
+                        && fp.ValueKind == JsonValueKind.String
+                        && string.Equals(fp.GetString(), relativePath, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
         }
 
         return false;
@@ -597,11 +713,15 @@ public sealed class ContentPackLifecycleService : IDisposable
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
             var files = new List<ContentPackDraftFile>();
             if (root.TryGetProperty("files", out var filesElement) && filesElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (var file in filesElement.EnumerateArray())
                 {
+                    if (file.ValueKind != JsonValueKind.Object)
+                        continue;
                     var rootAlias = file.TryGetProperty("root", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
                     var rel = file.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
                     var sha = file.TryGetProperty("sha256", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
@@ -611,10 +731,10 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
 
             return new ContentPackDraftRecord(
-                root.TryGetProperty("draftId", out var d) ? d.GetString() ?? draftId : draftId,
-                root.TryGetProperty("basePackId", out var bp) ? bp.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("baseVersion", out var bv) ? bv.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("baseHash", out var bh) ? bh.GetString() ?? string.Empty : string.Empty,
+                root.TryGetProperty("draftId", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() ?? draftId : draftId,
+                root.TryGetProperty("basePackId", out var bp) && bp.ValueKind == JsonValueKind.String ? bp.GetString() ?? string.Empty : string.Empty,
+                root.TryGetProperty("baseVersion", out var bv) && bv.ValueKind == JsonValueKind.String ? bv.GetString() ?? string.Empty : string.Empty,
+                root.TryGetProperty("baseHash", out var bh) && bh.ValueKind == JsonValueKind.String ? bh.GetString() ?? string.Empty : string.Empty,
                 files);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -652,19 +772,27 @@ public sealed class ContentPackLifecycleService : IDisposable
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 
-    private List<ContentPackAuthorizationRecord> LoadAuthorizations()
+    private List<ContentPackAuthorizationRecord> LoadAuthorizations() =>
+        TryLoadAuthorizations(out var records) ? records : [];
+
+    // 区分“文件不存在（合法为空）”与“文件存在但暂时不可读（IO/权限异常）”，防止写入路径用空列表覆盖磁盘上其他包的授权。
+    private bool TryLoadAuthorizations(out List<ContentPackAuthorizationRecord> records)
     {
+        records = [];
         var file = Path.Combine(_packsRoot, AuthorizationsFileName);
         if (!File.Exists(file))
-            return [];
+            return true;
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
-            var list = new List<ContentPackAuthorizationRecord>();
-            if (!doc.RootElement.TryGetProperty("records", out var records) || records.ValueKind != JsonValueKind.Array)
-                return list;
-            foreach (var item in records.EnumerateArray())
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("records", out var recordsElement)
+                || recordsElement.ValueKind != JsonValueKind.Array)
+                return true;
+            foreach (var item in recordsElement.EnumerateArray())
             {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
                 var packId = item.TryGetProperty("packId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
                 if (string.IsNullOrWhiteSpace(packId))
                     continue;
@@ -676,18 +804,22 @@ public sealed class ContentPackLifecycleService : IDisposable
                             roles.Add(role.GetString()!);
                 }
 
-                list.Add(new ContentPackAuthorizationRecord(
+                records.Add(new ContentPackAuthorizationRecord(
                     packId,
                     item.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty,
                     item.TryGetProperty("contentHash", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() ?? string.Empty : string.Empty,
                     roles));
             }
 
-            return list;
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            return [];
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
@@ -707,7 +839,8 @@ public sealed class ContentPackLifecycleService : IDisposable
 
     private void RemoveAuthorization(string packId)
     {
-        var records = LoadAuthorizations();
+        if (!TryLoadAuthorizations(out var records))
+            return;
         if (records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase)) > 0)
             SaveAuthorizations(records);
     }

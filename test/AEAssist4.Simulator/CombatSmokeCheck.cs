@@ -1,11 +1,13 @@
 using AEAssist4.CombatRoutine;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Jobs;
+using AEAssist4.Simulation;
 
 namespace AEAssist4.Simulator;
 
 // --combat-smoke 的职业无关步骤表：切到战斗模块，校验 ACR 面板渲染与 rotation 切换链。
 // 可通过 --folder=<名称> 指定目标包目录；未指定时默认检验首个已加载的 rotation。
-internal sealed class CombatSmokeCheck(string? targetFolder = null)
+internal sealed class CombatSmokeCheck(SimulatedCombatWorld world, string? targetFolder = null, byte? levelOverride = null)
 {
     private int _step;
     private string? _switchTargetKey;
@@ -28,6 +30,14 @@ internal sealed class CombatSmokeCheck(string? targetFolder = null)
 
                 var snapshot = rotations.Snapshot;
                 var target = RequireRotation(snapshot, targetFolder);
+                if (!rotations.IsCompatible(target, world.Player.Job))
+                {
+                    Require(target.SupportedJobs.Count > 0, $"rotation '{target.Key}' declares no supported jobs");
+                    var job = target.SupportedJobs[0];
+                    var level = levelOverride ?? checked((byte)Math.Clamp((int)world.Player.Level, target.MinLevel, target.MaxLevel));
+                    world.SetPlayer(world.Player with { Job = job, Role = JobRoleFacts.RoleOf(job), Level = level });
+                }
+
                 _switchTargetKey = target.Key;
                 Require(rotations.SelectRotationByKey(target.Key),
                     $"selecting rotation '{target.Key}' was rejected by RotationManager");

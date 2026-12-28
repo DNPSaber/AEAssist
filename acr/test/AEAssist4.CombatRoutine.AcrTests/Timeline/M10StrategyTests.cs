@@ -189,6 +189,7 @@ public sealed class M10StrategyTests
                     {
                         Assert.Equal(mch ? "mit.party.tactician" : "mit.party.troubadour",
                             Assert.IsType<NamedCommandInvocationAction>(Assert.Single(dispatch)).Name);
+                        timeline.ReportDispatchedCommandResult(timeline.GetDispatchedWatchIndex(0), accepted: true);
                         timeline.Tick(Frame(at + 4000), scriptHost: scriptHost);
                         Assert.Equal(1, timeline.UnconfirmedCommands);
                         Assert.Empty(timeline.DrainDispatched().ToArray());

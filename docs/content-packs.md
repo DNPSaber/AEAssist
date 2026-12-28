@@ -12,7 +12,10 @@
 data/packs/
   AGENTS.md
   _official/
-    pack.json
+    pack.json                     # 轻量根索引（73,635 B：177 条根条目 + 14 条 shards[] 路由描述符）
+    shards/
+      duties/encounter-scripts.shard.json  # 420 条 encounterScript（240,144 B）
+      timeline/<dutyKey>.shard.json        # 13 份高难时间轴分片（jobAxis/jobScript/forecast，39–112 KB/份）
     duties/
       manifest.json  metadata/  overworld/{overworld.json, scripts/*.cs}  deepdungeon/  quest-battles/
       strategies/*.strategies.json  waymarks/*.waymarks.json
@@ -38,7 +41,8 @@ data/packs/
 | `origin` | `official`；`managed`/`local` 为受管包与本地稿保留来源 |
 | `sourceId` | `_official`；条目也带 `sourceId`，跨来源身份包含来源，来源不是优先级 |
 | `version` / `priority` | `1.0.0`（`index` 读取 `timeline/timeline-repo.json` 版本）/ `0`；`priority` 仅同来源展示提示 |
-| `entries[]` | 2446 条；**全部 `root=bundle`**，`path` 为相对包根的 `duties/...` 或 `timeline/...`；按 `(dutyKey, role, variant, root, path)` 序数排序 |
+| `shards[]` | 14 条分片路由描述符（可选数组；官方包固定产出）：含 `id`、`path`（`shards/...`）、`sha256`、`entryCount`、`roles[]`，以及可选路由键 `dutyKeys[]`、`territoryIds[]`、`encounterIds[]`、`acrIds[]`；对应分片文件 schema 为 `aeassist4-content-pack-shard-v1` / `1` |
+| `entries[]` | 根索引 177 条轻量启动/路由条目（`static`/`encounterAxis`/`flow`/`flowScript`/`strategy`/`waymark`）；连同 14 个分片共 **2446** 条，**全部 `root=bundle`**，`path` 为相对包根的 `duties/...` 或 `timeline/...`；按 `(dutyKey, role, variant, root, path)` 序数排序 |
 
 条目唯一键是 `(dutyKey, role, variant)`（同一来源内），跨仓库身份另含 `sourceId`。公共字段：`dutyKey`、`role`、`variant`、`root`（唯一允许 `bundle`）、`path`、`sha256`、`sourceId`；角色关联键按需携带：
 
@@ -56,7 +60,7 @@ data/packs/
 
 - 规范身份与别名：`dsw2` 轴/21 职业轴/脚本在索引中 `dutyKey=dsw2`，保留 `encounterId=dsr`；用原键 `dsr` 查询不命中包。1062 流程 `flow` 含三个 `Script` 节点（`key1_and_door`/`gauntlet_room`/`key2_and_door`，60/120/45 秒），`flowScript` `1062_snowcloak` 的 `scriptSteps` 与之一一闭合，`unknownStepResult=fail`。M10S 21 轴共享 `encounterHash=af7f216a96e396d6`、82 份职业脚本；`ai.bard`/`ai.mch` 的 `P03_p3_p4` 解析为 `p3,p4`。FRU 21 轴共享 `encounterHash=508e4171ceb50a9f`、105 份职业脚本，`phaseEnd` 常量解析为尾部阶段。
 - 有意排除：`overworld/**`（物理位于 `duties/overworld/` 但不入索引）、`_bmr_drafts/`（作者离线草稿，仍在 `acr/config/timelines/_bmr_drafts/`）、`plans/`/`guides/`/`reports/`/`fights.*`/`tools/` 等作者资产、旧 `data/drafts/`、`job-profiles/`。
-- 确定性：固定字段顺序、2 空格缩进、LF、结尾换行、UTF-8 无 BOM；条目按 `(dutyKey, role, variant, root, path)`、`files[]` 按文件名序数排序；先写临时目录自检，再 `WriteTextAtomic`；两次生成字节一致。当前 `data/packs/_official/pack.json` 为 **1,170,355 bytes / SHA-256 `a27651ae8828eba8079ba88247509571cb987f3dac5f233c1bbd62045d6c7f88`**（2446 条全部 `root=bundle`）。
+- 确定性：固定字段顺序、2 空格缩进、LF、结尾换行、UTF-8 无 BOM；条目按 `(dutyKey, role, variant, root, path)`、`files[]` 按文件名序数排序；先写临时目录自检（含全部分片），再逐个 `WriteTextAtomic` 并清理过期分片，最后原子更新 `pack.json`；两次生成字节一致。当前 `data/packs/_official/pack.json` 为 **73,635 bytes / SHA-256 `3c81376fb0f919ce541f3e6897a271f84d842e461073616f273535b6f2f62743`**（177 条根条目 + 14 个分片共 1,109,903 bytes，总计 2446 条全部 `root=bundle`）。
 - `@global` 只给静态表，不能作为真实副本候选；`bundle` 是唯一允许的条目根别名（`duties`/`timeline` 仅为包内物理子目录名，不再作为条目根别名，也不再有旧根回退）。
 
 ## 2. 工具链
@@ -99,10 +103,10 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 | 文件/类型 | 职责 |
 |---|---|
 | `ContentPackRoots` | 唯一根别名 `bundle` → `BundleRoot`（包目录）；`ContentPackRoots.FromRepository(repoRoot)`=`data/packs/_official`；`DutiesRoot`/`TimelineRoot` 仅为包内物理子目录；`ContentPackSource` 每来源即一个包目录 + `Priority` |
-| `ContentPackModels` / `ContentPackPathPolicy` | 条目/来源/校验/解析/`ContentPackResolutionKind`（仅 `Pack`/`NotFound`）模型与包内路径安全规则（单 `bundle` 根；`bundle` 下路径以 `duties/` 或 `timeline/` 开头；覆盖 overworld 逻辑路径；`_official` 仅官方保留） |
-| `ContentPackValidator` | 与工具侧同口径的整包校验（角色键、路径、存在性/哈希、重复/同源冲突、交叉引用、overworld 拒绝） |
-| `ContentPackResolver` | `LoadOfficial(repositoryRoot, packDirectory?)`/`Load(sources)`、`TryResolve*`/`ResolveAll`、`TryResolveEncounterAxis`/`TryResolveJobAxis`/`TryResolveFlowScript`/`TryResolveEntryFiles`；整包原子、多来源 `ambiguous-sources`、查询时复核 `bundle` 路径/哈希；**无旧根回退**；`NotFound` 原因为 `not-found`/`pack-entry-invalid:*`/`ambiguous-sources`/`overworld-legacy-only` |
-| `ContentPackLocator` | `TryCreateForDuties`/`TryCreateForTimeline`（显式包目录/Packs 根/运行时根/包内目录）、`TryResolvePackDirectory`、`TryResolveDutiesRootFromPack`（static `duties/manifest`+`duties/metadata` 同根 → `<packDir>/duties`）；仅按 `pack.json` 实际存在解析，不扫描旧根、不从仓库祖先自动探测、失败返回 false（无旧根回退） |
+| `ContentPackModels` / `ContentPackPathPolicy` | 条目/来源/校验/校验模式（`ContentPackValidationMode.Full`/`IndexOnly`）/解析/`ContentPackResolutionKind`（仅 `Pack`/`NotFound`）模型与包内路径安全规则（含纯词法 `TryResolveWithinRootLexical`；单 `bundle` 根；`bundle` 下路径以 `duties/` 或 `timeline/` 开头；覆盖 overworld 逻辑路径；`_official` 仅官方保留） |
+| `ContentPackValidator` | 与工具侧同口径的整包校验：`Full`（默认）覆盖角色键、路径、存在性/哈希、重复/同源冲突、交叉引用、overworld 拒绝；`IndexOnly` 跳过启动期全量磁盘文件扫盘与哈希，保留词法边界、声明聚合哈希与交叉引用校验 |
+| `ContentPackResolver` | `LoadOfficial(repositoryRoot, packDirectory?, validationMode?)`/`Load(sources, validationMode?)`（默认 `Full`）、分片状态（`DeclaredShardCount`/`LoadedShardCount`/`Shards`/`EnsureAllShardsLoaded`）、O(1) 内存索引查询（`GetEntriesByRole`/`GetEntriesByDutyAndRole`/`GetEncounterAxes`/`GetJobAxes`/`TryResolveJobScriptByRelativePath`）及 `TryResolve*`/`ResolveAll`/`TryResolveEncounterAxis`/`TryResolveJobAxis`/`TryResolveFlowScript`/`TryResolveEntryFiles`；`IndexOnly` 下启动 0 分片加载，按 `territoryId`/`dutyKey`/`encounterId`/`acrId`/`role` 惰性校验 SHA-256 并加载匹配分片；整包原子、多来源 `ambiguous-sources`、查询时复核 `bundle` 路径/哈希；**无旧根回退**；`NotFound` 原因为 `not-found`/`pack-entry-invalid:*`/`ambiguous-sources`/`overworld-legacy-only` |
+| `ContentPackLocator` | 运行期以 `ContentPackValidationMode.IndexOnly` 加载并缓存 `pack.json`（命中条目时按需校验磁盘文件与哈希，离线工具/安装生命周期仍走 `Full`）；提供 `TryCreate`、`TryResolvePackDirectory`、`TryResolveDutiesRootFromPack`（static `duties/manifest`+`duties/metadata` 同根 → `<packDir>/duties`）；仅按 `pack.json` 实际存在解析，不扫描旧根、不从仓库祖先自动探测、失败返回 false（无旧根回退） |
 | `ContentPackLifecycleModels` / `ContentPackLifecycleService` | 受管包安装/更新/卸载原子替换与回滚、显式角色授权（版本+`pack.json` 哈希）、本地稿（独立写/基包变更禁用保稿/禁止静默 rebase）、会话级临时回放覆写；package/bundle 根=受管包目录；**可测试核心，尚未接入运行时加载、UI 或远端安装器** |
 
 `ContentPackResolver` 语义：
@@ -122,7 +126,7 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 |---|---|
 | `EncounterTimelineLoader` | **只从官方内容包**发现候选/引用：`jobAxis` 条目（按 `acrId`/`territoryId` 过滤）经 `TryResolveJobAxis` 返回 `Packs/_official/timeline/jobs/...`；另列出未被职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，按 `territoryId`，经 `TryResolveEncounterAxis`）；候选名=文件 stem、标题取自文件、内部来源 `_baseline`；无旧 `Timelines/`、第三方仓库或旧 encounter-only 扫描回退；jobScript 经 `TryResolve` 解析并写入用户可写 `Packs/.cache` 下编译缓存；`EffectiveTimelinesDirectory=OfficialTimelineDirectory`、`EffectiveBundledTimelinesDirectory=null`，`SetTimelinesDirectory` 保留签名但不再改变生效根；无官方包/文件缺失 => 候选为空/加载失败（不退回旧根） |
 | `EncounterHost` | 内容根为 `OfficialDutiesDirectory`（`Packs/_official/duties`；显式 `Mechanics.CustomDutiesDirectory` 作为完全替代仍保留）；`DutyDataCatalog` 从该根加载 `manifest.json`/`metadata/duties.json` 与可选 `overworld/overworld.json`；机制脚本组优先包条目（`TryResolve`+`TryResolveEntryFiles`）并在缺失时回退该根下的 `.cs` 目录扫描；策略/标点缺省由包 `strategy`/`waymark` 条目补全；static `duties/manifest`+`metadata` 同根时 catalog 根为 `<pack>/duties`。旧 `Duties/`/`bundled` 根已不存在；不再有跨包/旧根回退 |
-| `DutyFlowService` | `Mechanics.CustomDutiesDirectory` 非空时完全替代；否则从官方包 `flow` 条目解析到**会话临时 overlay**（`%TEMP%/ae4-flow-overlay-<guid>/flows`）并加载（用户 `config/Duties/flows` 覆盖目录若存在仍作为优先覆盖）；异常时回退旧 `LoadFromDirectories` 路径仅为空/自定义输入（不再有旧根 official）；overlay 加载后删除 |
+| `DutyFlowService` | `Mechanics.CustomDutiesDirectory` 非空时完全替代；否则经内容包索引解析出真实物理文件路径列表后直接交由 `DutyFlowCatalog` 合并加载（零临时目录复制），物理 `duties/flows` 补齐、用户目录覆盖优先；异常时回退目录扫描（无旧根回退） |
 | `DutyFlowScriptHost` | `_scriptsDirectoryOverride` > 用户 `Duties/flow-scripts` 同名覆盖 > 官方包 `flowScript` 条目（`Packs/_official/duties/flow-scripts/...`）> `bundled` 根（现即官方包）；`CustomDutiesDirectory` 非空时仅查自定义目录；安全策略/缓存/负缓存不变；缓存写用户 `Packs/.cache/flow-scripts` |
 | `CombatReplay` | 显式包目录经 `TryResolveDutiesRootFromPack` 解析为 `<pack>/duties`；默认探测仍接受 `Packs` 布局/官方包目录；不再有 `Duties/` 旧默认回退（见源码 `ReplayActionGeometryFactory`/`ReplayOverrideStaging`） |
 | `DutyDataCatalog` / Studio / `CombatReplay` | `DutyDataCatalog` 实现未改，由 `EncounterHost` 传入官方 duties 根；Studio（Timeline Studio 与 `AEAssist4.Studio`）使用独立 Packs 布局（§5）；`CombatReplay` 其余直接 `LoadFromDirectory` 调用按传入根（官方包 duties 或默认探测） |

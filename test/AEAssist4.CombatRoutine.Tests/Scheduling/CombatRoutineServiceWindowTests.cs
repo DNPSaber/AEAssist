@@ -1749,6 +1749,71 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
+    public void ManualBlizzardWaitsForStatusDeadlineEvenWhenFloorPredictionIsZero()
+    {
+        const ulong enemyId = 7UL;
+        var blizzard = BlackMageActions.Blizzard;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 23 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Enemy")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false });
+        world.DeclareRange([SimulatedActionSpec.Gcd(blizzard.CanonicalId, castMs: 1_990)]);
+        var config = new Configuration
+        {
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, QueueManualActions = true }
+        };
+        var channel = new AEAssist4.Mechanics.MechanicsWorldHintsChannel();
+        var hints = new AEAssist4.Framework.Modules.WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = true, MaxCastTimeMs = 0, MaxStationaryMs = 0 }, MaxCastTimeMs: 0)
+        {
+            IsTerrainOnlyCastLimit = true
+        };
+        Func<ManualActionPress, bool>? capture = null;
+        var manual = DispatchProxyStub.Create<IMemApiManualActions>((_, args) =>
+        {
+            capture = (Func<ManualActionPress, bool>?)args![0];
+            return null;
+        });
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), manualActions: manual,
+            worldHintsProvider: new AEAssist4.Mechanics.CompositeWorldHintsProvider(channel))
+        {
+            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
+        };
+        using var rotation = InstallTestRotation(service, new ActionCatalog([blizzard]),
+            (_, _) => ResolverResult.NoDecision, (_, _) => ResolverResult.NoDecision);
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        Tick();
+        Assert.NotNull(capture);
+        Assert.True(capture(new ManualActionPress(blizzard.CanonicalId, blizzard.CanonicalId, true,
+            ResolvedActionTarget.ForObjectId(enemyId) with { FrozenDataId = 100 },
+            world.Player.ObjectId, service.Snapshot.LastFrame.Header.TerritoryId, JobId.BlackMage, world.MonotonicTimeMs)));
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, 3793, enemyId, 2_500, 1)]);
+        Tick();
+        Assert.Empty(service.Snapshot.Attempts);
+        Assert.Equal(0u, world.LastActionId);
+
+        world.SetStatuses([]);
+        Tick();
+        Assert.Equal(blizzard.CanonicalId, world.LastActionId);
+        Assert.Equal("manual-hotbar", Assert.Single(service.Snapshot.Attempts).Source);
+
+        void Tick()
+        {
+            world.Advance(100);
+            channel.Publish(hints, world.MonotonicTimeMs);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+        }
+    }
+
+    [Fact]
     public void GazeSuppressTargetFacingActionsBlocksLocationTargetsInLiveValidationAndCustomHotkeys()
     {
         const uint groundActionId = 3569u; // 庇护所（地面目标非位移技能）

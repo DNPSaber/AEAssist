@@ -220,12 +220,15 @@ public sealed class CompositeWorldHintsProvider : IWorldHintsProvider
 
     /// <summary>Evaluates whether a slide-dash or blink segment is safe under the active hints source.</summary>
     public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink)
+        => IsDashSafe(in frame, from, to, isBlink, allowOccupiedCircleExit: false);
+
+    internal bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink, bool allowOccupiedCircleExit)
     {
         if (frame.Encounter.IsPvp == true)
             return true;
 
         if (_mechanicsChannel.IsMechanicsSolverActive)
-            return _mechanicsChannel.IsDashSafe(in frame, from, to, isBlink);
+            return _mechanicsChannel.IsDashSafe(in frame, from, to, isBlink, allowOccupiedCircleExit);
 
         return _fallbackProvider?.IsDashSafe(in frame, from, to) ?? true;
     }

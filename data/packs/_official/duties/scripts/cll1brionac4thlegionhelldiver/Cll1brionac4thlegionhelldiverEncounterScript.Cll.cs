@@ -1321,7 +1321,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == PyreticStatusId)
+            if (actor.IsLocalPlayer && status.StatusId == PyreticStatusId)
             {
                 _active = true;
                 _startSec = nowSec;
@@ -1331,7 +1331,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && status.StatusId == PyreticStatusId)
+            if (actor.IsLocalPlayer && status.StatusId == PyreticStatusId)
                 _active = false;
         }
 

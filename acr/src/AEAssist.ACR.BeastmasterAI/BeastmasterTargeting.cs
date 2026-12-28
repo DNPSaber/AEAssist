@@ -14,7 +14,6 @@ internal sealed class BeastmasterTargeting(
     Func<TimelineSchedule?> scheduleProvider)
 {
     private const int PreferGcdWithinMs = 700;
-    private const float UpgradedAxeRadius = 5f;
     private readonly GcdForecastFrame _forecastFrame = new();
 
     public AoeTargetingDecision Select(ICombatFrame frame, ICallbackContext context, AoeTargetingContext targets)
@@ -62,9 +61,8 @@ internal sealed class BeastmasterTargeting(
         ICombatFrame? evalFrame = null)
     {
         var queryFrame = evalFrame ?? frame;
-        var prefilterRadius = weave
-            ? (useFinalSting && BeastmasterPolicy.Ready(frame, FinalSting) ? FinalStingRadius : ShieldBashRadius)
-            : UpgradedAxeRadius;
+        var weaveRadius = weave && useFinalSting && BeastmasterPolicy.Ready(frame, FinalSting)
+            ? FinalStingRadius : ShieldBashRadius;
         var best = default(AoeTargetingDecision);
         var priority = double.NegativeInfinity;
         var enemies = targets.Enemies.Span;
@@ -73,8 +71,7 @@ internal sealed class BeastmasterTargeting(
             if (candidate.Entity.PositionYalms is not { } position)
                 continue;
 
-            var hits = AoeTargetingHelper.CountCircleHits(position, prefilterRadius, enemies, requireCanBeHitByAoe: true);
-            if (hits < 2)
+            if (weave && AoeTargetingHelper.CountCircleHits(position, weaveRadius, enemies, requireCanBeHitByAoe: true) < 2)
                 continue;
 
             var intent = weave
@@ -82,12 +79,12 @@ internal sealed class BeastmasterTargeting(
                 : BeastmasterPolicy.EvaluateGcdCore(queryFrame, context, defense, timeline, schedule, candidate.Entity, out _);
             if (intent.Outcome != ResolverOutcome.Execute
                 || FrameQuery.Action(queryFrame, intent.Intent.ActionKey)?.ResolvedId is not { } id
-                || !TryResolveAreaSpec(actions, id, out var action))
+                || !AoeTargetingHelper.TryFindAreaAction(actions, id, out var action, requireHostileOrigin: true))
             {
                 continue;
             }
 
-            var decision = AoeTargetingHelper.ScoreCircleSpec(
+            var decision = AoeTargetingHelper.ScoreAreaSpec(
                 frame, in targets, in candidate, position, intent.Intent.ActionKey, in action);
             if (!AoeTargetingQuery.IsBetter(decision, candidate, best, priority, targets.CurrentTargetObjectId)
                 || !AoeTargetingHelper.CanAim(frame, candidate.Entity, intent.Intent.ActionKey, action.RangeYalms))
@@ -102,32 +99,13 @@ internal sealed class BeastmasterTargeting(
         return best;
     }
 
-    private static bool TryResolveAreaSpec(
-        IReadOnlyList<SimulatedActionSpec> actions,
-        uint resolvedId,
-        out SimulatedActionSpec spec)
-    {
-        if (resolvedId is >= 44930u and <= 44933u)
-        {
-            spec = SimulatedActionSpec.Gcd(resolvedId, rangeYalms: MeleeRange) with
-            {
-                Potency = InstinctualFullTpPotency,
-                AoeRadiusYalms = UpgradedAxeRadius,
-                AoeFromSelf = false
-            };
-            return true;
-        }
-
-        return AoeTargetingHelper.TryFindAreaAction(actions, resolvedId, out spec, requireHostileOrigin: true);
-    }
-
     internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key)
     {
         var maxRange = key == FinalSting.Key
             ? FinalStingRange
             : key == ShieldBash.Key
                 ? ShieldBashRange
-                : MeleeRange;
+                : AxeRange(FrameQuery.Action(frame, key)?.ResolvedId ?? 0);
         return AoeTargetingHelper.CanAim(frame, in candidate, key, maxRange);
     }
 }

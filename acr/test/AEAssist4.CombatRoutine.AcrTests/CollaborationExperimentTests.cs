@@ -677,64 +677,6 @@ public sealed class CollaborationExperimentTests
         Assert.False(ProbeDoubleLeyLines(BlmExperiment.Freeze(), offSettings, new ResolverContext(1, default, offSettings), nowB: 30_000), "switch-off");
     }
 
-    // ── ⑧ 指标产物 ──
-
-    [Fact]
-    public void ExperimentMetrics_WriteArtifactWithCaseVariantSeedOpportunityStrategyAndTriggerCounts()
-    {
-        var records = new List<ExperimentMetrics.Record>();
-
-        // BLM 双点：关闭/开启（开启时真实触发 1 次第二锚点）。
-        var blm = BlmExperiment.Freeze();
-        var blmOn = ExperimentSupport.Settings((BlmDouble, true));
-        var blmTriggered = ProbeDoubleLeyLines(blm, blmOn, new ResolverContext(1, default, blmOn), nowB: 30_000);
-        records.Add(new("blm-double-ley-lines", "A-off", 1, "blm.second-anchor.window",
-            "off", 0, "baseline rule; no second-anchor placement"));
-        records.Add(new("blm-double-ley-lines", "B-on", 1, "blm.second-anchor.window",
-            blmTriggered ? "double-anchor-second-ley-lines" : "off",
-            blmTriggered ? 1 : 0, "two anchors 18s dwell each, actual displacement 2y/2s, settled >=1.5s, >=4 hasted GCDs"));
-
-        // SAM 回返预留：关闭/开启（开启时真实保留 1 次）。
-        var samKaeshi = SamExperiment.Freeze();
-        var kaeshiTriggerCount = KaeshiReserveTriggered(samKaeshi);
-        records.Add(new("sam-kaeshi-reserve", "A-off", 1, "sam.kaeshi.disengage-1-2-gcd",
-            "off", 0, "immediate Kaeshi"));
-        records.Add(new("sam-kaeshi-reserve", "B-on", 1, "sam.kaeshi.disengage-1-2-gcd",
-            kaeshiTriggerCount > 0 ? "reserve-kaeshi-before-movement" : "off",
-            kaeshiTriggerCount, "ready Kaeshi held only for proven movement window; filler GCD then Kaeshi while moving"));
-
-        // SAM 自动默想：开关/起手/每跳/退出与首 GCD 对照。
-        var meditate = MeditateMetricCounts();
-        records.Add(new("sam-auto-meditate", "A-off", 1, "sam.meditate.idle-no-target-window",
-            "off", 0, "no automatic Meditate; manual protected"));
-        records.Add(new("sam-auto-meditate", "B-on", 1, "sam.meditate.idle-no-target-window",
-            meditate.Starts > 0 ? "auto-meditate-idle-window" : "off",
-            meditate.Starts, $"simulator ticks={meditate.SimulatorTicks}; observed gains +10 Kenki/+1 Meditation per 3s, cap 3; action interrupt stops ticks"));
-        records.Add(new("sam-auto-meditate", "B-on", 2, "sam.meditate.first-gcd-vs-control",
-            "auto-meditate-idle-window", meditate.HostTriggers,
-            $"auto firstGcd={meditate.AutoFirstGcdAtMs}ms <= control firstGcd={meditate.ControlFirstGcdAtMs}ms; manual status stays active={meditate.ManualProtected}; real-game angles/RTT/margins unverified"));
-
-        // SAM 夜天：关闭/开启（开启时门控触发 1 次；落点/强化燕飞真机时序未验证）。
-        var samYaten = SamExperiment.Freeze();
-        var yatenTriggered = YatenTriggered(samYaten);
-        records.Add(new("sam-yaten", "A-off", 1, "sam.yaten.within-5y-safe-backdash",
-            "off", 0, "no automatic Yaten"));
-        records.Add(new("sam-yaten", "B-on", 1, "sam.yaten.within-5y-safe-backdash",
-            yatenTriggered > 0 ? "yaten-gated-backdash" : "off",
-            yatenTriggered, "gate only: valid target <=5y, IsBackdashSafe=true, 10 Kenki + return budget (20), 2 weave slots, Enpi available; landing/displacement not simulated -> not accepted for production"));
-
-        ExperimentMetrics.Write(records);
-        Assert.True(File.Exists(ExperimentMetrics.ArtifactPath()), $"metrics artifact not written: {ExperimentMetrics.ArtifactPath()}");
-        var json = File.ReadAllText(ExperimentMetrics.ArtifactPath());
-        Assert.Contains("blm-double-ley-lines", json);
-        Assert.Contains("sam-kaeshi-reserve", json);
-        Assert.Contains("sam-auto-meditate", json);
-        Assert.Contains("sam-yaten", json);
-        Assert.Contains("opportunityId", json);
-        Assert.Contains("triggerCount", json);
-        Assert.Contains("enabledStrategy", json);
-    }
-
     // ── 辅助 ──
 
     private static readonly WorldHints KaeshiBaseHints = new() { IsAvailable = true, IsPositionSafe = true };

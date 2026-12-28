@@ -105,6 +105,33 @@ public sealed class ContentPackEntry
     public string IdentityLabel => $"(dutyKey={DutyKey}, role={Role}, variant={Variant})";
 }
 
+/// <summary>根 <c>pack.json</c> 中声明的单个分片路由描述符（含哈希与角色/副本/职业索引）。</summary>
+public sealed class ContentPackShardDescriptor
+{
+    /// <summary>所属包 id。</summary>
+    public required string PackId { get; init; }
+    /// <summary>所属来源标识。</summary>
+    public required string SourceId { get; init; }
+    /// <summary>分片唯一 id（包内唯一，如 <c>timeline/uwu</c>）。</summary>
+    public required string Id { get; init; }
+    /// <summary>分片相对路径（位于包根 <c>shards/</c> 下）。</summary>
+    public required string Path { get; init; }
+    /// <summary>分片文件字节的小写 SHA-256。</summary>
+    public required string Sha256 { get; init; }
+    /// <summary>分片声明的条目数量。</summary>
+    public required int EntryCount { get; init; }
+    /// <summary>分片包含的角色集合。</summary>
+    public IReadOnlyList<string> Roles { get; init; } = [];
+    /// <summary>分片覆盖的规范 <c>dutyKey</c> 集合（空表示通配多副本）。</summary>
+    public IReadOnlyList<string> DutyKeys { get; init; } = [];
+    /// <summary>分片覆盖的 <c>territoryId</c> 集合（空表示通配）。</summary>
+    public IReadOnlyList<uint> TerritoryIds { get; init; } = [];
+    /// <summary>分片覆盖的 <c>encounterId</c> 集合（空表示通配）。</summary>
+    public IReadOnlyList<string> EncounterIds { get; init; } = [];
+    /// <summary>分片覆盖的 <c>acrId</c> 集合（空表示通配）。</summary>
+    public IReadOnlyList<string> AcrIds { get; init; } = [];
+}
+
 /// <summary>单条校验问题（带条目定位信息，CLI 与宿主错误信息共用同一格式）。</summary>
 public sealed record ContentPackValidationIssue(
     string Code,
@@ -114,14 +141,27 @@ public sealed record ContentPackValidationIssue(
     string? Role = null,
     string? Variant = null,
     string? Path = null,
-    string? PackId = null)
+    string? PackId = null,
+    string? ShardId = null)
 {
     /// <summary>面向日志/CLI 的单行定位文本。</summary>
     public string Format()
     {
-        var location = EntryIndex is { } index
-            ? $"entries[{index}] (packId={PackId ?? "-"}, dutyKey={DutyKey ?? "-"}, role={Role ?? "-"}, variant={Variant ?? "-"}, path={Path ?? "-"})"
-            : $"pack (packId={PackId ?? "-"})";
+        string location;
+        if (EntryIndex is { } index)
+        {
+            var shardPrefix = string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"shard={ShardId} ";
+            location = $"{shardPrefix}entries[{index}] (packId={PackId ?? "-"}, dutyKey={DutyKey ?? "-"}, role={Role ?? "-"}, variant={Variant ?? "-"}, path={Path ?? "-"})";
+        }
+        else if (!string.IsNullOrWhiteSpace(ShardId))
+        {
+            location = $"shard={ShardId} (packId={PackId ?? "-"}, path={Path ?? "-"})";
+        }
+        else
+        {
+            location = $"pack (packId={PackId ?? "-"})";
+        }
+
         return $"{location}: {Code}: {Message}";
     }
 
@@ -142,7 +182,8 @@ public sealed class ContentPackValidationResult
         string? version,
         int? priority,
         IReadOnlyList<ContentPackEntry> entries,
-        IReadOnlyList<ContentPackValidationIssue> issues)
+        IReadOnlyList<ContentPackValidationIssue> issues,
+        IReadOnlyList<ContentPackShardDescriptor>? shards = null)
     {
         Schema = schema;
         SchemaVersion = schemaVersion;
@@ -153,6 +194,7 @@ public sealed class ContentPackValidationResult
         Priority = priority;
         Entries = entries;
         Issues = issues;
+        Shards = shards ?? [];
     }
 
     /// <summary>清单 schema 字符串。</summary>
@@ -169,12 +211,24 @@ public sealed class ContentPackValidationResult
     public string? Version { get; }
     /// <summary>优先级（仅同来源展示提示，不参与生效裁决）。</summary>
     public int? Priority { get; }
-    /// <summary>已解析条目（组内顺序保持 pack.json 顺序）。</summary>
+    /// <summary>已声明的分片路由描述符列表。</summary>
+    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; }
+    /// <summary>已解析条目（组内顺序保持 pack.json 顺序；IndexOnly 模式下仅含根条目）。</summary>
     public IReadOnlyList<ContentPackEntry> Entries { get; }
     /// <summary>校验问题列表。</summary>
     public IReadOnlyList<ContentPackValidationIssue> Issues { get; }
     /// <summary>校验是否全部通过。</summary>
     public bool IsValid => Issues.Count == 0;
+}
+
+/// <summary>内容包加载校验模式：全量物理文件校验或运行期仅校验索引结构（命中条目时按需校验磁盘文件与哈希）。</summary>
+public enum ContentPackValidationMode : byte
+{
+    /// <summary>全量严格校验：校验 pack.json 结构、交叉引用及全部磁盘文件存在性、重解析点与 SHA-256（安装、工具与离线自检默认模式）。</summary>
+    Full = 0,
+
+    /// <summary>运行期索引校验：校验 pack.json 结构、词法路径越界、野外拒绝、声明聚合哈希与交叉引用；跳过启动期全量磁盘文件扫盘，在查询命中时再复核目标文件。</summary>
+    IndexOnly = 1,
 }
 
     /// <summary>解析结果类别：包内命中或未解析（无旧根回退）。</summary>

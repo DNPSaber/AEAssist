@@ -297,6 +297,8 @@ public sealed class TacticalInputSlot
             var item = basis;
             item = (item ^ hz.Id) * prime;
             item = (item ^ (((ulong)hz.Kind) | ((ulong)hz.Certainty << 8) | ((ulong)hz.KnockbackMode << 16))) * prime;
+            if (hz.BlinkBarrier.IsDefined)
+                item = (item ^ (NowSec >= hz.BlinkBarrier.StartSec && NowSec < hz.BlinkBarrier.EndSec ? 1UL : 0UL)) * prime;
             var suppressMovingAllyJitter = hz.OwnerEntityId != 0UL
                 && hz.Kind is HazardKind.Circle or HazardKind.Capsule
                 && (hz.SuppressSpatialPreemptionJitter
@@ -435,7 +437,8 @@ public sealed class TacticalInputSlot
                     | ((ulong)mob.KinematicsKind << 8)
                     | ((ulong)mob.UsageFlags << 16)
                     | (mob.IsSurvivalOnly ? (1UL << 24) : 0UL)
-                    | (mob.CanBreakCast ? (1UL << 25) : 0UL);
+                    | (mob.CanBreakCast ? (1UL << 25) : 0UL)
+                    | (mob.PreferMeleeUptime ? (1UL << 26) : 0UL);
                 item = (item ^ mobFlags) * prime;
                 item = (item ^ PackQuantized2(mob.MinRangeYalms, mob.MaxRangeYalms, 2f)) * prime;
                 item = (item ^ PackQuantized2(mob.FixedDistanceYalms, mob.UsageCostPenaltyYalms, 2f)) * prime;

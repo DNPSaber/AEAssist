@@ -391,6 +391,31 @@ public sealed class AoeTargetingAllJobsTests
     }
 
     [Theory]
+    [InlineData(3_000, false)]
+    [InlineData(18_000, true)]
+    public void MachinistAoePreviewAndExecutionAgreeOnDowntimeBeforeBioblaster(int downtimeMs, bool useBioblaster)
+    {
+        var enemies = new[] { Enemy(PrimaryId, new(0, 0, 6)), Enemy(ClusterA, new(1, 0, 6)), Enemy(ClusterB, new(-1, 0, 6)) };
+        var frame = BuildFrame(JobId.Machinist, 100, Vector3.Zero, PrimaryId, enemies,
+            actions: [Ready(MachinistActions.Bioblaster, MachinistJobFacts.Bioblaster), Ready(MachinistActions.Spread, MachinistJobFacts.Scattergun)],
+            gauge: new JobGaugePayload(JobGaugeKind.Machinist, 1, null) { Machinist = new MachinistGauge() }) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = downtimeMs }
+        };
+        var (_, rotation) = LoadRotation("MachinistAI");
+        var context = new ResolverContext(1, default);
+        var expected = useBioblaster ? MachinistActions.Bioblaster.Key : MachinistActions.Spread.Key;
+
+        var decision = rotation.AoeTargeting!(frame, context, Targets(enemies, PrimaryId));
+        var gcd = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Gcd);
+        var executed = rotation.ResolverHandlers[gcd.Key](frame, context);
+        Assert.Equal(ResolverOutcome.Execute, executed.Outcome);
+        Assert.Equal(expected, executed.Intent.ActionKey);
+        Assert.True(decision.IsValid);
+        Assert.Equal(expected, decision.ActionKey);
+    }
+
+    [Theory]
     [InlineData(MachinistJobFacts.Checkmate, 0)]
     [InlineData(MachinistJobFacts.Checkmate, 6_000)]
     [InlineData(MachinistJobFacts.Checkmate, 500)]
@@ -435,6 +460,66 @@ public sealed class AoeTargetingAllJobsTests
         Assert.Equal(ResolverOutcome.Execute, result.Outcome);
         Assert.Equal(action.Key, result.Intent.ActionKey);
         Assert.Equal(ActionTarget.ForObjectId(decision.ObjectId), result.Intent.Target);
+    }
+
+    [Theory]
+    [InlineData(44930u)]
+    [InlineData(44931u)]
+    [InlineData(44932u)]
+    [InlineData(44933u)]
+    public void BeastmasterAxePreviewAndExecutionAgreeOnRangeAndShape(uint upgraded)
+    {
+        var axe = Assert.Single(BeastmasterActions.Catalog.Entries, action => action.AoeReplacementId == upgraded);
+        var line = upgraded == BeastmasterActions.GaleAxe.AoeReplacementId;
+        var enemies = new[]
+        {
+            Enemy(PrimaryId, new(-10, 0, -20)),
+            Enemy(ClusterA, line ? new(0, 0, 9) : new(0, 0, 22)),
+            Enemy(ClusterB, line ? new(0, 0, 1) : new(6, 0, 22))
+        };
+        var frame = BuildFrame(JobId.Beastmaster, 50, Vector3.Zero, PrimaryId, enemies,
+            actions: [Ready(axe, upgraded)],
+            gauge: new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null) { Beastmaster = new BeastmasterGauge { TpGauge = 250 } });
+        var (_, rotation) = LoadRotation("BeastmasterAI");
+        var context = new ResolverContext(1, default);
+        var decision = rotation.AoeTargeting!(frame, context, Targets(enemies, PrimaryId));
+        Assert.True(decision.IsValid);
+        Assert.Equal(axe.Key, decision.ActionKey);
+        Assert.Equal(2, decision.HitCount);
+        Assert.Equal(2_400d, decision.EstimatedPotency);
+
+        var gcd = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Gcd);
+        var result = rotation.ResolverHandlers[gcd.Key](frame with { AoeTargeting = decision }, context);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal(ActionTarget.ForObjectId(decision.ObjectId), result.Intent.Target);
+    }
+
+    [Theory]
+    [InlineData(44930u, 250, false, null, false, false)]
+    [InlineData(44931u, 250, true, null, true, false)]
+    [InlineData(44930u, 250, true, 0.5f, false, false)]
+    [InlineData(44932u, 250, false, 0.5f, true, true)]
+    [InlineData(44933u, 249, true, null, false, false)]
+    public void BeastmasterUpgradedAxesRequireFullTpAndGuardOnlyDashes(
+        uint upgraded, byte tp, bool dashSafe, float? maxDashRange, bool noMovement, bool expected)
+    {
+        var axe = Assert.Single(BeastmasterActions.Catalog.Entries, action => action.AoeReplacementId == upgraded);
+        var frame = BuildFrame(JobId.Beastmaster, 50, Vector3.Zero, PrimaryId, [Enemy(PrimaryId, new(0, 0, 2.5f))],
+            actions: [Ready(axe, upgraded)],
+            gauge: new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null) { Beastmaster = new BeastmasterGauge { TpGauge = tp } }) with
+        {
+            DamageDashMaxRangeYalms = maxDashRange,
+            WorldHints = new WorldHints
+            {
+                IsAvailable = true,
+                IsDashSafe = dashSafe,
+                ImminentSpecialMode = noMovement ? WorldSpecialMode.NoMovement : default
+            }
+        };
+        var (_, rotation) = LoadRotation("BeastmasterAI");
+        var gcd = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Gcd);
+        var result = rotation.ResolverHandlers[gcd.Key](frame, new ResolverContext(1, default));
+        Assert.Equal(expected, result.Outcome == ResolverOutcome.Execute);
     }
 
     [Fact]

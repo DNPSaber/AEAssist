@@ -137,7 +137,7 @@ internal static class NinjaGcdRules
                 && ctx.Target is { } prePullTarget
                 && TargetQuery.CanReach(ctx.Frame, Ninjutsu.Key, prePullTarget.ObjectId, ctx.Distance is <= RangedReach)
                 && ctx.Frame.ExecutionWindow.AnimationLockRemainingMs is not > 0
-                && ctx.Level >= JinLevel
+                && HasSuitonUnlocked(ctx.Frame, ctx.Level)
                 && !ctx.HasShadowWalker
                 && !ctx.HasTenChiJin
                 && !ctx.IsTenChiJinPending
@@ -279,12 +279,13 @@ internal static class NinjaGcdRules
         var effectiveKunaiWait = ctx.EffectiveKunaiWaitMs;
         var mudraCharges = mudraState?.CurrentCharges ?? 0;
         var mudraNextChargeMs = mudraState?.NextChargeRemainingMs ?? 0L;
+        var canSuiton = HasSuitonUnlocked(ctx.Frame, ctx.Level);
         var hasKnownFightEnd = ctx.FightRemainingMs < long.MaxValue;
         var suitonPreventsCap = hasKnownFightEnd
             && !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
             && !ctx.Pack.IsDungeonTrash
-            && ctx.Level >= JinLevel
+            && canSuiton
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
             && mudraCharges == 1
@@ -296,7 +297,7 @@ internal static class NinjaGcdRules
             && !ctx.TrashDyingSave
             && !ctx.Pack.IsDungeonTrash
             && !ctx.IsDyingNonBossTarget
-            && ctx.Level >= JinLevel
+            && canSuiton
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
             && effectiveKunaiWait <= NinjaPolicy.SuitonPrepLeadMs
@@ -318,7 +319,7 @@ internal static class NinjaGcdRules
             _ => 0,
         };
         // 只剩可用一层（含预输入队列中即将就绪的第一层）且下一层赶不上百雷铳时，留给水遁，不提前打空。
-        var reserveSuiton = NinjaMicroRollout.ShouldReserveLastMudraForSuiton(in mini, nextAfterSpendMs, nearCap);
+        var reserveSuiton = canSuiton && NinjaMicroRollout.ShouldReserveLastMudraForSuiton(in mini, nextAfterSpendMs, nearCap);
         var potionActiveOrReady = FrameQuery.ActionReady(ctx.Frame, Potion.Key)
             || NinjaPolicy.HasStatus(ctx.Frame, BurstPotionGuard.MedicatedStatusId);
         var burst = ctx.BurstClock;
@@ -427,7 +428,7 @@ internal static class NinjaGcdRules
         MudraGoal currentGoal,
         long countdown)
     {
-        if (level < JinLevel || currentGoal != MudraGoal.Suiton)
+        if (!HasSuitonUnlocked(frame, level) || currentGoal != MudraGoal.Suiton)
             return ResolverResult.NoDecision;
 
         return ResolveMudra(frame, MudraGoal.Suiton, target, distance, hostile, countdown);
@@ -511,9 +512,13 @@ internal static class NinjaGcdRules
         };
         if (next is { } seal)
         {
-            return NinjaPolicy.Ready(frame, seal, forecast)
-                ? LocalGcd(seal, ActionTarget.Self, prePull: countdown > 0)
-                : ResolverResult.NoDecision;
+            if (IsSealUnlocked(frame, seal))
+            {
+                return NinjaPolicy.Ready(frame, seal, forecast)
+                    ? LocalGcd(seal, ActionTarget.Self, prePull: countdown > 0)
+                    : ResolverResult.NoDecision;
+            }
+            // 下一手印未解锁（如未做地/人印职业任务）：立即回退释放当前已成形的有效忍术，避免在结印态干等 6 秒超时。
         }
 
         if (hasPendingNinjutsu
@@ -571,15 +576,31 @@ internal static class NinjaGcdRules
         return ResolverResult.Execute(gcd.Intent with { ConfirmPolicy = ConfirmPolicy.LocalDispatch });
     }
 
+    private static bool IsSealUnlocked(ICombatFrame frame, in ActionCatalogEntry seal) =>
+        ActionReadyQuery.TryUnlockedResolved(FrameQuery.Action(frame, seal.Key), out _);
+
+    private static bool HasChiUnlocked(ICombatFrame frame, byte level) =>
+        level >= ChiLevel && IsSealUnlocked(frame, Chi);
+
+    private static bool HasJinUnlocked(ICombatFrame frame, byte level) =>
+        level >= JinLevel && IsSealUnlocked(frame, Jin);
+
+    private static bool HasSuitonUnlocked(ICombatFrame frame, byte level) =>
+        HasChiUnlocked(frame, level) && HasJinUnlocked(frame, level);
+
     internal static MudraGoal ChooseKassatsuGoal(ICombatFrame frame, byte level, int targetAoeHits)
     {
+        var hasChi = HasChiUnlocked(frame, level);
+        var hasJin = HasJinUnlocked(frame, level);
         if (!frame.AoeDisabled && targetAoeHits >= 2)
-            return level >= EnhancedKassatsuLevel ? MudraGoal.Goka : level >= ChiLevel ? MudraGoal.Katon : MudraGoal.Fuma;
+            return hasChi
+                ? (level >= EnhancedKassatsuLevel ? MudraGoal.Goka : MudraGoal.Katon)
+                : MudraGoal.Fuma;
 
-        if (level >= EnhancedKassatsuLevel && level >= JinLevel)
+        if (level >= EnhancedKassatsuLevel && hasJin)
             return MudraGoal.Hyosho;
 
-        return level >= ChiLevel ? MudraGoal.Raiton : MudraGoal.Fuma;
+        return hasChi ? MudraGoal.Raiton : MudraGoal.Fuma;
     }
 
     private static MudraGoal ChooseStandardMudraGoal(
@@ -591,13 +612,13 @@ internal static class NinjaGcdRules
         long fightRemainingMs,
         long downtimeInMs)
     {
-        if (level < ChiLevel)
+        if (!HasChiUnlocked(frame, level))
             return MudraGoal.Fuma;
 
         if (!frame.AoeDisabled)
         {
             var dotonMinMs = level >= HollowNozuchiLevel ? 12_000L : 15_000L;
-            if (selfHits >= 3 && dotonStationaryOk && level >= JinLevel && !NinjaPolicy.HasStatus(frame, DotonStatus)
+            if (selfHits >= 3 && dotonStationaryOk && HasJinUnlocked(frame, level) && !NinjaPolicy.HasStatus(frame, DotonStatus)
                 && fightRemainingMs >= dotonMinMs && downtimeInMs >= dotonMinMs)
                 return MudraGoal.Doton;
             if (targetAoeHits >= 3)

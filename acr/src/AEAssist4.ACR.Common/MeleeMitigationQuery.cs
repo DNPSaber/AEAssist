@@ -75,30 +75,56 @@ public static class MeleeMitigationQuery
             }
         }
 
-        if (timeline is { HasFacts: true })
-        {
-            var timelineMs = timeline.NextEncounterEventInMs(nowMs, TimelineEventKindMask.PartyDamage, out _);
-            if (timelineMs >= minLeadMs && timelineMs <= maxLeadMs && timelineMs < best)
-                best = timelineMs;
-        }
-
         var selfId = frame.Player.ObjectId;
-        if (selfId != 0)
+        var hasTimelineFacts = timeline is { HasFacts: true };
+        if (selfId != 0 || hasTimelineFacts)
         {
             foreach (ref readonly var entity in frame.Entities.Span)
             {
-                if (entity.IsHostile == true
-                    && entity.IsDead != true
-                    && entity.IsCasting == true
+                if (entity.IsHostile != true || entity.IsDead == true || entity.IsCasting != true)
+                    continue;
+
+                if (selfId != 0
                     && entity.CastTargetObjectId == selfId
-                    && entity.CastRemainingMs is { } castRem
-                    && castRem >= minLeadMs
-                    && castRem <= maxLeadMs
-                    && castRem < best)
+                    && entity.CastRemainingMs is { } directRem
+                    && directRem >= minLeadMs
+                    && directRem <= maxLeadMs
+                    && directRem < best)
                 {
-                    best = castRem;
+                    best = directRem;
+                }
+
+                // 实时敌方读条匹配时间轴团伤事件时以实测剩余时间为准（覆盖面向自身/无指向全屏 AoE）。
+                if (hasTimelineFacts
+                    && AcrTimelineView.TryReadHostileCast(in entity, out var actionId, out var liveRem)
+                    && liveRem >= minLeadMs
+                    && liveRem <= maxLeadMs
+                    && liveRem < best
+                    && timeline!.TryMatchCastEvent(actionId, out var castEvent)
+                    && castEvent is { Kind: TimelineEncounterEventKind.Raidwide
+                        or TimelineEncounterEventKind.MultiHit
+                        or TimelineEncounterEventKind.Bleed
+                        or TimelineEncounterEventKind.Stack
+                        or TimelineEncounterEventKind.Spread })
+                {
+                    best = liveRem;
                 }
             }
+        }
+
+        if (hasTimelineFacts)
+        {
+            // 传入 minLeadMs 与当前实时读条集合：避免早于 minLeadMs 的即将落地事件遮蔽后续独立团伤，
+            // 并跳过已被实时读条取代的同源计划事件。
+            var timelineMs = timeline!.NextEncounterEventInMs(
+                nowMs,
+                TimelineEventKindMask.PartyDamage,
+                out var tlEvent,
+                TimelineEventSeverity.Low,
+                frame.Entities.Span,
+                minLeadMs);
+            if (tlEvent is not null && timelineMs >= minLeadMs && timelineMs <= maxLeadMs && timelineMs < best)
+                best = timelineMs;
         }
 
         if (best <= maxLeadMs)

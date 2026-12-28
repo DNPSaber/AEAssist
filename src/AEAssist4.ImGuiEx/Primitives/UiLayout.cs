@@ -52,17 +52,67 @@ public static class UiLayout
             drawContent();
     }
 
-    /// <summary>约束下一个控件的逻辑宽度（内部按 <c>GlobalScale</c> 缩放）。</summary>
+    /// <summary>纯函数：将控件逻辑宽度按缩放与当前可用宽度钳制，避免窄窗口或高缩放下控件（及可选右侧标签）越界。</summary>
+    public static float ComputeClampedItemWidth(
+        float logicalWidth,
+        float scale,
+        float availableWidth,
+        float reservedRightWidth = 0f,
+        float minLogicalWidth = 48f)
+    {
+        if (!float.IsFinite(logicalWidth) || logicalWidth <= 0f)
+            return logicalWidth;
+
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        var desired = logicalWidth * safeScale;
+        if (!float.IsFinite(availableWidth) || availableWidth <= 0f)
+            return desired;
+
+        var reserved = float.IsFinite(reservedRightWidth) && reservedRightWidth > 0f
+            ? reservedRightWidth
+            : 0f;
+        var minWidth = MathF.Min(availableWidth, MathF.Max(1f, minLogicalWidth * safeScale));
+        var budget = MathF.Max(minWidth, availableWidth - reserved);
+        return MathF.Min(desired, MathF.Min(availableWidth, budget));
+    }
+
+    private static float MeasureLabeledRightReserve(string? label, float extraRightScreen)
+    {
+        var visible = UiText.VisibleSpan(label);
+        var labelReserve = visible.IsEmpty
+            ? 0f
+            : ImGui.CalcTextSize(visible).X + ImGui.GetStyle().ItemInnerSpacing.X;
+        var extra = float.IsFinite(extraRightScreen) && extraRightScreen > 0f ? extraRightScreen : 0f;
+        return labelReserve + extra;
+    }
+
+    /// <summary>约束下一个控件的逻辑宽度（内部按 <c>GlobalScale</c> 缩放，并限制在当前可用宽度内）。</summary>
     public static void Width(float logicalWidth, Action control)
     {
-        ImGui.SetNextItemWidth(logicalWidth * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(ComputeClampedItemWidth(logicalWidth, ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
         control();
     }
 
-    /// <summary>控件宽度作用域（基于值类型 <c>using</c>，避免每帧闭包分配）。</summary>
+    /// <summary>约束带右侧标签的下一个控件宽度，为可见标签与可选同行后缀控件预留空间。</summary>
+    public static void WidthForLabeled(float logicalWidth, string? label, Action control, float extraRightScreen = 0f)
+    {
+        var reserved = MeasureLabeledRightReserve(label, extraRightScreen);
+        ImGui.SetNextItemWidth(ComputeClampedItemWidth(logicalWidth, ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X, reserved));
+        control();
+    }
+
+    /// <summary>控件宽度作用域（基于值类型 <c>using</c>，避免每帧闭包分配，并限制在当前可用宽度内）。</summary>
     public static ItemWidthScope WithItemWidth(float logicalWidth)
     {
-        ImGui.PushItemWidth(logicalWidth * ImGuiHelpers.GlobalScale);
+        ImGui.PushItemWidth(ComputeClampedItemWidth(logicalWidth, ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
+        return new ItemWidthScope(active: true);
+    }
+
+    /// <summary>带右侧标签的控件宽度作用域（零堆分配，为可见标签与可选同行后缀控件预留空间）。</summary>
+    public static ItemWidthScope WithLabeledItemWidth(float logicalWidth, string? label, float extraRightScreen = 0f)
+    {
+        var reserved = MeasureLabeledRightReserve(label, extraRightScreen);
+        ImGui.PushItemWidth(ComputeClampedItemWidth(logicalWidth, ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X, reserved));
         return new ItemWidthScope(active: true);
     }
 

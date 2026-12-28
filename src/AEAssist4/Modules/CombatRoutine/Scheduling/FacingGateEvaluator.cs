@@ -15,6 +15,8 @@ internal static class FacingGateEvaluator
     private const float CastTargetUncertaintyYalms = 0.6f;
     // 瞬发动作朝向视为当前帧确定；超过该读条时长才计入位置不确定范围。
     private const long CastUncertaintyThresholdMs = 50L;
+    // 瞬发目标面向动作的小幅保守角度裕度（约 2.86°），避免 45°/135° 等边界弧在位置抖动下擦边放行。
+    private const float InstantEntityAngularMarginRad = 0.05f;
 
     /// <summary>判断目标面向动作是否应被方向门控阻断（候选预检与正式提交门共用）。</summary>
     internal static bool BlocksTargetFacing(
@@ -73,14 +75,15 @@ internal static class FacingGateEvaluator
         long? castTimeMs)
     {
         var nowMs = frame.Header.SampledAtMs;
-        var nowSec = nowMs * 0.001f;
+        var nowSec = (float)(nowMs * 0.001d);
         if (castTimeMs is not { } knownCastMs)
         {
             // 读条时长未知：无法证明从起手到判定之间的朝向范围。
             return new FacingActionPreview { TurnKind = FacingActionTurnKind.TargetFacing, DirectionKnown = false };
         }
-        var castSec = knownCastMs > 0L && float.IsFinite(knownCastMs) ? knownCastMs * 0.001f : 0f;
-        var endSec = nowSec + castSec;
+        var castMs = knownCastMs > 0L ? knownCastMs : 0L;
+        var castSec = castMs * 0.001d;
+        var endSec = (float)((nowMs + castMs) * 0.001d);
 
         var hasTargetPosition = false;
         var targetPos = Vector3.Zero;
@@ -148,15 +151,23 @@ internal static class FacingGateEvaluator
             else
             {
                 bearing = MathF.Atan2(delta.X, delta.Y);
-                if (targetIsEntity && castSec > CastUncertaintyThresholdMs * 0.001f)
+                if (targetIsEntity)
                 {
-                    // 目标可能横移：按保守横向位移换算角度不确定范围，要求整段可能朝向都合法。
-                    if (targetMoving)
-                        directionKnown = false;
+                    if (castSec > CastUncertaintyThresholdMs * 0.001d)
+                    {
+                        // 目标可能横移：按保守横向位移换算角度不确定范围，要求整段可能朝向都合法。
+                        if (targetMoving)
+                            directionKnown = false;
+                        else
+                            halfWidth = MathF.Atan2(CastTargetUncertaintyYalms, MathF.Max(dist, 0.25f));
+                    }
                     else
-                        halfWidth = MathF.Atan2(CastTargetUncertaintyYalms, MathF.Max(dist, 0.25f));
+                    {
+                        // 瞬发目标面向动作保留小幅保守角度裕度，避免脚本提交的 45°/135° 等边界弧在抖动下擦边放行。
+                        halfWidth = InstantEntityAngularMarginRad;
+                    }
                 }
-                else if (castSec > CastUncertaintyThresholdMs * 0.001f && frame.Player.IsMoving == true)
+                else if (castSec > CastUncertaintyThresholdMs * 0.001d && frame.Player.IsMoving == true)
                 {
                     // 起手到判定之间玩家可能移动，方位范围不可证明。
                     directionKnown = false;

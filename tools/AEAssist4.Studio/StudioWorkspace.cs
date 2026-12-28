@@ -170,7 +170,9 @@ public sealed class StudioWorkspace
         {
             using var stream = File.OpenRead(metadataPath);
             using var doc = JsonDocument.Parse(stream);
-            if (!doc.RootElement.TryGetProperty("duties", out var dutiesEl) || dutiesEl.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("duties", out var dutiesEl)
+                || dutiesEl.ValueKind != JsonValueKind.Array)
                 return (byKey, byTerritory);
 
             foreach (var item in dutiesEl.EnumerateArray())
@@ -200,7 +202,10 @@ public sealed class StudioWorkspace
                         byKey[key] = names;
                 }
 
-                if (item.TryGetProperty("territoryId", out var tidEl) && tidEl.TryGetUInt32(out var tid) && tid != 0u)
+                if (item.TryGetProperty("territoryId", out var tidEl)
+                    && tidEl.ValueKind == JsonValueKind.Number
+                    && tidEl.TryGetUInt32(out var tid)
+                    && tid != 0u)
                     byTerritory[tid] = names;
             }
         }

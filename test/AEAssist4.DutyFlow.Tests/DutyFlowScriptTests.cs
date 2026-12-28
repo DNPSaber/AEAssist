@@ -487,6 +487,31 @@ public sealed class DutyFlowScriptTests
     }
 
     [Fact]
+    public void ResumeReusesTheCurrentScriptUntilTheResolverReplacesIt()
+    {
+        var resolver = new StubScriptResolver();
+        var original = new StubScript("test_script", _ => DutyFlowScriptResult.Wait());
+        resolver.Register(original);
+        var doc = CreateSingleScriptDocument(skipArrival: true);
+        var engine = new DutyFlowEngine(new StubFlowPort(), scriptResolver: resolver);
+        var ctx = MakeContext(0.1f, Vector3.Zero);
+        Assert.True(engine.Start(doc, ctx.PlayerRole, ctx.PlayerPosition, 0f).IsValid);
+        Assert.Equal("script_node", engine.Tick(in ctx).NodeId);
+
+        Assert.True(engine.ResumeWithDocument(doc, ctx.PlayerRole, 0, in ctx).IsValid);
+        Assert.Equal("script_node", engine.Tick(MakeContext(0.2f, Vector3.Zero)).NodeId);
+        Assert.Equal(1, original.ResetCount);
+
+        var replacement = new StubScript(original.ScriptKey, _ => DutyFlowScriptResult.Complete());
+        resolver.Register(replacement);
+        var reload = MakeContext(0.3f, Vector3.Zero);
+        Assert.True(engine.ResumeWithDocument(doc, reload.PlayerRole, 0, in reload).IsValid);
+        Assert.Equal("after_node", engine.Tick(MakeContext(0.4f, Vector3.Zero)).NodeId);
+        Assert.Equal(2, original.TickCount);
+        Assert.Equal(1, replacement.TickCount);
+    }
+
+    [Fact]
     public void StopAndStartInvokeScriptReset()
     {
         var script = new StubScript("test_script", _ => DutyFlowScriptResult.Wait());

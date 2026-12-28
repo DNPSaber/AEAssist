@@ -82,15 +82,23 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 ### 自动清理历史 Release
 
-仓库配置了 `.github/workflows/cleanup-releases.yml`：每次新 Release 发布（`release` 的 `published` 事件）后自动运行，仅保留最新的 3 个已发布 GitHub Release：
+仓库配置了 `.github/workflows/cleanup-releases.yml` 与脚本 `tools/cleanup-releases.mjs`：每次新版本 Release 发布（`release` 的 `published` 事件）后自动运行，仅对版本标签（`vX.Y.Z*`）保留最新的 3 个已发布 GitHub Release：
 
+- **非版本 Release 豁免**：`discord-issue-attachments` 等非版本用途的辅助 Release 完全跳过，不计入 3 个保留配额，也不会被清理。
 - **草稿与 `latest` 保护**：跳过草稿（draft）不计入也不删除；始终保护当前 `latest` 正式版 Release，避免后续发布 prerelease 时导致 `releases/latest/download/pluginmaster.json` 失效。
-- **保留 Git Tag**：仅删除 GitHub Release 对象，不删除对应的 Git Tag。
+- **保留 Git Tag**：仅删除旧版本 GitHub Release 对象，不删除对应的 Git Tag。
 - **手动触发**：可在 Actions 页面通过 `workflow_dispatch` 手动执行，支持 `keep_count`（默认 `3`）与 `dry_run`（仅预览待删除列表，不实际删除）。
+
+### 自动清理 Discord Issue 附件
+
+仓库配置了 `.github/workflows/issue-attachments-cleanup.yml` 与脚本 `tools/issue-attachments-cleanup.mjs`：当 Issue 关闭或删除时自动清理其在 `discord-issue-attachments`（及 `discord-issue-attachments-*`）中引用的附件资产：
+
+- **共享引用与并发保护**：清理前检查所有开放 Issue（含评论）的引用，保留仍被其他开放 Issue 使用的资产；删除后重新查询 Release，仅在剩余资产为 0 时同步删除空 Release 与对应的 Git Tag。
+- **手动触发与兜底巡检**：可在 Actions 页面通过 `workflow_dispatch` 指定 `issue_number` 按单个已关闭 Issue 清理，或留空执行孤儿附件巡检（带 15 分钟宽限期），支持 `dry_run` 预览。
 
 ### 自动推送更新日志到 Discord
 
-仓库配置了 `.github/workflows/notify-discord-release.yml` 与脚本 `tools/notify-discord-release.mjs`：每次新 Release 发布（`release` 的 `published` 事件）后自动向已配置的 Discord 频道推送更新日志：
+仓库配置了 `.github/workflows/notify-discord-release.yml` 与脚本 `tools/notify-discord-release.mjs`：每次新的**正式版本 Release**（tag 匹配 `vX.Y.Z` 且非 draft、非 prerelease）发布后自动向已配置的 Discord 频道推送更新日志；`discord-issue-attachments` 等非版本标签及 prerelease / draft 会自动跳过：
 
 - **GitHub Secrets 配置**：在仓库 Settings → Secrets and variables → Actions 中按需添加 `DISCORD_WEBHOOK_ZH`（中文频道）与 `DISCORD_WEBHOOK_EN`（英文频道）；两者均为可选，未配置时自动跳过且不报错，支持带 `?thread_id=` 的论坛/子区 Webhook URL。
 - **双语内容来源**：中文频道优先发送 GitHub Release 正文（为空时回退至本地 `generate-release-notes.mjs` 输出）；英文频道直接读取本地 `generate-release-notes.mjs` 的英文结果（仅包含纯英文条目，来源为提交中的 `Release-Note-en` 与 `tools/release-notes.seed.json` 的 `enOverrides`，绝不混入或回退中文；插件内英文「更新日志」页亦遵守相同规则，不调用外部翻译 API）。

@@ -8,6 +8,7 @@ using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Machinist;
 using AEAssist4.Jobs.Astrologian;
+using AEAssist4.Jobs.Bard;
 using AEAssist4.Jobs.Beastmaster;
 using AEAssist4.Jobs.BlackMage;
 using AEAssist4.Jobs.BlueMage;
@@ -990,6 +991,69 @@ public sealed class AcrCommonTests
         });
     }
 
+    [Theory]
+    [InlineData(130_000L, false, false)]
+    [InlineData(140_000L, false, true)]
+    [InlineData(140_000L, true, true)]
+    [InlineData(200_000L, true, true)]
+    [InlineData(552_526L, false, false)]
+    [InlineData(560_000L, false, false)]
+    [InlineData(578_182L, false, false)]
+    [InlineData(578_183L, false, true)]
+    [InlineData(590_182L, false, true)]
+    public void BardDotLifetimeUsesTheCurrentAppearanceOfTheSameEnemy(long nowMs, bool reverse, bool dying)
+    {
+        var first = new TimelineTarget("door", 12603, TimelineTargetRole.Aoe, 0, 146_520, []);
+        var second = new TimelineTarget("return", 12603, TimelineTargetRole.Focus, 552_526, 590_182, []);
+        var view = new AcrTimelineView();
+        view.SetSchedule(new TimelineSchedule(1_200_000, [], [], reverse ? [second, first] : [first, second], []));
+        var target = HostileEntity(TargetId, new(0, 0, 8)) with { DataId = 12603, IsBoss = true };
+        var frame = BaseFrame() with { Player = BasePlayer(JobId.Bard, 100, false), Entities = new[] { target } };
+
+        var analysis = BardTargetAnalyzer.AnalyzeForTarget(frame, in target, view, nowMs);
+
+        Assert.Equal(dying, analysis.PrimaryDying);
+    }
+
+    [Theory]
+    [InlineData(500L, null, 0L)]
+    [InlineData(1_000L, 5_000L, 3_000L)]
+    [InlineData(3_500L, 5_000L, 500L)]
+    [InlineData(4_000L, null, 6_000L)]
+    [InlineData(5_000L, null, 5_000L)]
+    [InlineData(10_000L, null, 0L)]
+    [InlineData(12_000L, null, 6_000L)]
+    [InlineData(18_000L, null, 0L)]
+    [InlineData(20_000L, null, long.MaxValue)]
+    public void TargetWindowResolvesOverlapsGapsAndOpenEnds(long nowMs, long? despawn, long available)
+    {
+        TimelineTarget[] targets =
+        [
+            new("return", 42, TimelineTargetRole.Focus, 3_000, null, [new(3_000, 10_000), new(12_000, 18_000)]),
+            new("late", 42, TimelineTargetRole.Focus, 20_000, null, []),
+            new("early", 42, TimelineTargetRole.Focus, 1_000, 5_000, [new(1_000, 4_000)])
+        ];
+
+        var window = AcrTimelineView.TargetWindow(targets, 42, nowMs);
+        Assert.Equal(despawn, window.DespawnMs);
+        Assert.Equal(available, window.AvailableRemainingMs);
+    }
+
+    [Fact]
+    public void TargetWindowHonorsBoundInstancesAndTheOptionalDummyFallback()
+    {
+        TimelineTarget[] targets =
+        [
+            new("first", 42, TimelineTargetRole.Focus, 0, 5_000, [], objectId: 20),
+            new("second", 42, TimelineTargetRole.Focus, 0, 20_000, [], objectId: 30)
+        ];
+
+        Assert.Equal(18_000L, AcrTimelineView.TargetWindow(targets, 42, 2_000, 30).AvailableRemainingMs);
+        Assert.Equal(0L, AcrTimelineView.TargetWindow(targets, 42, 5_000, 20).AvailableRemainingMs);
+        Assert.Equal(long.MaxValue, AcrTimelineView.TargetWindow(targets, 42, 2_000, 40).AvailableRemainingMs);
+        Assert.Equal(3_000L, AcrTimelineView.TargetWindow(targets, 42, 2_000, 40, fallbackToFirst: true).AvailableRemainingMs);
+    }
+
     [Fact]
     public void AcrTimelineViewProjectsFightEndDowntimeBurstWindowsAndBlacklist()
     {
@@ -1147,6 +1211,234 @@ public sealed class AcrCommonTests
         HealerThreatQuery.HasIncomingPartyDamage(ifaceFrame, view, 2_000, 4_000, out _, out _, out _);
         HealerThreatQuery.TryFindIncomingTankBuster(ifaceFrame, view, 2_000, 4_500, 30f, out _, out _, out _);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Theory]
+    [InlineData(1_000L, 1_000L, 3_000L)]
+    [InlineData(0L, 0L, 2_000L)]
+    public void PartyDamageCastEndingBeforeTheNextCastStartsDoesNotCancelIt(
+        long castMs, long impactOffsetMs, long expectedImpact)
+    {
+        var boss = HostileEntity(TargetId, new(0, 0, 8)) with
+        {
+            IsCasting = true, CastActionId = 5003, CastRemainingMs = 400
+        };
+        ICombatFrame frame = BaseFrame() with { Entities = new[] { boss } };
+        var next = new TimelineEncounterEvent("next", 4_000, 5003, "Raidwide", castMs, impactOffsetMs,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        var view = new AcrTimelineView();
+        view.SetSchedule(new TimelineSchedule(120_000, [], [], [], [], [next]));
+
+        Assert.Same(next, HealerThreatQuery.NextPartyDamage(frame, view, 2_000, 4_000, out var impact));
+        Assert.Equal(expectedImpact, impact);
+    }
+
+    [Theory]
+    [InlineData(5003u)]
+    [InlineData(5004u)]
+    public void PartyDamageUsesLiveTimingAndKeepsTheNextIndependentForecast(uint nextAction)
+    {
+        var earlier = new TimelineEncounterEvent("earlier", 0, 5003, "Spread", 0, 0,
+            TimelineEncounterEventKind.Spread, TimelineDamageType.Magical, TimelineEventSeverity.Low);
+        var current = new TimelineEncounterEvent("current", 500, 5003, "Stack", 2_000, 2_000,
+            TimelineEncounterEventKind.Stack, TimelineDamageType.Physical, TimelineEventSeverity.High, "p2");
+        var inactive = new TimelineEncounterEvent("inactive", 500, 5005, "Raidwide", 1_500, 1_500,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Physical, TimelineEventSeverity.Lethal, "p1");
+        var next = new TimelineEncounterEvent("next", 4_000, nextAction, "Raidwide", 1_000, 1_000,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.Lethal);
+        var graph = new TimelinePhaseGraph("p1", [
+            new TimelinePhase("p1", "Phase 1", null, [], [inactive], [], []),
+            new TimelinePhase("p2", "Phase 2", null, [], [current], [], [])
+        ]);
+        var view = new AcrTimelineView();
+        var schedule = new TimelineSchedule(120_000, [], [], [], [], [earlier, next], graph);
+        view.Refresh(new PhaseTimeline(schedule, new TimelinePhaseState("p2", 1_000, 1)));
+        var boss = HostileEntity(TargetId, new(0, 0, 8)) with
+        {
+            IsCasting = true, CastActionId = 5003, CastRemainingMs = 2_200
+        };
+        var frame = BaseFrame() with { Entities = new[] { boss } };
+        Assert.Same(current, HealerThreatQuery.NextPartyDamage(frame, view, 2_000, 4_000, out var live));
+        Assert.Equal(2_200L, live);
+
+        ICombatFrame late = frame with { Entities = new[] { boss with { CastRemainingMs = 400 } } };
+        Assert.Same(current, HealerThreatQuery.NextPartyDamage(late, view, 2_000, 4_000, out var reserve,
+            TimelineEventSeverity.High, minLeadMs: 0));
+        Assert.Equal(400L, reserve);
+        Assert.Same(next, HealerThreatQuery.NextPartyDamage(late, view, 2_000, 4_000, out var impact));
+        Assert.Equal(3_000L, impact);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        HealerThreatQuery.NextPartyDamage(late, view, 2_000, 4_000, out _);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void PartyDamageSkipsTooLateForecastsUnlessReservingResources()
+    {
+        ICombatFrame frame = BaseFrame() with { Entities = ReadOnlyMemory<EntitySnapshot>.Empty };
+        var view = ForecastPair(TimelineEncounterEventKind.Raidwide);
+
+        var reserve = HealerThreatQuery.NextPartyDamage(frame, view, 2_000, 4_000, out var early,
+            TimelineEventSeverity.High, minLeadMs: 0);
+        Assert.Equal(5003u, reserve?.ActionId);
+        Assert.Equal(400L, early);
+        var next = HealerThreatQuery.NextPartyDamage(frame, view, 2_000, 4_000, out var impact);
+        Assert.Equal(5004u, next?.ActionId);
+        Assert.Equal(3_500L, impact);
+    }
+
+    [Fact]
+    public void TankBusterSkipsTooLateForecastsUnlessReservingResources()
+    {
+        var (frame, _) = TankBusterScenario(5003, 30, 400);
+        ICombatFrame idle = frame with { Entities = ReadOnlyMemory<EntitySnapshot>.Empty };
+        var view = ForecastPair(TimelineEncounterEventKind.TankBuster);
+
+        Assert.True(HealerThreatQuery.TryFindIncomingTankBuster(idle, view, 2_000, 4_000, 30f,
+            out _, out var early, out var firstDamage, minLeadMs: 0));
+        Assert.Equal(TimelineDamageType.Physical, firstDamage);
+        Assert.Equal(400L, early);
+        Assert.True(HealerThreatQuery.TryFindIncomingTankBuster(idle, view, 2_000, 4_000, 30f,
+            out _, out var impact, out var nextDamage));
+        Assert.Equal(TimelineDamageType.Magical, nextDamage);
+        Assert.Equal(3_500L, impact);
+    }
+
+    private static AcrTimelineView ForecastPair(TimelineEncounterEventKind kind)
+    {
+        var early = new TimelineEncounterEvent("early", 1_000, 5003, "First", 1_400, 1_400,
+            kind, TimelineDamageType.Physical, TimelineEventSeverity.High);
+        var next = new TimelineEncounterEvent("next", 4_000, 5004, "Second", 1_500, 1_500,
+            kind, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        var view = new AcrTimelineView();
+        view.SetSchedule(new TimelineSchedule(120_000, [], [], [], [], [early, next]));
+        return view;
+    }
+
+    [Theory]
+    [InlineData(41f, false, JobRole.Tank)]
+    [InlineData(8f, true, JobRole.Tank)]
+    [InlineData(8f, false, JobRole.Healer)]
+    public void TankBusterDoesNotRedirectAnExplicitTargetToTheAggroTank(float distance, bool dead, JobRole role)
+    {
+        var (frame, view) = TankBusterScenario(5003, 30, 2_800, distance, dead, role);
+
+        Assert.False(HealerThreatQuery.TryFindIncomingTankBuster(frame, view, 2_000, 4_500, 30f,
+            out var target, out var impact, out _));
+        Assert.Equal(0UL, target);
+        Assert.Equal(long.MaxValue, impact);
+    }
+
+    [Theory]
+    [InlineData(5003u, 30UL, 400L, 0UL, long.MaxValue)]
+    [InlineData(5003u, 30UL, 650L, 0UL, long.MaxValue)]
+    [InlineData(5003u, 30UL, 6_800L, 0UL, long.MaxValue)]
+    [InlineData(5013u, 30UL, 400L, 0UL, long.MaxValue)]
+    [InlineData(5003u, 30UL, 2_800L, 30UL, 2_800L)]
+    [InlineData(5003u, null, 2_800L, 20UL, 2_800L)]
+    [InlineData(5003u, TargetId, 2_800L, 20UL, 2_800L)]
+    [InlineData(5004u, 30UL, 400L, 20UL, 3_000L)]
+    public void TankBusterLiveCastSupersedesOnlyTheMatchingForecast(
+        uint actionId, ulong? castTarget, long remaining, ulong expectedTarget, long expectedImpact)
+    {
+        var (frame, view) = TankBusterScenario(actionId, castTarget, remaining);
+
+        var found = HealerThreatQuery.TryFindIncomingTankBuster(frame, view, 2_000, 4_500, 30f,
+            out var target, out var impact, out _);
+        Assert.Equal(expectedTarget != 0, found);
+        Assert.Equal(expectedTarget, target);
+        Assert.Equal(expectedImpact, impact);
+    }
+
+    [Theory]
+    [InlineData(1_000L, 1_000L, 3_000L)]
+    [InlineData(0L, 1_000L, 3_000L)]
+    [InlineData(0L, 0L, 2_000L)]
+    public void TankBusterCastEndingBeforeTheNextCastStartsDoesNotCancelIt(
+        long castMs, long impactOffsetMs, long expectedImpact)
+    {
+        var (frame, view) = TankBusterScenario(5003, 30, 400);
+        var next = new TimelineEncounterEvent("next", 4_000, 5003, "Buster", castMs, impactOffsetMs,
+            TimelineEncounterEventKind.TankBuster, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        view.SetSchedule(new TimelineSchedule(120_000, [], [], [], [], [next]));
+
+        Assert.True(HealerThreatQuery.TryFindIncomingTankBuster(frame, view, 2_000, 4_500, 30f,
+            out var target, out var impact, out var damage));
+        Assert.Equal(20UL, target);
+        Assert.Equal(expectedImpact, impact);
+        Assert.Equal(TimelineDamageType.Magical, damage);
+    }
+
+    [Theory]
+    [InlineData(5003u)]
+    [InlineData(5004u)]
+    public void TankBusterSupersededForecastDoesNotHideTheNextHit(uint nextAction)
+    {
+        var (frame, view) = TankBusterScenario(5003, 30, 400);
+        var current = new TimelineEncounterEvent("current", 1_000, 5003, "Buster", 4_000, 4_000,
+            TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High);
+        var inactive = new TimelineEncounterEvent("inactive", 500, 5005, "Buster", 1_500, 1_500,
+            TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High, "p1");
+        var next = new TimelineEncounterEvent("next", 3_000, nextAction, "Buster", 1_500, 1_500,
+            TimelineEncounterEventKind.TankBuster, TimelineDamageType.Magical, TimelineEventSeverity.High, "p2");
+        var graph = new TimelinePhaseGraph("p1", [
+            new TimelinePhase("p1", "Phase 1", null, [], [inactive], [], []),
+            new TimelinePhase("p2", "Phase 2", null, [], [next], [], [])
+        ]);
+        var schedule = new TimelineSchedule(120_000, [], [], [], [], [current], graph);
+        view.Refresh(new PhaseTimeline(schedule, new TimelinePhaseState("p2", 1_000, 1)));
+        ICombatFrame sample = frame;
+
+        Assert.True(HealerThreatQuery.TryFindIncomingTankBuster(sample, view, 2_000, 4_500, 30f,
+            out var target, out var impact, out var damage));
+        Assert.Equal(20UL, target);
+        Assert.Equal(3_500L, impact);
+        Assert.Equal(TimelineDamageType.Magical, damage);
+        Assert.Equal(3_000L, view.NextEncounterEventInMs(2_000, TimelineEventKindMask.TankBuster, out var unfiltered));
+        Assert.Equal("current", unfiltered?.Id);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        HealerThreatQuery.TryFindIncomingTankBuster(sample, view, 2_000, 4_500, 30f, out _, out _, out _);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void TankBusterReservationIncludesLateLiveCasts()
+    {
+        var (frame, view) = TankBusterScenario(5003, 30, 400);
+
+        Assert.True(HealerThreatQuery.TryFindIncomingTankBuster(frame, view, 2_000, 4_500, 30f,
+            out var target, out var impact, out _, minLeadMs: 0));
+        Assert.Equal(30UL, target);
+        Assert.Equal(400L, impact);
+    }
+
+    private static (CombatFrame, AcrTimelineView) TankBusterScenario(
+        uint actionId, ulong? castTarget, long remaining, float distance = 8f, bool dead = false, JobRole role = JobRole.Tank)
+    {
+        var buster = new TimelineEncounterEvent("tb", 1_000, 5003, "Buster", 4_000, 4_000,
+            TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High)
+        {
+            ActionIds = [5013]
+        };
+        var view = new AcrTimelineView();
+        view.SetSchedule(new TimelineSchedule(120_000, [], [], [], [], [buster]));
+        var tank = new PartyMemberSnapshot(2, 20, JobId.Paladin, 100, 100_000, 100_000, 10_000, 10_000, false)
+        {
+            Role = JobRole.Tank, IsTargetable = true, PositionYalms = new(5, 0, 0), HitboxRadiusYalms = 0.5f
+        };
+        var other = new PartyMemberSnapshot(3, 30, role == JobRole.Tank ? JobId.Warrior : JobId.Sage,
+            100, dead ? 0u : 100_000u, 100_000, 10_000, 10_000, dead)
+        {
+            Role = role, IsTargetable = true, PositionYalms = new(distance, 0, 0), HitboxRadiusYalms = 0.5f
+        };
+        var boss = HostileEntity(TargetId, new(0, 0, 8)) with
+        {
+            IsBoss = true, IsCasting = true, CastActionId = actionId, CastRemainingMs = remaining,
+            CastTargetObjectId = castTarget, CurrentTargetObjectId = tank.ObjectId
+        };
+        return (BaseFrame() with { Party = new[] { tank, other }, Entities = new[] { boss } }, view);
     }
 
     private sealed class PhaseTimeline(TimelineSchedule? schedule, TimelinePhaseState phaseState) : ICombatTimeline
@@ -1366,6 +1658,7 @@ public sealed class AcrCommonTests
         Assert.Equal(SummonerJobFacts.FactsHash, SummonerJobFacts.ComputeFactsHash());
         Assert.Equal(RedMageJobFacts.FactsHash, RedMageJobFacts.ComputeFactsHash());
         Assert.Equal(JobCatalog.For(JobId.BlueMage)!.FactsHash, BlueMageJobFacts.ComputeFactsHash());
+        Assert.Equal(BardJobFacts.FactsHash, BardJobFacts.ComputeFactsHash());
         Assert.Equal(BeastmasterJobFacts.FactsHash, BeastmasterJobFacts.ComputeFactsHash());
         Assert.Equal(MonkJobFacts.FactsHash, MonkJobFacts.ComputeFactsHash());
         Assert.Equal(DragoonJobFacts.FactsHash, DragoonJobFacts.ComputeFactsHash());

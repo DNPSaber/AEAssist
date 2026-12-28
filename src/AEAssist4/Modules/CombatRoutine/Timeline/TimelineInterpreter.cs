@@ -889,14 +889,15 @@ public sealed partial class TimelineInterpreter(
     internal string? GetDispatchedNodeId(int index)
         => (uint)index < (uint)_dispatchedNodeIds.Length ? _dispatchedNodeIds[index] : null;
 
-    internal int GetDispatchedWatchIndex(int index)
+    /// <summary>返回本帧第 <paramref name="index"/> 条已派发动作对应的监听下标（越界返回 -1），供 <see cref="ReportDispatchedCommandResult"/> 回报受理结果。</summary>
+    public int GetDispatchedWatchIndex(int index)
         => (uint)index < (uint)_dispatchedWatchIndices.Length ? _dispatchedWatchIndices[index] : -1;
 
     /// <summary>
     /// 向解释器回报本帧已派发命名命令的受理结果：
-    /// 窗口型监听（<see cref="TimelineWatchKind.Mechanic"/> / <see cref="TimelineWatchKind.PhaseTime"/>）首次派发被拒时
-    /// 继续留在窗口内逐帧重试（与 <c>RetryUntilWindowEnd</c> 同一路径，脚本不写该方法也生效），
-    /// 并按监听下标撤掉被拒那次刚挂上的 <c>Confirm</c> 槽位与对应取消日志，同帧同名命令互不误删。
+    /// 窗口型监听（<see cref="TimelineWatchKind.Mechanic"/> / <see cref="TimelineWatchKind.PhaseTime"/>）与
+    /// <c>RetryUntilWindowEnd</c> 统一延迟至受理（<paramref name="accepted"/> 为 true）后才挂载 <c>Confirm</c> 槽位，
+    /// 派发被拒时仅留在窗口内逐帧重试而不刷 <c>job.confirm</c> 创建/取消日志。
     /// </summary>
     public void ReportDispatchedCommandResult(int watchIndex, bool accepted)
     {
@@ -907,18 +908,15 @@ public sealed partial class TimelineInterpreter(
         if (watch.ActionKind != TimelineWatchActionKind.Command)
             return;
 
+        var isWindowedWatch = watch.Kind is TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime;
         if (!accepted)
         {
-            if (watch.Kind is TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime)
-            {
-                if (!watch.RetryUntilWindowEnd && watch.ConfirmActionKey is not null)
-                    CancelArmedConfirmation(watchIndex);
+            if (isWindowedWatch)
                 _watchCompletedThisVisit[watchIndex] = false;
-            }
             return;
         }
 
-        if (!watch.RetryUntilWindowEnd)
+        if (!watch.RetryUntilWindowEnd && !isWindowedWatch)
             return;
 
         _watchCompletedThisVisit[watchIndex] = true;

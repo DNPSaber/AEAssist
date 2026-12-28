@@ -103,20 +103,18 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                     TargetPartyMask = PartyBitMask.All8
                 });
 
-                if (world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _endSec - world.NowSec)))
-                    return;
-
-                // Match BMR SDInvertedRect(origin, dir, 10f, 10f, 11f) to avoid corners holding puddles.
+                // Match BMR SDInvertedRect(origin, dir, 10f, 10f, 11f) to avoid corners holding puddles;
+                // marked KnockbackDependent so Plan A anti-knockback suppresses these helper walls on frame 0.
                 var fwd = MechanicsMath.DirectionFromFacing(_directionRad);
                 var right = new Vector2(-fwd.Y, fwd.X);
                 var backRad = MechanicsMath.NormalizeSignedAngle(_directionRad + MathF.PI);
                 var rightRad = MechanicsMath.FacingFromDirection(right);
                 var leftRad = MechanicsMath.NormalizeSignedAngle(rightRad + MathF.PI);
 
-                var front = HazardSpec.Rect(_originXZ + (fwd * 10f), _directionRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x101u, dangerWeight: 2f, actionId: HydroPushActionId);
-                var back = HazardSpec.Rect(_originXZ - (fwd * 10f), backRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x102u, dangerWeight: 2f, actionId: HydroPushActionId);
-                var posSide = HazardSpec.Rect(_originXZ + (right * 11f), rightRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x103u, dangerWeight: 2f, actionId: HydroPushActionId);
-                var negSide = HazardSpec.Rect(_originXZ - (right * 11f), leftRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x104u, dangerWeight: 2f, actionId: HydroPushActionId);
+                var front = HazardSpec.Rect(_originXZ + (fwd * 10f), _directionRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x101u, dangerWeight: 2f, actionId: HydroPushActionId) with { KnockbackDependent = true };
+                var back = HazardSpec.Rect(_originXZ - (fwd * 10f), backRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x102u, dangerWeight: 2f, actionId: HydroPushActionId) with { KnockbackDependent = true };
+                var posSide = HazardSpec.Rect(_originXZ + (right * 11f), rightRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x103u, dangerWeight: 2f, actionId: HydroPushActionId) with { KnockbackDependent = true };
+                var negSide = HazardSpec.Rect(_originXZ - (right * 11f), leftRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x104u, dangerWeight: 2f, actionId: HydroPushActionId) with { KnockbackDependent = true };
                 sink.SubmitHazard(in front);
                 sink.SubmitHazard(in back);
                 sink.SubmitHazard(in posSide);
@@ -553,6 +551,7 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
             private const uint CrossOfChaosAction = 9832u;
             private const uint CircleOfChaosAction = 9833u;
             private const float BaitDurationSec = 4.7f;
+            private const float SnapshotWindowSec = 0.35f;
             private const int MaxBaits = 16;
 
             private enum ChaosKind : byte
@@ -566,8 +565,11 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
             {
                 public ulong TargetId;
                 public ChaosKind Kind;
-                public float StartSec;
                 public float EndSec;
+                public float RotationRad;
+                public bool HasCastLocation;
+                public Vector2 CastLocationXZ;
+                public bool CastStarted;
             }
 
             private readonly BaitEntry[] _baits = new BaitEntry[MaxBaits];
@@ -591,7 +593,8 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
             {
-                if (targetEntityId == 0UL || _count >= MaxBaits)
+                var resolvedTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                if (resolvedTargetId == 0UL)
                     return;
 
                 ChaosKind kind;
@@ -604,40 +607,119 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                 else
                     return;
 
+                var endSec = nowSec + BaitDurationSec;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_baits[i].TargetId == resolvedTargetId && _baits[i].Kind == kind)
+                    {
+                        _baits[i].EndSec = endSec;
+                        _baits[i].CastStarted = false;
+                        _baits[i].HasCastLocation = false;
+                        return;
+                    }
+                }
+
+                if (_count >= MaxBaits)
+                    return;
+
                 _baits[_count++] = new BaitEntry
                 {
-                    TargetId = targetEntityId,
+                    TargetId = resolvedTargetId,
                     Kind = kind,
-                    StartSec = nowSec,
-                    EndSec = nowSec + BaitDurationSec
+                    EndSec = endSec,
+                    RotationRad = 0f
                 };
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (!TryMapActionKind(cast.ActionId, out var kind))
+                    return;
+
+                var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + BaitDurationSec;
+
+                var matchIndex = -1;
+                if (targetId != 0UL)
+                {
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_baits[i].TargetId == targetId && _baits[i].Kind == kind)
+                        {
+                            matchIndex = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (matchIndex < 0)
+                {
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_baits[i].Kind == kind && !_baits[i].CastStarted)
+                        {
+                            matchIndex = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (matchIndex >= 0)
+                {
+                    _baits[matchIndex].EndSec = endSec;
+                    _baits[matchIndex].RotationRad = cast.RotationRad;
+                    _baits[matchIndex].HasCastLocation = cast.HasLocation;
+                    _baits[matchIndex].CastLocationXZ = cast.LocationXZ;
+                    _baits[matchIndex].CastStarted = true;
+                    return;
+                }
+
+                if (_count >= MaxBaits)
+                    return;
+
+                _baits[_count++] = new BaitEntry
+                {
+                    TargetId = targetId,
+                    Kind = kind,
+                    EndSec = endSec,
+                    RotationRad = cast.RotationRad,
+                    HasCastLocation = cast.HasLocation,
+                    CastLocationXZ = cast.LocationXZ,
+                    CastStarted = true
+                };
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (!TryMapActionKind(cast.ActionId, out var kind))
+                    return;
+                ClearResolved(kind, cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId, nowSec);
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (!TryMapActionKind(cast.ActionId, out var kind))
+                    return;
+                ClearResolved(kind, cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId, nowSec);
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId is CircleOfChaosAction or CrossOfChaosAction)
-                {
-                    for (var i = _count - 1; i >= 0; i--)
-                    {
-                        if (_baits[i].Kind is ChaosKind.Circle or ChaosKind.Cross)
-                            RemoveAt(i);
-                    }
-                }
-                else if (cast.ActionId == RingOfChaosAction)
-                {
-                    for (var i = _count - 1; i >= 0; i--)
-                    {
-                        if (_baits[i].Kind == ChaosKind.Donut)
-                            RemoveAt(i);
-                    }
-                }
+                if (!TryMapActionKind(cast.ActionId, out var kind))
+                    return;
+                ClearResolved(kind, cast.TargetEntityId, nowSec);
             }
+
+            public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByTarget(actor.EntityId);
+
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByTarget(actor.EntityId);
 
             public override void Update(in EncounterWorldView world)
             {
                 for (var i = _count - 1; i >= 0; i--)
                 {
-                    if (world.NowSec > _baits[i].EndSec + 0.15f)
+                    var expiryPad = _baits[i].CastStarted ? 1.5f : 0.85f;
+                    if (world.NowSec > _baits[i].EndSec + expiryPad)
                         RemoveAt(i);
                 }
             }
@@ -653,31 +735,55 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var bait = ref _baits[i];
+                    var startSec = MathF.Max(world.NowSec, bait.EndSec - SnapshotWindowSec);
                     if (bait.TargetId == selfId)
                     {
                         if (bait.Kind is ChaosKind.Circle or ChaosKind.Cross)
                         {
-                            // Bait Circle/Cross to the outer edge (forbid inner 16y circle).
-                            var edgeHint = HazardSpec.Circle(
-                                ArenaCenter, 16f, bait.StartSec, bait.EndSec,
-                                HazardCertainty.DeterministicStatic, selfId,
-                                CrossOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask, actionId: CrossOfChaosAction);
-                            sink.SubmitHazard(in edgeHint);
+                            // Soft edge-bait preference so an ally Donut hard hazard never creates a zero-safe-zone contradiction.
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.StayOutside,
+                                TargetXZ = ArenaCenter,
+                                RadiusYalms = 16f,
+                                TargetEntityId = selfId,
+                                TargetPartyMask = selfMask,
+                                Weight = 2.5f,
+                                StartSec = startSec,
+                                EndSec = bait.EndSec,
+                                IsMandatory = false
+                            });
                         }
                         else
                         {
-                            // Bait Donut at the center (forbid outside 6y circle).
-                            var centerHint = HazardSpec.Donut(
-                                ArenaCenter, 6f, 25f, bait.StartSec, bait.EndSec,
-                                HazardCertainty.DeterministicStatic, selfId,
-                                RingOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask, actionId: RingOfChaosAction);
-                            sink.SubmitHazard(in centerHint);
+                            // Soft center-bait preference for Ring of Chaos (Donut).
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.PointAnchor,
+                                TargetXZ = ArenaCenter,
+                                RadiusYalms = 6f,
+                                TargetEntityId = selfId,
+                                TargetPartyMask = selfMask,
+                                Weight = 2.5f,
+                                StartSec = startSec,
+                                EndSec = bait.EndSec,
+                                IsMandatory = false
+                            });
                         }
                         continue;
                     }
 
-                    if (!world.TryFindActor(bait.TargetId, out var target) || target.IsDead)
-                        continue;
+                    Vector2 origin;
+                    if (bait.HasCastLocation)
+                    {
+                        origin = bait.CastLocationXZ;
+                    }
+                    else
+                    {
+                        if (!world.TryFindActor(bait.TargetId, out var target) || target.IsDead)
+                            continue;
+                        origin = target.PosXZ;
+                    }
 
                     var idBase = bait.Kind switch
                     {
@@ -685,20 +791,66 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                         ChaosKind.Donut => RingOfChaosAction,
                         _ => CircleOfChaosAction
                     };
-                    var id = idBase ^ unchecked((uint)bait.TargetId) ^ unchecked((uint)(bait.TargetId >> 32));
+                    var certainty = bait.HasCastLocation
+                        ? HazardCertainty.DeterministicStatic
+                        : HazardCertainty.AllyOwnedDynamic;
+                    var id = idBase ^ unchecked((uint)bait.TargetId) ^ unchecked((uint)(bait.TargetId >> 32)) ^ (uint)i;
                     var hazard = bait.Kind switch
                     {
                         ChaosKind.Cross => HazardSpec.Cross(
-                            target.PosXZ, MathF.PI, 40f, 4f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: CrossOfChaosAction),
+                            origin, bait.RotationRad, 40f, 4f, startSec, bait.EndSec,
+                            certainty, bait.TargetId, id, dangerWeight: 2f, actionId: CrossOfChaosAction),
                         ChaosKind.Donut => HazardSpec.Donut(
-                            target.PosXZ, 10f, 20f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: RingOfChaosAction),
+                            origin, 10f, 20f, startSec, bait.EndSec,
+                            certainty, bait.TargetId, id, dangerWeight: 2f, actionId: RingOfChaosAction),
                         _ => HazardSpec.Circle(
-                            target.PosXZ, 7f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: CircleOfChaosAction)
+                            origin, 7f, startSec, bait.EndSec,
+                            certainty, bait.TargetId, id, dangerWeight: 2f, actionId: CircleOfChaosAction)
                     };
                     sink.SubmitHazard(in hazard);
+                }
+            }
+
+            private static bool TryMapActionKind(uint actionId, out ChaosKind kind)
+            {
+                if (actionId == CrossOfChaosAction)
+                {
+                    kind = ChaosKind.Cross;
+                    return true;
+                }
+                if (actionId == CircleOfChaosAction)
+                {
+                    kind = ChaosKind.Circle;
+                    return true;
+                }
+                if (actionId == RingOfChaosAction)
+                {
+                    kind = ChaosKind.Donut;
+                    return true;
+                }
+                kind = default;
+                return false;
+            }
+
+            private void ClearResolved(ChaosKind kind, ulong targetId, float nowSec)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_baits[i].Kind != kind)
+                        continue;
+                    if (targetId == 0UL || _baits[i].TargetId == targetId || _baits[i].EndSec <= nowSec + 0.6f)
+                        RemoveAt(i);
+                }
+            }
+
+            private void RemoveByTarget(ulong targetId)
+            {
+                if (targetId == 0UL)
+                    return;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_baits[i].TargetId == targetId)
+                        RemoveAt(i);
                 }
             }
 

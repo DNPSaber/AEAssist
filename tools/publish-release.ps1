@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   AEAssist4 一键发布：更新日志预检 → Release 构建与打包 → 提交 version.json 并打 Tag → 创建 GitHub Release。
 

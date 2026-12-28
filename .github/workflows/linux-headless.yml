@@ -121,6 +121,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Content pack hash check (zero-.NET)
+        run: node tools/check-pack-hashes.mjs
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -193,6 +196,7 @@ jobs:
           test -f artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
           mkdir -p artifacts/content-pack
           dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official | tee artifacts/content-pack/host-validate-pack.log
+          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official/duties --strict-warnings | tee artifacts/content-pack/host-duty-validate.log
 
       - name: Timeline schema verify and ACR smoke
         if: steps.scope.outputs.run_acr == 'true'

@@ -157,7 +157,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpreadFromIconComponent(this, IconHeartsore, 6f, durationSec: 7.1f, clearActionId: AidHeartsore));
         ActivatePersistentComponent(new M2sPoisonStingVoidzoneComponent(this));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: AidPoisonStingAoe, iconId: IconPoisonSting, tetherId: 0u, isTankBuster: false));
-        ActivatePersistentComponent(new StackWithCastComponent(this, AidBeeStingAoe, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidBeeStingAoe, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: IconBeeSting));
     }
 
     internal static bool IsSupport(JobRole role) => role is JobRole.Tank or JobRole.Healer;

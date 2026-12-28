@@ -66,7 +66,7 @@ internal sealed class EncounterForecastRuntime
 
         var targetId = frame.CurrentTarget.ObjectId ?? 0;
         var partySlot = frame.Player.PartyPosition;
-        var resourceSignature = ComputeResourceSignature(frame);
+        var resourceSignature = ComputeResourceSignature(frame, targetId, downtimeForecast, phaseState);
         if (_cache.TryGet(contentRevision, runGeneration, phaseState.TransitionCount, targetId, partySlot, resourceSignature, nowMs, out var cached))
         {
             forecast = cached.View;
@@ -91,11 +91,86 @@ internal sealed class EncounterForecastRuntime
         constraints = projection.Constraints;
     }
 
-    /// <summary>资源状态标量：职业 + 当前 MP（首版只读标量；换技能资源会经内容修订/阶段代次或唤醒重算）。</summary>
-    private static long ComputeResourceSignature(ICombatFrame frame)
+    /// <summary>
+    /// 缓存输入标量签名：除职业/MP/量谱外，合入 EncounterForecastSourceCollector.Collect 直接读取的现场输入，
+    /// 避免 TTL 内 HoldCasts/目标可选中/世界提示/读条机动或 HP 退场预测变化时命中旧投影。
+    /// </summary>
+    private static long ComputeResourceSignature(
+        ICombatFrame frame,
+        ulong targetId,
+        TimelineDowntimeForecast downtimeForecast,
+        TimelinePhaseState phaseState)
     {
-        var job = frame.Player.JobId is { } jobId ? (long)(int)jobId : 0L;
-        var mp = frame.Player.CurrentMp is { } currentMp ? currentMp : 0u;
-        return unchecked((long)(((ulong)mp << 32) ^ (ulong)job ^ (frame.JobGauge is null ? 0UL : 1UL)));
+        const ulong FnvOffset = 14695981039346656037UL;
+        const ulong FnvPrime = 1099511628211UL;
+
+        var hash = FnvOffset;
+        static void MixU64(ref ulong h, ulong value)
+        {
+            h ^= value;
+            h *= FnvPrime;
+        }
+        static void MixNullableI64(ref ulong h, long? value)
+        {
+            MixU64(ref h, value.HasValue ? 1UL : 0UL);
+            if (value.HasValue)
+                MixU64(ref h, unchecked((ulong)value.Value));
+        }
+
+        MixU64(ref hash, frame.Player.JobId is { } jobId ? (ulong)(int)jobId : 0UL);
+        MixU64(ref hash, frame.Player.CurrentMp ?? 0u);
+        MixU64(ref hash, frame.JobGauge is null ? 0UL : 1UL);
+        MixU64(ref hash, frame.HoldCasts ? 1UL : 0UL);
+
+        // 当前目标实体的可选中与死亡状态（与 EncounterForecastSourceCollector 对 frame.Entities 的读取一致）。
+        ulong targetFlags = 0UL;
+        if (targetId != 0)
+        {
+            var entities = frame.Entities.Span;
+            for (var i = 0; i < entities.Length; i++)
+            {
+                ref readonly var entity = ref entities[i];
+                if (entity.ObjectId != targetId)
+                    continue;
+                targetFlags = 1UL
+                    | (entity.IsTargetable == false ? 2UL : 0UL)
+                    | (entity.IsDead == true ? 4UL : 0UL);
+                break;
+            }
+        }
+        MixU64(ref hash, targetFlags);
+
+        var hints = frame.WorldHints;
+        MixU64(ref hash, hints.IsAvailable ? 1UL : 0UL);
+        MixNullableI64(ref hash, hints.MaxCastTimeMs);
+        MixNullableI64(ref hash, hints.MaxStationaryMs);
+        MixNullableI64(ref hash, hints.NextDowntimeInMs);
+        MixNullableI64(ref hash, hints.NextDowntimeEndInMs);
+        MixU64(ref hash, (ulong)hints.ImminentSpecialMode);
+
+        var caster = hints.CasterMobility;
+        MixU64(ref hash, caster.IsAvailable ? 1UL : 0UL);
+        if (caster.IsAvailable)
+        {
+            MixU64(ref hash, caster.HasStochasticPrior ? 1UL : 0UL);
+            MixU64(ref hash, unchecked((ulong)caster.TimeUntilMandatoryMoveMs));
+            MixU64(ref hash, unchecked((ulong)caster.RequiredMoveDurationMs));
+            MixU64(ref hash, (uint)BitConverter.SingleToInt32Bits(caster.RequiredMoveDistanceYalms));
+            MixU64(ref hash, (uint)BitConverter.SingleToInt32Bits(caster.StochasticMoveProb));
+            MixU64(ref hash, (uint)BitConverter.SingleToInt32Bits(caster.StochasticStationDwellProb));
+            MixU64(ref hash, unchecked((ulong)caster.StochasticWindowHorizonMs));
+            MixU64(ref hash, unchecked((ulong)caster.UpcomingMoveDeadlineMs));
+        }
+
+        MixU64(ref hash, downtimeForecast.IsValid ? 1UL : 0UL);
+        if (downtimeForecast.IsValid)
+        {
+            MixU64(ref hash, unchecked((ulong)downtimeForecast.DowntimeAtMs));
+            MixU64(ref hash, (ulong)(downtimeForecast.TargetPhaseId is { } tp ? StringComparer.Ordinal.GetHashCode(tp) : 0));
+            var elapsed = frame.Encounter.CombatElapsedMs;
+            MixU64(ref hash, elapsed is { } e && e >= 0 && downtimeForecast.DowntimeAtMs - e < ForecastLimits.ShortHorizonMs ? 1UL : 0UL);
+        }
+
+        return unchecked((long)hash);
     }
 }

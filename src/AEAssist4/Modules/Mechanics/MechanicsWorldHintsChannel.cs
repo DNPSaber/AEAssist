@@ -18,6 +18,7 @@ public sealed class MechanicsWorldHintsChannel
     private Func<Vector3, Vector3, bool>? _dashSafeProbe;
     private Func<Vector3, Vector3, bool>? _blinkDashSafeProbe;
     private Func<Vector3, Vector3, bool>? _guardDashSafeProbe;
+    private Func<Vector3, Vector3, bool, bool>? _solverSlideDashProbe;
     private Func<Vector3, bool>? _guardPositionSafeProbe;
     private Func<Vector3, Vector3, float, Vector3>? _targetDashDestinationResolver;
     private readonly PriorityTargetSpec[] _forbiddenTargets = new PriorityTargetSpec[EncounterMechanicSink.MaxForbiddenTargets];
@@ -122,6 +123,18 @@ public sealed class MechanicsWorldHintsChannel
         _guardDashSafeProbe = guardDashSafeProbe;
         _blinkDashSafeProbe = blinkDashSafeProbe;
         _targetDashDestinationResolver = targetDashDestinationResolver;
+        _solverSlideDashProbe = null;
+    }
+
+    internal void SetSolverGeometrySafetyProbes(
+        Func<Vector3, bool> positionSafeProbe,
+        Func<Vector3, Vector3, bool, bool> slideDashProbe,
+        Func<Vector3, bool> guardPositionSafeProbe,
+        Func<Vector3, Vector3, bool> blinkDashSafeProbe,
+        Func<Vector3, Vector3, float, Vector3> targetDashDestinationResolver)
+    {
+        SetGeometrySafetyProbes(positionSafeProbe, null, guardPositionSafeProbe, null, blinkDashSafeProbe, targetDashDestinationResolver);
+        _solverSlideDashProbe = slideDashProbe;
     }
 
     /// <summary>Resolves target-dash landing coordinates with wall-boss outer-boundary clamping when available.</summary>
@@ -154,6 +167,9 @@ public sealed class MechanicsWorldHintsChannel
 
     /// <summary>Evaluates whether a slide-dash or blink segment is safe across both solver and guard hazards.</summary>
     public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink)
+        => IsDashSafe(in frame, from, to, isBlink, allowOccupiedCircleExit: false);
+
+    internal bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink, bool allowOccupiedCircleExit)
     {
         if (!IsMechanicsSolverActive || frame.Encounter.IsPvp == true)
             return true;
@@ -174,6 +190,9 @@ public sealed class MechanicsWorldHintsChannel
 
             return LatestOutput.WorldHints.IsDashSafe ?? true;
         }
+
+        if (_solverSlideDashProbe is { } slideDashProbe)
+            return slideDashProbe(from, to, allowOccupiedCircleExit);
 
         // P0 fix: check guard hazards in addition to solver hazards so dashes never clip imminent guard AOEs.
         if (_guardDashSafeProbe is { } guardProbe && !guardProbe(from, to))
@@ -197,6 +216,7 @@ public sealed class MechanicsWorldHintsChannel
         _positionSafeProbe = null;
         _dashSafeProbe = null;
         _blinkDashSafeProbe = null;
+        _solverSlideDashProbe = null;
         _guardPositionSafeProbe = null;
         _guardDashSafeProbe = null;
         _targetDashDestinationResolver = null;

@@ -312,7 +312,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                 }
 
                 // During AetherSprayWater knockback, forbid getting knocked into any bubble
-                if (_waterActive && !world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _waterEndSec - world.NowSec)))
+                if (_waterActive)
                 {
                     for (var i = 0; i < _bubbleCount; i++)
                     {
@@ -325,7 +325,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                         var halfAngle = MathF.Asin(Math.Clamp(BubbleRadius / dist, 0f, 1f));
                         sink.SubmitHazard(HazardSpec.Cone(
                             _waterOriginXZ, facing, 100f, halfAngle, _waterStartSec, _waterEndSec,
-                            HazardCertainty.DeterministicStatic, _bubbles[i].EntityId, 0x032BC000u + (uint)i, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, _bubbles[i].EntityId, 0x032BC000u + (uint)i, dangerWeight: 2.5f) with { KnockbackDependent = true });
                     }
                 }
             }
@@ -564,7 +564,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                     return;
 
                 var kbPendingUnimmune = _kbActive &&
-                    !world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _kbEndSec - world.NowSec));
+                    !world.HasKnockbackImmunityOrPlanned(world.Player.EntityId, MathF.Max(0f, _kbEndSec - world.NowSec));
 
                 if (!kbPendingUnimmune)
                 {
@@ -633,6 +633,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                         RadiusYalms = 1.5f,
                         TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                         Weight = 12f,
+                        KnockbackDependent = true,
                         StartSec = _kbStartSec,
                         EndSec = _kbEndSec,
                         DeadbandYalms = 0.75f,

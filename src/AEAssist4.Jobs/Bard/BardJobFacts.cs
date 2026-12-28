@@ -8,6 +8,8 @@ public static class BardJobFacts
 {
     /// <summary>GCD 槽长。出处：官方 "2.5s 基础" 复唱（技能速度另算）。</summary>
     public const long GcdSlotMs = 2_500L;
+    /// <summary>光明神的最终乐章的冷却时间，单位为毫秒。</summary>
+    public const int RadiantFinaleRecastMs = 110_000;
 
     /// <summary>一首歌的自然时长。出处：官方 "各持续 45s"。</summary>
     public const long SongDurationMs = 45_000L;
@@ -40,5 +42,15 @@ public static class BardJobFacts
     public const float StormbiteBasePotency = 100f;
 
     /// <summary>诗人职业动作与量谱事实稳定哈希。</summary>
-    public const string FactsHash = "2c9147ef9764c4cdecf05626ab24be02f172ba9239d20b915d7a500fa234c998";
+    public const string FactsHash = "a822ce6ffe949d62957709048e3dcc2ad2e9e301146146719fe63eae1e4d3f97";
+
+    /// <summary>根据当前职业动作和伤害修正重新计算事实哈希。</summary>
+    public static string ComputeFactsHash()
+    {
+        var world = new BardJobWorld();
+        return JobFactsHasher.ComputeHash(
+            typeof(BardJobFacts),
+            damageModifiers: world.DamageModifiers,
+            actionsForLevel: world.ActionsForLevel);
+    }
 }

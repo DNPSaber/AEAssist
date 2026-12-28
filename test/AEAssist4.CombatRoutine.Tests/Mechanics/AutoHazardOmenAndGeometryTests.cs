@@ -149,10 +149,11 @@ public sealed class AutoHazardOmenAndGeometryTests
     }
 
     [Fact]
-    public void AutoHazardSensor_HandlesCastType8WithZeroEffectRangeAndPlayerSelfTarget()
+    public void AutoHazardSensor_HandlesCastType8WithZeroEffectRangeAndSkipsSelfTrackingCharge()
     {
         var data = new StubGeometryData(
-            (801u, new ActionGeometryInfo(CastType: 8, EffectRange: 0, XAxisModifier: 6, Range: 100, TargetArea: false)));
+            (801u, new ActionGeometryInfo(CastType: 8, EffectRange: 0, XAxisModifier: 6, Range: 100, TargetArea: false)),
+            (802u, new ActionGeometryInfo(CastType: 8, EffectRange: 0, XAxisModifier: 6, Range: 100, TargetArea: true)));
         var sensor = new AutoHazardSensor(data);
 
         // 1. Charge targeting ally with EffectRange=0 and stale CastLocation: origin must be caster, end must follow ally.
@@ -177,17 +178,13 @@ public sealed class AutoHazardOmenAndGeometryTests
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, dest[0].Certainty);
         Assert.Equal(Ally1Id, dest[0].OwnerEntityId);
 
-        // 2. Charge targeting local player: must stay DeterministicStatic (never swallowed as SelfOwnedDynamic).
+        // 2. Non-ground charge targeting local player (e.g. 39713 Charge): endpoint tracks player live and is unavoidable,
+        //    so it must be skipped instead of emitting a self-chasing DeterministicStatic rect.
         var frameSelf = MakeFrame(
             MakeCaster(2002UL, 801u, new Vector3(0f, 0f, 0f), targetId: LocalPlayerId),
             playerPos: new Vector3(10f, 0f, 0f));
         var nSelf = sensor.SenseHazards(in frameSelf, dest, nowSec: 10f);
-        Assert.Equal(1, nSelf);
-        Assert.Equal(HazardKind.Rect, dest[0].Kind);
-        Assert.Equal(10f, dest[0].Param1, precision: 3);
-        Assert.Equal(MathF.PI * 0.5f, dest[0].FacingRadians, precision: 3);
-        Assert.Equal(HazardCertainty.DeterministicStatic, dest[0].Certainty);
-        Assert.Equal(2002UL, dest[0].OwnerEntityId);
+        Assert.Equal(0, nSelf);
 
         // 3. Charge without entity target: fallback to CastLocation endpoint.
         var frameLoc = MakeFrame(
@@ -197,6 +194,18 @@ public sealed class AutoHazardOmenAndGeometryTests
         Assert.Equal(HazardKind.Rect, dest[0].Kind);
         Assert.Equal(new Vector2(1f, 2f), dest[0].Origin);
         Assert.Equal(15f, dest[0].Param1, precision: 3);
+
+        // 4. Ground-targeted charge (TargetArea=true) still uses fixed CastLocation even if CurrentTarget is local player.
+        var frameGround = MakeFrame(
+            MakeCaster(2004UL, 802u, new Vector3(0f, 0f, 0f), targetId: LocalPlayerId, castLoc: new Vector3(10f, 0f, 0f)),
+            playerPos: new Vector3(10f, 0f, 0f));
+        var nGround = sensor.SenseHazards(in frameGround, dest, nowSec: 10f);
+        Assert.Equal(1, nGround);
+        Assert.Equal(HazardKind.Rect, dest[0].Kind);
+        Assert.Equal(10f, dest[0].Param1, precision: 3);
+        Assert.Equal(MathF.PI * 0.5f, dest[0].FacingRadians, precision: 3);
+        Assert.Equal(HazardCertainty.DeterministicStatic, dest[0].Certainty);
+        Assert.Equal(2004UL, dest[0].OwnerEntityId);
     }
 
     [Fact]

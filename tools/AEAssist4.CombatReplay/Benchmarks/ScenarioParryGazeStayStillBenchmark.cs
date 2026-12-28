@@ -106,6 +106,7 @@ internal static class ScenarioParryGazeStayStillBenchmark
                 CurrentHp = 100_000u,
                 MaxHp = 100_000u,
                 IsPlayer = true,
+                IsLocalPlayer = true,
             };
 
             // 触发/移除定向格挡状态。

@@ -241,7 +241,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidAtomicRayAoe, 16f));
         ActivatePersistentComponent(new AbsoluteAuthorityComponent(this));
         ActivatePersistentComponent(new KnockbackComponent(this, AidAbsoluteAuthorityKnockback, 30f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
-        ActivatePersistentComponent(new StackWithCastComponent(this, AidAeroquell, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidAeroquell, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: IconAeroquell));
         ActivatePersistentComponent(new TwisterVoidzoneComponent(this));
         ActivatePersistentComponent(new TetherComponent(this, TetherMissingLink, TetherMechanicKind.Chains, distanceYalms: 25f));
         ActivatePersistentComponent(new WindOfChangeComponent(this));
@@ -1940,7 +1940,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconLawsOfIce && actor.IsPlayer)
+            if (iconId == IconLawsOfIce && actor.IsLocalPlayer)
             {
                 _lawsOfIcePending = true;
                 _lawsOfIceEndSec = nowSec + 4.2f;
@@ -1955,7 +1955,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (actor.IsPlayer && (status.StatusId == SidFreezingUp || status.StatusId == SidDeepFreeze))
+            if (actor.IsLocalPlayer && (status.StatusId == SidFreezingUp || status.StatusId == SidDeepFreeze))
                 _lawsOfIcePending = false;
         }
 

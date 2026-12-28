@@ -23,7 +23,7 @@ namespace AEAssist4.Mechanics;
 /// on the titled window.
 /// </summary>
 [Service(typeof(IUiOverlayRenderer))]
-public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
+public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, IDisposable
 {
     private const string NorthLabel = "N";
     private const uint RadarWindowFadeId = 0x4D43_5244u; // "MCRD"
@@ -54,6 +54,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private string? _cachedTitleBase;
     private string _cachedWindowTitle = "Tactical Radar###ae4_mechanics_radar";
     private TraversalGuideTagCache _tags = TraversalGuideTagCache.CreateDefault();
+    private bool _resetGeometryPending;
 
     /// <summary>Initializes the radar overlay renderer.</summary>
     public MechanicsRadarOverlayRenderer(
@@ -76,6 +77,35 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         _localization = localization;
         _hudEditMode = hudEditMode;
         _pluginInterface = pluginInterface;
+        if (_hudEditMode is not null)
+            _hudEditMode.ResetAllRequested += OnHudEditResetAll;
+    }
+
+    /// <summary>注销 HUD 布局编辑器的重置事件订阅。</summary>
+    public void Dispose()
+    {
+        if (_hudEditMode is not null)
+            _hudEditMode.ResetAllRequested -= OnHudEditResetAll;
+    }
+
+    internal bool IsResetGeometryPending => _resetGeometryPending;
+
+    private void OnHudEditResetAll() => _resetGeometryPending = true;
+
+    internal static Vector2 ComputeDefaultWindowSize(float scale)
+    {
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        return new Vector2(DefaultWindowSizeLogical * safeScale, (DefaultWindowSizeLogical + 28f) * safeScale);
+    }
+
+    internal static Vector2 ComputeDefaultWindowPos(Vector2 viewportWorkPos, Vector2 viewportWorkSize, float scale)
+    {
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        var defaultSize = ComputeDefaultWindowSize(safeScale);
+        var margin = 24f * safeScale;
+        var x = viewportWorkPos.X + MathF.Max(margin, viewportWorkSize.X - defaultSize.X - margin);
+        var y = viewportWorkPos.Y + 120f * safeScale;
+        return new Vector2(x, y);
     }
 
     /// <summary>纯函数：判断当前机制避险自动移动是否处于运行状态。</summary>
@@ -156,9 +186,18 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             windowPaddingLogical: 8f,
             fadeId: RadarWindowFadeId,
             borderless: effectiveTransparent);
-        ImGui.SetNextWindowSize(
-            new Vector2(DefaultWindowSizeLogical * scale, (DefaultWindowSizeLogical + 28f) * scale),
-            ImGuiCond.FirstUseEver);
+        var defaultSize = ComputeDefaultWindowSize(scale);
+        if (_resetGeometryPending)
+        {
+            var viewport = ImGui.GetMainViewport();
+            ImGui.SetNextWindowPos(ComputeDefaultWindowPos(viewport.WorkPos, viewport.WorkSize, scale), ImGuiCond.Always);
+            ImGui.SetNextWindowSize(defaultSize, ImGuiCond.Always);
+            _resetGeometryPending = false;
+        }
+        else
+        {
+            ImGui.SetNextWindowSize(defaultSize, ImGuiCond.FirstUseEver);
+        }
         ImGui.SetNextWindowSizeConstraints(
             new Vector2(MinWindowSizeLogical * scale, (MinWindowSizeLogical + 28f) * scale),
             new Vector2(720f * scale, 760f * scale));

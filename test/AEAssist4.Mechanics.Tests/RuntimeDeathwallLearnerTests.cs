@@ -6,6 +6,7 @@ using Xunit;
 namespace AEAssist4.Mechanics.Tests;
 
 /// <summary>RuntimeDeathwallLearner 运行时在线即死圈自学习、误判防护、三层求交与零分配回归测试。</summary>
+[Collection(AllocationMeasurementCollection.Name)]
 public sealed class RuntimeDeathwallLearnerTests
 {
     private static readonly Vector2 Center = new(100f, 100f);

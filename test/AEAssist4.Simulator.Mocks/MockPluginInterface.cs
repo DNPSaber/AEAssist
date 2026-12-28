@@ -99,12 +99,32 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
             return;
         try
         {
-            if (Directory.Exists(_configDir))
-                Directory.Delete(_configDir, recursive: true);
+            DeleteDirectoryWithRetry(_configDir);
         }
         catch
         {
             // 临时目录清理受文件句柄延迟影响时静默忽略，不中断宿主卸载。
+        }
+    }
+
+    private static void DeleteDirectoryWithRetry(string path, int timeoutMs = 3_000)
+    {
+        var deadline = Environment.TickCount64 + Math.Max(0, timeoutMs);
+        for (var delayMs = 10; Directory.Exists(path); delayMs = Math.Min(250, delayMs * 2))
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException ex) when (OperatingSystem.IsWindows()
+                && (ex.HResult & 0xffff) is 32 or 33 or 145)
+            {
+                var remainingMs = deadline - Environment.TickCount64;
+                if (remainingMs <= 0)
+                    throw;
+                Thread.Sleep((int)Math.Min(delayMs, remainingMs));
+            }
         }
     }
 

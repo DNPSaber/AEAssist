@@ -480,17 +480,22 @@ internal sealed class AcrHubWindow
 
                 var x = pane.X;
                 var y = pane.Y;
-                SettingRow.Custom($"pos-{pane.PaneKey}", PaneLabel("combat.overlay_position_label"), 260f, () => // 浮层坐标
+                SettingRow.Custom($"pos-{pane.PaneKey}", PaneLabel("combat.overlay_position_label"), 260f, rightWidth => // 浮层坐标
                 {
-                    ImGui.SetNextItemWidth(76f * ImGuiHelpers.GlobalScale);
+                    var scale = ImGuiHelpers.GlobalScale;
+                    var gap = 6f * scale;
+                    var recentreText = App.Loc("combat.overlay_recentre"); // 重置位置
+                    var buttonW = ImGui.CalcTextSize(recentreText).X + ImGui.GetStyle().FramePadding.X * 2f;
+                    var fieldW = ComputeCoordinateFieldWidth(rightWidth, buttonW, gap, scale);
+                    ImGui.SetNextItemWidth(fieldW);
                     if (UiInput.DragFloat("##x", ref x, 1f, format: "%.0f"))
                         applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { X = x }));
-                    ImGui.SameLine(0f, 6f * ImGuiHelpers.GlobalScale);
-                    ImGui.SetNextItemWidth(76f * ImGuiHelpers.GlobalScale);
+                    ImGui.SameLine(0f, gap);
+                    ImGui.SetNextItemWidth(fieldW);
                     if (UiInput.DragFloat("##y", ref y, 1f, format: "%.0f"))
                         applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { Y = y }));
-                    ImGui.SameLine(0f, 6f * ImGuiHelpers.GlobalScale);
-                    if (ScaledButton.Small($"{App.Loc("combat.overlay_recentre")}##recentre")) // 重置位置
+                    ImGui.SameLine(0f, gap);
+                    if (ScaledButton.Small($"{recentreText}##recentre"))
                     {
                         var pos = OverlayGrid.NextPanePosition(OverlayItemHelper.OtherPanes(session.OverlayLayout, pane.PaneKey), ImGui.GetWindowPos(), ImGui.GetWindowSize());
                         applyLayout(OverlayLayoutEdit.Recentre(session.OverlayLayout, pane.PaneKey, pos));
@@ -633,9 +638,10 @@ internal sealed class AcrHubWindow
 
         if (_searchInHub)
             SettingSearch.Mark("hub:combat.custom_hotkey_action");
-        UiLayout.Width(240f, () =>
+        var actionComboLabel = $"{App.Loc("combat.custom_hotkey_action")}##custom-hk-action"; // 技能
+        using (UiLayout.WithLabeledItemWidth(240f, actionComboLabel))
         {
-            UiSelect.Combo($"{App.Loc("combat.custom_hotkey_action")}##custom-hk-action", actionPreview, () => // 技能
+            UiSelect.Combo(actionComboLabel, actionPreview, () =>
             {
                 if (filtered.Count == 0)
                 {
@@ -651,10 +657,12 @@ internal sealed class AcrHubWindow
                         _selectedCustomActionId = item.ActionId;
                 }
             });
-        });
+        }
 
         if (_searchInHub)
             SettingSearch.Mark("hub:combat.custom_hotkey_target");
+        var addButtonLabel = App.Loc("combat.list_add"); // + 添加
+        var addButtonReserve = ImGui.CalcTextSize(addButtonLabel).X + ImGui.GetStyle().FramePadding.X * 2f + ImGui.GetStyle().ItemSpacing.X;
         DrawTargetCombo(
             $"{App.Loc("combat.custom_hotkey_target")}##custom-hk-target", // 释放对象
             _selectedCustomTargetKind,
@@ -664,13 +672,14 @@ internal sealed class AcrHubWindow
             {
                 _selectedCustomTargetKind = kind;
                 _selectedCustomPartySlot = slot;
-            });
+            },
+            extraRightScreen: addButtonReserve);
 
         UiLayout.SameLine(() =>
         {
             using (UiLayout.Disabled(selectedAction is null))
             {
-                if (ScaledButton.Draw($"{App.Loc("combat.list_add")}##custom-hk-add") && selectedAction is { } added) // + 添加
+                if (ScaledButton.Draw($"{addButtonLabel}##custom-hk-add") && selectedAction is { } added)
                     session.AddCustomHotkey(added.ActionId, added.Name, _selectedCustomTargetKind, _selectedCustomPartySlot);
             }
         });
@@ -737,15 +746,30 @@ internal sealed class AcrHubWindow
         return string.Create(CultureInfo.InvariantCulture, $"Lv.{action.ClassJobLevel} {action.Name} [{kindTag}{roleTag}]");
     }
 
+    internal static float ComputeCoordinateFieldWidth(float rightWidth, float buttonWidth, float gap, float scale)
+    {
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        var maxField = 76f * safeScale;
+        if (!float.IsFinite(rightWidth) || rightWidth <= 0f)
+            return maxField;
+
+        var remaining = rightWidth - MathF.Max(0f, buttonWidth) - MathF.Max(0f, gap) * 2f;
+        if (remaining < 2f)
+            return MathF.Min(maxField, MathF.Max(1f, 24f * safeScale));
+
+        return MathF.Min(maxField, MathF.Floor(remaining * 0.5f));
+    }
+
     private static void DrawTargetCombo(
         string comboLabel,
         CustomHotkeyTargetKind selectedKind,
         byte selectedPartySlot,
         float widthLogical,
-        Action<CustomHotkeyTargetKind, byte> onSelected)
+        Action<CustomHotkeyTargetKind, byte> onSelected,
+        float extraRightScreen = 0f)
     {
         var preview = FormatTargetChoice(selectedKind, selectedPartySlot);
-        UiLayout.Width(widthLogical, () =>
+        using (UiLayout.WithLabeledItemWidth(widthLogical, comboLabel, extraRightScreen))
         {
             UiSelect.Combo(comboLabel, preview, () =>
             {
@@ -760,7 +784,7 @@ internal sealed class AcrHubWindow
                         onSelected(choice.Kind, choice.PartySlot);
                 }
             });
-        });
+        }
     }
 
     private static string FormatTargetChoice(CustomHotkeyTargetKind kind, byte partySlot) =>

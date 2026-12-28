@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -235,6 +236,151 @@ public sealed class FacingAndLandingTests
         Assert.Equal(FacingGateVerdict.Forbidden, inParry.Verdict);
         Assert.Equal(FacingConstraintReasonMask.DirectionalParry, inParry.BlockingReasons);
         Assert.Equal(FacingGateVerdict.Safe, parryOnly.Evaluate(Facing(MathF.PI, 10.0f)).Verdict);
+    }
+
+    [Fact]
+    public void DirectionalParryDoesNotInvertFacingGate_BehindAllowed_FrontBlockedOnlyForParryingTarget()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        using var host = new EncounterHost(config, computeClock: new ZeroComputeClock());
+        var builder = new CombatObjectiveBuilder(config, host);
+        var pipe = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new EmptyFacingGeometryData()));
+        var bossPos = Vector3.Zero;
+        var unrelatedAddPos = new Vector3(10f, 0f, 4f);
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+
+        CombatObjectiveFrameOutput BuildObj(in CombatFrame frame)
+        {
+            var pos = frame.Player.PositionYalms!.Value;
+            var perception = new PerceptionFrameSnapshot
+            {
+                IsActive = true,
+                IsFrameExecutable = true,
+                InCombat = true,
+                ControlMovement = true,
+                HasEncounterEngine = true,
+                NowMs = frame.Header.SampledAtMs,
+                NowSec = 10f,
+                SafetyMarginYalms = 0.25f,
+                PlayerPos3D = pos,
+                PlayerXZ = new Vector2(pos.X, pos.Z),
+                SelfFacingRad = frame.Player.FacingRadians ?? 0f,
+                LocalPlayerSlot = 0,
+                CurrentStageId = string.Empty,
+                Arena = arena,
+                Domain = WalkableDomain.FromArena(arena),
+                LocalPartyPosition = PartyPosition.D1
+            };
+            pipe.Sink.BeginFrame(nowSec: 10f);
+            pipe.Sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.DirectionalParry,
+                SourceEntityId = BossId,
+                DirectionRad = 0f, // Boss 朝北（正面扇区为北侧 z > 0）
+                ArcHalfAngleRad = MathF.PI * 0.25f,
+                TriggerAtSec = 15f
+            });
+            return builder.Build(in frame, pipe, in perception, isCombatPaused: false, isCombatStopped: false, combatRoutineEnabled: true, default);
+        }
+
+        // 1. 玩家在 Boss 背后 (0, -4) 攻击 Boss（玩家需面向北 0 rad）：不得被定向格挡反相拦截！
+        var behindFrame = MakeFrame(playerPos: new Vector3(0f, 0f, -4f), targetPos: bossPos, nowMs: 10_000L);
+        var behindObj = BuildObj(in behindFrame);
+        Assert.False(behindObj.IsPlayerInDirectionalParryArc);
+        Assert.False(behindObj.FacingGate is { HasAnyConstraint: true });
+        Assert.False(builder.LastHardConstraints.IsEmpty);
+        var stays = new SolverResult { NeedsMove = false, PlanNeedsMove = false, TimeUntilMandatoryMoveSec = float.PositiveInfinity, Tier = SolveTier.L0Stay };
+        var behindHints = MechanicsSolverHintsAdapter.Convert(in stays, MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            NextDirectionalParryInSec = 5f,
+            IsPlayerInDirectionalParryArc = behindObj.IsPlayerInDirectionalParryArc,
+            FacingGate = behindObj.FacingGate
+        });
+        Assert.False(behindHints.SuppressTargetFacingActions);
+        var behindHost = MakeHost(behindFrame, behindObj.FacingGate!, behindHints.SuppressTargetFacingActions);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in behindFrame, in behindHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId), 0L));
+
+        // 2. 玩家在 Boss 正面招架扇区 (0, +4) 攻击该 Boss：必须拦截！
+        var frontFrame = MakeFrame(playerPos: new Vector3(0f, 0f, 4f), targetPos: bossPos, nowMs: 10_000L);
+        var frontObj = BuildObj(in frontFrame);
+        Assert.True(frontObj.IsPlayerInDirectionalParryArc);
+        var frontHints = MechanicsSolverHintsAdapter.Convert(in stays, MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            NextDirectionalParryInSec = 5f,
+            IsPlayerInDirectionalParryArc = frontObj.IsPlayerInDirectionalParryArc,
+            FacingGate = frontObj.FacingGate
+        });
+        Assert.True(frontHints.SuppressTargetFacingActions);
+        var frontHost = MakeHost(frontFrame, frontObj.FacingGate!, frontHints.SuppressTargetFacingActions);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in frontFrame, in frontHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId), 0L));
+
+        // 3. 玩家仍在 Boss 正面扇区，但目标切换为无关小怪：不因 Boss 的定向格挡拦截对小怪的动作！
+        var addFrame = frontFrame with
+        {
+            CurrentTarget = new CurrentTargetSnapshot(SecondEyeId),
+            Entities = new[] { MakeEntity(BossId, bossPos, isHostile: true), MakeEntity(SecondEyeId, unrelatedAddPos, isHostile: true) }
+        };
+        var addObj = BuildObj(in addFrame);
+        Assert.False(addObj.IsPlayerInDirectionalParryArc);
+        var addHints = MechanicsSolverHintsAdapter.Convert(in stays, MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            NextDirectionalParryInSec = 5f,
+            IsPlayerInDirectionalParryArc = addObj.IsPlayerInDirectionalParryArc,
+            FacingGate = addObj.FacingGate
+        });
+        Assert.False(addHints.SuppressTargetFacingActions);
+        var addHost = MakeHost(addFrame, addObj.FacingGate!, addHints.SuppressTargetFacingActions);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in addFrame, in addHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(SecondEyeId), 0L));
+    }
+
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(29_880f)] // 8.3h
+    [InlineData(36_000f)] // 10h (> 32768s float 精度坍塌阈值)
+    [InlineData(86_400f)] // 24h
+    public void GazeBlocksInstantActionsAtHighUptimeTimestamps(float nowSec)
+    {
+        var snapshot = new FacingConstraintSnapshot();
+        snapshot.Begin(nowSec);
+        var arc = Arc(0f, MathF.PI * 0.40f, nowSec - 0.1f, nowSec + 0.5f, FacingConstraintReason.Gaze, key: 991UL);
+        Assert.True(snapshot.TryAddArc(in arc));
+        snapshot.Seal();
+
+        var blocked = snapshot.Evaluate(Facing(0f, nowSec));
+        Assert.Equal(FacingGateVerdict.Forbidden, blocked.Verdict);
+        Assert.True((blocked.BlockingReasons & FacingConstraintReasonMask.Gaze) != 0);
+
+        var safe = snapshot.Evaluate(Facing(MathF.PI, nowSec));
+        Assert.Equal(FacingGateVerdict.Safe, safe.Verdict);
+
+        // 经由 FacingGateEvaluator 端到端验证（ms -> sec 换算）。
+        var nowMs = (long)(nowSec * 1000d);
+        var northFrame = MakeFrame(Vector3.Zero, new Vector3(0f, 0f, 5f), nowMs);
+        var northHost = MakeHost(northFrame, snapshot, suppressOld: true);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in northHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId), 0L));
+
+        var southFrame = MakeFrame(Vector3.Zero, new Vector3(0f, 0f, -5f), nowMs);
+        var southHost = MakeHost(southFrame, snapshot, suppressOld: true);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in southFrame, in southHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId), 0L));
+    }
+
+    [Fact]
+    public void InstantTargetFacingActionAppliesSmallConservativeAngularMarginAtBoundary()
+    {
+        var snapshot = Snapshot(Arc(0f, MathF.PI * 0.25f, 9.9f, 10.5f, FacingConstraintReason.Gaze, key: 992UL)); // 45° 半角
+        var target = ResolvedActionTarget.ForObjectId(BossId);
+
+        // 46°（仅越界 1°）：瞬发目标面向动作保留约 2.86° 保守裕度，应拦截以防抖动擦边。
+        var edgeFrame = MakeFrameWithTargetAt(Vector3.Zero, bearingRad: 46f * MathF.PI / 180f, distance: 5f, nowMs: 10_000L);
+        var edgeHost = MakeHost(edgeFrame, snapshot, suppressOld: true);
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in edgeFrame, in edgeHost, ActionTarget.CurrentTarget, target, 0L));
+
+        // 60°（远离 45° 弧 15°）：仍安全放行。
+        var clearFrame = MakeFrameWithTargetAt(Vector3.Zero, bearingRad: 60f * MathF.PI / 180f, distance: 5f, nowMs: 10_000L);
+        var clearHost = MakeHost(clearFrame, snapshot, suppressOld: true);
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in clearFrame, in clearHost, ActionTarget.CurrentTarget, target, 0L));
     }
 
     [Fact]
@@ -702,6 +848,47 @@ public sealed class FacingAndLandingTests
         Assert.False(knockbackCoordinator.LastDisplacementReanchorAllowed);
     }
 
+    [Theory]
+    [InlineData(ActionAttemptState.Rejected, DisplacementAttributionOutcome.Rejected)]
+    [InlineData(ActionAttemptState.TimedOut, DisplacementAttributionOutcome.TimedOut)]
+    [InlineData(ActionAttemptState.Cancelled, DisplacementAttributionOutcome.Cancelled)]
+    public void CoordinatorNotifyMobilityAttemptTerminal_ClearsExpectationAndDedupLockForMatchingAttemptOnly(
+        ActionAttemptState terminalState,
+        DisplacementAttributionOutcome expectedOutcome)
+    {
+        var coordinator = new MechanicsActuationCoordinator();
+        var request = new MobilityScheduleRequest(
+            OnslaughtId,
+            MobilityTier.Tier0PureUtility,
+            MobilityUsageFlags.Evade,
+            MobilityExecutionPolicy.Conservative,
+            EarliestMs: 1_000L,
+            PonrMs: 1_500L,
+            DeadlineMs: 4_000L);
+        var attempt = new AttemptId(1L, 10L);
+        coordinator.PublishPendingMobility(in request, Vector2.Zero, new Vector2(10f, 0f), isBlink: false, expiryMs: 4_000L, session: 7L);
+        coordinator.ConfirmMobilityActionSubmitted(OnslaughtId, 1_000L, attempt);
+        Assert.True(coordinator.HasDisplacementExpectation);
+        Assert.Equal(OnslaughtId, coordinator.LastConfirmedMobilityActionId);
+
+        // 不匹配的 attempt 不得清预期或去重锁。
+        coordinator.NotifyMobilityAttemptTerminal(new AttemptId(1L, 99L), terminalState, 1_050L);
+        Assert.True(coordinator.HasDisplacementExpectation);
+        Assert.Equal(OnslaughtId, coordinator.LastConfirmedMobilityActionId);
+
+        // Confirmed 非失败终态不得清预期或去重锁。
+        coordinator.NotifyMobilityAttemptTerminal(attempt, ActionAttemptState.Confirmed, 1_060L);
+        Assert.True(coordinator.HasDisplacementExpectation);
+        Assert.Equal(OnslaughtId, coordinator.LastConfirmedMobilityActionId);
+
+        // 匹配的失败终态（Rejected/TimedOut/Cancelled）清理预期与确认/去重锁。
+        coordinator.NotifyMobilityAttemptTerminal(attempt, terminalState, 1_100L);
+        Assert.False(coordinator.HasDisplacementExpectation);
+        Assert.Equal(expectedOutcome, coordinator.LastDisplacementOutcome);
+        Assert.Equal(0u, coordinator.LastConfirmedMobilityActionId);
+        Assert.Equal(long.MinValue, coordinator.LastConfirmedMobilityAtMs);
+    }
+
     // ───────────────────────── 测试辅助 ─────────────────────────
 
     private static ExecutionHostState MakeHost(in CombatFrame frame, FacingConstraintSnapshot snapshot, bool suppressOld) =>
@@ -782,4 +969,28 @@ public sealed class FacingAndLandingTests
         CurrentMp: 0u,
         MaxMp: 0u,
         CurrentTargetObjectId: null);
+
+    private sealed class ZeroComputeClock : IComputeClock
+    {
+        public long ElapsedMicroseconds => 0L;
+    }
+
+    private sealed class EmptyFacingGeometryData : IMemApiData
+    {
+        public string? GetActionName(uint id) => null;
+        public bool TryGetActionText(uint id, out string name, out string description, out string macro)
+        {
+            name = string.Empty;
+            description = string.Empty;
+            macro = string.Empty;
+            return false;
+        }
+        public string? GetItemName(uint id) => null;
+        public IReadOnlyList<PotionItemInfo> GetPotionItems() => [];
+        public bool TryGetActionGeometry(uint id, out ActionGeometryInfo info)
+        {
+            info = default;
+            return false;
+        }
+    }
 }

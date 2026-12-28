@@ -604,10 +604,6 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (!_hasTower)
                 return;
 
-            var rem = MathF.Max(0f, _kbEndSec - world.NowSec);
-            if (world.HasKnockbackImmunity(world.Player.EntityId, rem))
-                return;
-
             var dir = MechanicsMath.NormalizeOrDefault(
                 origin - _arenaCenter,
                 MechanicsMath.NormalizeOrDefault(origin - _towerXZ, new Vector2(0f, -1f)));
@@ -623,6 +619,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 EndSec = _kbEndSec,
                 IsMandatory = true,
                 RequiresExactOccupancy = true,
+                KnockbackDependent = true,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
             });
             sink.SubmitRadarMarker(new RadarMarkerSpec
@@ -2220,10 +2217,6 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 TargetPartyMask = PartyBitMask.All8
             });
 
-            var rem = MathF.Max(0f, _endSec - world.NowSec);
-            if (world.HasKnockbackImmunity(world.Player.EntityId, rem))
-                return;
-
             // Stand on the diagonal corner wedge inside 5y (prefer 4.0y to stay outside Peri's 3y SearingWind)
             // whose 16y radial knockback lands farthest inside the square arena.
             var arena = world.Arena.ToArenaBounds();
@@ -2264,6 +2257,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 EndSec = _endSec,
                 IsMandatory = true,
                 RequiresExactOccupancy = true,
+                KnockbackDependent = true,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
             });
             sink.SubmitRadarMarker(new RadarMarkerSpec

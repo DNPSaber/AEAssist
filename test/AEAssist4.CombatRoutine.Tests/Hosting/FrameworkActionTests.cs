@@ -337,6 +337,118 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
+    [InlineData(JobId.BlackMage, 100, false, false)]
+    [InlineData(JobId.Warrior, 17, false, false)]
+    [InlineData(JobId.Warrior, 18, false, true)]
+    [InlineData(JobId.Machinist, 23, false, false)]
+    [InlineData(JobId.Machinist, 24, false, true)]
+    [InlineData(JobId.Machinist, 100, true, false)]
+    public void SoloInterruptReadinessUsesRoleSyncedLevelAndLiveRecast(JobId job, byte syncedLevel, bool coolingDown, bool expected)
+    {
+        var world = InterruptWorld();
+        world.SetPlayer(world.Player with { Job = job, Role = JobRoleFacts.RoleOf(job) });
+        world.SetEncounter(world.Encounter with { SyncedLevel = syncedLevel });
+        if (coolingDown)
+            world.PutOnRecast(HeadGraze, 0);
+
+        Run(world, new() { IsEnabled = true }, frameCount: 2, beforeFrame: (routine, index) =>
+        {
+            if (index == 1)
+                Assert.Equal(expected, routine.Snapshot.LastFrame.AnyPartyInterruptReady);
+        });
+    }
+
+    [Fact]
+    public void PartyInterruptReadinessTracksLivingMembersByIdentityAndExpiresAtThirtySeconds()
+    {
+        var world = InterruptWorld();
+        world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps });
+        var tank = new PartyMemberSnapshot(2, 20, JobId.Warrior, 18, 100, 100, 0, 0, false);
+        var bard = new PartyMemberSnapshot(3, 21, JobId.Bard, 24, 100, 100, 0, 0, false);
+        world.SetParty([tank, bard]);
+
+        Run(world, new() { IsEnabled = true }, frameCount: 8, beforeFrame: (routine, index) =>
+        {
+            var ready = routine.Snapshot.LastFrame.AnyPartyInterruptReady;
+            switch (index)
+            {
+                case 0:
+                    world.EmitNpcActionEffect(tank.ObjectId, Interject);
+                    break;
+                case 1:
+                    Assert.True(ready);
+                    world.SetParty([bard with { IsDead = true, CurrentHp = 0 }, tank]);
+                    break;
+                case 2:
+                    Assert.False(ready);
+                    world.SetParty([tank, bard with { Level = 23 }]);
+                    break;
+                case 3:
+                    Assert.False(ready);
+                    world.SetParty([tank, bard]);
+                    world.EmitNpcActionEffect(bard.ObjectId, HeadGraze);
+                    break;
+                case 4:
+                    Assert.False(ready);
+                    world.SetParty([tank, bard with { ObjectId = 22 }]);
+                    break;
+                case 5:
+                    Assert.True(ready);
+                    world.SetParty([tank]);
+                    world.Advance(29_400);
+                    break;
+                case 6:
+                    Assert.False(ready);
+                    break;
+                case 7:
+                    Assert.True(ready);
+                    break;
+            }
+        });
+    }
+
+    [Fact]
+    public void PartyRaidBuffCountdownUsesEventTimeAndExcludesDeadOrDepartedCasters()
+    {
+        var world = InterruptWorld();
+        var bard = new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 0, 0, false);
+        var dancer = new PartyMemberSnapshot(3, 21, JobId.Dancer, 100, 100, 100, 0, 0, false);
+        world.SetParty([bard, dancer]);
+
+        Run(world, new() { IsEnabled = true }, frameCount: 6, beforeFrame: (routine, index) =>
+        {
+            var remaining = routine.Snapshot.LastFrame.NextPartyRaidBuffInMs;
+            switch (index)
+            {
+                case 0:
+                    world.EmitNpcActionEffect(bard.ObjectId, 118);
+                    world.Advance(250);
+                    world.EmitNpcActionEffect(dancer.ObjectId, 16196);
+                    break;
+                case 1:
+                    Assert.Equal(119_750L, remaining);
+                    world.SetParty([dancer, bard with { IsDead = true, CurrentHp = 0 }]);
+                    break;
+                case 2:
+                    Assert.Equal(119_900L, remaining);
+                    world.SetParty([bard, dancer]);
+                    break;
+                case 3:
+                    Assert.Equal(119_550L, remaining);
+                    world.SetParty([dancer]);
+                    break;
+                case 4:
+                    Assert.Equal(119_700L, remaining);
+                    world.SetParty([]);
+                    break;
+                case 5:
+                    Assert.Null(remaining);
+                    break;
+            }
+        });
+    }
+
+    [Theory]
     [InlineData(JobId.Machinist, JobRole.RangedDps, 24, HeadGraze, "host.action.head-graze")]
     [InlineData(JobId.Warrior, JobRole.Tank, 18, Interject, "host.action.interject")]
     public void UsesTheRoleInterruptOnTheCurrentTargetWithoutARotation(JobId job, JobRole role, byte syncedLevel,
@@ -797,6 +909,38 @@ public sealed class FrameworkActionTests
         var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
         Assert.Equal(Esuna, attempt.ActualId);
         Assert.Equal(allySlot3.ObjectId, attempt.TargetObjectId);
+    }
+
+    [Fact]
+    public void AutoCleanseUsesLocalPlayerPartySlotWhenNotInSlotOne()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.WhiteMage, Role = JobRole.Healer, Level = 100, CurrentHp = 100, MaxHp = 100, CurrentMp = 10_000, MaxMp = 10_000 });
+        world.SetCurrentTarget(null);
+        var allySlot1 = new PartyMemberSnapshot(1, 20, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false)
+        {
+            Role = JobRole.Tank, PositionYalms = new Vector3(5, 0, 0), HitboxRadiusYalms = 0.5f, IsTargetable = true
+        };
+        var selfSlot2 = new PartyMemberSnapshot(2, world.Player.ObjectId, JobId.WhiteMage, 100, 100, 100, 10_000, 10_000, false)
+        {
+            Role = JobRole.Healer, PositionYalms = Vector3.Zero, HitboxRadiusYalms = 0.5f, IsTargetable = true
+        };
+        world.SetParty([allySlot1, selfSlot2]);
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        Assert.True(world.TryReadLiveEntity(allySlot1.ObjectId, out var ally1Entity));
+        world.SetEntities([new(player, "Player"), new(ally1Entity, "Ally1")]);
+        world.SetStatuses([
+            new(world.Player.ObjectId, 9990, 99, 10_000, 1) { CanDispel = true },
+            new(allySlot1.ObjectId, 9991, 99, 10_000, 1) { CanDispel = true }
+        ]);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(Esuna, rangeYalms: 30, castMs: 0) with { Level = 10, ResourceCost = 400 }]);
+
+        // BMR bit 0 代表本地玩家（重映射后为 Slot 2 -> bit 1），应优先驱散本地玩家自身而非 Slot 1 队友。
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, shouldCleanseMask: 0b0001UL);
+        var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
+        Assert.Equal(Esuna, attempt.ActualId);
+        Assert.Equal(world.Player.ObjectId, attempt.TargetObjectId);
     }
 
     [Theory]

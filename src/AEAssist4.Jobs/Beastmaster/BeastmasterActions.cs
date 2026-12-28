@@ -41,7 +41,21 @@ public static class BeastmasterActions
     public static bool Accepts(in ActionCatalogEntry entry, uint id) =>
         id == entry.CanonicalId || (entry.AoeReplacementId != 0 && id == entry.AoeReplacementId);
 
-    // 50 级技力满时四把斧分别变为狂猛怒火、利鹰坚爪、升魔暴落、灾祸天翔。
+    /// <summary>判断强化斧是否附带突进。</summary>
+    public static bool IsDashAxe(uint id) =>
+        id == MountainBuster.AoeReplacementId || id == ColdWind.AoeReplacementId;
+
+    /// <summary>判断动作是否为满技力时的强化斧。</summary>
+    public static bool IsUpgradedAxe(uint id) =>
+        IsDashAxe(id) || id == SpinningAxe.AoeReplacementId || id == GaleAxe.AoeReplacementId;
+
+    /// <summary>返回当前斧技能的选敌距离上限。</summary>
+    public static float AxeRange(uint id) =>
+        id == GaleAxe.AoeReplacementId ? BeastmasterJobFacts.UpgradedGaleAxeRange
+        : IsUpgradedAxe(id) ? BeastmasterJobFacts.UpgradedInstinctualRange
+        : BeastmasterJobFacts.MeleeRange;
+
+    // 50 级满技力时，四把斧均可替换为对应的范围攻击。
     private static ActionCatalogEntry Axe(string key, uint id, uint upgraded) =>
         Gcd(key, id) with { RequiresReplacementResolution = true, AoeReplacementId = upgraded };
 

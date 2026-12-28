@@ -97,10 +97,10 @@ public sealed class ContentPackIncrementalRouteTests
             Assert.Contains("Timeline pack validate --level=all", script, StringComparison.Ordinal);
             Assert.Contains("data/packs/_official/timeline/encounters/", script, StringComparison.Ordinal);
             Assert.Contains("data/packs/_official/timeline/jobs/", script, StringComparison.Ordinal);
+            Assert.Contains("DutyDataGen validate (cached)", script, StringComparison.Ordinal);
             // 旧运行时根不再进入路由/校验命令。
             Assert.DoesNotContain("data/duties", script, StringComparison.Ordinal);
             Assert.DoesNotContain("_baseline", script, StringComparison.Ordinal);
-            Assert.DoesNotContain("DutyDataGen validate (cached)", script, StringComparison.Ordinal);
         }
 
         Assert.Contains("content-pack-only", gateRun, StringComparison.Ordinal);

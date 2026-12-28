@@ -22,8 +22,41 @@ internal static class SummonerCommands
             ? CasterMitigationQuery.TryExecuteAddleCommand(frame, in Addle, AttackRange)
             : NamedCommandResult.Rejected;
 
-    public static NamedCommandResult MitSelfRadiantAegis(ICombatFrame frame, INamedCommandContext context) =>
-        AcrCommonCommands.ExecuteSelfOgcd(frame, RadiantAegis, JobId.Summoner, MinLevel, MaxLevel);
+    // 三蛮神显现或亚灵神召出期间宝石兽离场，守护之光在离场窗内不可用。
+    private const long PrimalDismissWindowMs = 7_500;
+
+    public static NamedCommandResult MitSelfRadiantAegis(ICombatFrame frame, INamedCommandContext context)
+    {
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Summoner, RadiantAegisLevel, MaxLevel, out _)
+            || !ActionReadyQuery.IsOffCooldownForCommand(frame, RadiantAegis))
+        {
+            return NamedCommandResult.Rejected;
+        }
+
+        if (frame.JobGauge?.Summoner is { } gauge && (!gauge.HasCarbuncle || gauge.SummonRemainingMs > 0))
+            return NamedCommandResult.Rejected;
+
+        var state = FrameQuery.Action(frame, RadiantAegis.Key);
+        if (state?.IsUsable != true)
+        {
+            // 非读条、非动画锁状态下仍报不可用，或刚召出蛮神/亚灵神导致宝石兽离场时拒绝，
+            // 让时间轴在窗口内继续重试而非立刻入队触发 ActionUnavailable 与 4 秒确认超时。
+            var inTemporaryLock = frame.Player.IsCasting == true
+                || frame.ExecutionWindow.AnimationLockRemainingMs is > 0;
+            if (!inTemporaryLock || IsPrimalRecentlySummoned(frame))
+                return NamedCommandResult.Rejected;
+        }
+
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(RadiantAegis.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+    }
+
+    private static bool IsPrimalRecentlySummoned(ICombatFrame frame) =>
+        FrameQuery.RecentlyUsedAction(frame, SummonRuby.Key, PrimalDismissWindowMs)
+        || FrameQuery.RecentlyUsedAction(frame, SummonTopaz.Key, PrimalDismissWindowMs)
+        || FrameQuery.RecentlyUsedAction(frame, SummonEmerald.Key, PrimalDismissWindowMs)
+        || FrameQuery.RecentlyUsedAction(frame, SummonBahamut.Key, PrimalDismissWindowMs)
+        || FrameQuery.RecentlyUsedAction(frame, SummonPhoenix.Key, PrimalDismissWindowMs)
+        || FrameQuery.RecentlyUsedAction(frame, SummonSolarBahamut.Key, PrimalDismissWindowMs);
 
     public static NamedCommandResult UtilAntiKb(ICombatFrame frame, INamedCommandContext context) =>
         AcrCommonCommands.ExecuteSelfOgcd(frame, Surecast, JobId.Summoner, MinLevel, MaxLevel);

@@ -1596,7 +1596,7 @@ public sealed class DragoonCombatRunTests
     [Fact]
     public void OffTargetChaoticSpringSkipsSecondaryTargetLeavingSoon()
     {
-        static uint RunFirstGcdWithSecondaryTargetEnd(long secondaryEndMs)
+        static uint RunFirstGcdWithSecondaryTarget(params TimelineTarget[] secondary)
         {
             var world = World();
             world.SetEntities([
@@ -1617,7 +1617,7 @@ public sealed class DragoonCombatRunTests
                 dotBlacklist: [],
                 targets: [
                     new TimelineTarget("primary", (uint)Enemy, TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, 60_000)]),
-                    new TimelineTarget("secondary", (uint)(Enemy + 1), TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, secondaryEndMs)])
+                    .. secondary
                 ],
                 burstWindows: []);
 
@@ -1625,8 +1625,14 @@ public sealed class DragoonCombatRunTests
             return attempts.First(a => a.ActionKind == ActionKind.Gcd).ActualId;
         }
 
-        Assert.Equal(LanceBarrageId, RunFirstGcdWithSecondaryTargetEnd(12_000));
-        Assert.Equal(SpiralBlowId, RunFirstGcdWithSecondaryTargetEnd(60_000));
+        const uint secondaryId = (uint)(Enemy + 1);
+        var brief = new TimelineTarget("secondary", secondaryId, TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, 12_000)]);
+        var lasting = new TimelineTarget("secondary", secondaryId, TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, 60_000)]);
+        Assert.Equal(LanceBarrageId, RunFirstGcdWithSecondaryTarget(brief));
+        Assert.Equal(SpiralBlowId, RunFirstGcdWithSecondaryTarget(lasting));
+        Assert.Equal(SpiralBlowId, RunFirstGcdWithSecondaryTarget(
+            new TimelineTarget("first", secondaryId, TimelineTargetRole.Focus, 0, 1_000, []),
+            new TimelineTarget("return", secondaryId, TimelineTargetRole.Focus, 2_000, 60_000, [])));
     }
 
     [Fact]

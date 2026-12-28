@@ -150,6 +150,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     private long _lastObservedTransitLandedAtMs;
 
     private bool _exposePriorityTargetSource;
+    private bool _isAntiKnockbackPlanned;
     private long _preTargetSampledAtMs = long.MinValue;
     private ulong _preTargetSessionId;
     private bool _preTargetConsumed = true;
@@ -378,6 +379,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     public void DeactivateAndRelease()
     {
         _exposePriorityTargetSource = false;
+        _isAntiKnockbackPlanned = false;
         _preTargetConsumed = true;
         _wasInCombat = false;
         _playerDiedDuringCombat = false;
@@ -403,6 +405,9 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         _encounterHost.ReleaseAll();
         _lastSnapshot = default;
     }
+
+    /// <summary>同步上一帧防击退 Plan A 规划态，供本帧副本脚本通过 <see cref="EncounterWorldView.IsAntiKnockbackPlanned"/> 读取。</summary>
+    internal void SetAntiKnockbackPlanned(bool planned) => _isAntiKnockbackPlanned = planned;
 
     /// <summary>当前帧上报存在反伤刺（EnemySpikes）状态的目标实体 ID 切片（仅抑制自动攻击）。</summary>
     internal ReadOnlySpan<ulong> EnemySpikesTargetIds => _sink.EnemySpikesTargetIds;
@@ -465,6 +470,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         if (territoryChanged || sessionChanged || wipeDirectorUpdate || combatEnded)
         {
             didResetRun = true;
+            _isAntiKnockbackPlanned = false;
             var isFullReset = territoryChanged || sessionChanged || wipeDirectorUpdate;
             var isWipeReset = isFullReset || _playerDiedDuringCombat || isDead || IsAllPartyDead(in frame);
             var hadPriorTerritory = _lastTerritoryId != 0u;
@@ -574,7 +580,12 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
 
         // 1. 推进活跃副本声明式引擎或自定义 C# 脚本（严格早于自动选敌）。
         _sink.BeginFrame(nowSec);
-        var hasEncounterEngine = _encounterHost.EvaluateFrame(in frame, nowSec, unchecked((long)frame.Header.RuntimeSessionId), _sink);
+        var hasEncounterEngine = _encounterHost.EvaluateFrame(
+            in frame,
+            nowSec,
+            unchecked((long)frame.Header.RuntimeSessionId),
+            _sink,
+            isAntiKnockbackPlanned: _isAntiKnockbackPlanned);
         var curStageId = inCombat && _arenaGate.IsBossEngaged ? _encounterHost.ActiveStageId : string.Empty;
         var prevStageId = _lastStageId;
         var stageChanged = !string.Equals(curStageId, _lastStageId, StringComparison.Ordinal);
@@ -608,6 +619,14 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _sink.SubmitForbiddenFacingArc(in autoGazeArcs[i]);
         for (var i = 0; i < autoGazeSpecs.Length; i++)
             _sink.SubmitKinematicsOverride(in autoGazeSpecs[i]);
+
+        // 2c. 当副本脚本未下发任何目标/分摊时，为通用分摊头标注入安全的 StackOnAlly 承伤目标，避免未脚本化副本漏分摊。
+        if (!_sink.HasGoal
+            && _sink.ActiveStackGoalTargetId == 0UL
+            && _hazardSensor.TryBuildAutoStackGoal(in frame, nowSec, out var autoStackGoal))
+        {
+            _sink.SubmitGoal(in autoStackGoal);
+        }
 
         // 3. 合并副本引擎威胁与自动传感威胁。
         var baseCount = 0;

@@ -71,6 +71,10 @@ internal sealed class FrameView(
     public WorldHints WorldHints { get; private set; }
     public bool HoldCasts { get; private set; }
     public bool? HasAnyDispellableStatus { get; private set; }
+    public FieldWaymarkSnapshot FieldWaymarks { get; private set; }
+    public TargetSignSnapshot TargetSigns { get; private set; }
+    public long? NextPartyRaidBuffInMs { get; private set; }
+    public bool AnyPartyInterruptReady { get; private set; }
 
     internal ResolverGcdRejectionGuard? GcdRejections { get; set; }
 
@@ -133,6 +137,10 @@ internal sealed class FrameView(
         WorldHints = default;
         HoldCasts = false;
         HasAnyDispellableStatus = null;
+        FieldWaymarks = default;
+        TargetSigns = default;
+        NextPartyRaidBuffInMs = null;
+        AnyPartyInterruptReady = false;
     }
 
     /// <summary>把这个帧变成当前帧。逐字段抄一遍——加了新字段忘了抄会编译不过（属性没有 setter 之外的去处）。
@@ -170,5 +178,9 @@ internal sealed class FrameView(
         WorldHints = frame.WorldHints;
         HoldCasts = holdCasts || frame.HoldCasts;
         HasAnyDispellableStatus = frame.HasAnyDispellableStatus;
+        FieldWaymarks = frame.FieldWaymarks;
+        TargetSigns = frame.TargetSigns;
+        NextPartyRaidBuffInMs = frame.NextPartyRaidBuffInMs;
+        AnyPartyInterruptReady = frame.AnyPartyInterruptReady;
     }
 }

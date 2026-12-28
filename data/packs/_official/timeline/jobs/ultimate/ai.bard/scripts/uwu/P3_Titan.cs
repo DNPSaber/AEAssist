@@ -22,19 +22,5 @@ public sealed class P3_TitanScript : ITimelineJobScript
             .UseCommand("mit.party.natures_minne")
             .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .ForPositions(PartyPosition.D3)
-            .Note("[D3] 怒震 · 队伍半血补抬血", "[D3] Tumult - Conditional party heal boost if injured")
-            .Run(MitigateLateTumultIfInjured);
-    }
-
-    private static void MitigateLateTumultIfInjured(in CombatFrame frame, ITimelineJobContext ctx)
-    {
-        var injured = frame.CountInjuredParty(0.80, out var hpSpread);
-        if (injured >= 2 || hpSpread >= 0.25)
-        {
-            ctx.InvokeCommand("mit.party.natures_minne");
-            ctx.LogInfo("P3 late Tumult: multiple party members injured, using Nature's Minne");
-        }
     }
 }

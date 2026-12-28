@@ -924,13 +924,10 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                     TargetPartyMask = PartyBitMask.All8
                 });
 
-                if (!world.HasKnockbackImmunity(world.Player.EntityId))
+                for (var i = 0; i < CraterCenters.Length; i++)
                 {
-                    for (var i = 0; i < CraterCenters.Length; i++)
-                    {
-                        var spec = HazardSpec.Circle(CraterCenters[i], 7.5f, _startSec, _endSec, id: 0x113B00u + (uint)i, dangerWeight: 2.5f, actionId: AidWildRageKnockback);
-                        sink.SubmitHazard(in spec);
-                    }
+                    var spec = HazardSpec.Circle(CraterCenters[i], 7.5f, _startSec, _endSec, id: 0x113B00u + (uint)i, dangerWeight: 2.5f, actionId: AidWildRageKnockback) with { KnockbackDependent = true };
+                    sink.SubmitHazard(in spec);
                 }
             }
         }

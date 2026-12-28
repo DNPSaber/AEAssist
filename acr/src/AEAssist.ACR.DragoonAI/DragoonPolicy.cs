@@ -592,28 +592,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
 
     internal bool IsTargetUntargetableSoon(uint dataId, long nowMs, long windowMs)
     {
-        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
-            return false;
-
-        var checkAt = nowMs + windowMs;
-        for (var i = 0; i < targets.Count; i++)
-        {
-            var target = targets[i];
-            if (target.DataId != dataId)
-                continue;
-            if (target.DespawnMs <= checkAt)
-                return true;
-            var intervals = target.Targetable;
-            if (intervals.Count == 0)
-                return false;
-            for (var j = 0; j < intervals.Count; j++)
-            {
-                if (intervals[j].StartMs <= nowMs && intervals[j].EndMs >= nowMs)
-                    return intervals[j].EndMs < checkAt;
-            }
-            return true;
-        }
-        return false;
+        var window = AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, dataId, nowMs);
+        return window.DespawnMs <= nowMs + windowMs || window.AvailableRemainingMs < windowMs;
     }
 
     internal bool AllTargetsUntargetableSoon(long nowMs, long windowMs)
@@ -658,7 +638,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     internal static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, ulong? native = null, bool forecast = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var current)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var current, ignoreGcdRetryDeferral: forecast)
             && Accepts(action, current) && ActionReadyQuery.AcceptsNativeTarget(state, native))
             return true;
 

@@ -64,7 +64,18 @@ public sealed class EnemyAoeRecorder : IDisposable
     {
         try
         {
-            var cached = await _store.LoadAsync(_shutdown.Token);
+            AtomicJsonLoadResult<ImmutableSortedSet<uint>> cached;
+            try
+            {
+                cached = await _store.LoadForEditAsync(_shutdown.Token);
+            }
+            catch (IOException)
+            {
+                // 文件短暂占用时延迟重试一次，避免把现有记录覆盖为空集合。
+                await Task.Delay(75, _shutdown.Token).ConfigureAwait(false);
+                cached = await _store.LoadForEditAsync(_shutdown.Token);
+            }
+
             // 严格 Release-Acquire 序：先写 _revision 再写 _recorded，确保框架线程看到非空 _recorded 时，
             // 紧随其后的 Interlocked.Increment(ref _revision) 一定基于恢复后的修订号。
             Volatile.Write(ref _revision, cached.Revision);
@@ -72,6 +83,11 @@ public sealed class EnemyAoeRecorder : IDisposable
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 文件存在但暂时不可读：保持 _recorded 为 null 暂停写回，防止空集合覆盖磁盘上的历史记录。
+            CoreLogger.Warning($"Enemy AoE recorder restore deferred because cache file could not be read; keeping existing file untouched: {ex.Message}");
         }
         catch (Exception ex)
         {

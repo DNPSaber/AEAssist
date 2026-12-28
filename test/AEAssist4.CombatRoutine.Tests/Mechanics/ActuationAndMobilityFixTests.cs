@@ -98,6 +98,59 @@ public sealed class ActuationAndMobilityFixTests
         public bool TryCancelCast(ulong playerObjectId) => true;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BlinkBarrier_UsesEncounterClockAndAllowsEscapeWithoutCrossing(bool future)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 20f));
+        var sink = new EncounterMechanicSink();
+        sink.BeginFrame(101f);
+        sink.SetEncounterTimeOffset(100f);
+        var post = HazardSpec.Circle(Vector2.Zero, 0.5f, 0f, 10f) with { BlinkBarrier = new(1f, 3f) };
+        if (future)
+            sink.SubmitFutureHazard(post);
+        else
+            sink.SubmitHazard(post);
+
+        Check(-4f, 4f, 101f, false);
+        Check(-4f, 4f, 103f, true);
+        Check(-0.4f, -4f, 101f, true);
+        Check(-0.4f, 4f, 101f, false);
+
+        void Check(float x, float target, float now, bool allowed)
+        {
+            var from = new Vector2(x, 0f);
+            var to = new Vector2(target, 0f);
+            Assert.Equal(allowed, MobilityFsmSystem.IsMobilityExecutionSafeNow(
+                domain, default, sink.Hazards, sink.FutureHazards, from, to,
+                isBlink: true, isAnchorReturn: true, isSurvivalMandatory: false, nowSec: now, safetyMargin: 0.25f));
+            Assert.Equal(allowed, WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+                domain, sink.Hazards, sink.FutureHazards, from, to, now, now + 1.5f, margin: 0.25f,
+                isBlink: true, allowStrictSurvivalProgress: true));
+        }
+    }
+
+    [Theory]
+    [InlineData(1.8f, true)]   // 通用快照余量不应把屏障开启时间再提前 0.45 秒。
+    [InlineData(1.91f, true)]
+    [InlineData(1.93f, false)] // 0.08 秒在途期间开启。
+    [InlineData(2f, false)]
+    [InlineData(3f, true)]
+    public void BlinkBarrier_ExecutionAndHintsRespectExplicitWindow(float nowSec, bool allowed)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 20f));
+        var wall = HazardPrimitive.CreateRect(Vector2.Zero, 0f, 2f, 0.002f, 2f, 0f, 10f)
+            with { BlinkBarrier = new(2f, 3f) };
+        var from = new Vector2(-0.01f, 0f);
+        var to = Vector2.UnitX;
+        Assert.Equal(allowed, MobilityFsmSystem.IsMobilityExecutionSafeNow(
+            domain, default, [wall], [], from, to, isBlink: true, isAnchorReturn: false,
+            isSurvivalMandatory: true, nowSec: nowSec, safetyMargin: 0.25f, snapshotCushionSec: 0.45f));
+        Assert.Equal(allowed, WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+            domain, [wall], [], from, to, nowSec, nowSec + 1.5f, margin: 0.25f, snapshotCushionSec: 0.45f, isBlink: true));
+    }
+
     [Fact]
     public void StrictSurvivalEscape_RejectsLandingTooDeepInsideImminentLethalAoe()
     {
@@ -198,6 +251,76 @@ public sealed class ActuationAndMobilityFixTests
             tankBusterLeadMs: 5_000L);
 
         Assert.False(ctx.IsDashSafe);
+    }
+
+    [Theory]
+    [InlineData("corridor", true)]
+    [InlineData("hazard", false)]
+    [InlineData("future", false)]
+    [InlineData("goal", false)]
+    [InlineData("deadline", false)]
+    [InlineData("threat", false)]
+    [InlineData("arena", false)]
+    [InlineData("deathwall", false)]
+    [InlineData("blocked", false)]
+    [InlineData("outside", false)]
+    public void OnlyAnIsolatedCorridorFloorPredictionCanDeferToManualCasts(string scenario, bool terrainOnly)
+    {
+        var config = new Configuration();
+        using var host = new EncounterHost(config, computeClock: new ZeroClock());
+        var pipeline = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new EmptyGeometryData()));
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 1245u, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = 1245u, InCombat = true },
+            Player = new PlayerSnapshot(PlayerId, JobId.BlackMage, 23, Vector3.Zero, 0, 600, 600, 10_000, 10_000,
+                IsMoving: false, InCombat: true)
+        };
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(scenario == "outside" ? new Vector2(-35f, 0f) : Vector2.Zero, 0f);
+        var origin = new Vector2(-9f, 0f);
+        grid.SetCellState(origin, DynamicFloorCellState.Walkable);
+        if (scenario == "blocked")
+            grid.SetCellState(Vector2.Zero, DynamicFloorCellState.Blocked);
+        grid.RecomputeConnectivity(origin, isArenaUnbounded: true);
+        var arena = scenario == "arena" ? ArenaBounds.CreateCircle(origin, 2f) : ArenaBounds.CreateUnbounded();
+        var deathwall = scenario == "deathwall" ? ArenaBounds.CreateCircle(origin, 2f) : ArenaBounds.CreateUnbounded();
+        var domain = new WalkableDomain(arena, floorGrid: grid, learnedDeathwall: deathwall);
+        var perception = new PerceptionFrameSnapshot
+        {
+            NowMs = 10_000L, NowSec = 10f, Arena = arena, Domain = domain, InCombat = true
+        };
+        var objective = new CombatObjectiveFrameOutput
+        {
+            IsTurretMode = true,
+            GoalIsMandatory = scenario == "goal",
+            EffectiveGoal = scenario == "goal" ? GoalSpec.CreateSoakDisk(origin, 1f) : default
+        };
+        var result = new SolverResult
+        {
+            Tier = SolveTier.L0Stay,
+            EarliestThreatSec = scenario == "threat" ? 11f : float.PositiveInfinity,
+            TimeUntilMandatoryMoveSec = scenario == "deadline" ? 0f : float.PositiveInfinity
+        };
+        if (scenario == "corridor")
+        {
+            config.Mechanics.AsyncSolverEnabled = false;
+            using var dispatcher = new MechanicsSolveDispatcher(config, new ZeroClock());
+            result = dispatcher.SolveFrame(domain, arena, [], GoalSpec.None(), SolverPlayerState.Standing(Vector2.Zero),
+                10f, 10_000L, default, 0f, [], playerInDangerHint: false, turretModeEnabled: true);
+        }
+        var solve = new TacticalSolveFrameOutput { Domain = domain, Result = result };
+        ReadOnlySpan<HazardPrimitive> active = scenario == "hazard"
+            ? [HazardPrimitive.CreateCircle(Vector2.Zero, 5f, 9f, 12f, id: 1u)] : [];
+        ReadOnlySpan<HazardPrimitive> future = scenario == "future"
+            ? [HazardPrimitive.CreateCircle(Vector2.Zero, 5f, 11f, 12f, id: 2u)] : [];
+        var ctx = WorldHintsAndEdgeLogSystem.BuildHintsContext(
+            frame, pipeline, perception, objective, solve, pipeline.Sink, active, active, future,
+            default, SolverConfig.CasterTurret, 0.25f, false, false, 0, 3_000L, 5_000L, 5_000L);
+
+        var output = MechanicsSolverHintsAdapter.Convert(result, ctx);
+        Assert.Equal(0L, output.MaxCastTimeMs);
+        Assert.Equal(terrainOnly, output.IsTerrainOnlyCastLimit);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// 跨副本机制组件与引擎回归测试：覆盖 EventObj/移动实体 Voidzone 实时追踪与去重、
 /// AddsPriorityComponent 优先目标、MaxEngineOwnedActionIds 扩容、径向吸引安全逆像以及头标按 ID 抑制。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class MechanicsAuditFixRegressionTests
 {
     private const ulong LocalPlayerId = 268637223UL;

@@ -84,6 +84,35 @@ public sealed class SpatialValueZoneAndSoaTests
     }
 
     [Fact]
+    public void HazardGeometrySoa_PreservesWallShelterAndPreemptionAcrossSlotReuse()
+    {
+        var soa = new HazardGeometrySoa(capacity: 1, loSPoolCapacity: 1);
+        LineOfSightSegmentBlockerBuffer8 walls = default;
+        walls[0] = new LineOfSightSegmentBlocker(new Vector2(-4f, 6f), new Vector2(4f, 6f));
+        var los = HazardPrimitive.CreateLineOfSight(new LineOfSightShelterSpec
+        {
+            Mode = LineOfSightMode.Radial,
+            MaxRangeYalms = 20f,
+            SegmentBlockers = walls,
+            SegmentBlockerCount = 1,
+            EndSec = 5f
+        }) with { SuppressSpatialPreemptionJitter = true };
+        var behind = new Vector2(0f, 10f);
+        Assert.True(los.SignedDistance(behind) > 0f);
+
+        soa.CopyFrom([los]);
+        var restored = soa.ReadPrimitive(0);
+        Assert.Equal(los.SignedDistance(behind), restored.SignedDistance(behind));
+        Assert.True(restored.SignedDistance(new Vector2(0f, 3f)) < 0f);
+        Assert.True(restored.SuppressSpatialPreemptionJitter);
+
+        soa.CopyFrom([los with { LoSSegmentBlockerCount = 0, SuppressSpatialPreemptionJitter = false }]);
+        var exposed = soa.ReadPrimitive(0);
+        Assert.True(exposed.SignedDistance(behind) < 0f);
+        Assert.False(exposed.SuppressSpatialPreemptionJitter);
+    }
+
+    [Fact]
     public void JobStationCatalog_And_CustomGaugeSlotReader_ExposeExpectedFacts()
     {
         Assert.True(JobStationCatalog.TryGetByEntityDataId(JobStationCatalog.LeyLinesAnchorDataId, out var ll));

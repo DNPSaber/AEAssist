@@ -176,12 +176,17 @@ public sealed class DynamicFloorSampler
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var elevationDelta = playerPos3D.Y - _referenceY;
         var crossedElevationThreshold = _hasReferenceY && MathF.Abs(elevationDelta) > ElevationResetDeltaYalms;
-        // 低处探测够不到坡顶时，先复核角色脚下的真实地板；不把旧网格的阻塞格直接改成可行走。
+        var hasPlayerCell = _grid.TryWorldToCell(playerXZ, out _, out _);
+        var underfootCell = hasPlayerCell ? _grid.GetCellState(playerXZ) : DynamicFloorCellState.Unknown;
+        var isBoundedRampBlocked = !arena.IsUnbounded
+            && (underfootCell != DynamicFloorCellState.Walkable
+                || (_grid.HasData && _grid.WalkableCellCount == 0));
+        // Above the old probe ceiling, even a walkable cell on unbounded ramps or a blocked/empty bounded arena can belong to a stale lower reference plane.
         var verifyRampUnderfoot = _hasReferenceY && !crossedElevationThreshold
-            && elevationDelta > FloorProbeUpYalms && arena.IsUnbounded && !_anchoredToBoundedArena
-            && frame.Player is { InCombat: false, IsDead: false }
-            && frame.Encounter is not { InCombat: true } and not { IsBetweenAreas: true }
-            && _grid.GetCellState(playerXZ) == DynamicFloorCellState.Blocked;
+            && elevationDelta > FloorProbeUpYalms
+            && ((arena.IsUnbounded && !_anchoredToBoundedArena) || isBoundedRampBlocked)
+            && frame.Player.IsDead == false && frame.Encounter.IsBetweenAreas != true
+            && hasPlayerCell;
         var rampRaysIssued = 0;
 
         // 垂直高度突变超阈值时先节流探测脚下地面：滞空（击退/跳板/跳跃）期间不以空中 Y 重置网格，仅真实落地到新高度平面后重置。
@@ -195,7 +200,8 @@ public sealed class DynamicFloorSampler
                         probeUpYalms: verifyRampUnderfoot ? 0.05f : FloorProbeUpYalms,
                         maxDropYalms: verifyRampUnderfoot ? 0.2f : ElevationResetDeltaYalms)
                     && (verifyRampUnderfoot
-                        ? groundedHit.Point.Y - _referenceY > FloorProbeUpYalms
+                        ? (groundedHit.Point.Y - _referenceY > FloorProbeUpYalms
+                           && MathF.Abs(playerPos3D.Y - groundedHit.Point.Y) <= 0.2f)
                         : MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms))
                 {
                     Reset();
@@ -228,6 +234,18 @@ public sealed class DynamicFloorSampler
                 || Vector2.Distance(arena.Center, _lastBoundedCenterXZ) > ArenaReanchorDeltaYalms;
             if (centerChanged)
             {
+                // 进入或切换有限首领场地时先探测玩家脚下真实着地高度并同步 _referenceY，
+                // 避免跨台阶进场（如 +1.7y 落在 (1.5y, 2.0y] 死区）沿用旧走廊高度把整张首领场地全扫成 Blocked。
+                if (frame.Player.IsDead == false && frame.Encounter.IsBetweenAreas != true)
+                {
+                    rampRaysIssued++;
+                    if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var entryHit, probeUpYalms: 0.05f, maxDropYalms: 0.5f))
+                    {
+                        _hasReferenceY = true;
+                        _referenceY = entryHit.Point.Y;
+                    }
+                }
+
                 _grid.SetAnchorCenteredAt(desiredBoundedCenter, _referenceY, preserveOverlap: false);
                 ClearProbeQueue();
                 ClearBarrierQueueAndState();

@@ -59,6 +59,8 @@ public sealed class ContentPackDistributionTests
 
         var sourceEntries = ReadPackEntryCount(Path.Combine(sourcePack, "pack.json"));
         Assert.Equal(2446, sourceEntries);
+        Assert.Equal(177, ReadRootEntryCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(14, ReadShardCount(Path.Combine(sourcePack, "pack.json")));
         Assert.Equal(sourceEntries, ReadPackEntryCount(Path.Combine(stagedPack, "pack.json")));
         Assert.All(ReadPackRoots(Path.Combine(stagedPack, "pack.json")), root => Assert.Equal("bundle", root));
 
@@ -70,16 +72,22 @@ public sealed class ContentPackDistributionTests
         Assert.True(File.Exists(Path.Combine(legacyConfig, "Packs", "_official", "pack.json")));
         Assert.False(Directory.Exists(Path.Combine(legacyConfig, "Timelines", "_baseline")));
 
-        // Staged 布局只经 Packs 包根解析：全部条目 root=bundle，路径落在 Packs/_official/<path>。
+        // Staged 布局只经 Packs 包根解析：启动 0 分片加载，按需命中 m10s 分片，全部条目 root=bundle。
+        ContentPackLocator.InvalidateCache();
         Assert.True(ContentPackLocator.TryCreate(Path.Combine(configRoot, "Packs"), out var resolver));
-        Assert.Equal(sourceEntries, resolver.Entries.Count);
-        Assert.All(resolver.Entries, entry => Assert.Equal("bundle", entry.RootAlias));
+        Assert.Equal(14, resolver.DeclaredShardCount);
+        Assert.Equal(0, resolver.LoadedShardCount);
         Assert.True(resolver.TryResolveEncounterAxis("m10s", out var axis));
         Assert.Equal(Path.Combine(stagedPack, "timeline", "encounters", "savage", "m10s.encounter.json"), axis.AbsolutePath);
+        Assert.Equal(0, resolver.LoadedShardCount);
         Assert.True(resolver.TryResolveJobAxis("m10s", "ai.sam", out var job));
         Assert.Equal(Path.Combine(stagedPack, "timeline", "jobs", "savage", "ai.sam", "m10s.job.json"), job.AbsolutePath);
+        Assert.Equal(1, resolver.LoadedShardCount);
         Assert.True(resolver.TryResolveFlowScript("1062_snowcloak", out var flow));
         Assert.Equal(Path.Combine(stagedPack, "duties", "flow-scripts", "1062_snowcloak.cs"), flow.AbsolutePath);
+        Assert.Equal(sourceEntries, resolver.Entries.Count);
+        Assert.Equal(14, resolver.LoadedShardCount);
+        Assert.All(resolver.Entries, entry => Assert.Equal("bundle", entry.RootAlias));
     }
 
     [Fact]
@@ -109,6 +117,9 @@ public sealed class ContentPackDistributionTests
             var names = archive.Entries.Select(entry => entry.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             // 只携带 Packs/_official 运行时内容；旧 Duties/、Timelines/_baseline/、TimelineSkills/ 不再出现。
             Assert.Contains("Packs/_official/pack.json", names);
+            Assert.Contains("Packs/_official/shards/timeline/m10s.shard.json", names);
+            Assert.Contains("Packs/_official/shards/timeline/fru.shard.json", names);
+            Assert.Contains("Packs/_official/shards/duties/encounter-scripts.shard.json", names);
             Assert.Contains("Packs/_official/duties/manifest.json", names);
             Assert.Contains("Packs/_official/duties/metadata/duties.json", names);
             Assert.Contains("Packs/_official/duties/scripts/m10s/M10sEncounterScript.cs", names);
@@ -300,7 +311,18 @@ public sealed class ContentPackDistributionTests
         Assert.NotEqual(0, legacyMapping.ExitCode);
         Assert.Contains("root must be 'bundle'", legacyMapping.Output, StringComparison.OrdinalIgnoreCase);
 
-        // (d) 旧 Duties/Timelines 必需产物已移除：仅 Packs 的构建输出即可成功打包（好样本已证明），
+        // (d) 分片文件哈希失配：打包回读硬失败。
+        var shardPackDir = Path.Combine(temp.Path, "shard-fail-config");
+        WriteFakeBuildArtifacts(shardPackDir);
+        var shardStage = RunPowerShell(repoRoot, StageScript, "-Configuration", "Release", "-DestinationRoot", shardPackDir);
+        Assert.True(shardStage.ExitCode == 0, shardStage.Output);
+        var m10sShardPath = Path.Combine(shardPackDir, "Packs", "_official", "shards", "timeline", "m10s.shard.json");
+        File.AppendAllText(m10sShardPath, "\n");
+        var shardTampered = RunPackage(repoRoot, shardPackDir, Path.Combine(outDir, "shard-tampered.zip"), Path.Combine(outDir, "shard-tampered-master.json"));
+        Assert.NotEqual(0, shardTampered.ExitCode);
+        Assert.Contains("shard 'timeline/m10s' sha256 mismatch", shardTampered.Output, StringComparison.OrdinalIgnoreCase);
+
+        // (e) 旧 Duties/Timelines 必需产物已移除：仅 Packs 的构建输出即可成功打包（好样本已证明），
         //     旧根被硬编码为必需时会再次要求它们；这里验证缺失旧根目录时打包仍然成功。
         Assert.False(Directory.Exists(Path.Combine(configDir, "Duties")), "legacy Duties output dir must not be required by packaging");
         Assert.False(Directory.Exists(Path.Combine(configDir, "Timelines")), "legacy Timelines output dir must not be required by packaging");
@@ -324,9 +346,13 @@ public sealed class ContentPackDistributionTests
 
     private static (int ExitCode, string Output) RunPowerShell(string repoRoot, string scriptRelativePath, params string[] arguments)
     {
+        var shellExecutable = ResolvePowerShellExecutable();
+        if (shellExecutable is null)
+            Assert.Skip("PowerShell (powershell/pwsh) is not installed on this platform.");
+
         var startInfo = new ProcessStartInfo
         {
-            FileName = "powershell",
+            FileName = shellExecutable,
             WorkingDirectory = repoRoot,
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -334,14 +360,17 @@ public sealed class ContentPackDistributionTests
             CreateNoWindow = true,
         };
         startInfo.ArgumentList.Add("-NoProfile");
-        startInfo.ArgumentList.Add("-ExecutionPolicy");
-        startInfo.ArgumentList.Add("Bypass");
+        if (OperatingSystem.IsWindows())
+        {
+            startInfo.ArgumentList.Add("-ExecutionPolicy");
+            startInfo.ArgumentList.Add("Bypass");
+        }
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(Path.Combine(repoRoot, scriptRelativePath.Replace('/', Path.DirectorySeparatorChar)));
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start powershell.");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Failed to start {shellExecutable}.");
         var stdout = process.StandardOutput.ReadToEnd();
         var stderr = process.StandardError.ReadToEnd();
         if (!process.WaitForExit(300_000))
@@ -351,6 +380,25 @@ public sealed class ContentPackDistributionTests
         }
         process.WaitForExit();
         return (process.ExitCode, stdout + stderr);
+    }
+
+    private static string? ResolvePowerShellExecutable()
+    {
+        if (OperatingSystem.IsWindows())
+            return "powershell";
+
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(pathEnv))
+            return null;
+
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir, "pwsh");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
     private static void WriteFakeBuildArtifacts(string configurationDir)
@@ -367,18 +415,63 @@ public sealed class ContentPackDistributionTests
         File.WriteAllText(Path.Combine(acr, "TestAcr.dll"), "stub");
     }
 
-    private static int ReadPackEntryCount(string packIndexPath)
+    private static int ReadRootEntryCount(string packIndexPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
         return document.RootElement.GetProperty("entries").GetArrayLength();
     }
 
-    private static IReadOnlyList<string> ReadPackRoots(string packIndexPath)
+    private static int ReadShardCount(string packIndexPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
-        return document.RootElement.GetProperty("entries").EnumerateArray()
-            .Select(entry => entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty)
-            .ToArray();
+        return document.RootElement.TryGetProperty("shards", out var shards) ? shards.GetArrayLength() : 0;
+    }
+
+    private static int ReadPackEntryCount(string packIndexPath)
+    {
+        var packDir = Path.GetDirectoryName(packIndexPath)!;
+        using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
+        var count = document.RootElement.GetProperty("entries").GetArrayLength();
+        if (document.RootElement.TryGetProperty("shards", out var shards) && shards.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var shard in shards.EnumerateArray())
+            {
+                var relPath = shard.GetProperty("path").GetString()!;
+                var declaredSha = shard.GetProperty("sha256").GetString()!;
+                var declaredCount = shard.GetProperty("entryCount").GetInt32();
+                var shardPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(shardPath), $"shard missing: {shardPath}");
+                Assert.Equal(declaredSha, ContentPackPathPolicy.Sha256File(shardPath));
+                using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardPath));
+                var actualCount = shardDoc.RootElement.GetProperty("entries").GetArrayLength();
+                Assert.Equal(declaredCount, actualCount);
+                count += actualCount;
+            }
+        }
+
+        return count;
+    }
+
+    private static IReadOnlyList<string> ReadPackRoots(string packIndexPath)
+    {
+        var packDir = Path.GetDirectoryName(packIndexPath)!;
+        var roots = new List<string>();
+        using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
+        foreach (var entry in document.RootElement.GetProperty("entries").EnumerateArray())
+            roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
+        if (document.RootElement.TryGetProperty("shards", out var shards) && shards.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var shard in shards.EnumerateArray())
+            {
+                var relPath = shard.GetProperty("path").GetString()!;
+                var shardPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardPath));
+                foreach (var entry in shardDoc.RootElement.GetProperty("entries").EnumerateArray())
+                    roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
+            }
+        }
+
+        return roots;
     }
 
     private static string FindRepoRoot()

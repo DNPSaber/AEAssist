@@ -58,6 +58,9 @@ public readonly struct HazardSpec
     /// <summary>几何形状类别。</summary>
     public HazardShape Shape { get; init; }
 
+    /// <summary>禁止瞬移穿越此几何的时间窗，默认不限制。与危险使用相同的时钟。</summary>
+    public BlinkBarrier BlinkBarrier { get; init; }
+
     /// <summary>归属确定性层级。</summary>
     public HazardCertainty Certainty { get; init; }
 
@@ -128,6 +131,9 @@ public readonly struct HazardSpec
 
     /// <summary>是否反转安全区语义（true = 形状内部安全，形状外部危险）。</summary>
     public bool IsInvertedSafeZone { get; init; }
+
+    /// <summary>是否仅在击退实际生效时成立（Plan A 防击退或已免疫时自动抑制，确认窗超时自动回退恢复）。</summary>
+    public bool KnockbackDependent { get; init; }
 
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
@@ -376,6 +382,8 @@ public readonly struct HazardSpec
             prim = prim with { SuppressSpatialPreemptionJitter = true };
         if (IsInvertedSafeZone)
             prim = prim with { IsInvertedSafeZone = true };
+        if (BlinkBarrier.IsDefined)
+            prim = prim with { BlinkBarrier = BlinkBarrier };
         return prim;
     }
 
@@ -838,4 +846,7 @@ public readonly struct GoalHintSpec
 
     /// <summary>目标禁止具备的遍历状态位掩码。</summary>
     public TraversalStateMask ForbiddenStateMask { get; init; }
+
+    /// <summary>是否仅在击退实际生效时成立（Plan A 防击退或已免疫时自动抑制，确认窗超时自动回退恢复）。</summary>
+    public bool KnockbackDependent { get; init; }
 }

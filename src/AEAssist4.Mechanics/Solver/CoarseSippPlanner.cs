@@ -78,16 +78,29 @@ internal static class CoarseSippPlanner
         for (var hIdx = 0; hIdx < hazardCount; hIdx++)
         {
             ref readonly var h = ref ws.Hazards[hIdx];
-            h.ComputeAabb(out var hMin, out var hMax, cfg.SafetyMarginYalms + cellRadius);
+            var startBit = Math.Clamp((int)MathF.Floor(MathF.Max(0f, h.StartSec - cfg.SnapshotCushionSec - nowSec) / dt), 0, TimeBitCount - 1);
+            var endBit = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, h.EndSec - nowSec) / dt), 0, TimeBitCount - 1);
+            var blockedMask = endBit >= startBit ? BuildRangeMask(startBit, endBit) : 0UL;
+            var inverted = h.IsInvertedSafeZone;
+            var expand = cfg.SafetyMarginYalms + cellRadius;
+            if (inverted && h.IsMovingOrRotating)
+            {
+                // 覆盖生效前和失效后的相邻采样时段。
+                var overhang = MathF.Max(h.StartSec - (nowSec + startBit * dt), (nowSec + endBit * dt) - h.EndSec);
+                expand += h.LinearVelocity.Length() * MathF.Max(0f, overhang);
+            }
+            h.ComputeAabb(out var hMin, out var hMax, expand);
             var c0 = Math.Clamp((int)MathF.Floor((hMin.X - min.X) / res), 0, cols - 1);
             var c1 = Math.Clamp((int)MathF.Floor((hMax.X - min.X) / res), 0, cols - 1);
             var r0 = Math.Clamp((int)MathF.Floor((hMin.Y - min.Y) / res), 0, rows - 1);
             var r1 = Math.Clamp((int)MathF.Floor((hMax.Y - min.Y) / res), 0, rows - 1);
             var hBit = 1UL << hIdx;
 
-            for (var r = r0; r <= r1; r++)
+            var lastRow = inverted ? rows - 1 : r1;
+            var lastCol = inverted ? cols - 1 : c1;
+            for (var r = inverted ? 0 : r0; r <= lastRow; r++)
             {
-                for (var c = c0; c <= c1; c++)
+                for (var c = inverted ? 0 : c0; c <= lastCol; c++)
                 {
                     var idx = (r * cols) + c;
                     ref var cell = ref ws.Cells[idx];
@@ -95,11 +108,17 @@ internal static class CoarseSippPlanner
                         continue;
 
                     cell.HazardMask |= hBit;
-                    var center = GetCellCenter(ws, idx);
-                    var startBit = Math.Clamp((int)MathF.Floor(MathF.Max(0f, h.StartSec - cfg.SnapshotCushionSec - nowSec) / dt), 0, TimeBitCount - 1);
-                    var endBit = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, h.EndSec - nowSec) / dt), 0, TimeBitCount - 1);
                     if (endBit < startBit)
                         continue;
+
+                    // 移动期间，安全区外侧始终不可通行。
+                    if (inverted && (c < c0 || c > c1 || r < r0 || r > r1))
+                    {
+                        cell.SafeTimeMask &= ~blockedMask;
+                        continue;
+                    }
+
+                    var center = GetCellCenter(ws, idx);
 
                     if (h.IsMovingOrRotating && endBit > startBit)
                     {
@@ -142,8 +161,7 @@ internal static class CoarseSippPlanner
                         }
                         if (sdf < 0f)
                         {
-                            var mask = BuildRangeMask(startBit, endBit);
-                            cell.SafeTimeMask &= ~mask;
+                            cell.SafeTimeMask &= ~blockedMask;
                         }
                         else if (sdf <= cellRadius)
                         {

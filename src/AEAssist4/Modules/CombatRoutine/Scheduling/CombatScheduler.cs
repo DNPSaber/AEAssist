@@ -4,6 +4,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Log;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Viper;
 using System.Runtime.CompilerServices;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 using ContractExecutionResult = AEAssist4.CombatRoutine.Contracts.ActionExecutionResult;
@@ -59,6 +60,7 @@ public sealed class CombatScheduler
     private readonly IMobilityScheduleSource? _mobilitySource;
     private MobilityScheduleRequest? _pendingMobility;
     private uint _inFlightMobilityActionId;
+    private AttemptId _inFlightMobilityAttemptId;
     private long _inFlightMobilityLockUntilMs = long.MinValue;
     private long _epoch = 1;
     // 本次执行所属的 Update 序号（由唯一框架派发入口分配）：同毫秒的两次 Update 也互不共享提交配额。
@@ -67,6 +69,16 @@ public sealed class CombatScheduler
     private long _lastFrameMs;
     private uint _lastGcdActionId;
     private long _lastGcdCycle = -1;
+    // 观测到的本地蝰蛇战技与蛇尾/祖灵追击实际生效记录（涵盖自动提交与玩家手动施放）。
+    private long _lastObservedViperGcdEpoch = -1;
+    private ulong _lastObservedViperGcdActorId;
+    private uint _lastObservedViperGcdActionId;
+    private long _lastObservedViperGcdEffectiveAtMs = long.MinValue;
+    private long _lastObservedViperGcdCycle = -1;
+    private long _lastObservedViperFollowupEpoch = -1;
+    private ulong _lastObservedViperFollowupActorId;
+    private long _lastObservedViperFollowupEffectiveAtMs = long.MinValue;
+    private long _lastObservedViperFollowupCycle = -1;
     private bool _submittedThisFrame;
     private bool _stopped;
     private bool _observedInCombat;
@@ -594,6 +606,7 @@ public sealed class CombatScheduler
         _priority.PendingMechanicAction = null;
         _pendingMobility = null;
         _inFlightMobilityActionId = 0u;
+        _inFlightMobilityAttemptId = default;
         _inFlightMobilityLockUntilMs = long.MinValue;
     }
 
@@ -647,6 +660,7 @@ public sealed class CombatScheduler
         _priority.PendingMechanicAction = null;
         _pendingMobility = null;
         _inFlightMobilityActionId = 0u;
+        _inFlightMobilityAttemptId = default;
         _inFlightMobilityLockUntilMs = long.MinValue;
         if (!_entered || rotation == null) return;
         // Stop 只投 Exit，不投 OnReset。Exit 的 fault 不阻塞 stop（registry 已记 Warning）。
@@ -1208,6 +1222,13 @@ public sealed class CombatScheduler
         if (TryAfterRotationDuty(in packageFrame, in hostState, castGate, out var afterRotation))
             return afterRotation;
 
+        if (_pendingMobility is { RequiresFreeWeave: true, IsSurvivalMandatory: false } mobility
+            && _plan.State != PlanState.Active
+            && frame.Encounter.InCombat == true
+            && CanFitMobilityWeave(in packageFrame, in hostState, in mobility)
+            && TrySelectScheduledMobilityAction(in frame, hostState, out var freeWeave))
+            return freeWeave;
+
         return default;
     }
 
@@ -1738,7 +1759,8 @@ public sealed class CombatScheduler
         }
 
         if (host is IManualActionExecutionHost manualHost
-            && _manualActions.Select(LastWindow, hostState, manualHost, _attempts, _actions, castGate,
+            && _manualActions.Select(LastWindow, hostState, manualHost, _attempts, _actions,
+                castGate.ForManualHotbar(in frame, in hostState),
                 allowClipGcd: _settings?.ClipGcdOnManualMovement == true) is { } manual)
         {
             decision = new(manual.Intent, DecisionSource.ManualAction, null, false, FrozenAction: manual.Frozen, ClipGcd: manual.ClipGcd);
@@ -1772,7 +1794,8 @@ public sealed class CombatScheduler
             return true;
 
         // 机制避险主动离散位移预约器：支持保守策略门控、职业护栏、在途防重复锁与救命 Hard PONR 越权。
-        if (TrySelectScheduledMobilityAction(in frame, hostState, out decision))
+        if (_pendingMobility is not { RequiresFreeWeave: true, IsSurvivalMandatory: false }
+            && TrySelectScheduledMobilityAction(in frame, hostState, out decision))
             return true;
 
         // 减伤有明确截止时间；激活中的 plan 留到下一帧继续推进。
@@ -2038,6 +2061,286 @@ public sealed class CombatScheduler
         (_inFlightMobilityActionId == actionId && nowMs < _inFlightMobilityLockUntilMs)
         || _attempts.HasSubmittedAction(actionId);
 
+    private bool CanFitMobilityWeave(in CombatFrame frame, in ExecutionHostState state, in MobilityScheduleRequest request)
+    {
+        if (!LastWindow.CanSubmitOgcd || state.GcdDurationMs <= 0f)
+            return false;
+
+        // A follow-up may only become available after landing in melee range.
+        var followups = frame.Player.JobId == JobId.Viper
+            && request.ActionId == ViperActions.Slither.CanonicalId
+            ? PendingViperFollowups(in frame, in state) : 0;
+        if (LastWindow.RemainingWeaveCapacity <= followups)
+            return false;
+        var lockMs = Math.Max(request.AnimationLockMs, state.WeaveLockBudgetMs) + followups * state.WeaveLockBudgetMs;
+        return state.GcdRemainingMs >= lockMs + state.LatencyMs + state.SafetyMarginMs;
+    }
+
+    private int PendingViperFollowups(in CombatFrame frame, in ExecutionHostState state)
+    {
+        var level = JobMobilityProfile.EffectivePlayerLevel(in frame, ViperJobFacts.MaxLevel);
+        var pending = 0;
+        var lastGcdId = 0u;
+        var lastGcdMatchesCurrentCycle = false;
+        var serpentFollowupConfirmed = false;
+        var gcdElapsedMs = MathF.Max(0f, state.GcdDurationMs - state.GcdRemainingMs);
+        var currentGcdStartedAtMs = state.NowMs - (long)gcdElapsedMs;
+        var minSubmitMsForCurrentGcd = currentGcdStartedAtMs - (long)ActionQueueWindowMs - 250L;
+        var playerId = frame.Player.ObjectId;
+
+        var hasObservedGcd = _lastObservedViperGcdEpoch == _epoch && _lastObservedViperGcdActorId == playerId;
+        if (hasObservedGcd
+            && MatchesCurrentGcdCycleByEffectiveTime(
+                _lastObservedViperGcdEffectiveAtMs,
+                _lastObservedViperGcdCycle,
+                LastWindow.GcdCycle,
+                currentGcdStartedAtMs,
+                state.NowMs))
+        {
+            lastGcdId = _lastObservedViperGcdActionId;
+            lastGcdMatchesCurrentCycle = true;
+        }
+
+        var hasObservedFollowup = _lastObservedViperFollowupEpoch == _epoch && _lastObservedViperFollowupActorId == playerId;
+        if (hasObservedFollowup
+            && _lastObservedViperFollowupCycle == LastWindow.GcdCycle
+            && (state.NowMs - _lastObservedViperFollowupEffectiveAtMs) is >= 0L and <= 4_000L
+            && _lastObservedViperFollowupEffectiveAtMs >= currentGcdStartedAtMs - 100L
+            && (!hasObservedGcd || _lastObservedViperFollowupEffectiveAtMs >= _lastObservedViperGcdEffectiveAtMs))
+        {
+            serpentFollowupConfirmed = true;
+        }
+
+        var checkedLatestGcdAttempt = lastGcdMatchesCurrentCycle;
+        for (var i = Attempts.Count - 1; i >= 0; i--)
+        {
+            var attempt = Attempts[i];
+            if (attempt.Id.Epoch != _epoch || attempt.ActorId != playerId)
+                continue;
+            if (!serpentFollowupConfirmed
+                && attempt.State == ActionAttemptState.Confirmed
+                && attempt.GcdCycle == LastWindow.GcdCycle
+                && IsViperSerpentFollowupAction(attempt.ActualId))
+            {
+                serpentFollowupConfirmed = true;
+                if (checkedLatestGcdAttempt)
+                    break;
+                continue;
+            }
+            if (!checkedLatestGcdAttempt
+                && attempt.ActionKind == ActionKind.Gcd
+                && attempt.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted)
+            {
+                checkedLatestGcdAttempt = true;
+                var matchesCycle = false;
+                if (attempt.State == ActionAttemptState.Confirmed
+                    && _attempts.TryGetConfirmedEffectiveAtMs(attempt.Id, out var confirmedAtMs))
+                {
+                    var ageMs = state.NowMs - confirmedAtMs;
+                    matchesCycle = attempt.GcdCycle >= LastWindow.GcdCycle - 1
+                        && ageMs is >= 0L and <= 4_000L
+                        && confirmedAtMs >= currentGcdStartedAtMs - 350L;
+                }
+                else if (attempt.IsLocallyDispatched)
+                {
+                    var ageMs = state.NowMs - attempt.LocallyDispatchedAtMs;
+                    matchesCycle = attempt.GcdCycle >= LastWindow.GcdCycle - 1
+                        && ageMs is >= 0L and <= 4_000L
+                        && attempt.LocallyDispatchedAtMs >= currentGcdStartedAtMs - 350L;
+                }
+                else
+                {
+                    var elapsedSinceSubmitMs = state.NowMs - attempt.SubmittedAtMs;
+                    matchesCycle = attempt.GcdCycle >= LastWindow.GcdCycle - 1
+                        && elapsedSinceSubmitMs is >= 0L and <= 4_000L
+                        && attempt.SubmittedAtMs >= minSubmitMsForCurrentGcd;
+                }
+
+                if (matchesCycle)
+                {
+                    lastGcdId = attempt.ActualId;
+                    lastGcdMatchesCurrentCycle = true;
+                }
+                if (serpentFollowupConfirmed)
+                    break;
+            }
+        }
+
+        if (frame.JobGauge?.Viper is { } gauge)
+        {
+            // Only skip tribute inference when we have a reliable current-cycle record of a non-Legacy ranged GCD.
+            // Stale automated GCDs (e.g. Reawaken before a manual Generation press) must keep tribute protection active.
+            var provenNonLegacyCurrentGcd = lastGcdMatchesCurrentCycle && IsViperReawakenNonLegacyGcd(lastGcdId);
+            var inferLegacyFromTribute = !serpentFollowupConfirmed
+                && !provenNonLegacyCurrentGcd
+                && level >= ViperJobFacts.LegacyLevel
+                && gauge.AnguineTribute is > 0 and < ViperJobFacts.AnguineTributeCap
+                && FrameQuery.HasPlayerStatus(in frame, ViperJobFacts.ReawakenedStatus);
+            var inferFinisherFollowup = !serpentFollowupConfirmed
+                && lastGcdMatchesCurrentCycle
+                && ((level >= ViperJobFacts.DeathRattleLevel && IsViperSingleFinisherGcd(lastGcdId))
+                    || (level >= ViperJobFacts.LastLashLevel && !frame.AoeDisabled && IsViperAoeFinisherGcd(lastGcdId)));
+            var serpentReady = (level >= ViperJobFacts.DeathRattleLevel && IsViperFollowupReady(in frame, ViperActions.DeathRattle))
+                || (level >= ViperJobFacts.LastLashLevel && !frame.AoeDisabled && IsViperFollowupReady(in frame, ViperActions.LastLash))
+                || (level >= ViperJobFacts.LegacyLevel && (IsViperFollowupReady(in frame, ViperActions.FirstLegacy)
+                    || IsViperFollowupReady(in frame, ViperActions.SecondLegacy)
+                    || IsViperFollowupReady(in frame, ViperActions.ThirdLegacy)
+                    || IsViperFollowupReady(in frame, ViperActions.FourthLegacy)));
+            // Tribute drops before Legacy is reported. Full tribute is the Reawaken opener.
+            if (gauge.SerpentCombo != ViperSerpentCombo.None || inferLegacyFromTribute || inferFinisherFollowup || serpentReady)
+                pending++;
+        }
+
+        if (level >= ViperJobFacts.UncoiledTwinLevel)
+        {
+            if (FrameQuery.HasPlayerStatus(in frame, ViperJobFacts.PoisedForTwinfangStatus))
+                pending += 2;
+            else if (FrameQuery.HasPlayerStatus(in frame, ViperJobFacts.PoisedForTwinbloodStatus))
+                pending++;
+            else if (IsViperFollowupReady(in frame, ViperActions.UncoiledTwinfang))
+                pending += 2;
+            else if (IsViperFollowupReady(in frame, ViperActions.UncoiledTwinblood))
+                pending++;
+        }
+        if (level >= ViperJobFacts.TwinfangLevel)
+            pending += PendingVenomWeaves(in frame, ViperJobFacts.HuntersVenomStatus, ViperJobFacts.SwiftskinsVenomStatus,
+                ViperActions.TwinfangBite, ViperActions.TwinbloodBite);
+        if (level >= ViperJobFacts.TwinfangThreshLevel && !frame.AoeDisabled)
+            pending += PendingVenomWeaves(in frame, ViperJobFacts.FellhuntersVenomStatus, ViperJobFacts.FellskinsVenomStatus,
+                ViperActions.TwinfangThresh, ViperActions.TwinbloodThresh);
+        return pending;
+    }
+
+    private static bool MatchesCurrentGcdCycleByEffectiveTime(
+        long effectiveAtMs,
+        long observedCycle,
+        long currentCycle,
+        long currentGcdStartedAtMs,
+        long nowMs)
+    {
+        var ageMs = nowMs - effectiveAtMs;
+        if (ageMs < 0L || ageMs > 4_000L)
+            return false;
+
+        if (observedCycle == currentCycle)
+            return effectiveAtMs >= currentGcdStartedAtMs - 350L;
+
+        if (observedCycle == currentCycle - 1)
+            return effectiveAtMs >= currentGcdStartedAtMs - 250L
+                && effectiveAtMs <= currentGcdStartedAtMs + 250L;
+
+        return false;
+    }
+
+    private void ObserveViperActionEffects(in CombatFrame frame, in ExecutionHostState hostState)
+    {
+        if (frame.Player.JobId != JobId.Viper || frame.Player.ObjectId == 0UL)
+            return;
+
+        var playerId = frame.Player.ObjectId;
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var evt = ref events[i];
+            if (evt.Kind != CombatEventKind.ActionEffect
+                || evt.ErrorCode != ContractErrorCode.None
+                || evt.ActorObjectId != playerId)
+            {
+                continue;
+            }
+
+            var effectiveAtMs = evt.ObservedAtMs > 0L ? evt.ObservedAtMs : frame.Header.SampledAtMs;
+            if (IsViperGcdAction(evt.ActionId))
+            {
+                if (_lastObservedViperGcdEpoch != _epoch
+                    || _lastObservedViperGcdActorId != playerId
+                    || effectiveAtMs >= _lastObservedViperGcdEffectiveAtMs)
+                {
+                    _lastObservedViperGcdEpoch = _epoch;
+                    _lastObservedViperGcdActorId = playerId;
+                    _lastObservedViperGcdActionId = evt.ActionId;
+                    _lastObservedViperGcdEffectiveAtMs = effectiveAtMs;
+                    _lastObservedViperGcdCycle = hostState.GcdCycle;
+                }
+            }
+            else if (IsViperSerpentFollowupAction(evt.ActionId))
+            {
+                if (_lastObservedViperFollowupEpoch != _epoch
+                    || _lastObservedViperFollowupActorId != playerId
+                    || effectiveAtMs >= _lastObservedViperFollowupEffectiveAtMs)
+                {
+                    _lastObservedViperFollowupEpoch = _epoch;
+                    _lastObservedViperFollowupActorId = playerId;
+                    _lastObservedViperFollowupEffectiveAtMs = effectiveAtMs;
+                    _lastObservedViperFollowupCycle = hostState.GcdCycle;
+                }
+            }
+        }
+    }
+
+    private static bool IsViperGcdAction(uint actionId) =>
+        actionId >= ViperActions.SteelFangs.CanonicalId
+        && actionId <= ViperActions.UncoiledFury.CanonicalId;
+
+    private static bool IsViperSerpentFollowupAction(uint actionId) =>
+        actionId == ViperActions.DeathRattle.CanonicalId
+        || actionId == ViperActions.LastLash.CanonicalId
+        || actionId == ViperActions.FirstLegacy.CanonicalId
+        || actionId == ViperActions.SecondLegacy.CanonicalId
+        || actionId == ViperActions.ThirdLegacy.CanonicalId
+        || actionId == ViperActions.FourthLegacy.CanonicalId;
+
+    private static bool IsViperReawakenNonLegacyGcd(uint actionId) =>
+        actionId == ViperActions.WrithingSnap.CanonicalId
+        || actionId == ViperActions.UncoiledFury.CanonicalId
+        || actionId == ViperActions.Ouroboros.CanonicalId
+        || actionId == ViperActions.Reawaken.CanonicalId;
+
+    private static bool IsViperSingleFinisherGcd(uint actionId) =>
+        actionId == ViperActions.FlankstingStrike.CanonicalId
+        || actionId == ViperActions.FlanksbaneFang.CanonicalId
+        || actionId == ViperActions.HindstingStrike.CanonicalId
+        || actionId == ViperActions.HindsbaneFang.CanonicalId;
+
+    private static bool IsViperAoeFinisherGcd(uint actionId) =>
+        actionId == ViperActions.JaggedMaw.CanonicalId
+        || actionId == ViperActions.BloodiedMaw.CanonicalId;
+
+    private static bool IsViperFollowupReady(in CombatFrame frame, in ActionCatalogEntry action) =>
+        FrameQuery.Action(in frame, action.Key) is
+            { Availability: Availability.Available, IsUnlocked: true, IsUsable: true, ResolvedId: { } id }
+        && ViperActions.Accepts(in action, id);
+
+    private int PendingVenomWeaves(in CombatFrame frame, uint fangStatus, uint bloodStatus,
+        in ActionCatalogEntry fangAction, in ActionCatalogEntry bloodAction)
+    {
+        var fang = FrameQuery.HasPlayerStatus(in frame, fangStatus);
+        var blood = FrameQuery.HasPlayerStatus(in frame, bloodStatus);
+        if (!fang && !blood)
+        {
+            // Twin actions can light up before the venom status arrives.
+            fang = IsViperFollowupReady(in frame, in fangAction);
+            blood = IsViperFollowupReady(in frame, in bloodAction);
+            if (!fang && !blood)
+                return 0;
+        }
+
+        // Both opening and finishing weaves can show a single venom, in either order.
+        if (fang != blood && LastWindow.ConfirmedWeaveCount > 0)
+        {
+            var firstId = fang ? bloodAction.CanonicalId : fangAction.CanonicalId;
+            for (var i = Attempts.Count - 1; i >= 0; i--)
+            {
+                var attempt = Attempts[i];
+                if (attempt.Id.Epoch == _epoch && attempt.GcdCycle == LastWindow.GcdCycle
+                    && attempt.ActorId == frame.Player.ObjectId && attempt.ActualId == firstId
+                    && attempt.State == ActionAttemptState.Confirmed)
+                    return 1;
+            }
+        }
+        return 2;
+    }
+
     private bool IsMobilityActionReadyForSchedule(in MobilityScheduleRequest request, long nowMs, in CombatFrame frame)
     {
         if (request.ActionId == 0u || !request.IsAuthorizedByPolicy() || IsMobilityInFlight(request.ActionId, nowMs))
@@ -2045,15 +2348,18 @@ public sealed class CombatScheduler
 
         // 预约可能早于开关变更或手动突进，按本帧保留要求重新检查，只有强制救命可用最后一层。
         var reserveDash = request.ActionId == frame.ReservedDashActionId && !request.IsSurvivalMandatory;
+        var freeWeave = request.RequiresFreeWeave && !request.IsSurvivalMandatory;
         if (_actions is null)
-            return !reserveDash || JobMobilityProfile.HasSpareDashCharge(in frame);
+            return !freeWeave && (!reserveDash || JobMobilityProfile.HasSpareDashCharge(in frame));
 
         var actionId = request.ActionId;
         if (!_actions.IsUnlocked(actionId) || !_actions.IsLevelEnough(actionId))
             return false;
 
         var charges = _actions.CurrentCharges(actionId);
-        if (reserveDash && charges <= 1u)
+        if ((reserveDash || freeWeave) && charges <= 1u)
+            return false;
+        if (freeWeave && _actions.GetCooldownMs(actionId) is not <= 0f)
             return false;
         if (charges > 0u)
         {
@@ -2337,7 +2643,9 @@ public sealed class CombatScheduler
                 _pendingMobility = null;
                 _inFlightMobilityActionId = submittedActionId;
                 _inFlightMobilityLockUntilMs = checked(hostState.NowMs + dedupLockMs);
-                _mobilitySource?.ConfirmMobilityActionSubmitted(submittedActionId, hostState.NowMs, LastResult.AttemptId ?? default);
+                var mobilityAttemptId = LastResult.AttemptId ?? default;
+                _inFlightMobilityAttemptId = mobilityAttemptId;
+                _mobilitySource?.ConfirmMobilityActionSubmitted(submittedActionId, hostState.NowMs, mobilityAttemptId);
             }
             else if (LastResult.ErrorCode == ContractErrorCode.DeadlineExpired)
             {
@@ -2581,6 +2889,8 @@ public sealed class CombatScheduler
             && (IsMobilityInFlight(frozen.ActualId, state.NowMs)
                 || (_actions is null ? !JobMobilityProfile.HasSpareDashCharge(in frame) : _actions.CurrentCharges(frozen.ActualId) <= 1u)))
             return Fail(ContractErrorCode.ActionUnavailable, intent);
+        if (decision.Source == DecisionSource.ManualAction)
+            castGate = castGate.ForManualHotbar(in frame, in state);
         // 优先请求排队期间瞬发状态可能改变，提交门和确认超时共用当前读条时长。
         var castTimeMs = decision.FrozenAction?.ExpectedCastTimeMs;
         if (decision.PrioritySource is not null || castGate.IsRestricted)
@@ -2852,6 +3162,7 @@ public sealed class CombatScheduler
         _settleHoldCasts = holdCasts;
         if (frame.Player.IsCasting == true)
             ClearPendingQueuedCast();
+        ObserveViperActionEffects(in frame, in hostState);
         _attempts.Correlate(frame.Events, _epoch, _onAttemptTransition, IsServerActionEffectAvailable, _onAttemptLocallyDispatched, ActionEffectTargetSource);
         // 道具/药水没有动作事件，改看道具自己的复唱有没有起转——那是"喝下去了"的唯一证据。
         _attempts.ConfirmItems(frame, _onAttemptTransition);
@@ -2920,6 +3231,16 @@ public sealed class CombatScheduler
                 var duration = _pendingLockUntilMs - _pendingLockStartMs;
                 _pendingLockStartMs = _settleAtMs;
                 _pendingLockUntilMs = _settleAtMs + duration;
+            }
+        }
+        if (_inFlightMobilityAttemptId != default && attempt.Id == _inFlightMobilityAttemptId)
+        {
+            _inFlightMobilityAttemptId = default;
+            if (state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled)
+            {
+                _inFlightMobilityActionId = 0u;
+                _inFlightMobilityLockUntilMs = long.MinValue;
+                _mobilitySource?.NotifyMobilityAttemptTerminal(attempt.Id, state, _settleAtMs);
             }
         }
         var requestId = _priority.Queue.TakeBound(attempt.Id);
@@ -3004,6 +3325,7 @@ public sealed class CombatScheduler
             _priority.PendingMechanicAction = null;
             _pendingMobility = null;
             _inFlightMobilityActionId = 0u;
+            _inFlightMobilityAttemptId = default;
             _inFlightMobilityLockUntilMs = long.MinValue;
             _plan.ClearOpenerDedup();
             _mitigation?.Reset();

@@ -230,13 +230,13 @@ internal static class AcrComponentRenderer
         }
         // 选中项在 lambda 里算，写回留到 lambda 外：`read` 是 ref 参数，C# 不允许在 lambda 里碰它（CS1628）。
         string? picked = null;
-        // 下拉框至少要放得下当前选中的那一项（选项名往往很长，固定 200 宽会把它截断），但不超过这一行剩下的宽度。
+        // 下拉框尽量放得下当前选中项，但在窄窗口/高缩放下仍受本行剩余可用宽度限制，避免右端越界。
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         var style = ImGui.GetStyle();
         var fitLogical = (ImGui.CalcTextSize(selectedLabel).X + ImGui.GetFrameHeight() + style.FramePadding.X * 2f) / scale;
         var labelWidth = ImGui.CalcTextSize(label, true).X;
         var availLogical = (ImGui.GetContentRegionAvail().X - (labelWidth > 0f ? labelWidth + style.ItemInnerSpacing.X : 0f)) / scale;
-        widthLogical = MathF.Min(MathF.Max(widthLogical, fitLogical), MathF.Max(widthLogical, availLogical));
+        widthLogical = ComputeSelectWidthLogical(widthLogical, fitLogical, availLogical);
         UiLayout.Width(widthLogical, () =>
         {
             UiSelect.Combo(label, selectedLabel, () =>
@@ -255,22 +255,28 @@ internal static class AcrComponentRenderer
         return true;
     }
 
+    internal static float ComputeSelectWidthLogical(float defaultWidthLogical, float fitLogical, float availLogical)
+    {
+        var desired = MathF.Max(defaultWidthLogical, fitLogical);
+        if (!float.IsFinite(availLogical) || availLogical <= 0f)
+            return desired;
+
+        var minLogical = MathF.Min(defaultWidthLogical, 48f);
+        return MathF.Min(desired, MathF.Max(minLogical, availLogical));
+    }
+
     private static bool DrawSlider(string label, Contracts.UiControl definition, ref SettingRead read)
     {
         var value = (float)read.Value.Number;
         // 格式串由作者声明的 Step 决定（DragFormat）。
         var format = DragFormat(definition.Step);
-        var changed = false;
-        if (HasFiniteSliderBounds(definition))
+        bool changed;
+        using (UiLayout.WithLabeledItemWidth(NumericWidgetWidth, label))
         {
-            UiLayout.Width(NumericWidgetWidth, () => changed = UiInput.SliderFloat(
-                label, ref value, (float)definition.Minimum, (float)definition.Maximum, format));
-        }
-        else
-        {
-            var speed = SliderSpeed(definition);
-            UiLayout.Width(NumericWidgetWidth, () => changed = UiInput.DragFloat(
-                label, ref value, speed, (float)definition.Minimum, (float)definition.Maximum, format));
+            if (HasFiniteSliderBounds(definition))
+                changed = UiInput.SliderFloat(label, ref value, (float)definition.Minimum, (float)definition.Maximum, format);
+            else
+                changed = UiInput.DragFloat(label, ref value, SliderSpeed(definition), (float)definition.Minimum, (float)definition.Maximum, format);
         }
 
         if (!changed)
@@ -321,8 +327,9 @@ internal static class AcrComponentRenderer
     private static bool DrawText(string label, ref SettingRead read)
     {
         var value = read.Value.Text!;
-        var changed = false;
-        UiLayout.Width(200f, () => changed = UiInput.Text(label, ref value));
+        bool changed;
+        using (UiLayout.WithLabeledItemWidth(200f, label))
+            changed = UiInput.Text(label, ref value);
         if (!changed)
             return false;
         read = read with { Value = Contracts.SettingValue.FromText(value) };
@@ -336,8 +343,9 @@ internal static class AcrComponentRenderer
         var max = (int)definition.Maximum;
         // 拖动速度消费作者声明的 Step，所以作者写的 step 不会变成死字段。
         var speed = IntegerSpeed(definition);
-        var changed = false;
-        UiLayout.Width(NumericWidgetWidth, () => changed = UiInput.DragInt(label, ref value, speed, min, max));
+        bool changed;
+        using (UiLayout.WithLabeledItemWidth(NumericWidgetWidth, label))
+            changed = UiInput.DragInt(label, ref value, speed, min, max);
         if (!changed)
             return false;
         read = read with { Value = Contracts.SettingValue.FromInt64(value) };

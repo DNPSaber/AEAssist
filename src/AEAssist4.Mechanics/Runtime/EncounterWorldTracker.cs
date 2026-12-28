@@ -166,7 +166,8 @@ public sealed class EncounterWorldTracker
         in CombatFrame frame,
         EncounterModule? activeModule,
         uint primaryBossDataId = 0u,
-        PartyPositionOverrideTable? partyOverrides = null)
+        PartyPositionOverrideTable? partyOverrides = null,
+        bool isAntiKnockbackPlanned = false)
     {
         var sampledMs = frame.Header.SampledAtMs;
         if (!_hasSessionOrigin)
@@ -222,6 +223,8 @@ public sealed class EncounterWorldTracker
 
             ResolvePartyMeta(entity.ObjectId, partyCount, out var pSlot, out var pPos, out var isBuddy);
             var actor = new EncounterActor(in entity, partySlot: pSlot, partyPosition: pPos, isNpcBuddy: isBuddy);
+            if (selfId != 0UL && actor.EntityId == selfId)
+                actor = actor with { IsLocalPlayer = true };
             var actorIndex = actorCount;
             _actorsScratch[actorCount++] = actor;
 
@@ -288,7 +291,8 @@ public sealed class EncounterWorldTracker
             Arena = activeModule?.CurrentBounds ?? ArenaBoundsSpec.Unbounded(),
             RunState = activeModule?.RunState ?? _fallbackRunState,
             FieldWaymarks = _liveWaymarks,
-            TargetSigns = _targetSigns
+            TargetSigns = _targetSigns,
+            IsAntiKnockbackPlanned = isAntiKnockbackPlanned
         };
     }
 

@@ -21,13 +21,13 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 | 排除带禁止标记的目标 | `ExcludeIgnoreMarkedTargets` | `false` | 从自动选敌与 AoE 选优中排除带「禁止 1」/「禁止 2」的敌人 |
 | 排除训练假人 | `ExcludeTrainingDummies` | `false` | 按帧中 `IsDummy` 标记排除训练假人，不强制清除手动选中的训练假人 |
 | 深层迷宫允许选择未进战敌人 | `AllowUnengagedInDeepDungeon` | `false` | 没有合格的已进战敌人时，自动选中最近的未进战敌人。脱战时是否主动开怪仍由战斗循环的「主动攻击」控制 |
-| 当前有目标时不切换 | `KeepCurrentTarget` | `false` | 保留已有硬目标（含自动选中的目标），清空后恢复自动选敌。中央终端被捕期间可从对应处刑人切到本牢房的焦热刑具 |
+| 当前有目标时不切换 | `KeepCurrentTarget` | `false` | 保留已有硬目标（含自动选中的目标），清空后恢复自动选敌。中央终端被捕时可转火本牢房的焦热刑具，日影地坦伽塔无敌时可转火怨火或毒火 |
 | 固定选敌优先级 | `Priority` | `Nearest` | 供普通副本场景排序：最近、最大生命值最高/最低、当前生命值最高/最低 |
 
 通用规则与节流：
 
 - **距离与排除**：上限固定为 30 雅尔姆（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `AEAssistDev/Resources/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
-- **无敌期间**，宿主每帧根据状态设置 `EntitySnapshot.IsInvincible`，关闭自动选敌时也生效。职业循环暂停对该目标的攻击，继续处理资源、治疗、减伤和机制。开启「当前有目标时不切换」或没有其他有效目标时保持选中，允许自动切换时可转火。无敌解除后目标立即恢复攻击资格。
+- **无敌期间**，宿主每帧根据状态设置 `EntitySnapshot.IsInvincible`，关闭自动选敌时也生效。职业循环暂停对该目标的攻击，继续处理资源、治疗、减伤和机制。没有合格目标时保持选中。开启「当前有目标时不切换」时，仅允许内置副本规则指定的转火。无敌解除后目标立即恢复攻击资格。
 - 提交自动攻击前，宿主按最终目标复查无敌状态。手动点击按钮与使用快捷键遵循相同的目标规则。打断、挑衅、治疗用途的魂灵风息等不依赖伤害的动作可通过 `ActionIntent.AllowInvincibleTarget` 保留敌方目标，仍须满足距离、可选中和技能可用性等条件。
 - 多变迷宫和新月岛的自动输出技能也跳过无敌目标。近战暂停对该目标追侧背和自动使用真北，场上没有可伤害的敌人时不自动使用浴血。方向招架和机制避险仍按各自条件处理。
 - 自动目标的 HP 降至 1、带有被排除的禁止标记或超出当前场景允许范围时，选择器会切换至其他候选。没有替代目标时释放该自动目标。
@@ -76,10 +76,11 @@ ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssi
 
 ## 内置副本规则
 
-全部 6 项内置副本规则统一由 `[Service]` 单例 `BuiltInDutyTargetRuleCatalog` 以纯 C# `DutyTargetRuleSpec`（`AEAssist4.Mechanics`）集中定义，经通用适配器 `DeclarativeDutyTargetRule` 执行（零磁盘 JSON IO）：
+`[Service]` 单例 `BuiltInDutyTargetRuleCatalog` 以纯 C# `DutyTargetRuleSpec`（`AEAssist4.Mechanics`）集中定义副本规则，由 `DeclarativeDutyTargetRule` 执行。
 
 | 工厂方法 | 适用内容 | 选敌规则 |
 |---|---|---|
+| `CreateHalatali()` | 魔兽领域日影地修炼所（区域 1245，内容 7） | 坦伽塔（17989）带「火灵的守护」（4175）时，手动选敌宽限期结束后可从锁定的坦伽塔切到怨火（17990）或毒火（17991）。两类小怪均可在敌对列表外入选，仍须通过通用过滤。 |
 | `CreateTitanHard()` | 泰坦歼灭战（区域 293，内容 60） | `DataIdTargetRule`：花岗石牢（`DataId` 1505）可在敌对列表外参与选敌，进入可选状态后优先击破，随后恢复常规选敌。 |
 | `CreateMandragoraCrew()` | 10 个挖宝副本（区域 558/712/725/794/879/924/1000/1123/1209/1279） | `BattleNpcNameOrderRule`：按 `BNpcName` 连续 ID 顺序独占锁定（洋葱 → 茄子 → 蒜头 → 番茄 → 王后），当前顺位存活期间仅考虑该单位，清完恢复常规选敌。 |
 | `CreateWindurstAlexander()` | 温达斯第三巡行（区域 1368，内容 1117） | `DataIdTargetRule`：戈耳狄系统（`DataId` 19805）带绝对防御状态 5377 时排除、无盾时优先级 +1；亚历山大（`DataId` 19804）带状态 5376 时排除。读取帧内状态（含剩余时间 0），移除后立即恢复。 |

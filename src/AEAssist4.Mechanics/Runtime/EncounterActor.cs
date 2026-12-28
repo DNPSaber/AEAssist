@@ -56,7 +56,8 @@ public readonly struct EncounterActor
     public bool IsCastInterruptible { get; init; }
     /// <summary>是否为玩家角色。</summary>
     public bool IsPlayer { get; init; }
-    internal bool IsLocalPlayer { get; private init; }
+    /// <summary>是否为本地玩家本人（区别于同队/同区其他玩家角色）。</summary>
+    public bool IsLocalPlayer { get; init; }
     /// <summary>是否为亲信/辅助 NPC。</summary>
     public bool IsNpcBuddy { get; init; }
     /// <summary>职业职能。</summary>

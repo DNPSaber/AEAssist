@@ -362,9 +362,10 @@ internal static class AnalyticRefiner
         bool requireEndWalkable = true,
         bool allowDelayedSnapshotEscape = false,
         bool allowNonMonotonicFiniteExit = false,
-        int boundaryExitCircle = -1)
+        int boundaryExitCircle = -1,
+        float? slideDurationSec = null)
     {
-        const float ClearThreshold = -0.01f;
+        var clearThreshold = slideDurationSec.HasValue ? 0f : -0.01f;
         var dist = Vector2.Distance(a, b);
         if (!float.IsFinite(dist))
             return false;
@@ -386,60 +387,103 @@ internal static class AnalyticRefiner
         // 1. 起点已处于快照窗内：允许沿 SDF 单调改善逃离，仍严禁踏入其他活跃危险；
         // 2. 途中才跨入快照缓冲窗（allowDelayedSnapshotEscape）：须持续单调远离且在真实快照 StartSec 前彻底脱出。
         var startOccupiedMask = 0UL;
+        var startRawOutsideMask = 0UL;
         var delayedOccupiedMask = 0UL;
         var finiteExitAllowedMask = 0UL;
         var boundaryExitMask = 0UL;
         Span<float> startOccSdf = stackalloc float[64];
         Span<float> prevOccSdf = stackalloc float[64];
+        var duration = endTimeSec - startTimeSec;
+        var activationDuration = slideDurationSec ?? duration;
         for (var i = 0; i < hazardCount; i++)
         {
             ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= startTimeSec)
+            if (h.EndSec <= startTimeSec || h.StartSec - cfg.SnapshotCushionSec > endTimeSec)
                 continue;
             var activeAtStart = h.StartSec - cfg.SnapshotCushionSec <= startTimeSec;
             var activatesMidWalk = allowDelayedSnapshotEscape
                 && !activeAtStart
                 && h.StartSec - cfg.SnapshotCushionSec <= endTimeSec
                 && h.StartSec > startTimeSec;
-            if (!activeAtStart && !activatesMidWalk)
-                continue;
 
-            var checkSec0 = activeAtStart || !h.IsMovingOrRotating
-                ? startTimeSec
-                : MathF.Max(startTimeSec, h.StartSec - cfg.SnapshotCushionSec);
-            var sdf0 = h.SignedDistanceAt(a, checkSec0) - cfg.SafetyMarginYalms;
-            if (sdf0 < ClearThreshold)
+            var bit = 1UL << i;
+            if (activeAtStart || activatesMidWalk)
             {
-                var bit = 1UL << i;
-                startOccupiedMask |= bit;
-                if (activatesMidWalk)
-                    delayedOccupiedMask |= bit;
-                // 贴着弧形墙面时，通往出口的弦会先靠近圆心。仅放宽这个已踩中的静态圆，
-                // 其余危险的单调性、进入和折返限制仍然生效。
-                if (i == boundaryExitCircle && activeAtStart && h.Kind == HazardKind.Circle
-                    && !h.IsMovingOrRotating && h.SignedDistance(b) >= cfg.SafetyMarginYalms)
+                var checkSec0 = activeAtStart || !h.IsMovingOrRotating
+                    ? startTimeSec
+                    : MathF.Max(startTimeSec, h.StartSec - cfg.SnapshotCushionSec);
+                var rawSdf0 = h.SignedDistanceAt(a, checkSec0);
+                var sdf0 = rawSdf0 - cfg.SafetyMarginYalms;
+                if (sdf0 < clearThreshold)
                 {
-                    boundaryExitMask = bit;
-                    finiteExitAllowedMask |= bit;
+                    startOccupiedMask |= bit;
+                    if (rawSdf0 >= 0f)
+                        startRawOutsideMask |= bit;
+                    if (activatesMidWalk)
+                        delayedOccupiedMask |= bit;
+                    if ((activatesMidWalk || slideDurationSec.HasValue) && h.StartSec > startTimeSec && h.StartSec <= endTimeSec)
+                    {
+                        var actFrac = activationDuration > 1e-4f
+                            ? Math.Clamp((h.StartSec - startTimeSec) / activationDuration, 0f, 1f)
+                            : 0f;
+                        var actPos = Vector2.Lerp(a, b, actFrac);
+                        var actSdf = h.SignedDistanceAt(actPos, h.StartSec) - cfg.SafetyMarginYalms;
+                        if (float.IsNaN(actSdf) || actSdf < clearThreshold)
+                            return false;
+                    }
+                    // 贴着弧形墙面时，通往出口的弦会先靠近圆心。仅放宽这个已踩中的静态圆，
+                    // 其余危险的单调性、进入和折返限制仍然生效。
+                    if (i == boundaryExitCircle && activeAtStart && h.Kind == HazardKind.Circle
+                        && !h.IsMovingOrRotating && h.SignedDistance(b) >= cfg.SafetyMarginYalms)
+                    {
+                        boundaryExitMask = bit;
+                        finiteExitAllowedMask |= bit;
+                    }
+                    if (allowNonMonotonicFiniteExit
+                        && (h.EndSec - h.StartSec) <= 15.0f
+                        && endTimeSec < h.EndSec - 1e-4f
+                        && (h.SignedDistanceAt(b, endTimeSec) - cfg.SafetyMarginYalms) >= clearThreshold)
+                    {
+                        finiteExitAllowedMask |= bit;
+                    }
+                    startOccSdf[i] = sdf0;
+                    prevOccSdf[i] = sdf0;
                 }
-                if (allowNonMonotonicFiniteExit
-                    && (h.EndSec - h.StartSec) <= 15.0f
-                    && endTimeSec < h.EndSec - 1e-4f
-                    && (h.SignedDistanceAt(b, endTimeSec) - cfg.SafetyMarginYalms) >= ClearThreshold)
+                else if (activeAtStart && h.EndSec > startTimeSec && h.EndSec < endTimeSec && endTimeSec > startTimeSec + 1e-4f)
                 {
-                    finiteExitAllowedMask |= bit;
+                    // 防止均匀采样步长（约 0.35y / 58ms）跳过即将结束的活跃危险区，导致提前跨入其安全边距（如剩 50ms 的 AoE）。
+                    var tEnd = (h.EndSec - startTimeSec) / (endTimeSec - startTimeSec);
+                    var pAtEnd = Vector2.Lerp(a, b, tEnd);
+                    var sdfAtEnd = h.SignedDistanceAt(pAtEnd, h.EndSec - 1e-4f) - cfg.SafetyMarginYalms;
+                    if (sdfAtEnd < clearThreshold)
+                        return false;
                 }
-                startOccSdf[i] = sdf0;
-                prevOccSdf[i] = sdf0;
             }
-            else if (activeAtStart && h.EndSec > startTimeSec && h.EndSec < endTimeSec && endTimeSec > startTimeSec + 1e-4f)
+
+            if (!h.IsMovingOrRotating && h.Kind != HazardKind.KnockbackPreImage && h.DangerWeight > 0f)
             {
-                // 防止均匀采样步长（约 0.35y / 58ms）跳过即将结束的活跃危险区，导致提前跨入其安全边距（如剩 50ms 的 AoE）。
-                var tEnd = (h.EndSec - startTimeSec) / (endTimeSec - startTimeSec);
-                var pAtEnd = Vector2.Lerp(a, b, tEnd);
-                var sdfAtEnd = h.SignedDistanceAt(pAtEnd, h.EndSec - 1e-4f) - cfg.SafetyMarginYalms;
-                if (sdfAtEnd < ClearThreshold)
-                    return false;
+                var subA = a;
+                var subB = b;
+                if (duration > 1e-4f)
+                {
+                    var activeStart = MathF.Max(startTimeSec, h.StartSec - cfg.SnapshotCushionSec);
+                    var activeEnd = MathF.Min(endTimeSec, h.EndSec);
+                    if (activeEnd < activeStart)
+                        continue;
+                    subA = Vector2.Lerp(a, b, Math.Clamp((activeStart - startTimeSec) / duration, 0f, 1f));
+                    subB = Vector2.Lerp(a, b, Math.Clamp((activeEnd - startTimeSec) / duration, 0f, 1f));
+                }
+
+                if ((startOccupiedMask & bit) == 0UL)
+                {
+                    if (HazardSegmentGeometry.ComputeMinSignedDistance(in h, subA, subB) - cfg.SafetyMarginYalms < clearThreshold)
+                        return false;
+                }
+                else if ((startRawOutsideMask & bit) != 0UL && (boundaryExitMask & bit) == 0UL)
+                {
+                    if (HazardSegmentGeometry.ComputeMinSignedDistance(in h, subA, subB) < 0f)
+                        return false;
+                }
             }
         }
 
@@ -495,7 +539,7 @@ internal static class AnalyticRefiner
 
             if (activeOccupiedMask == 0UL)
             {
-                if (EvaluateMinSdf(ws, p, evalSec, cfg) < ClearThreshold)
+                if (EvaluateMinSdf(ws, p, evalSec, cfg) < clearThreshold)
                     return false;
                 continue;
             }
@@ -513,7 +557,7 @@ internal static class AnalyticRefiner
                     if (s > 0 && (finiteExitAllowedMask & bit) == 0UL && sdfDelayed < prevOccSdf[i] - 0.02f)
                         return false;
                     prevOccSdf[i] = sdfDelayed;
-                    if (sdfDelayed >= ClearThreshold)
+                    if (sdfDelayed >= clearThreshold)
                     {
                         activeOccupiedMask &= ~bit;
                         delayedOccupiedMask &= ~bit;
@@ -531,7 +575,7 @@ internal static class AnalyticRefiner
                 var sdf = h.SignedDistanceAt(p, evalSec) - cfg.SafetyMarginYalms;
                 if ((activeOccupiedMask & bit) == 0UL)
                 {
-                    if (sdf < ClearThreshold)
+                    if (sdf < clearThreshold)
                         return false;
                 }
                 else
@@ -540,7 +584,7 @@ internal static class AnalyticRefiner
                     if (s > 0 && (finiteExitAllowedMask & bit) == 0UL && sdf < prevOccSdf[i] - 0.02f)
                         return false;
                     prevOccSdf[i] = sdf;
-                    if (sdf >= ClearThreshold)
+                    if (sdf >= clearThreshold)
                         activeOccupiedMask &= ~bit;
                 }
             }

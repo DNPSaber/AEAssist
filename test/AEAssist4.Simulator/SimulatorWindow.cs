@@ -155,7 +155,7 @@ public class SimulatorWindow : GameWindow
             ReloadRotations();
 
             if (_combatSmokeMode)
-                _combatSmoke = new CombatSmokeCheck(_targetFolder);
+                _combatSmoke = new CombatSmokeCheck(_world, _targetFolder, _levelOverride);
 
             CoreLogger.Info("SimulatorWindow: CoreEntry initialized");
 

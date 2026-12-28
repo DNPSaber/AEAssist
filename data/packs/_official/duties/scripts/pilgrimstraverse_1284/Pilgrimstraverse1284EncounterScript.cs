@@ -143,7 +143,7 @@ public sealed class Pilgrimstraverse1284EncounterScript : EncounterModule, IEnco
                 TargetPartyMask = PartyBitMask.All8
             });
 
-            if (_count > 1 && !world.HasKnockbackImmunity(world.Player.EntityId))
+            if (_count > 1)
             {
                 // Position on the side of caster 0 aimed toward caster 1 for chained knockbacks.
                 var dir = MechanicsMath.NormalizeOrDefault(_casts[1].OriginXZ - c0.OriginXZ, new Vector2(0f, -1f));
@@ -157,7 +157,8 @@ public sealed class Pilgrimstraverse1284EncounterScript : EncounterModule, IEnco
                     StartSec = c0.StartSec,
                     EndSec = c0.EndSec,
                     DeadbandYalms = 0.8f,
-                    IsMandatory = false
+                    IsMandatory = false,
+                    KnockbackDependent = true
                 });
             }
         }

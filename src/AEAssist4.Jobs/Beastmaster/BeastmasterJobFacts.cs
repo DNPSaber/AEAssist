@@ -6,7 +6,7 @@ public static class BeastmasterJobFacts
     /// <summary>
     /// 驯兽师职业事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出。
     /// </summary>
-    public const string FactsHash = "a89d74221426a7c9e1a34e764ebd87ecc20e6ba34ec590c439837e348f8f303f";
+    public const string FactsHash = "9fc05814ed666493747440f0393555574a28dcdd864a52e24f64037511c0d1e5";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 50;
@@ -63,6 +63,8 @@ public static class BeastmasterJobFacts
     public const int ShieldSplitterComboPotency = 600;
     public const int InstinctualBasePotency = 400;
     public const int InstinctualFullTpPotency = 1000;
+    /// <summary>强化斧对首个目标的基础威力。</summary>
+    public const int UpgradedInstinctualPotency = 1200;
     public const int CollaborationTier1BonusPotency = 350;
     public const int CollaborationTier2BonusPotency = 600;
     public const int SignatureMoveBasePotency = 700;
@@ -73,6 +75,14 @@ public static class BeastmasterJobFacts
     public const int CapturePotency = 100;
 
     public const float MeleeRange = 3f;
+    /// <summary>强化斧圆形攻击的选敌距离上限。</summary>
+    public const float UpgradedInstinctualRange = 25f;
+    /// <summary>强化斧圆形攻击的伤害半径。</summary>
+    public const float UpgradedInstinctualRadius = 6f;
+    /// <summary>灾祸天翔的直线攻击距离。</summary>
+    public const float UpgradedGaleAxeRange = 10f;
+    /// <summary>灾祸天翔直线攻击区域的半宽。</summary>
+    public const float UpgradedGaleAxeHalfWidth = 1.5f;
     public const float CaptureRange = 10f;
     public const float ShieldBashRange = 20f;
     public const float ShieldBashRadius = 6f;

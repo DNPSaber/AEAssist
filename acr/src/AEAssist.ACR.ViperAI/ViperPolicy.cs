@@ -655,7 +655,7 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     internal static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, ulong? native = null, bool forecast = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var id)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var id, ignoreGcdRetryDeferral: forecast)
             && Accepts(action, id)
             && ActionReadyQuery.AcceptsNativeTarget(state, native))
             return true;

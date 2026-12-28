@@ -337,7 +337,7 @@ internal static class ScholarDamage
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))
             return false;
 
-        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < minDotLife)
+        if (timeline.TargetDespawnMs(target.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < minDotLife)
             return false;
 
         var dyingThreshold = holdLowHpTrashDot ? DyingSaveBurstTrashHpPercent : DyingTrashHpPercent;

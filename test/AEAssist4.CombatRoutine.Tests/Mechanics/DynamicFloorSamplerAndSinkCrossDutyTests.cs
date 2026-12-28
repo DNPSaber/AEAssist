@@ -74,6 +74,17 @@ public sealed class DynamicFloorSamplerAndSinkCrossDutyTests
             EndSec = 15.0f,
             Weight = 8f
         });
+        sink.SubmitCoupledBand(new CoupledBandSpec
+        {
+            RuleId = 2u,
+            Kind = CoupledBandKind.AllyCrystalMinkowski,
+            PartnerEntityId = 43UL,
+            AnchorXZ = new Vector2(104f, 100f),
+            ExclusionRadiusYalms = 4f,
+            StartSec = 10.0f,
+            EndSec = 15.0f,
+            Weight = 4f
+        });
         sink.SubmitCloneProjection(new CloneProjectionSpec
         {
             CloneEntityId = 500UL,
@@ -104,14 +115,16 @@ public sealed class DynamicFloorSamplerAndSinkCrossDutyTests
             ResolveAtSec = 10.2f
         });
 
-        Assert.Equal(4, sink.Hazards.Length);
-        for (var i = 0; i < 4; i++)
+        Assert.Equal(5, sink.Hazards.Length);
+        for (var i = 0; i < 5; i++)
             Assert.Equal(HazardCertainty.DeterministicStatic, sink.Hazards[i].Certainty);
 
-        Assert.InRange(sink.Hazards[0].StartSec, 14.64f, 14.66f);
-        Assert.InRange(sink.Hazards[1].StartSec, 13.64f, 13.66f);
-        Assert.InRange(sink.Hazards[2].StartSec, 14.14f, 14.16f);
-        Assert.InRange(sink.Hazards[3].StartSec, 9.99f, 10.01f);
+        // PairDistanceBand（持续锁链）立即自 nowSec 生效，避免紧急投影跳过；非持续 AllyCrystalMinkowski 保持快照窗。
+        Assert.InRange(sink.Hazards[0].StartSec, 9.99f, 10.01f);
+        Assert.InRange(sink.Hazards[1].StartSec, 14.64f, 14.66f);
+        Assert.InRange(sink.Hazards[2].StartSec, 13.64f, 13.66f);
+        Assert.InRange(sink.Hazards[3].StartSec, 14.14f, 14.16f);
+        Assert.InRange(sink.Hazards[4].StartSec, 9.99f, 10.01f);
     }
 
     [Fact]

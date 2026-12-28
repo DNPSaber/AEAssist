@@ -383,6 +383,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         if (!perception.IsFrameExecutable)
         {
             _freezingPreferredDir = Vector2.Zero;
+            _perception.SetAntiKnockbackPlanned(false);
             _objectiveBuilder.ClearFrameTransient();
             _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: false);
             _plannerRuntime.ClearVisualSnapshot();
@@ -402,6 +403,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             isCombatStopped,
             _actuationBridge.IsCombatRoutineEnabled(),
             in effectiveLease);
+        _perception.SetAntiKnockbackPlanned(objective.AntiKnockbackPlan == AntiKnockbackPlanMode.PlanAUseAntiKnockback);
 
         // 3. 求解运行时层：合并 FutureHazards 并驱动同步/异步多层求解器。
         var solveOut = _plannerRuntime.Solve(

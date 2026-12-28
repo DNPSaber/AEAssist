@@ -144,7 +144,6 @@ internal static class MovementActionCatalog
         new(44893, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
         new(44930, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
         new(44931, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
-        new(44932, JobId.Beastmaster, MovementActionKind.TargetDash, RangeYalms: 25f, DealsDamage: true),
     ];
 
     // 新月岛幻影职业与博兹雅特殊技能位移元数据（ActionId 已核对自 BMR PhantomID.cs / FFXIV 数据）。
@@ -153,7 +152,6 @@ internal static class MovementActionCatalog
         new(41595, default, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, DealsDamage: true),
         new(41600, default, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, AllowManualClipGcd: true),
         new(49078, default, MovementActionKind.GroundTeleport),
-        new(49077, default, MovementActionKind.TargetDash, DealsDamage: true),
         new(22354, default, MovementActionKind.TargetDash, RangeYalms: 20f, DealsDamage: true),
     ];
 
@@ -263,9 +261,6 @@ internal static class MovementActionCatalog
             case 44931:
                 spec = BeastmasterSpecs[2];
                 return true;
-            case 44932:
-                spec = BeastmasterSpecs[3];
-                return true;
             case 41595:
                 spec = SpecialContentSpecs[0];
                 return true;
@@ -275,11 +270,8 @@ internal static class MovementActionCatalog
             case 49078:
                 spec = SpecialContentSpecs[2];
                 return true;
-            case 49077:
-                spec = SpecialContentSpecs[3];
-                return true;
             case 22354:
-                spec = SpecialContentSpecs[4];
+                spec = SpecialContentSpecs[3];
                 return true;
             default:
                 spec = default;

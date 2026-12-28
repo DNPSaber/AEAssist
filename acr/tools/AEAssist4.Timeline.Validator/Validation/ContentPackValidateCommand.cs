@@ -19,6 +19,8 @@ internal static class ContentPackValidateCommand
 {
     private const string ExpectedSchema = "aeassist4-content-pack-v1";
     private const int ExpectedSchemaVersion = 1;
+    private const string ExpectedShardSchema = "aeassist4-content-pack-shard-v1";
+    private const int ExpectedShardSchemaVersion = 1;
 
     private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -56,9 +58,11 @@ internal static class ContentPackValidateCommand
         public List<string> Scripts = [];
         public List<string> PhaseIds = [];
         public List<FlowNode> ScriptNodes = [];
+        public string? ShardId;
         public List<FileRef> Files = [];
 
-        public string Label => $"entries[{Index}] (dutyKey={DutyKey}, role={Role}, variant={Variant}, path={Path})";
+        public string Label =>
+            $"{(string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"shard={ShardId} ")}entries[{Index}] (dutyKey={DutyKey}, role={Role}, variant={Variant}, path={Path})";
     }
 
     private sealed record FileRef(string Path, string Sha256);
@@ -119,11 +123,12 @@ internal static class ContentPackValidateCommand
         var runL2 = requestedLevels.Contains(ValidationLevel.L2);
         var runL3 = requestedLevels.Contains(ValidationLevel.L3);
 
+        var shardCount = 0;
         if (!File.Exists(packPath))
         {
             allFindings.Add(PackFinding(ValidationLevel.L1, "PACK-MANIFEST-MISSING", $"pack.json not found under '{packDir}'.", packPath));
         }
-        else if (!TryLoadPack(packPath, roots, entries, allFindings, out packId))
+        else if (!TryLoadPack(packPath, roots, entries, allFindings, out packId, out shardCount))
         {
             // 解析失败仍输出报告与错误。
         }
@@ -164,7 +169,8 @@ internal static class ContentPackValidateCommand
         }
 
         var roleCounts = entries.GroupBy(e => e.Role).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}");
-        Console.WriteLine($"PACK {(passed ? "PASS" : "FAIL")} packId={packId} entries={entries.Count} ({string.Join(", ", roleCounts)}) levels=[{string.Join(",", levels)}] errors={errorCount} warnings={warningCount}");
+        var shardLabel = shardCount > 0 ? $" shards={shardCount}" : string.Empty;
+        Console.WriteLine($"PACK {(passed ? "PASS" : "FAIL")} packId={packId}{shardLabel} entries={entries.Count} ({string.Join(", ", roleCounts)}) levels=[{string.Join(",", levels)}] errors={errorCount} warnings={warningCount}");
         Console.WriteLine("PACK coverage: micro-index/manifest L1-L3 + encounter axes L1-L2 (incl forecast companion) + job axes L1; L4/L5 and job L2/L3 capability scripts are validated via per-axis `validate --level=all --encounter ... --job ...`.");
 
         var jsonPath = options.GetValueOrDefault("json");
@@ -192,9 +198,10 @@ internal static class ContentPackValidateCommand
     private static ValidationFinding PackFinding(ValidationLevel level, string code, string message, string? location = null) =>
         new(level, ValidationSeverity.Error, code, message, location);
 
-    private static bool TryLoadPack(string packPath, PackRoots roots, List<PackEntry> entries, List<ValidationFinding> findings, out string packId)
+    private static bool TryLoadPack(string packPath, PackRoots roots, List<PackEntry> entries, List<ValidationFinding> findings, out string packId, out int shardCount)
     {
         packId = string.Empty;
+        shardCount = 0;
         JsonDocument document;
         try
         {
@@ -259,20 +266,241 @@ internal static class ContentPackValidateCommand
                     continue;
                 }
 
-                var entry = ParseEntry(element, index, sourceId, packPath, roots, overworldKeys, findings);
+                var entry = ParseEntry(element, index, sourceId, packPath, roots, overworldKeys, findings, shardId: null);
                 entries.Add(entry);
                 index++;
+            }
+
+            if (root.TryGetProperty("shards", out var shardsElement))
+            {
+                shardCount = LoadAndValidateShards(shardsElement, packId, sourceId, packPath, roots, overworldKeys, entries, findings);
             }
         }
 
         return true;
     }
 
-    private static PackEntry ParseEntry(JsonElement element, int index, string packSourceId, string packPath, PackRoots roots, HashSet<string> overworldKeys, List<ValidationFinding> findings)
+    private static int LoadAndValidateShards(
+        JsonElement shardsElement,
+        string packId,
+        string sourceId,
+        string packPath,
+        PackRoots roots,
+        HashSet<string> overworldKeys,
+        List<PackEntry> entries,
+        List<ValidationFinding> findings)
+    {
+        if (shardsElement.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "shards must be an array when present.", packPath));
+            return 0;
+        }
+
+        var loaded = 0;
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var shardIndex = 0;
+        foreach (var element in shardsElement.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD", $"shards[{shardIndex}] must be an object.", packPath));
+                shardIndex++;
+                continue;
+            }
+
+            var id = GetString(element, "id") ?? string.Empty;
+            var shardPath = GetString(element, "path") ?? string.Empty;
+            var sha256 = GetString(element, "sha256") ?? string.Empty;
+            var entryCount = GetInt(element, "entryCount");
+            var label = $"shards[{shardIndex}] ({(string.IsNullOrWhiteSpace(id) ? "?" : id)})";
+            void ShardErr(string code, string message) =>
+                findings.Add(PackFinding(ValidationLevel.L1, code, $"{label}: {message}", shardPath.Length > 0 ? shardPath : packPath));
+
+            var valid = true;
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                ShardErr("PACK-SHARD", "shard id is required.");
+                valid = false;
+            }
+            else if (!seenIds.Add(id))
+            {
+                ShardErr("PACK-SHARD-DUPLICATE", $"duplicate shard id '{id}'.");
+                valid = false;
+            }
+
+            if (!TryValidateRelativePath(shardPath, out var pathCode, out var pathMessage))
+            {
+                ShardErr(pathCode, pathMessage);
+                valid = false;
+            }
+            else if (!shardPath.StartsWith("shards/", StringComparison.Ordinal))
+            {
+                ShardErr("PACK-SHARD", $"shard path '{shardPath}' must start with 'shards/'.");
+                valid = false;
+            }
+            else if (!seenPaths.Add(shardPath))
+            {
+                ShardErr("PACK-SHARD-DUPLICATE", $"duplicate shard path '{shardPath}'.");
+                valid = false;
+            }
+
+            if (!IsSha256Hex(sha256))
+            {
+                ShardErr("PACK-HASH-FORMAT", "shard sha256 must be 64 lowercase hex characters.");
+                valid = false;
+            }
+
+            if (entryCount is null or < 0)
+            {
+                ShardErr("PACK-SHARD", "shard entryCount must be a non-negative integer.");
+                valid = false;
+            }
+
+            var roles = ReadStringList(element, "roles");
+            if (roles.Count == 0)
+            {
+                ShardErr("PACK-SHARD", "shard roles[] must be non-empty.");
+                valid = false;
+            }
+            else
+            {
+                foreach (var role in roles)
+                {
+                    if (!KnownRoles.Contains(role))
+                    {
+                        ShardErr("PACK-ROLE", $"shard declares unknown role '{role}'.");
+                        valid = false;
+                    }
+                }
+            }
+
+            var dutyKeys = ReadStringList(element, "dutyKeys");
+            var territoryIds = ReadUIntList(element, "territoryIds");
+            var encounterIds = ReadStringList(element, "encounterIds");
+            var acrIds = ReadStringList(element, "acrIds");
+
+            if (!valid)
+            {
+                shardIndex++;
+                continue;
+            }
+
+            if (!TryResolveWithinRoot(roots.BundleRoot, shardPath, out var shardFull, out var resolveCode, out var resolveMessage))
+            {
+                ShardErr(resolveCode, resolveMessage);
+                shardIndex++;
+                continue;
+            }
+
+            if (!File.Exists(shardFull))
+            {
+                ShardErr("PACK-SHARD-MISSING", $"shard file not found: {shardPath}");
+                shardIndex++;
+                continue;
+            }
+
+            var actualHash = Sha256File(shardFull);
+            if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+            {
+                ShardErr("PACK-SHARD-HASH", $"shard hash mismatch (expected {sha256}, actual {actualHash}).");
+                shardIndex++;
+                continue;
+            }
+
+            JsonDocument shardDoc;
+            try
+            {
+                shardDoc = JsonDocument.Parse(File.ReadAllText(shardFull));
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                ShardErr("PACK-SHARD-JSON", $"shard cannot be parsed: {ex.Message}");
+                shardIndex++;
+                continue;
+            }
+
+            using (shardDoc)
+            {
+                var shardRoot = shardDoc.RootElement;
+                if (shardRoot.ValueKind != JsonValueKind.Object)
+                {
+                    ShardErr("PACK-SHARD-JSON", "shard root must be an object.");
+                    shardIndex++;
+                    continue;
+                }
+
+                var shardSchema = GetString(shardRoot, "schema");
+                var shardSchemaVersion = GetInt(shardRoot, "schemaVersion");
+                var shardPackId = GetString(shardRoot, "packId");
+                var shardSourceId = GetString(shardRoot, "sourceId");
+                var shardId = GetString(shardRoot, "shardId");
+                if (!string.Equals(shardSchema, ExpectedShardSchema, StringComparison.Ordinal))
+                    ShardErr("PACK-SCHEMA", $"shard schema must be '{ExpectedShardSchema}', got '{shardSchema ?? "<missing>"}'.");
+                if (shardSchemaVersion != ExpectedShardSchemaVersion)
+                    ShardErr("PACK-SCHEMA", $"shard schemaVersion must be {ExpectedShardSchemaVersion}, got '{shardSchemaVersion?.ToString() ?? "<missing>"}'.");
+                if (!string.Equals(shardPackId, packId, StringComparison.Ordinal))
+                    ShardErr("PACK-SHARD-SCOPE", $"shard packId '{shardPackId}' does not match pack '{packId}'.");
+                if (!string.Equals(shardSourceId, sourceId, StringComparison.OrdinalIgnoreCase))
+                    ShardErr("PACK-SHARD-SCOPE", $"shard sourceId '{shardSourceId}' does not match pack sourceId '{sourceId}'.");
+                if (!string.Equals(shardId, id, StringComparison.Ordinal))
+                    ShardErr("PACK-SHARD-SCOPE", $"shard shardId '{shardId}' does not match descriptor id '{id}'.");
+
+                if (!shardRoot.TryGetProperty("entries", out var shardEntriesElement) || shardEntriesElement.ValueKind != JsonValueKind.Array)
+                {
+                    ShardErr("PACK-SHARD", "shard entries must be an array.");
+                    shardIndex++;
+                    continue;
+                }
+
+                var roleSet = new HashSet<string>(roles, StringComparer.Ordinal);
+                var dutyKeySet = dutyKeys.Count > 0 ? new HashSet<string>(dutyKeys, StringComparer.OrdinalIgnoreCase) : null;
+                var territorySet = territoryIds.Count > 0 ? new HashSet<uint>(territoryIds) : null;
+                var encounterSet = encounterIds.Count > 0 ? new HashSet<string>(encounterIds, StringComparer.OrdinalIgnoreCase) : null;
+                var acrSet = acrIds.Count > 0 ? new HashSet<string>(acrIds, StringComparer.OrdinalIgnoreCase) : null;
+
+                var localIndex = 0;
+                foreach (var entryElement in shardEntriesElement.EnumerateArray())
+                {
+                    if (entryElement.ValueKind != JsonValueKind.Object)
+                    {
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"shard={id} entries[{localIndex}] must be an object.", shardPath));
+                        localIndex++;
+                        continue;
+                    }
+
+                    var entry = ParseEntry(entryElement, localIndex, sourceId, shardPath, roots, overworldKeys, findings, shardId: id);
+                    if (!roleSet.Contains(entry.Role))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry role '{entry.Role}' is not declared in shard roles[].", shardPath));
+                    if (dutyKeySet is not null && !dutyKeySet.Contains(entry.DutyKey))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry dutyKey '{entry.DutyKey}' is not declared in shard dutyKeys[].", shardPath));
+                    if (territorySet is not null && entry.TerritoryId is { } tid && tid != 0 && !territorySet.Contains(tid))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry territoryId {tid} is not declared in shard territoryIds[].", shardPath));
+                    if (encounterSet is not null && !string.IsNullOrWhiteSpace(entry.EncounterId) && !encounterSet.Contains(entry.EncounterId))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry encounterId '{entry.EncounterId}' is not declared in shard encounterIds[].", shardPath));
+                    if (acrSet is not null && !string.IsNullOrWhiteSpace(entry.AcrId) && !acrSet.Contains(entry.AcrId))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry acrId '{entry.AcrId}' is not declared in shard acrIds[].", shardPath));
+                    entries.Add(entry);
+                    localIndex++;
+                }
+
+                if (localIndex != entryCount!.Value)
+                    ShardErr("PACK-SHARD-COUNT", $"shard entryCount mismatch (declared {entryCount.Value}, actual {localIndex}).");
+            }
+
+            loaded++;
+            shardIndex++;
+        }
+
+        return loaded;
+    }
+
+    private static PackEntry ParseEntry(JsonElement element, int index, string packSourceId, string packPath, PackRoots roots, HashSet<string> overworldKeys, List<ValidationFinding> findings, string? shardId)
     {
         var entry = new PackEntry
         {
             Index = index,
+            ShardId = shardId,
             DutyKey = GetString(element, "dutyKey") ?? string.Empty,
             Role = GetString(element, "role") ?? string.Empty,
             Variant = GetString(element, "variant") ?? string.Empty,
@@ -1141,6 +1369,20 @@ internal static class ContentPackValidateCommand
         {
             if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
                 result.Add(item.GetString()!);
+        }
+
+        return result;
+    }
+
+    private static List<uint> ReadUIntList(JsonElement element, string name)
+    {
+        var result = new List<uint>();
+        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Number && item.TryGetUInt32(out var number))
+                result.Add(number);
         }
 
         return result;

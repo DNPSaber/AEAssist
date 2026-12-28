@@ -126,11 +126,46 @@ public sealed class BeastmasterCombatRunTests
             Beastmaster = new BeastmasterGauge(250, 0, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0)
         });
         world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, status, world.Player.ObjectId, 7_000, 1)]);
-        uint[] axes = [MountainBusterId, ColdWindId, SpinningAxeId, GaleAxeId];
-        for (var i = 0; i < axes.Length; i++)
-            world.Declare(SimulatedActionSpec.Gcd(44930u + (uint)i, rangeYalms: 10) with { CanonicalId = axes[i] });
         var attempts = RunWithTimeline(world, null, 2_000, (_, _) => App.Resolve<ICombatRoutineService>().IsAoeEnabled = aoe);
         Assert.Equal(expected, attempts.First(a => a.ActionKind == ActionKind.Gcd).ActualId);
+    }
+
+    [Theory]
+    [InlineData(MountainBusterId, 44930u)]
+    [InlineData(ColdWindId, 44931u)]
+    [InlineData(SpinningAxeId, 44932u)]
+    [InlineData(GaleAxeId, 44933u)]
+    public void FullTpAloneUpgradesAnAxeAndAppliesItsActualArea(uint canonical, uint upgraded)
+    {
+        var world = World();
+        foreach (byte tp in new byte[] { 99, 100, 249, 250 })
+        {
+            world.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
+            {
+                Beastmaster = new BeastmasterGauge { TpGauge = tp }
+            });
+            Assert.Equal(tp == 250 ? upgraded : canonical, world.CheckActionChange(canonical));
+            Assert.Equal(tp >= 100, world.AreUseConditionsMet(canonical));
+            Assert.Equal(tp == 250, world.AreUseConditionsMet(upgraded));
+        }
+
+        var line = canonical == GaleAxeId;
+        Assert.Equal(line ? 10f : 25f, world.GetActionRange(canonical));
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 10_000, 10_000, false),
+            Entity(Enemy, CombatEntityCategory.Hostile, new(0, 0, 9), 10_000, 10_000, false),
+            Entity(Enemy + 1, CombatEntityCategory.Hostile, new(0, 0, 1), 10_000, 10_000, false),
+            Entity(Enemy + 2, CombatEntityCategory.Hostile, new(6, 0, 9), 10_000, 10_000, false),
+            Entity(Enemy + 3, CombatEntityCategory.Hostile, new(2.1f, 0, 9), 10_000, 10_000, false)
+        ]);
+        Assert.True(world.TryUseAction(world.CheckActionChange(canonical), AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+
+        var hits = world.DamageLog.Where(hit => hit.SourceId == upgraded).ToArray();
+        Assert.Equal(1_200f, Assert.Single(hits, hit => hit.TargetObjectId == Enemy).Potency);
+        ulong[] expected = line ? [Enemy, Enemy + 1] : [Enemy, Enemy + 2, Enemy + 3];
+        Assert.Equal(expected, hits.Select(hit => hit.TargetObjectId).Order());
+        Assert.Equal(canonical, world.CheckActionChange(canonical));
     }
 
     [Fact]
@@ -499,7 +534,7 @@ public sealed class BeastmasterCombatRunTests
         Assert.True(collabWorld.TryUseAction(MountainBusterId,
             AEAssist4.Framework.MemApi.NativeActionKind.Action,
             AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
-        Assert.Equal(1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency, collabWorld.TotalPotency, 1);
+        Assert.Equal(1_200 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency, collabWorld.TotalPotency, 1);
 
         collabWorld.Advance(5_100);
         collabWorld.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
@@ -513,8 +548,8 @@ public sealed class BeastmasterCombatRunTests
         Assert.True(collabWorld.TryUseAction(MountainBusterId,
             AEAssist4.Framework.MemApi.NativeActionKind.Action,
             AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
-        Assert.Equal(1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency
-            + 1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier2BonusPotency, collabWorld.TotalPotency, 1);
+        Assert.Equal(1_200 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency
+            + 1_200 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier2BonusPotency, collabWorld.TotalPotency, 1);
 
         // 验证 BeastTech 支持甲鳞本能(4607)->甲鳞肤(4623) 与草木本能(4605)->草木播种(4622)，及 Battlehorn II 重置 Release/Borrow 冷却。
         var techWorld = World();

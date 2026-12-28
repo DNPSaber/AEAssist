@@ -1373,7 +1373,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (status.StatusId == Sid.ChainsOfCondemnation && actor.IsPlayer)
+            if (status.StatusId == Sid.ChainsOfCondemnation && actor.IsLocalPlayer)
                 _active = false;
         }
 

@@ -14,6 +14,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 // 调试服务器线程封送、超时、并发上限与生命周期测试。
 // 全同步写法避免 `async` 续体切回线程池导致 `MarkFrameworkThread()` 标记失效。
+[Collection(RuntimePerfCollection.Name)]
 public sealed class DebugRpcThreadAffinityTests
 {
     [Fact]

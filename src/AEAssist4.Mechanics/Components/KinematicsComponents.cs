@@ -299,7 +299,7 @@ public sealed class ForcedMarch : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (!actor.IsPlayer)
+        if (!actor.IsLocalPlayer)
             return;
         if (ForwardStatusId != 0u && status.StatusId == ForwardStatusId) Enqueue(status.StatusId, 0f, nowSec, status.RemainingSec);
         else if (BackwardStatusId != 0u && status.StatusId == BackwardStatusId) Enqueue(status.StatusId, MathF.PI, nowSec, status.RemainingSec);
@@ -310,7 +310,7 @@ public sealed class ForcedMarch : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (!actor.IsPlayer)
+        if (!actor.IsLocalPlayer)
             return;
         for (var i = _count - 1; i >= 0; i--)
         {

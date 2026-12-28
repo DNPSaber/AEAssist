@@ -668,46 +668,10 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             key2);
     }
 
-    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs)
-    {
-        var remaining = _timeline.NextDowntimeInMs(nowMs);
-        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
-            return remaining;
-
-        var matchedAny = false;
-        for (var i = 0; i < targets.Count; i++)
-        {
-            var entry = targets[i];
-            var matched = entry.ObjectId != 0 ? entry.ObjectId == target.ObjectId : entry.DataId == target.DataId;
-            if (!matched)
-                continue;
-
-            matchedAny = true;
-            remaining = Math.Min(remaining, EntryAvailableRemainingMs(entry, nowMs));
-        }
-
-        if (!matchedAny && target.IsDummy == true)
-            remaining = Math.Min(remaining, EntryAvailableRemainingMs(targets[0], nowMs));
-
-        return remaining;
-    }
-
-    private static long EntryAvailableRemainingMs(TimelineTarget entry, long nowMs)
-    {
-        var remaining = entry.DespawnMs is { } despawn ? Math.Max(0L, despawn - nowMs) : long.MaxValue;
-        var intervals = entry.Targetable;
-        if (intervals.Count == 0)
-            return remaining;
-
-        for (var j = 0; j < intervals.Count; j++)
-        {
-            var interval = intervals[j];
-            if (nowMs >= interval.StartMs && nowMs < interval.EndMs)
-                return Math.Min(remaining, interval.EndMs - nowMs);
-        }
-
-        return 0L;
-    }
+    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs) =>
+        Math.Min(_timeline.NextDowntimeInMs(nowMs),
+            AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, target.DataId, nowMs, target.ObjectId,
+                fallbackToFirst: target.IsDummy == true).AvailableRemainingMs);
 
     internal static bool TryState(ICombatFrame frame, out byte level, out MonkGauge gauge)
     {
@@ -719,7 +683,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     internal static bool Ready(ICombatFrame frame, in ActionCatalogEntry action, bool forecast = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var id)
+        if (ActionReadyQuery.TryReadyResolved(frame, state, action, frame.AoeDisabled, out var id, ignoreGcdRetryDeferral: forecast)
             && Accepts(action, id))
             return true;
 

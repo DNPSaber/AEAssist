@@ -41,3 +41,9 @@ dotnet_diagnostic.CA2007.severity = error
 
 [test/AEAssist4.Simulator.Mocks/**/*.cs]
 dotnet_diagnostic.CA2007.severity = error
+
+[data/packs/_official/**]
+end_of_line = lf
+
+[*.ps1]
+charset = utf-8-bom

@@ -133,7 +133,7 @@ internal static class SprintJobGuardrails
             ref readonly var status = ref statuses[i];
             if (status.TargetObjectId == playerId
                 && IsMovementCancellingChannelStatusId(status.StatusId)
-                && status.RemainingMs is null or > 0)
+                && FrameQuery.IsStatusActive(in status))
             {
                 return true;
             }

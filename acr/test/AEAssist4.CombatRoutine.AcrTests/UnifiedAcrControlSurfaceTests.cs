@@ -98,6 +98,8 @@ public sealed class UnifiedAcrControlSurfaceTests
                     ? expectedOverlayControls.Where(key => key != "no-splash").ToArray()
                     : expectedOverlayControls;
             Assert.Equal(expectedDefaultHidden, controlsPane.DefaultHiddenKeys);
+            if (job == JobId.Machinist)
+                Assert.False(Assert.Single(ui.Controls, c => c.Key == "no-splash").DefaultValue.Bool);
             if (job is JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker)
                 Assert.False(Assert.Single(ui.Controls, c => c.Key == "reserve-dash").DefaultValue.Bool);
         }

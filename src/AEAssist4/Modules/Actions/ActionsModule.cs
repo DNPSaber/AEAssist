@@ -290,9 +290,10 @@ internal sealed class ActionsModule : IModule
         UiTooltip.ForLast(App.Loc("actions.auto_interrupt_hint")); // 自动打断读条说明
 
         var castSettleHoldMs = settings.EffectiveCastSettleHoldMs;
-        using (UiLayout.WithItemWidth(ControlWidth))
+        var castSettleLabel = SettingSearch.Label("actions.cast_settle_hold_ms"); // 断条防抖窗口（ms）
+        using (UiLayout.WithLabeledItemWidth(ControlWidth, castSettleLabel))
         {
-            if (UiInput.SliderInt(SettingSearch.Label("actions.cast_settle_hold_ms"), ref castSettleHoldMs, 0, CombatRoutineSettings.MaximumCastSettleHoldMs)) // 断条防抖窗口（ms）
+            if (UiInput.SliderInt(castSettleLabel, ref castSettleHoldMs, 0, CombatRoutineSettings.MaximumCastSettleHoldMs))
             {
                 settings.CastSettleHoldMs = Math.Clamp(castSettleHoldMs, 0, CombatRoutineSettings.MaximumCastSettleHoldMs);
                 _changed = true;
@@ -330,9 +331,10 @@ internal sealed class ActionsModule : IModule
         UiTooltip.ForLast(App.Loc("actions.living_dead_guard_hint")); // 行尸走肉保护说明
 
         var hpThreshold = settings.EffectiveSecondWindHpThresholdPercent;
-        using (UiLayout.WithItemWidth(ControlWidth))
+        var secondWindLabel = SettingSearch.Label("actions.second_wind_hp"); // 内丹血量阈值（%）
+        using (UiLayout.WithLabeledItemWidth(ControlWidth, secondWindLabel))
         {
-            if (UiInput.SliderInt(SettingSearch.Label("actions.second_wind_hp"), ref hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent)) // 内丹血量阈值（%）
+            if (UiInput.SliderInt(secondWindLabel, ref hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent))
             {
                 settings.SecondWindHpThresholdPercent = Math.Clamp(hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent);
                 _changed = true;
@@ -341,9 +343,10 @@ internal sealed class ActionsModule : IModule
         UiTooltip.ForLast(App.Loc("actions.second_wind_hp_hint")); // 内丹血量阈值说明
 
         var bloodbathThreshold = settings.EffectiveBloodbathHpThresholdPercent;
-        using (UiLayout.WithItemWidth(ControlWidth))
+        var bloodbathLabel = SettingSearch.Label("actions.bloodbath_hp"); // 浴血血量阈值（%）
+        using (UiLayout.WithLabeledItemWidth(ControlWidth, bloodbathLabel))
         {
-            if (UiInput.SliderInt(SettingSearch.Label("actions.bloodbath_hp"), ref bloodbathThreshold, 0, CombatRoutineSettings.MaximumBloodbathHpThresholdPercent)) // 浴血血量阈值（%）
+            if (UiInput.SliderInt(bloodbathLabel, ref bloodbathThreshold, 0, CombatRoutineSettings.MaximumBloodbathHpThresholdPercent))
             {
                 settings.BloodbathHpThresholdPercent = Math.Clamp(bloodbathThreshold, 0, CombatRoutineSettings.MaximumBloodbathHpThresholdPercent);
                 _changed = true;
@@ -352,9 +355,10 @@ internal sealed class ActionsModule : IModule
         UiTooltip.ForLast(App.Loc("actions.bloodbath_hp_hint")); // 战斗中血量不高于此比例且存在可攻击敌人时自动使用浴血（0 关闭）。
 
         var mpThreshold = settings.EffectiveLucidDreamingMpThresholdPercent;
-        using (UiLayout.WithItemWidth(ControlWidth))
+        var lucidLabel = SettingSearch.Label("actions.lucid_dreaming_mp"); // 醒梦 MP 阈值（%）
+        using (UiLayout.WithLabeledItemWidth(ControlWidth, lucidLabel))
         {
-            if (UiInput.SliderInt(SettingSearch.Label("actions.lucid_dreaming_mp"), ref mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent)) // 醒梦 MP 阈值（%）
+            if (UiInput.SliderInt(lucidLabel, ref mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent))
             {
                 settings.LucidDreamingMpThresholdPercent = Math.Clamp(mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent);
                 _changed = true;
@@ -379,8 +383,9 @@ internal sealed class ActionsModule : IModule
         using (UiLayout.Disabled(!settings.AutoRaise))
         {
             var selected = settings.EffectiveRaiseScope;
-            using (UiLayout.WithItemWidth(ControlWidth))
-                UiSelect.Combo(SettingSearch.Label("actions.raise_scope"), RaiseScopeLabel(selected), _drawRaiseScopeOptions); // 复活范围
+            var raiseScopeLabel = SettingSearch.Label("actions.raise_scope"); // 复活范围
+            using (UiLayout.WithLabeledItemWidth(ControlWidth, raiseScopeLabel))
+                UiSelect.Combo(raiseScopeLabel, RaiseScopeLabel(selected), _drawRaiseScopeOptions);
 
             var allowHardcast = settings.AllowHardcastRaise;
             if (ConfigCheckbox.Draw(SettingSearch.Label("actions.hardcast_raise"), ref allowHardcast)) // 允许读条复活
@@ -416,7 +421,7 @@ internal sealed class ActionsModule : IModule
         _activePotionItems = items;
         _activePotionChosen = chosen;
         SettingSearch.Mark(StatLabelKey(stat));
-        using (UiLayout.WithItemWidth(PotionComboWidth))
+        using (UiLayout.WithLabeledItemWidth(PotionComboWidth, label))
             UiSelect.Combo(label, PreviewOf(items, chosen), _drawPotionOptions);
     }
 

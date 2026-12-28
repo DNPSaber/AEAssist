@@ -454,9 +454,11 @@ internal static class EncounterForecastSourceCollector
         }
 
         // ── 停手：分段停手的 HP 退场边短期外推；持续时间未知不得假设延续 60s（证据上限 6s）──
-        if (downtimeForecast.IsValid && downtimeForecast.DowntimeAtMs > 0)
+        // DowntimeAtMs 与 TimelineDowntimeForecaster / CombatRoutineService / CombatObjectiveBuilder 同用 CombatElapsedMs 时基。
+        if (downtimeForecast.IsValid && downtimeForecast.DowntimeAtMs > 0
+            && frame.Encounter.CombatElapsedMs is { } combatElapsedMs && combatElapsedMs >= 0)
         {
-            var offset = downtimeForecast.DowntimeAtMs - sampledAtMs;
+            var offset = downtimeForecast.DowntimeAtMs - combatElapsedMs;
             if (offset < ShortHorizonMs)
             {
                 var start = Math.Max(0, offset);

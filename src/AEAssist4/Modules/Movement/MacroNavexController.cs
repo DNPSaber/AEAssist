@@ -116,6 +116,11 @@ public sealed class MacroNavexController
     /// <summary>Maximum horizontal offset allowed when snapping an off-mesh same-floor target onto the navmesh.</summary>
     public const float SameFloorSnapMaxHorizontalYalms = 3.0f;
 
+    /// <summary>Maximum vertical span allowed for connected slope/hill target snapping and pullback (still rejects cross-submap jumps).</summary>
+    public const float MaxConnectedSlopeHeightDeltaYalms = 25.0f;
+
+    private const float MinSnapDelta3DSquaredYalms = 0.01f;
+    private const float ConvexHillPullbackLiftYalms = 6.0f;
     private static readonly Vector3 SameFloorSnapHalfExtents = new(3.0f, 4.0f, 3.0f);
     private static readonly float[] DisconnectedPullbackDistancesYalms = [2.0f, 4.0f, 6.0f, 10.0f, 15.0f];
 
@@ -810,19 +815,20 @@ public sealed class MacroNavexController
         out ulong planId)
     {
         planId = 0UL;
-        // 仅同楼层（|ΔY| <= 5y）才尝试吸附或回拉到连通可行走网格，绝不跨副地图/楼层吸附。
-        if (MathF.Abs(destination.Y - currentPos.Y) > MaxArrivalHeightDeltaYalms)
+        // 拒绝跨副地图/超大落差（如不同分区的 |ΔY| > 25y），同时允许连续坡道/山丘上的垂直吸附与连通回拉。
+        if (MathF.Abs(destination.Y - currentPos.Y) > MaxConnectedSlopeHeightDeltaYalms)
             return false;
 
-        // 1. 先尝试在目标周围小半径吸附，并验证与当前位置同岛连通。
+        // 1. 先尝试在目标周围小半径三维吸附（允许仅 Y 修正的垂直吸附），以目标自身高度限幅防叠层误吸，并用连通性校验跨坡可达。
         var snappedOpt = _navigation.QueryGroundNearestPoint(destination, SameFloorSnapHalfExtents);
         if (snappedOpt is { } snapped && IsFinite(snapped))
         {
             var snapDist = HorizontalDistance(snapped, destination);
-            if (snapDist >= 0.1f
+            var snapDelta3DSq = Vector3.DistanceSquared(snapped, destination);
+            if (snapDelta3DSq >= MinSnapDelta3DSquaredYalms
                 && snapDist <= SameFloorSnapMaxHorizontalYalms
+                && MathF.Abs(snapped.Y - destination.Y) <= SameFloorSnapHalfExtents.Y
                 && (!_verifiedWaypointsOnly || IsWithinArrival(snapped, destination, toleranceYalms))
-                && MathF.Abs(snapped.Y - currentPos.Y) <= MaxArrivalHeightDeltaYalms
                 && _navigation.QueryGroundIsConnected(currentPos, snapped))
             {
                 planId = _navigation.PlanCreate(currentPos, snapped, mode, toleranceYalms);
@@ -853,31 +859,55 @@ public sealed class MacroNavexController
                 break;
 
             var t = pullback * invDist;
-            var probe = new Vector3(
+            var linearProbe = new Vector3(
                 destination.X + (dirX * pullback),
                 destination.Y + ((currentPos.Y - destination.Y) * t),
                 destination.Z + (dirZ * pullback));
-            var candidateOpt = _navigation.QueryGroundNearestPoint(probe, SameFloorSnapHalfExtents);
-            if (candidateOpt is not { } candidate || !IsFinite(candidate))
-                continue;
 
-            if (MathF.Abs(candidate.Y - currentPos.Y) > MaxArrivalHeightDeltaYalms
-                || (_verifiedWaypointsOnly && !IsWithinArrival(candidate, destination, toleranceYalms))
-                || HorizontalDistance(candidate, destination) < 0.1f
-                || HorizontalDistance(currentPos, candidate) <= minForwardDist)
-            {
-                continue;
-            }
-
-            if (!_navigation.QueryGroundIsConnected(currentPos, candidate))
-                continue;
-
-            planId = _navigation.PlanCreate(currentPos, candidate, mode, toleranceYalms);
-            if (planId != 0UL)
+            if (TryCreatePullbackCandidatePlan(currentPos, destination, linearProbe, mode, toleranceYalms, minForwardDist, out planId))
                 return true;
+
+            // 凸起山丘上，两点线性插值的探针会落到山脊地下超过 ±4y；仅在长坡/凸丘且非严格核验模式时补试山脊抬升探针，
+            // 并严格由 QueryGroundIsConnected(currentPos, candidate) 守住不跨孤立叠层。
+            if (!_verifiedWaypointsOnly && horizDist >= 10.0f)
+            {
+                var crestProbe = linearProbe with { Y = linearProbe.Y + ConvexHillPullbackLiftYalms };
+                if (TryCreatePullbackCandidatePlan(currentPos, destination, crestProbe, mode, toleranceYalms, minForwardDist, out planId))
+                    return true;
+            }
         }
 
         return false;
+    }
+
+    private bool TryCreatePullbackCandidatePlan(
+        Vector3 currentPos,
+        Vector3 destination,
+        Vector3 probe,
+        NavigationMoveMode mode,
+        float toleranceYalms,
+        float minForwardDist,
+        out ulong planId)
+    {
+        planId = 0UL;
+        var candidateOpt = _navigation.QueryGroundNearestPoint(probe, SameFloorSnapHalfExtents);
+        if (candidateOpt is not { } candidate || !IsFinite(candidate))
+            return false;
+
+        if (MathF.Abs(candidate.Y - probe.Y) > SameFloorSnapHalfExtents.Y
+            || MathF.Abs(candidate.Y - currentPos.Y) > MaxConnectedSlopeHeightDeltaYalms
+            || (_verifiedWaypointsOnly && !IsWithinArrival(candidate, destination, toleranceYalms))
+            || Vector3.DistanceSquared(candidate, destination) < MinSnapDelta3DSquaredYalms
+            || HorizontalDistance(currentPos, candidate) <= minForwardDist)
+        {
+            return false;
+        }
+
+        if (!_navigation.QueryGroundIsConnected(currentPos, candidate))
+            return false;
+
+        planId = _navigation.PlanCreate(currentPos, candidate, mode, toleranceYalms);
+        return planId != 0UL;
     }
 
     private bool HasFollowableWaypoints() =>

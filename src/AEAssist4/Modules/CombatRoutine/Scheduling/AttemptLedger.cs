@@ -498,6 +498,23 @@ internal sealed class AttemptLedger
     }
 
     // 同一 attempt 已有终态记录里记下的生效时刻；没有可继承的（或它本来就是未知）时返回未知哨兵。
+    internal bool TryGetConfirmedEffectiveAtMs(AttemptId id, out long effectiveAtMs)
+    {
+        var items = _history.Items;
+        for (var index = items.Count - 1; index >= 0; index--)
+        {
+            var entry = items[index];
+            if (entry.AttemptId != id || entry.State != ExecutionHistoryState.Confirmed)
+                continue;
+            effectiveAtMs = entry.EffectiveAtMs != ExecutionHistoryEntry.UnknownEffectiveAtMs
+                ? entry.EffectiveAtMs
+                : entry.OccurredAtMs;
+            return true;
+        }
+        effectiveAtMs = ExecutionHistoryEntry.UnknownEffectiveAtMs;
+        return false;
+    }
+
     private long EffectiveAtMsOf(AttemptId id, ExecutionHistoryState state)
     {
         var items = _history.Items;

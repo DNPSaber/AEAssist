@@ -363,11 +363,26 @@ function main() {
     f => f.startsWith('acr/config/timelines/plans/') || /pos[-_]?plan|pos[-_]?evidence|evidence/i.test(f),
   )
   const packValidateDirs = []
+  const packDutyFilters = new Map()
   for (const pf of changedPackFiles) {
     const m = pf.match(/^data\/packs\/([^/]+)\//)
     if (!m) continue
     const dir = `data/packs/${m[1]}`
     if (existsSync(join(ROOT, dir, 'pack.json')) && !packValidateDirs.includes(dir)) packValidateDirs.push(dir)
+    const dutyPrefix = `${dir}/duties/`
+    if (pf.startsWith(dutyPrefix)) {
+      let state = packDutyFilters.get(dir)
+      if (!state) {
+        state = { keys: new Set(), validateAll: false }
+        packDutyFilters.set(dir, state)
+      }
+      const sub = pf.slice(dutyPrefix.length)
+      const mScript = sub.match(/^scripts\/([^/]+)\//)
+      const mAsset = sub.match(/^(?:strategies|waymarks)\/([^/]+?)(?:\.(?:strategies|waymarks))?\.json$/)
+      if (mScript) state.keys.add(mScript[1])
+      else if (mAsset) state.keys.add(mAsset[1])
+      else state.validateAll = true
+    }
   }
   const forecastParents = []
   for (const ff of changedForecastFiles) {
@@ -625,13 +640,29 @@ function main() {
       }
     }
 
-    // ── 内容包索引 data/packs/**：DutyDataGen 索引完整性 + Timeline --pack 分层校验 ──
+    // ── 内容包索引 data/packs/**：DutyDataGen 索引完整性 + 副本脚本 Roslyn 编译/安全扫描 + Timeline --pack 分层校验 ──
     if (packValidateDirs.length > 0) {
       for (const pd of packValidateDirs) {
         if (requireTool('ContentPack validate-pack', dutyDll, 'tools/AEAssist4.DutyDataGen')) {
           if (!runCheckedProcess('ContentPack validate-pack', 'dotnet', [dutyDll, 'validate-pack', '--pack', pd], `--pack ${pd}`)) checkFailed = true
         } else {
           checkFailed = true
+        }
+        const dutyFilter = packDutyFilters.get(pd)
+        if (dutyFilter) {
+          const dutiesDir = `${pd}/duties`
+          if (requireTool('DutyDataGen validate (cached)', dutyDll, 'tools/AEAssist4.DutyDataGen')) {
+            const valArgs = [dutyDll, 'validate', '--data', dutiesDir, '--strict-warnings']
+            let suffix = `--data ${dutiesDir}`
+            if (!dutyFilter.validateAll && dutyFilter.keys.size > 0) {
+              const dutyArg = [...dutyFilter.keys].sort().join(',')
+              valArgs.push('--duty', dutyArg)
+              suffix += ` --duty ${dutyArg}`
+            }
+            if (!runCheckedProcess('DutyDataGen validate (cached)', 'dotnet', valArgs, suffix)) checkFailed = true
+          } else {
+            checkFailed = true
+          }
         }
         if (requireTool('Timeline pack validate --level=all', valDll, 'acr/tools/AEAssist4.Timeline.Validator')) {
           if (!runCheckedProcess('Timeline pack validate --level=all', 'dotnet', [valDll, 'validate', '--level=all', '--pack', pd], `--pack ${pd}`)) checkFailed = true

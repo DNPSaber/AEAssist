@@ -6,6 +6,7 @@ using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -67,6 +68,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     private TimelineScriptHost? _scriptHost;
     private EncounterSensorHost? _encounterSensorHost;
     private bool _timelineReloadRequested;
+    private bool _legacyDirectoriesWarned;
     private string? _activeTimelineFilePath;
     private EncounterTimelineLoadOutcome _lastTimelineOutcome;
     private string? _lastTimelineDiagnostic;
@@ -222,6 +224,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
     public void Reload()
     {
+        ContentPackLocator.InvalidateCache();
         _timelineReloadRequested = true;
     }
 
@@ -711,6 +714,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
                          || _appliedTimelineOverride != _timelineOverride;
         if (!needReload)
             return;
+
+        WarnIfLegacyUserDirectoriesNonEmpty();
 
         var prevTimelineBurst = _timelineHoldsBurst;
         var prevScopeBurst = _scopeHoldsBurst;
@@ -1389,8 +1394,16 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _activeTimelineName = null;
             _activeCandidate = null;
             _activeTimelineFilePath = null;
-            _lastTimelineOutcome = EncounterTimelineLoadOutcome.None;
-            _lastTimelineDiagnostic = null;
+            if (_timelineLoader.LastPackLoadDiagnostic is { Length: > 0 } packDiag)
+            {
+                _lastTimelineOutcome = EncounterTimelineLoadOutcome.InvalidJson;
+                _lastTimelineDiagnostic = $"Official content pack failed validation: {packDiag}";
+            }
+            else
+            {
+                _lastTimelineOutcome = EncounterTimelineLoadOutcome.None;
+                _lastTimelineDiagnostic = null;
+            }
             resolveMeta = new TimelineResolveMeta(
                 null,
                 null,
@@ -1867,6 +1880,52 @@ public sealed class TimelineSessionCoordinator : IDisposable
         else
         {
             _activePhaseIds = [];
+        }
+    }
+
+    private void WarnIfLegacyUserDirectoriesNonEmpty()
+    {
+        if (_legacyDirectoriesWarned)
+            return;
+        _legacyDirectoriesWarned = true;
+
+        if (string.IsNullOrWhiteSpace(_pluginConfigDirectory))
+            return;
+
+        string[] legacyDirs =
+        [
+            Path.Combine(_pluginConfigDirectory, "Timelines"),
+            Path.Combine(_pluginConfigDirectory, "Duties"),
+            Path.Combine(_pluginConfigDirectory, "Packs", "local", "timeline"),
+        ];
+
+        List<string>? nonEmpty = null;
+        for (var i = 0; i < legacyDirs.Length; i++)
+        {
+            if (DirectoryContainsFiles(legacyDirs[i]))
+                (nonEmpty ??= new List<string>(3)).Add(legacyDirs[i]);
+        }
+
+        if (nonEmpty is { Count: > 0 })
+        {
+            CoreLogger.Warning(
+                $"Legacy or local timeline directories contain files that are not auto-loaded at runtime ({string.Join(", ", nonEmpty)}). " +
+                "Runtime loads timelines exclusively from the official content pack (Packs/_official).");
+        }
+    }
+
+    private static bool DirectoryContainsFiles(string directory)
+    {
+        try
+        {
+            if (!Directory.Exists(directory))
+                return false;
+            using var enumerator = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).GetEnumerator();
+            return enumerator.MoveNext();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

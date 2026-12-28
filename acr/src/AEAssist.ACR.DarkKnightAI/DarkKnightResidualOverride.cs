@@ -558,9 +558,8 @@ internal static class DarkKnightResidualOverride
                 }
                 return false;
             case 104:
-                if (!ctx.Frame.BurstDisabled && !ctx.HoldBurstForDyingTrash && ctx.HasUptime
+                if (!ctx.Frame.BurstDisabled && !ctx.HoldBurstForDyingTrash && ctx.HasCircleTarget
                     && (!ctx.IsDungeonTrash || ctx.IsSettled)
-                    && (ctx.Hits > 0 || ctx.Melee)
                     && Ready(ctx.Frame, SaltedEarth))
                 {
                     result = SelfOgcd(SaltedEarth);

@@ -18,7 +18,11 @@ public enum HazardSourceKind : byte
 }
 
 /// <summary>Lightweight diagnostic metadata paired with a <see cref="HazardPrimitive"/>.</summary>
-public readonly record struct HazardMetadata(uint ActionId, uint RuleId, HazardSourceKind Source);
+public readonly record struct HazardMetadata(uint ActionId, uint RuleId, HazardSourceKind Source)
+{
+    /// <summary>该危险原语是否仅在击退实际生效时成立（Plan A 防击退或已免疫时自动抑制，确认窗超时自动回退恢复）。</summary>
+    public bool KnockbackDependent { get; init; }
+}
 
 /// <summary>遍历状态位与游戏内 StatusId 的绑定条目（零堆分配）。</summary>
 public readonly record struct TraversalStateBinding(TraversalStateMask State, uint StatusId);
@@ -99,6 +103,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private readonly ulong[] _activeScriptHazardOwnerIds = new ulong[MaxActiveScriptHazardOwners];
     private readonly ulong[] _activeTankBusterTargetIds = new ulong[MaxActiveTankBusterTargets];
     private readonly float[] _activeTankBusterExpirySec = new float[MaxActiveTankBusterTargets];
+    private readonly ulong[] _liveTankBusterTargetIds = new ulong[MaxActiveTankBusterTargets];
+    private readonly float[] _liveTankBusterTriggerAtSec = new float[MaxActiveTankBusterTargets];
     private readonly ulong[] _enemySpikesTargetIds = new ulong[MaxEnemySpikesTargets];
     private readonly uint[] _statusesToCancel = new uint[MaxStatusesToCancel];
     private float _expectedSoakExpirySec = float.NegativeInfinity;
@@ -132,6 +138,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private int _recentAvoidableHazardCount;
     private int _activeScriptHazardOwnerCount;
     private int _activeTankBusterTargetCount;
+    private int _liveTankBusterTargetCount;
     private int _enemySpikesTargetCount;
     private int _statusesToCancelCount;
     private int _platformIslandCount;
@@ -230,6 +237,44 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>当前活跃或刚结算的脚本 TankBuster 目标实体 ID 切片（零堆分配，供自动传感抑制未注册的死刑头标假 5y 圆）。</summary>
     public ReadOnlySpan<ulong> ActiveTankBusterTargetIds => _activeTankBusterTargetIds.AsSpan(0, _activeTankBusterTargetCount);
 
+    /// <summary>当前帧尚未结算的脚本 TankBuster 目标实体 ID 切片（不含供传感器使用的结算后 1.5s 历史缓存）。</summary>
+    public ReadOnlySpan<ulong> LiveTankBusterTargetIds => _liveTankBusterTargetIds.AsSpan(0, _liveTankBusterTargetCount);
+
+    /// <summary>查询指定实体在 <paramref name="nowSec"/> 时刻是否仍持有尚未结算的脚本 TankBuster 点名（不命中结算后 1.5s 传感器缓存）。</summary>
+    public bool HasLiveTankBusterTarget(ulong entityId, float nowSec)
+    {
+        if (entityId == 0UL)
+            return false;
+        for (var i = 0; i < _liveTankBusterTargetCount; i++)
+        {
+            if (_liveTankBusterTargetIds[i] != entityId)
+                continue;
+            var triggerAtSec = _liveTankBusterTriggerAtSec[i];
+            if (!float.IsFinite(triggerAtSec) || triggerAtSec >= nowSec)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>查询指定实体在 <paramref name="nowSec"/> 时刻是否仍持有本帧活跃的分散类圆/胶囊危险（不命中结算后 1.5s 受击追踪缓存）。</summary>
+    public bool HasLiveSpreadOwner(ulong entityId, float nowSec)
+    {
+        if (entityId == 0UL)
+            return false;
+        for (var i = 0; i < _hazardCount; i++)
+        {
+            ref readonly var h = ref _hazards[i];
+            if (h.OwnerEntityId == entityId
+                && h.Kind is HazardKind.Circle or HazardKind.Capsule
+                && h.DangerWeight > 0f
+                && h.EndSec > nowSec)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>当前帧上报存在反伤刺（EnemySpikes）状态的目标实体 ID 切片（仅抑制自动攻击）。</summary>
     public ReadOnlySpan<ulong> EnemySpikesTargetIds => _enemySpikesTargetIds.AsSpan(0, _enemySpikesTargetCount);
 
@@ -278,6 +323,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>Whether the submitted goal is mandatory (stack/spread/tower/move-to).</summary>
     public bool GoalIsMandatory { get; private set; }
 
+    /// <summary>Whether the submitted goal is only active when knockback is not negated by Plan A / immunity.</summary>
+    public bool GoalIsKnockbackDependent { get; private set; }
+
     /// <summary>Original goal hint kind submitted this frame.</summary>
     public GoalHintKind LastGoalHintKind { get; private set; }
 
@@ -304,6 +352,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
 
     /// <summary>距离下次自身必吃伤害（自身点名分散/必承伤分摊）的剩余秒数（无预警时为 null）。</summary>
     public float? NextPersonalDamageInSec { get; private set; }
+
+    /// <summary>当前帧本地玩家是否带有分散点名预警（用于禁止借队友位移把分散圈带到队友脸上，不与分摊混淆）。</summary>
+    public bool HasLocalSpreadMarker { get; private set; }
 
     /// <summary>Seconds until the next tank buster impact.</summary>
     public float? NextTankBusterInSec { get; private set; }
@@ -674,6 +725,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         _engineOwnedHeadmarkerIdCount = 0;
         _engineOwnedTetherIdCount = 0;
         _activeScriptHazardOwnerCount = 0;
+        _liveTankBusterTargetCount = 0;
         _enemySpikesTargetCount = 0;
         _statusesToCancelCount = 0;
         ActiveStackGoalTargetId = 0UL;
@@ -694,6 +746,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         Goal = GoalSpec.None();
         GoalDeadlineSec = float.PositiveInfinity;
         GoalIsMandatory = false;
+        GoalIsKnockbackDependent = false;
         LastGoalHintKind = GoalHintKind.PointAnchor;
         LockedFacingRad = null;
         SuppressActions = false;
@@ -703,6 +756,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         WantSprint = false;
         NextRaidwideInSec = null;
         NextPersonalDamageInSec = null;
+        HasLocalSpreadMarker = false;
         NextTankBusterInSec = null;
         NextKnockbackInSec = null;
         NextTankSwapInSec = null;
