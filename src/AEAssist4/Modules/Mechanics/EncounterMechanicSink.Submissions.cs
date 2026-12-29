@@ -129,6 +129,24 @@ public sealed partial class EncounterMechanicSink
 
     private void SetGoalCore(in GoalHintSpec goal)
     {
+        // Walk immediately. Let staggered group markers arrive before authorizing an ally dash.
+        const float stackConfirmationSec = 0.2f;
+        var submittedPartyStack = goal.IsPartyStack && goal.Kind == GoalHintKind.StackOnAlly
+            && goal.IsMandatory && goal.TargetEntityId != 0UL
+            && (goal.TargetPartyMask.IsEmpty || goal.TargetPartyMask == PartyBitMask.All8)
+            && float.IsFinite(goal.EndSec) && goal.EndSec > _nowSec;
+        // Block generic teleport scoring even if clock translation rounds the start into the next frame.
+        HasPartyStackSubmission |= submittedPartyStack;
+        // A delayed event may already be older than the confirmation window on its first frame.
+        if (submittedPartyStack && goal.TargetEntityId != _observedPartyStackTarget)
+        {
+            _observedPartyStackTarget = goal.TargetEntityId;
+            _partyStackFirstSeenSec = _nowSec;
+        }
+        var isPartyStack = submittedPartyStack && float.IsFinite(goal.StartSec)
+            && _nowSec >= MathF.Max(_partyStackFirstSeenSec, goal.StartSec) + stackConfirmationSec
+            && !HasGoal && _slotAssignmentCount == 0
+            && (_partySoakHintCount == 0 || (_partySoakHintCount == 1 && ActiveStackGoalTargetId == goal.TargetEntityId));
         HasGoal = true;
         GoalIsMandatory = goal.IsMandatory;
         GoalIsKnockbackDependent = goal.KnockbackDependent;
@@ -152,7 +170,10 @@ public sealed partial class EncounterMechanicSink
         var deadline = float.IsFinite(GoalDeadlineSec) ? GoalDeadlineSec : 0f;
         Goal = (goal.Kind switch
         {
-            GoalHintKind.SoakDisk => GoalSpec.CreateSoakDisk(goal.TargetXZ, MathF.Max(0.5f, goal.RadiusYalms), goal.Weight > 0f ? goal.Weight : 12f),
+            GoalHintKind.SoakDisk => GoalSpec.CreateSoakDisk(
+                goal.TargetXZ,
+                GoalSpec.ComputeSafeSoakRadius(goal.RadiusYalms),
+                goal.Weight > 0f ? goal.Weight : 12f),
             GoalHintKind.StackOnAlly => GoalSpec.CreateStackDisk(
                 goal.TargetXZ,
                 MathF.Max(1.0f, goal.RadiusYalms),
@@ -183,6 +204,7 @@ public sealed partial class EncounterMechanicSink
         }) with
         {
             DeadlineSec = deadline,
+            IsPartyStack = isPartyStack,
             RequiredIslandIdPlusOne = goal.RequiredIslandIdPlusOne,
             RequiredStateMask = goal.RequiredStateMask,
             ForbiddenStateMask = goal.ForbiddenStateMask
@@ -192,6 +214,8 @@ public sealed partial class EncounterMechanicSink
     /// <inheritdoc />
     public void SubmitSlotAssignment(in SlotAssignmentSpec assignment)
     {
+        if (Goal.IsPartyStack)
+            Goal = Goal with { IsPartyStack = false };
         if (_slotAssignmentCount >= _slotAssignments.Length)
             return;
 
@@ -687,6 +711,9 @@ public sealed partial class EncounterMechanicSink
                 NextPersonalDamageInSec = MinPositive(NextPersonalDamageInSec, triggerAtSec - _nowSec);
                 if (hint.TargetPartyMask.Bits == PartyBitMask.All8.Bits)
                 {
+                    _partySoakHintCount++;
+                    if (Goal.IsPartyStack && (_partySoakHintCount > 1 || hint.TargetEntityId != Goal.TargetEntityId))
+                        Goal = Goal with { IsPartyStack = false };
                     if (hint.TargetEntityId != 0UL && ActiveStackGoalTargetId == 0UL)
                         ActiveStackGoalTargetId = hint.TargetEntityId;
                     var soakExpiry = MathF.Max(triggerAtSec, _nowSec) + 1.0f;

@@ -950,6 +950,202 @@ public sealed class Issue330HostRuntimeTests
     }
 
     [Fact]
+    public void DungeonExit_UntargetableBossAndPartyLeaving_DoNotPullPlayerToCenter()
+    {
+        using var scene = new DungeonExitScene();
+        var (objective, result) = scene.Step(outside: false, enemy: DungeonExitScene.DepartingBoss);
+
+        Assert.Equal(GoalKind.None, objective.SolverGoal.Kind);
+        Assert.False(result.NeedsMove);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DungeonExit_BossGoneAndPartyLeaving_ClearOldBoundaryRecovery(bool asyncSolver)
+    {
+        using var scene = new DungeonExitScene(asyncSolver);
+        var before = scene.Step(outside: true, enemy: DungeonExitScene.DepartingBoss);
+        Assert.True(before.Result.NeedsMove);
+
+        var crossing = scene.Step(outside: true);
+        Assert.False(crossing.Result.NeedsMove);
+        Assert.False(crossing.Result.PlanNeedsMove);
+        var downCorridor = scene.Step(outside: true, partyOffsetZ: -25f);
+        Assert.False(downCorridor.Result.NeedsMove);
+        Assert.False(downCorridor.Result.PlanNeedsMove);
+    }
+
+    [Theory]
+    [InlineData(true, 21f)]
+    [InlineData(true, 48f)]
+    [InlineData(true, 1f)]
+    [InlineData(false, 0f)]
+    [InlineData(null, 0f)]
+    public void DungeonExit_WithoutEvidenceOfDeparture_PreservesPhaseTransitionDrift(bool? dungeon, float partyOffsetZ)
+    {
+        using var scene = new DungeonExitScene();
+        var (objective, result) = scene.Step(outside: false, enemy: DungeonExitScene.DepartingBoss,
+            dungeon: dungeon, partyOffsetZ: partyOffsetZ);
+
+        Assert.Equal(GoalKind.PointAnchor, objective.SolverGoal.Kind);
+        Assert.True(result.NeedsMove);
+    }
+
+    [Fact]
+    public void DungeonExit_EngagedAddCastOrMissingPartyEvidence_KeepBoundaryRecovery()
+    {
+        using var scene = new DungeonExitScene();
+        var add = MakeBoss(new Vector3(-108.568f, 0f, -26.413f)) with { IsBoss = false };
+        var casting = DungeonExitScene.DepartingBoss with { IsCasting = true, CastActionId = 901u };
+        Assert.True(scene.Step(outside: false, enemy: casting).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: add).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: DungeonExitScene.DepartingBoss with { IsBoss = null }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, partyOffsetZ: 21f).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, partyOffsetZ: 48f).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, fallenAlly: true).Result.NeedsMove);
+        var nextBoss = MakeBoss(new Vector3(-75f, 0f, -138f)) with { InCombat = false, CurrentTargetObjectId = null };
+        Assert.False(scene.Step(outside: true, enemy: nextBoss).Result.NeedsMove);
+    }
+
+    [Theory]
+    [InlineData(false, H1Id)]
+    [InlineData(true, PlayerId)]
+    public void DungeonExit_PartyPetCastDoesNotPullPlayerBack(bool outside, ulong ownerId)
+    {
+        using var scene = new DungeonExitScene();
+        var pet = DungeonExitScene.CastingPet with { OwnerObjectId = ownerId };
+        Assert.False(scene.Step(outside, enemy: pet).Result.NeedsMove);
+    }
+
+    [Fact]
+    public void DungeonExit_UnconfirmedPetCastsAndRealHazardsKeepBoundaryRecovery()
+    {
+        using var scene = new DungeonExitScene();
+        var pet = DungeonExitScene.CastingPet;
+        Assert.True(scene.Step(outside: true, enemy: pet with { OwnerObjectId = null }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { OwnerObjectId = RprLp2Id }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { Category = CombatEntityCategory.Hostile }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { IsHostile = true }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { IsHostile = null }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { IsBoss = true }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet with { IsBoss = null }).Result.NeedsMove);
+        Assert.True(scene.Step(outside: true, enemy: pet, submit: sink =>
+            sink.SubmitFutureHazard(HazardSpec.Circle(DungeonExitScene.Arena.Center, 2f, 80f, 81f, id: 901u))).Result.NeedsMove);
+    }
+
+    [Fact]
+    public void DungeonExit_MechanicsAndLearnedDeathwallsStillRequireMovement()
+    {
+        using var scene = new DungeonExitScene();
+        var arena = DungeonExitScene.Arena;
+        Assert.True(scene.Step(outside: true, submit: sink =>
+            sink.SubmitFutureHazard(HazardSpec.Circle(arena.Center, 2f, 80f, 81f, id: 901u))).Result.NeedsMove);
+        var mandatory = scene.Step(outside: true, submit: sink => sink.SubmitGoal(new GoalHintSpec
+        {
+            Kind = GoalHintKind.PointAnchor, TargetXZ = arena.Center, IsMandatory = true
+        }));
+        Assert.True(mandatory.Objective.GoalIsMandatory);
+        Assert.True(mandatory.Result.NeedsMove);
+        var domain = new WalkableDomain(arena, learnedDeathwall: arena);
+        Assert.True(scene.Step(outside: true, domain: domain).Result.NeedsMove);
+    }
+
+    [Fact]
+    public void DungeonExit_BlockedFloorStillRequiresRecovery()
+    {
+        using var scene = new DungeonExitScene();
+        var blocked = new Vector2(-113.429f, -56.392f);
+        var safe = blocked + Vector2.UnitY * 3f;
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(blocked, 0f);
+        grid.SetCellState(safe, DynamicFloorCellState.Walkable);
+        grid.SetCellState(blocked, DynamicFloorCellState.Blocked);
+        grid.RecomputeConnectivity(safe, isArenaUnbounded: false);
+        var domain = new WalkableDomain(DungeonExitScene.Arena, floorGrid: grid);
+        Assert.True(scene.Step(outside: true, domain: domain).Result.NeedsMove);
+    }
+
+    private sealed class DungeonExitScene : IDisposable
+    {
+        public static readonly ArenaBounds Arena = ArenaBounds.CreateCircle(new Vector2(-111.88f, -33.945f), 22.37f);
+        public static readonly EntitySnapshot DepartingBoss = MakeBoss(new Vector3(-108.568f, 0f, -26.413f)) with
+        {
+            IsTargetable = false, IsHostile = false, Category = CombatEntityCategory.Friendly,
+            ObjectKind = EntityObjectKind.BattleNpc, CurrentHp = 6237u
+        };
+        public static readonly EntitySnapshot CastingPet = DepartingBoss with
+        {
+            IsBoss = false, IsCasting = true, CastActionId = 16867u, OwnerObjectId = H1Id
+        };
+        private readonly EncounterPerceptionPipeline _pipeline;
+        private readonly CombatObjectiveBuilder _builder;
+        private readonly EncounterHost _host;
+        private readonly TacticalPlannerRuntime _planner;
+        private long _nowMs = 77_661L;
+
+        public DungeonExitScene(bool asyncSolver = false)
+        {
+            var config = new Configuration();
+            config.Mechanics.Enabled = true;
+            config.Mechanics.ControlMovement = true;
+            config.Mechanics.AsyncSolverEnabled = asyncSolver;
+            var clock = new ZeroClock();
+            _host = new EncounterHost(config, computeClock: clock);
+            _pipeline = new EncounterPerceptionPipeline(config, _host, new AutoHazardSensor(new EmptyGeometryData()));
+            _builder = new CombatObjectiveBuilder(config, _host);
+            var dispatcher = new MechanicsSolveDispatcher(config, clock);
+            _planner = new TacticalPlannerRuntime(config, _host, dispatcher, new MechanicsUnplannedHitTracker());
+        }
+
+        public void Dispose()
+        {
+            _planner.Dispose();
+            _host.Dispose();
+        }
+
+        public (CombatObjectiveFrameOutput Objective, SolverResult Result) Step(
+            bool outside, EntitySnapshot? enemy = null, bool? dungeon = true, float partyOffsetZ = 0f,
+            bool fallenAlly = false, Action<EncounterMechanicSink>? submit = null, WalkableDomain? domain = null)
+        {
+            var player = outside ? new Vector3(-113.429f, 0f, -56.392f) : new Vector3(-113.008f, 0f, -54.542f);
+            PartyMemberSnapshot[] party =
+            [
+                MakeMember(1, PlayerId, JobId.BlackMage, JobRole.MagicDps, PartyPosition.D4, player),
+                MakeMember(2, H1Id, JobId.WhiteMage, JobRole.Healer, PartyPosition.H1, new Vector3(-114.488f, 0f, -55.436f + partyOffsetZ)),
+                MakeMember(3, SamLp1Id, JobId.Samurai, JobRole.MeleeDps, PartyPosition.D1, new Vector3(-114.641f, 0f, -56.596f + partyOffsetZ)),
+                MakeMember(4, H2Id, JobId.Sage, JobRole.Healer, PartyPosition.H2, new Vector3(-113.915f, 0f, -55.464f + partyOffsetZ))
+            ];
+            if (fallenAlly)
+                party[2] = party[2] with { IsDead = true, CurrentHp = 0u };
+            var corridorMob = MakeBoss(new Vector3(-113.454f, 0f, -151.601f)) with
+            {
+                ObjectId = BossId + 1, IsBoss = false, InCombat = false, CurrentTargetObjectId = null
+            };
+            var frame = MakeFrame(_nowMs, JobId.BlackMage, JobRole.MagicDps, player, party: party,
+                entities: enemy is { } hostile ? [hostile, corridorMob] : [corridorMob], currentTargetId: null);
+            frame = frame with { Encounter = frame.Encounter with { IsDungeon = dungeon, IsHighEndDuty = false } };
+            var snapshot = new PerceptionFrameSnapshot
+            {
+                NowMs = _nowMs,
+                NowSec = _nowMs / 1000f,
+                InCombat = true,
+                ControlMovement = true,
+                PlayerPos3D = player,
+                PlayerXZ = new Vector2(player.X, player.Z),
+                Arena = Arena,
+                Domain = domain ?? WalkableDomain.FromArena(Arena)
+            };
+            _nowMs += 16;
+            _pipeline.Sink.BeginFrame(snapshot.NowSec);
+            submit?.Invoke(_pipeline.Sink);
+            var objective = _builder.Build(in frame, _pipeline, in snapshot, false, false, true, default);
+            var solve = _planner.Solve(in frame, _pipeline, in snapshot, _builder, in objective);
+            return (objective, solve.Result);
+        }
+    }
+
+    [Fact]
     public void PointAnchor_FallsBackToRadiusYalmsWhenDeadbandZero()
     {
         var sink = new EncounterMechanicSink();

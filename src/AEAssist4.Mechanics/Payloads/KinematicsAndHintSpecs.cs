@@ -26,6 +26,27 @@ public struct SafeWallSegmentBuffer8
     private SafeWallSegment _element0;
 }
 
+/// <summary>击退逆像可选扩展物理语义（安全墙、停墙、最小距离与作用范围，仅保存在原语冷池）。</summary>
+public readonly struct KnockbackPreImageExtras
+{
+    /// <summary>安全墙阻挡线段缓冲（最多 8 条）。</summary>
+    public SafeWallSegmentBuffer8 SafeWalls { get; init; }
+    /// <summary>有效安全墙线段数量（0..8）。</summary>
+    public byte SafeWallCount { get; init; }
+    /// <summary>碰场地边缘是否停下。</summary>
+    public bool StopAtWall { get; init; }
+    /// <summary>穿过安全墙/边界后是否立即终止位移。</summary>
+    public bool StopAfterWall { get; init; }
+    /// <summary>最小击退距离（雅尔姆）。</summary>
+    public float MinDistanceYalms { get; init; }
+    /// <summary>可选击退作用范围限制形状（仅在此形状内的玩家受击退影响）。</summary>
+    public HazardSpec? ScopeShape { get; init; }
+
+    /// <summary>是否携带任何扩展物理约束。</summary>
+    public bool HasAny =>
+        SafeWallCount > 0 || StopAtWall || StopAfterWall || MinDistanceYalms > 0f || ScopeShape.HasValue;
+}
+
 /// <summary>运动学与控场覆写类型。</summary>
 public enum KinematicsKind : byte
 {

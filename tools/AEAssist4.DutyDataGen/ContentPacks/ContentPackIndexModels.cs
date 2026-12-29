@@ -1,9 +1,10 @@
 namespace AEAssist4.DutyDataGen.ContentPacks;
 
-/// <summary>工具侧内容包 v2 角色常量（9 个角色，jobScript 已折叠进 jobAxis.files[]）。</summary>
+/// <summary>工具侧内容包 v2 角色常量（10 个角色，jobScript 已折叠进 jobAxis.files[]，overworldScript 仅限官方包）。</summary>
 internal static class ContentPackRoleIds
 {
     public const string EncounterScript = "encounterScript";
+    public const string OverworldScript = "overworldScript";
     public const string EncounterAxis = "encounterAxis";
     public const string JobAxis = "jobAxis";
     public const string Forecast = "forecast";
@@ -15,7 +16,7 @@ internal static class ContentPackRoleIds
 
     public static readonly string[] All =
     [
-        EncounterScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static,
+        EncounterScript, OverworldScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static,
     ];
 
     public static bool IsKnown(string? role) => role is not null && Array.IndexOf(All, role) >= 0;
@@ -74,6 +75,9 @@ internal sealed class ContentPackIndexEntry
     public string? ScriptStep { get; init; }
     public string? StrategyId { get; init; }
     public string? ScriptDirectory { get; init; }
+    public uint? DataId { get; init; }
+    public string? OverworldCategory { get; init; }
+    public string? Maturity { get; init; }
     public string? TableId { get; init; }
     public uint? MapId { get; init; }
     public string? UnknownStepResult { get; init; }

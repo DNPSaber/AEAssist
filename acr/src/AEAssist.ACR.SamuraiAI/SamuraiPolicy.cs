@@ -121,15 +121,16 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         }
 
         var kenki = frame.JobGauge?.Samurai?.Kenki ?? 0;
-        var level = frame.Player.Level;
+        var level = RoutineGuard.EffectiveLevel(frame);
         var zanshinReserve = level >= ZanshinLevel && HasStatus(frame, ZanshinReadyStatus) ? ZanshinCost : 0;
         var seneiSoon = !frame.BurstDisabled && level >= GurenLevel
             && (level >= SeneiLevel || !frame.AoeDisabled)
             && FrameQuery.Action(frame, level >= SeneiLevel ? Senei.Key : Guren.Key) is
                 { IsUnlocked: true, CooldownRemainingMs: >= 0 and <= 5_000 };
         var requiredKenki = GyotenCost + zanshinReserve + (seneiSoon ? SeneiGurenCost : 0);
-        // 剑气不足或爆发受限时撤销晓天（7492u）/夜天（7493u）非紧急自动位移。
-        var reserveNow = frame.BurstDisabled || kenki < requiredKenki;
+        var autoDamageDash = SettingQuery.ReadBoolOrDefault(context, SamuraiSettings.AutoDamageDash, true);
+        // 剑气不足、爆发受限或关闭自动突进时撤销晓天（7492u）/夜天（7493u）非紧急自动位移。
+        var reserveNow = !autoDamageDash || frame.BurstDisabled || kenki < requiredKenki;
         AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(
             frame,
             context,

@@ -18,8 +18,9 @@ namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 
 /// <summary>
 /// 回归测试：默认配置（CustomDutiesDirectory / CustomFlowsDirectory 为空）下，
-/// DutyFlow 录制保存写入 Pack v2 <c>Packs/local/duties/&lt;dutyKey&gt;/flow.json</c> 并单文件热重载进主目录与预览目录；
-/// 且路径解析与只读目录加载不得预先创建 <c>Packs/</c> 或 <c>Packs/local/</c>。
+/// 1) <see cref="EncounterHost.ResolveDutiesDirectories"/> 不再回退到未授权的 <c>Packs/local/duties</c>；
+/// 2) DutyFlow 录制保存写入 <c>StudioWorkspace/recordings/duties/flows/&lt;dutyKey&gt;/{flow,recording}.json</c> 且不自动叠加进运行时目录；
+/// 3) 显式 <c>CustomDutiesDirectory</c> 覆写语义保持不变。
 /// </summary>
 public sealed class DutyFlowDefaultRecordingSaveTests
 {
@@ -28,7 +29,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
     private const uint NewTerritoryId = 9999u;
 
     [Fact]
-    public void ResolveDutiesDirectoriesUsesLocalDutiesByDefaultAndPreservesCustomOverride()
+    public void ResolveDutiesDirectoriesDoesNotFallbackToLocalDutiesAndPreservesCustomOverride()
     {
         var tempRoot = Directory.CreateTempSubdirectory("ae4-df-resolve-").FullName;
         try
@@ -39,12 +40,13 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Directory.CreateDirectory(installDir);
 
             var layout = RuntimePathLayout.Resolve(installDir, configDir);
-            Assert.Equal(Path.Combine(configDir, "Packs", "local", "duties"), layout.LocalDutiesDirectory);
+            Assert.Equal(Path.Combine(configDir, "StudioWorkspace"), layout.StudioWorkspaceDirectory);
             Assert.False(Directory.Exists(Path.Combine(configDir, "Packs")));
+            Assert.False(Directory.Exists(layout.StudioWorkspaceDirectory));
 
             var (bundledDir, userDir) = EncounterHost.ResolveDutiesDirectories(layout, customOverride: null);
             Assert.Equal(layout.OfficialDutiesDirectory, bundledDir);
-            Assert.Equal(layout.LocalDutiesDirectory, userDir);
+            Assert.Null(userDir);
             Assert.False(Directory.Exists(Path.Combine(configDir, "Packs")));
 
             var (overrideBundled, overrideUser) = EncounterHost.ResolveDutiesDirectories(layout, $"  {customDir}  ");
@@ -59,7 +61,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
     }
 
     [Fact]
-    public void SaveRecordingAndRawSucceedUnderDefaultConfigAndOverlayOfficialPackFlow()
+    public void SaveRecordingAndRawWriteToStudioWorkspaceWithoutAutoOverlayingOfficialPackFlow()
     {
         var tempRoot = Directory.CreateTempSubdirectory("ae4-df-default-save-").FullName;
         try
@@ -95,8 +97,16 @@ public sealed class DutyFlowDefaultRecordingSaveTests
                 }),
             ]);
 
+            // 预置旧版未授权 Packs/local/duties/<dutyKey>/flow.json 文件，确认运行时绝不再自动叠加。
+            var legacyLocalDutyDir = Path.Combine(configDir, "Packs", "local", "duties", "d26snowcloak");
+            Directory.CreateDirectory(legacyLocalDutyDir);
+            File.WriteAllText(
+                Path.Combine(legacyLocalDutyDir, "flow.json"),
+                officialFlowJson.Replace("Official Snowcloak", "Unauthorized Legacy Snowcloak", StringComparison.Ordinal),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
             var layout = RuntimePathLayout.Resolve(installDir, configDir);
-            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties");
+            var expectedWorkspaceFlowsDir = Path.Combine(configDir, "StudioWorkspace", "recordings", "duties", "flows");
             var world = new SimulatedCombatWorld();
             world.SetHeader(OfficialTerritoryId, 1);
             world.SetPlayer(world.Player with { Level = 50, PositionYalms = new Vector3(12f, 1f, 3f) });
@@ -117,40 +127,35 @@ public sealed class DutyFlowDefaultRecordingSaveTests
 
             var (bundledFlowsDir, userFlowsDir) = dutyService.ResolveFlowsDirectories();
             Assert.Equal(officialDutiesDir, bundledFlowsDir);
-            Assert.Equal(expectedUserFlowsDir, userFlowsDir);
-            Assert.Equal(expectedUserFlowsDir, dutyService.ResolveFlowsDirectoryPath());
+            Assert.Null(userFlowsDir);
+            Assert.Equal(expectedWorkspaceFlowsDir, dutyService.ResolveFlowsDirectoryPath());
 
-            // 只读加载官方包流程不得预先创建用户 Packs/ 或 Packs/local/ 目录。
+            // 只读加载官方包流程不得预先创建 StudioWorkspace 或被旧版 Packs/local 叠加覆盖。
             var beforeFlows = dutyService.GetAvailableFlows();
             var officialDoc = Assert.Single(beforeFlows, d => d.TerritoryId == OfficialTerritoryId);
             Assert.Equal("Official Snowcloak", officialDoc.DisplayName);
-            Assert.False(Directory.Exists(Path.Combine(configDir, "Packs")));
+            Assert.False(Directory.Exists(layout.StudioWorkspaceDirectory));
 
-            // 录制同副本流程并保存：应创建 Packs/local/duties/d26snowcloak/flow.json 并覆盖官方包条目。
+            // 录制同副本流程并保存：应写入 StudioWorkspace/recordings/duties/flows/d26snowcloak/flow.json 且不自动接管官方条目。
             Assert.True(dutyService.StartRecording(OfficialConditionId, "d26snowcloak", "Recorded Snowcloak"));
             recorder.MarkManualNode(DutyFlowNodeKind.BossArena, new Vector3(45f, 1f, 6f), dataId: 3001u, label: "recorded_boss");
             dutyService.StopRecording();
 
             var saveResult = dutyService.SaveRecording();
             Assert.True(saveResult.Succeeded, saveResult.ErrorMessage);
-            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, "d26snowcloak", "flow.json");
+            var expectedFlowFile = Path.Combine(expectedWorkspaceFlowsDir, "d26snowcloak", "flow.json");
             Assert.Equal(expectedFlowFile, saveResult.FilePath);
             Assert.True(File.Exists(expectedFlowFile));
 
-            // 验证主目录热重载与预览目录均已加载用户覆盖版本且无重复条目。
-            var activeMeta = dutyService.GetActiveDocumentMeta();
-            Assert.NotNull(activeMeta);
-            Assert.Equal(expectedFlowFile, activeMeta.Value.FilePath);
+            // 运行时预览目录仍保持官方版本（未被工作区录制草稿静默接管）。
+            var afterFlows = dutyService.GetAvailableFlows(forceReload: true);
+            var stillOfficial = Assert.Single(afterFlows, d => d.TerritoryId == OfficialTerritoryId);
+            Assert.Equal("Official Snowcloak", stillOfficial.DisplayName);
 
-            var afterFlows = dutyService.GetAvailableFlows();
-            var reloadedDoc = Assert.Single(afterFlows, d => d.TerritoryId == OfficialTerritoryId);
-            Assert.Equal("Recorded Snowcloak", reloadedDoc.DisplayName);
-            Assert.Contains(reloadedDoc.Nodes, n => n.Kind == DutyFlowNodeKind.BossArena && n.PrimaryBossDataId == 3001u);
-
-            // 验证原始录制保存也落到同一个默认用户副本目录。
+            // 验证原始录制保存也落到同一个 StudioWorkspace 录制目录。
             var rawResult = dutyService.SaveRecordingRaw();
             Assert.True(rawResult.Succeeded, rawResult.ErrorMessage);
-            var expectedRawFile = Path.Combine(expectedUserFlowsDir, "d26snowcloak", "recording.json");
+            var expectedRawFile = Path.Combine(expectedWorkspaceFlowsDir, "d26snowcloak", "recording.json");
             Assert.Equal(expectedRawFile, rawResult.FilePath);
             Assert.True(File.Exists(expectedRawFile));
             var rawDoc = JsonSerializer.Deserialize(File.ReadAllText(expectedRawFile), DutyFlowJsonContext.Default.DutyFlowRecordingDocument);
@@ -166,7 +171,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
     }
 
     [Fact]
-    public void SaveRecordingAndRawSucceedWithoutAnyOfficialPackAndReloadIntoCatalog()
+    public void SaveRecordingAndRawSucceedWithoutAnyOfficialPackInStudioWorkspace()
     {
         var tempRoot = Directory.CreateTempSubdirectory("ae4-df-no-pack-save-").FullName;
         try
@@ -177,7 +182,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Directory.CreateDirectory(configDir);
 
             var layout = RuntimePathLayout.Resolve(installDir, configDir);
-            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties");
+            var expectedWorkspaceFlowsDir = Path.Combine(configDir, "StudioWorkspace", "recordings", "duties", "flows");
             var world = new SimulatedCombatWorld();
             world.SetHeader(NewTerritoryId, 1);
             world.SetPlayer(world.Player with { Level = 100, PositionYalms = new Vector3(1f, 0f, 2f) });
@@ -203,20 +208,15 @@ public sealed class DutyFlowDefaultRecordingSaveTests
 
             var saveResult = dutyService.SaveRecording();
             Assert.True(saveResult.Succeeded, saveResult.ErrorMessage);
-            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, "custom_new_duty", "flow.json");
+            var expectedFlowFile = Path.Combine(expectedWorkspaceFlowsDir, "custom_new_duty", "flow.json");
             Assert.Equal(expectedFlowFile, saveResult.FilePath);
             Assert.True(File.Exists(expectedFlowFile));
-
-            var activeMeta = dutyService.GetActiveDocumentMeta();
-            Assert.NotNull(activeMeta);
-            Assert.Equal(expectedFlowFile, activeMeta.Value.FilePath);
-
-            var loaded = Assert.Single(dutyService.GetAvailableFlows(), d => d.TerritoryId == NewTerritoryId);
-            Assert.Equal("Custom New Duty", loaded.DisplayName);
+            Assert.False(Directory.Exists(Path.Combine(configDir, "Packs")));
+            Assert.Empty(dutyService.GetAvailableFlows(forceReload: true));
 
             var rawResult = dutyService.SaveRecordingRaw();
             Assert.True(rawResult.Succeeded, rawResult.ErrorMessage);
-            var expectedRawFile = Path.Combine(expectedUserFlowsDir, "custom_new_duty", "recording.json");
+            var expectedRawFile = Path.Combine(expectedWorkspaceFlowsDir, "custom_new_duty", "recording.json");
             Assert.Equal(expectedRawFile, rawResult.FilePath);
             Assert.True(File.Exists(expectedRawFile));
         }

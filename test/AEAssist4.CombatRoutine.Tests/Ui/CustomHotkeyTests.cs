@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
 using Dalamud.Game.DutyState;
@@ -316,11 +317,16 @@ public sealed class CustomHotkeyTests
         await using var uiSession = ui.CreateSession(identity, sessionKey, dir.Path, new([], [], []), new HashSet<string>());
         ui.SetCurrent(uiSession);
 
-        var pluginInterface = CreateBossModPluginInterface(
-            () => isMoving,
-            () => forceCancel,
-            () => maxCastSeconds);
-        using var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, pluginInterface: pluginInterface);
+        var hintsProvider = new DelegateWorldHintsProvider(() => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints
+            {
+                IsAvailable = isMoving || forceCancel || maxCastSeconds < float.MaxValue,
+                MaxCastTimeMs = maxCastSeconds < float.MaxValue ? (long)Math.Round(maxCastSeconds * 1000f) : null,
+            },
+            HoldCasts: isMoving,
+            ForceCancelCast: forceCancel,
+            MaxCastTimeMs: maxCastSeconds < float.MaxValue ? (long)Math.Round(maxCastSeconds * 1000f) : null));
+        using var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, worldHintsProvider: hintsProvider);
 
         var custom = uiSession.AddCustomHotkey(castGcdId, "CustomCastGcd", CustomHotkeyTargetKind.CurrentTarget);
         Assert.NotNull(custom);
@@ -674,53 +680,10 @@ public sealed class CustomHotkeyTests
             actionInfos is not null && actionInfos.TryGetValue(actionId, out var info) ? info : null;
     }
 
-    private static IDalamudPluginInterface CreateBossModPluginInterface(
-        Func<bool> isMoving,
-        Func<bool> forceCancel,
-        Func<float> maxCastTimeSeconds)
+    private sealed class DelegateWorldHintsProvider(Func<WorldHintsFrameOutput> evaluate) : IWorldHintsProvider
     {
-        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
-        {
-            "get_InternalName" => "BossModReborn",
-            "get_IsLoaded" => true,
-            _ => DispatchProxyStub.Default(method.ReturnType),
-        });
-        var movementGate = CreateGate(isMoving);
-        var forceCancelGate = CreateGate(forceCancel);
-        var forceCancelAiGate = CreateGate(static () => false);
-        var maxCastGate = CreateGate(maxCastTimeSeconds);
-        var noDamageGate = CreateGate(static () => float.MaxValue);
-        var specialTypeGate = CreateGate(static () => 0);
-        return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
-        {
-            "GetPluginConfigDirectory" => Path.GetTempPath(),
-            "get_InstalledPlugins" => new[] { plugin },
-            "GetIpcSubscriber" => args?[0] switch
-            {
-                "BossMod.Movement.IsMoving" => movementGate,
-                "BossMod.Hints.MaxCastTime" => maxCastGate,
-                "BossMod.Timeline.NextRaidwideIn" => noDamageGate,
-                "BossMod.Hints.NextRaidwideDamageIn" => noDamageGate,
-                "BossMod.Timeline.NextTankbusterIn" => noDamageGate,
-                "BossMod.Hints.NextTankbusterDamageIn" => noDamageGate,
-                "BossMod.Hints.ForceCancelCastMechanic" => forceCancelGate,
-                "BossMod.Hints.ForceCancelCastMechanicAI" => forceCancelAiGate,
-                "BossMod.Hints.SpecialModeType" => specialTypeGate,
-                "BossMod.Hints.SpecialModeIn" => noDamageGate,
-                "BossMod.Timeline.NextKnockbackIn" => noDamageGate,
-                "BossMod.Hints.NextKnockbackIn" => noDamageGate,
-                _ => throw new InvalidOperationException($"Unexpected IPC: {args?[0]}"),
-            },
-            _ => DispatchProxyStub.Default(method.ReturnType),
-        });
-
-        static ICallGateSubscriber<T> CreateGate<T>(Func<T> read) =>
-            DispatchProxyStub.Create<ICallGateSubscriber<T>>((method, _) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => read(),
-                _ => DispatchProxyStub.Default(method.ReturnType),
-            });
+        public bool IsActiveFor(in CombatFrame frame) => true;
+        public WorldHintsFrameOutput Evaluate(in CombatFrame frame, in WorldHintsReadOptions options) => evaluate();
     }
 
     private sealed class FakeClock(long initialMs) : IClock
@@ -766,6 +729,7 @@ public sealed class CustomHotkeyTests
             JobId jobId = JobId.Bard,
             IWorldProbe? probe = null,
             IDalamudPluginInterface? pluginInterface = null,
+            IWorldHintsProvider? worldHintsProvider = null,
             IEnumerable<EntitySnapshot>? extraEntities = null,
             IEnumerable<PartyMemberSnapshot>? extraParty = null)
         {
@@ -810,7 +774,8 @@ public sealed class CustomHotkeyTests
                 null,
                 probe ?? new WorldProbe(config, actionApi, auras),
                 data: dataApi,
-                targets: targetApi);
+                targets: targetApi,
+                worldHintsProvider: worldHintsProvider);
 
             var catalog = new ActionCatalog([
                 new(new("regular.gcd"), ContractActionKind.Gcd, RegularGcdId, ActionTargetCompatibility.Hostile, false),

@@ -4,6 +4,7 @@ using System.Runtime.Loader;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.BlackMage;
 using AEAssist4.Simulation;
@@ -71,6 +72,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
         using var core = CoreEntry.Initialize(services, overrides =>
         {
             SimulatorEnvironment.Apply(overrides, world);
+            overrides.AddSingleton(TimelinePackTestFixture.CreateLayout(directory.Path));
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
@@ -207,6 +209,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
             };
             File.WriteAllText(Path.Combine(jobDir, "blm-p2-e2e.job.json"), JobTimelineSerializer.Serialize(jobDoc));
             TimelinePackTestFixture.EnsureIndex(directory.Path);
+            App.Resolve<IContentPackRuntime>().Refresh();
 
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;

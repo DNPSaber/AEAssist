@@ -1,19 +1,21 @@
+using AEAssist4.ContentPacks;
+
 namespace AEAssist4.Timeline.Validator.Studio;
 
 /// <summary>
 /// Studio 内容包 Pack v2 布局约定：
 /// <c>&lt;packsRoot&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/{encounter.json,forecast.json,jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json}</c>
 /// 与 <c>&lt;packsRoot&gt;/&lt;packId&gt;/global/{i18n/game-dict.json,duties/metadata.json}</c>。
-/// 官方包 id 固定 <c>_official</c>（只读），用户部署默认写入 <c>local</c> 包；同一套布局同时适用于用户可写
-/// <c>PacksDirectory</c> 与内置只读 <c>BundledPacksDirectory</c>。
+/// 官方包 id 固定 <c>_official</c>（只读）；WIP 编辑与备份写入 <c>StudioWorkspace</c>；
+/// 显式导出/发布通过宿主 <see cref="ContentPackWorkspacePublisher"/> 写出本地稿或带 Pack v2 <c>pack.json</c> 的受管包。
 /// </summary>
 internal static class StudioPackLayout
 {
     /// <summary>官方内容包固定 id（只读）。</summary>
     public const string OfficialPackId = "_official";
 
-    /// <summary>Studio 部署/保存默认写入的用户包 id。</summary>
-    public const string DefaultUserPackId = "local";
+    /// <summary>受管本地稿父目录名（<c>Packs/local/&lt;draftId&gt;/draft.json</c>）。</summary>
+    public const string LocalDraftsFolderName = "local";
 
     /// <summary>包内副本资产根目录名。</summary>
     public const string DutiesFolderName = "duties";
@@ -97,48 +99,11 @@ internal static class StudioPackLayout
     }
 
     /// <summary>
-    /// 校验 Studio 用户包 id：ASCII 字母或数字起始、总长 ≤ 64、仅 <c>[A-Za-z0-9._-]</c>，
-    /// 禁止官方只读 <c>_official</c> 与路径穿越形式。
+    /// 校验 Studio 用户包 id：与宿主 <see cref="ContentPackPathPolicy.IsValidPackId"/> 同口径，
+    /// 拒绝官方只读 <c>_official</c> 与保留名 <c>local</c>。
     /// </summary>
     public static bool TryValidateUserPackId(string? raw, out string error)
-    {
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            error = "pack id cannot be empty";
-            return false;
-        }
-
-        var id = raw.Trim();
-        if (IsOfficialPackId(id))
-        {
-            error = "'_official' is reserved for the read-only official content pack; deploy to a user pack such as 'local'";
-            return false;
-        }
-
-        if (id.Length > 64)
-        {
-            error = "pack id is longer than 64 characters";
-            return false;
-        }
-
-        if (id is "." or ".." || !char.IsAsciiLetterOrDigit(id[0]))
-        {
-            error = "pack id must start with an ASCII letter or digit";
-            return false;
-        }
-
-        foreach (var ch in id)
-        {
-            if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-'))
-            {
-                error = "pack id may only contain ASCII letters, digits, '.', '_' and '-'";
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => ContentPackWorkspacePublisher.TryValidateWritablePackOrDraftId(raw, "packId", out error);
 
     /// <summary>返回包根目录（<c>&lt;packsRoot&gt;/&lt;packId&gt;</c>）。</summary>
     public static string GetPackDirectory(string packsRoot, string packId)

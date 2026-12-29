@@ -66,7 +66,7 @@ public sealed record StudioRuntimePathsPointer
 {
     /// <summary>结构版本号。</summary>
     [JsonPropertyName("schemaVersion")]
-    public int SchemaVersion { get; init; } = 2;
+    public int SchemaVersion { get; init; } = 3;
 
     /// <summary>插件当前版本安装根目录。</summary>
     [JsonPropertyName("installDir")]
@@ -75,6 +75,10 @@ public sealed record StudioRuntimePathsPointer
     /// <summary>当前生效的用户数据根目录。</summary>
     [JsonPropertyName("dataRootDir")]
     public string DataRootDir { get; init; } = string.Empty;
+
+    /// <summary>独立编辑器（Studio）默认可写工作区根目录（<c>{DataRoot}/StudioWorkspace</c>）。</summary>
+    [JsonPropertyName("studioWorkspaceDir")]
+    public string? StudioWorkspaceDir { get; init; }
 
     /// <summary>用户可写 Packs 根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/{timeline,duties}</c>）。</summary>
     [JsonPropertyName("packsDir")]

@@ -150,7 +150,10 @@ internal static class ContentPackIndexCodec
         writer.WriteString("sha256", descriptor.Sha256);
         writer.WriteNumber("entryCount", descriptor.EntryCount);
         WriteStringArray(writer, "roles", descriptor.Roles);
-        WriteUIntArray(writer, "territoryIds", descriptor.TerritoryIds);
+        writer.WriteStartArray("territoryIds");
+        foreach (var value in descriptor.TerritoryIds)
+            writer.WriteNumberValue(value);
+        writer.WriteEndArray();
         WriteStringArray(writer, "dutyKeys", descriptor.DutyKeys);
         WriteStringArray(writer, "scriptKeys", descriptor.ScriptKeys);
         writer.WriteEndObject();
@@ -186,6 +189,9 @@ internal static class ContentPackIndexCodec
         WriteOptionalString(writer, "scriptStep", entry.ScriptStep);
         WriteOptionalString(writer, "strategyId", entry.StrategyId);
         WriteOptionalString(writer, "scriptDirectory", entry.ScriptDirectory);
+        WriteOptionalNumber(writer, "dataId", entry.DataId);
+        WriteOptionalString(writer, "overworldCategory", entry.OverworldCategory);
+        WriteOptionalString(writer, "maturity", entry.Maturity);
         WriteOptionalString(writer, "tableId", entry.TableId);
         WriteOptionalNumber(writer, "mapId", entry.MapId);
         WriteOptionalString(writer, "unknownStepResult", entry.UnknownStepResult);
@@ -247,16 +253,6 @@ internal static class ContentPackIndexCodec
         writer.WriteStartArray(name);
         foreach (var value in values)
             writer.WriteStringValue(value);
-        writer.WriteEndArray();
-    }
-
-    private static void WriteUIntArray(Utf8JsonWriter writer, string name, IReadOnlyList<uint> values)
-    {
-        if (values.Count == 0)
-            return;
-        writer.WriteStartArray(name);
-        foreach (var value in values)
-            writer.WriteNumberValue(value);
         writer.WriteEndArray();
     }
 }

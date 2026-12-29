@@ -195,6 +195,7 @@ public sealed class DutyDataCatalog
             [],
             [],
             [],
+            new Dictionary<string, OverworldEntry>(StringComparer.OrdinalIgnoreCase),
             Array.Empty<OverworldEntry>(),
             null,
             null,
@@ -206,6 +207,7 @@ public sealed class DutyDataCatalog
         public readonly Dictionary<uint, DutyDataBundle> ByTerritory;
         public readonly Dictionary<uint, DutyDataBundle> ByCfcId;
         public readonly Dictionary<uint, OverworldEntry> OverworldByDataId;
+        public readonly Dictionary<string, OverworldEntry> OverworldByKey;
         public readonly IReadOnlyList<OverworldEntry> OverworldEntries;
         public readonly DutyManifest? Manifest;
         public readonly string? RootDirectory;
@@ -218,6 +220,7 @@ public sealed class DutyDataCatalog
             Dictionary<uint, DutyDataBundle> byTerritory,
             Dictionary<uint, DutyDataBundle> byCfcId,
             Dictionary<uint, OverworldEntry> overworldByDataId,
+            Dictionary<string, OverworldEntry> overworldByKey,
             IReadOnlyList<OverworldEntry> overworldEntries,
             DutyManifest? manifest,
             string? rootDirectory,
@@ -229,6 +232,7 @@ public sealed class DutyDataCatalog
             ByTerritory = byTerritory;
             ByCfcId = byCfcId;
             OverworldByDataId = overworldByDataId;
+            OverworldByKey = overworldByKey;
             OverworldEntries = overworldEntries;
             Manifest = manifest;
             RootDirectory = rootDirectory;
@@ -272,6 +276,7 @@ public sealed class DutyDataCatalog
         var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
         var nextByCfcId = new Dictionary<uint, DutyDataBundle>();
         var nextOverworldByDataId = new Dictionary<uint, OverworldEntry>();
+        var nextOverworldByKey = new Dictionary<string, OverworldEntry>(StringComparer.OrdinalIgnoreCase);
         var nextOverworldList = new List<OverworldEntry>();
         var manifest = LoadManifestLayer(
             rootDirectory,
@@ -286,11 +291,11 @@ public sealed class DutyDataCatalog
         if (manifest is null)
             return report;
 
-        LoadOptionalOverworldLayer(rootDirectory, nextOverworldByDataId, nextOverworldList, report);
+        LoadOptionalOverworldLayer(rootDirectory, nextOverworldByDataId, nextOverworldByKey, nextOverworldList, report);
 
         var nextVersion = Volatile.Read(ref _snapshot).ReloadVersion + 1;
         Volatile.Write(ref _snapshot, new CatalogSnapshot(
-            nextByKey, nextByTerritory, nextByCfcId, nextOverworldByDataId, nextOverworldList,
+            nextByKey, nextByTerritory, nextByCfcId, nextOverworldByDataId, nextOverworldByKey, nextOverworldList,
             manifest, rootDirectory, null, rootDirectory, nextVersion));
         report.LoadedDutyCount = nextByKey.Count;
 
@@ -343,6 +348,7 @@ public sealed class DutyDataCatalog
         var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
         var nextByCfcId = new Dictionary<uint, DutyDataBundle>();
         var nextOverworldByDataId = new Dictionary<uint, OverworldEntry>();
+        var nextOverworldByKey = new Dictionary<string, OverworldEntry>(StringComparer.OrdinalIgnoreCase);
         var nextOverworldList = new List<OverworldEntry>();
         var mergedEntries = new List<DutyManifestEntry>();
         var entryIndexByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -361,7 +367,7 @@ public sealed class DutyDataCatalog
                 report,
                 required: true,
                 out bundledMetadata);
-            LoadOptionalOverworldLayer(normalizedBundled, nextOverworldByDataId, nextOverworldList, report);
+            LoadOptionalOverworldLayer(normalizedBundled, nextOverworldByDataId, nextOverworldByKey, nextOverworldList, report);
             if (bundledManifest is not null)
             {
                 effectiveManifest = bundledManifest;
@@ -388,7 +394,7 @@ public sealed class DutyDataCatalog
                 report,
                 required: !hasBundled,
                 out _);
-            LoadOptionalOverworldLayer(normalizedUser!, nextOverworldByDataId, nextOverworldList, report);
+            LoadOptionalOverworldLayer(normalizedUser!, nextOverworldByDataId, nextOverworldByKey, nextOverworldList, report);
             if (userManifest is not null)
             {
                 effectiveManifest ??= userManifest;
@@ -425,6 +431,7 @@ public sealed class DutyDataCatalog
             nextByTerritory,
             nextByCfcId,
             nextOverworldByDataId,
+            nextOverworldByKey,
             nextOverworldList,
             mergedManifest,
             normalizedUser ?? normalizedBundled,
@@ -581,6 +588,7 @@ public sealed class DutyDataCatalog
     private static void LoadOptionalOverworldLayer(
         string rootDirectory,
         Dictionary<uint, OverworldEntry> nextByDataId,
+        Dictionary<string, OverworldEntry> nextByKey,
         List<OverworldEntry> nextEntries,
         DutyCatalogLoadReport report)
     {
@@ -611,6 +619,8 @@ public sealed class DutyDataCatalog
                     nextEntries.Add(entry);
                 }
                 nextByDataId[entry.DataId] = entry;
+                if (!string.IsNullOrWhiteSpace(entry.EntryKey))
+                    nextByKey[entry.EntryKey] = entry;
             }
         }
         catch (Exception ex)
@@ -859,6 +869,19 @@ public sealed class DutyDataCatalog
     {
         var snap = Volatile.Read(ref _snapshot);
         if (dataId != 0u && snap.OverworldByDataId.TryGetValue(dataId, out var found))
+        {
+            entry = found;
+            return true;
+        }
+        entry = null!;
+        return false;
+    }
+
+    /// <summary>按野外遭遇 entryKey 查询可选注册条目。</summary>
+    public bool TryGetOverworldByKey(string? entryKey, out OverworldEntry entry)
+    {
+        var snap = Volatile.Read(ref _snapshot);
+        if (!string.IsNullOrWhiteSpace(entryKey) && snap.OverworldByKey.TryGetValue(entryKey, out var found))
         {
             entry = found;
             return true;

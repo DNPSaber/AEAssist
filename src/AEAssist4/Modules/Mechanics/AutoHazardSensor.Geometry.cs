@@ -132,7 +132,10 @@ public sealed partial class AutoHazardSensor
         var resolvedTargetId = explicitCastTargetId != 0UL
             ? explicitCastTargetId
             : (caster.CurrentTargetObjectId ?? 0UL);
-        var hasCastLoc = caster.CastLocation is { } castLoc && (geom.TargetArea || castLoc.LengthSquared() > 1e-4f);
+        var hasCastLoc = caster.CastLocation is { } castLoc
+            && float.IsFinite(castLoc.X)
+            && float.IsFinite(castLoc.Z)
+            && (geom.TargetArea || castLoc.LengthSquared() > 1e-4f);
         var castLocXZ = hasCastLoc ? new Vector2(caster.CastLocation!.Value.X, caster.CastLocation.Value.Z) : Vector2.Zero;
 
         var startSec = nowSec + MathF.Max(0f, castRemainingSec - CastSettlementWindowSec);
@@ -313,8 +316,14 @@ public sealed partial class AutoHazardSensor
             }
             default:
             {
-                // CastType 3/4/10/11/12/13/14：非定点（!TargetArea）一律优先以施法者坐标为原点，避免误用陈旧 CastInfo.TargetLocation。
-                if (geom.TargetArea && hasCastLoc)
+                // CastType 10/11/12/13/14（不含碰撞体的月环/十字/直线/扇形/三角）在自目标/无实体目标施法时，
+                // 服务端 StartCast 包提供的 CastLocation 为真实生效原点（如隐形辅助实体驻留场中但偏移发线或月环弧）；
+                // CastType 3/4 或明确指向其他实体的非定点定向读条仍锚定施法者本体，避免误用陈旧或目标坐标。
+                var isSelfOrUntargetedCast = explicitCastTargetId == 0UL || explicitCastTargetId == caster.ObjectId;
+                var useCastLocationOrigin = hasCastLoc
+                    && (geom.TargetArea
+                        || (isSelfOrUntargetedCast && geom.CastType is 10 or 11 or 12 or 13 or 14));
+                if (useCastLocationOrigin)
                     origin = castLocXZ;
                 else if (hasCasterPos)
                     origin = casterPosXZ;

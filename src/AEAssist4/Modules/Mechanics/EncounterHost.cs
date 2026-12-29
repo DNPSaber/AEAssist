@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -60,10 +61,13 @@ public sealed class EncounterHost : IDisposable
 {
     private const int PrewarmEventBufferCapacity = 64;
     private const float PrewarmReplayMaxAgeSec = 15f;
+    private const float OverworldGracePeriodSec = 5.0f;
+    private const float OverworldMaxOutOfCombatDistanceSq = 80f * 80f;
 
     private readonly Configuration _configuration;
     private readonly RuntimePathLayout? _pathLayout;
     private readonly IComputeClock? _computeClock;
+    private readonly IContentPackRuntime? _contentPackRuntime;
     private readonly EncounterScriptCompiler _scriptCompiler;
     private readonly EncounterRunState _runState = new();
     private readonly EncounterWorldTracker _worldTracker;
@@ -90,11 +94,14 @@ public sealed class EncounterHost : IDisposable
     private DutyStrategyRuntime _activeStrategyRuntime = DutyStrategyRuntime.Default;
     private ArenaBoundsSpec? _activeDefaultArenaSpec;
     private long _prewarmGeneration;
-    private uint _prewarmingTerritoryId;
+    private string? _prewarmingDutyKey;
+    private uint _prewarmingManifestTerritoryId;
     private CancellationTokenSource? _prewarmCts;
     private Task? _prewarmTask;
     private PendingCatalogCommit? _pendingCatalogCommit;
     private PendingPrewarmCommit? _pendingPrewarmCommit;
+    private bool _pendingScriptClear;
+    private bool _inEvaluateFrame;
     private int _prewarmEventHead;
     private int _prewarmEventCount;
     private bool _prewarmedSessionUnbound;
@@ -107,6 +114,16 @@ public sealed class EncounterHost : IDisposable
     private bool _disposed;
     private ContentPackResolver? _contentPackResolver;
     private bool _contentPackResolverInitialized;
+    private OverworldEntry? _activeOverworldEntry;
+    private ulong _activeOverworldObjectId;
+    private uint _activeOverworldTerritoryId;
+    private uint _activeOverworldFateId;
+    private Vector3 _activeOverworldLastPos;
+    private bool _hasActiveOverworldLastPos;
+    private bool _activeOverworldMissing;
+    private float _activeOverworldMissingSinceSec;
+    private readonly HashSet<(string EntryKey, int ReloadVersion)> _failedOverworldKeys = [];
+    private int _failedOverworldCount;
 
     private sealed record PendingCompileLog(string DutyKey, bool Succeeded, double ElapsedMs, int DiagnosticCount, string? Error);
 
@@ -149,17 +166,21 @@ public sealed class EncounterHost : IDisposable
         RuntimePathLayout? pathLayout = null,
         IComputeClock? computeClock = null,
         string? scriptCacheDirectoryOverride = null,
-        FrameworkDispatcher? frameworkDispatcher = null)
+        FrameworkDispatcher? frameworkDispatcher = null,
+        IContentPackRuntime? contentPackRuntime = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pathLayout = pathLayout;
         _computeClock = computeClock;
+        _contentPackRuntime = contentPackRuntime;
         _frameworkDispatcher = frameworkDispatcher;
         _scriptCacheDirectoryOverride = string.IsNullOrWhiteSpace(scriptCacheDirectoryOverride)
             ? null
             : scriptCacheDirectoryOverride.Trim();
         _worldTracker = new EncounterWorldTracker(partyPositionResolver);
         _scriptCompiler = new EncounterScriptCompiler(pathLayout?.CoreDirectory, computeClock);
+        if (_contentPackRuntime is not null)
+            _contentPackRuntime.SnapshotChanged += OnContentPackSnapshotChanged;
         LookupByCfcId = cfcId => _catalog.TryGetByCfcId(cfcId, out var byCfc) ? byCfc : null;
         LookupOverworldByActorDataIds = dataIds =>
         {
@@ -207,6 +228,9 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Whether a compiled custom C# encounter script is currently active.</summary>
     public bool IsCustomScriptActive => _activeScriptResult?.Script is not null;
 
+    /// <summary>当前是否处于野外遭遇脚本激活态（含金碟 GATE 与非首领 FATE/任务战）。</summary>
+    public bool IsOverworldScriptActive => _activeOverworldEntry is not null && _activeScriptResult?.Script is not null;
+
     /// <summary>Available strategy catalog for the currently active duty.</summary>
     public DutyStrategyCatalog ActiveStrategies => _activeStrategies;
 
@@ -231,7 +255,7 @@ public sealed class EncounterHost : IDisposable
         var hasScript = HasActiveEncounterEngine;
         var ecsScript = _activeScriptResult?.Script as IEcsEncounterScript;
         var state = (EncounterScriptState)Volatile.Read(ref _lastScriptState);
-        if (Volatile.Read(ref _prewarmingTerritoryId) != 0u && !hasScript)
+        if (Volatile.Read(ref _prewarmingDutyKey) is not null && !hasScript)
             state = EncounterScriptState.Prewarming;
         else if (hasScript)
             state = EncounterScriptState.Loaded;
@@ -250,7 +274,7 @@ public sealed class EncounterHost : IDisposable
             ScriptState: state,
             ScriptErrorSummary: Volatile.Read(ref _lastScriptError) ?? string.Empty,
             NegativeCacheCount: _scriptCompiler.NegativeCacheCount,
-            PrewarmingTerritoryId: Volatile.Read(ref _prewarmingTerritoryId));
+            PrewarmingTerritoryId: Volatile.Read(ref _prewarmingManifestTerritoryId));
     }
 
     /// <summary>Ensures the JSON duty catalog is loaded from disk (called lazily only when enabled).</summary>
@@ -304,6 +328,8 @@ public sealed class EncounterHost : IDisposable
         _activeTerritoryId = 0u;
         _lastLoggedMissTerritoryId = 0u;
         _prewarmedSessionUnbound = false;
+        ClearFailedOverworldKeys();
+        ClearActiveOverworldState();
         DisposeActiveScript();
         lock (_scriptSwapLock)
         {
@@ -370,18 +396,110 @@ public sealed class EncounterHost : IDisposable
         if (_prewarmedSessionUnbound)
         {
             _prewarmedSessionUnbound = false;
-            if (territoryId == _activeTerritoryId)
+            if (territoryId == _activeTerritoryId || (_activeOverworldEntry is not null && _activeOverworldTerritoryId == 0u))
                 _lastRuntimeSessionId = runtimeSessionId;
         }
         var sessionChanged = runtimeSessionId != _lastRuntimeSessionId;
+        var hasManifestDuty = territoryId != 0u && _catalog.TryGetByTerritoryId(territoryId, out _);
         if (territoryId != _activeTerritoryId || sessionChanged)
         {
             _lastRuntimeSessionId = runtimeSessionId;
-            SwitchDuty(territoryId);
+            if (hasManifestDuty || sessionChanged || _activeOverworldEntry is null || territoryId != _activeOverworldTerritoryId)
+            {
+                if (_activeOverworldEntry is not null && _activeOverworldTerritoryId == 0u && !hasManifestDuty && !sessionChanged)
+                {
+                    _activeOverworldTerritoryId = territoryId;
+                    _activeTerritoryId = territoryId;
+                }
+                else
+                {
+                    SwitchDuty(territoryId);
+                }
+            }
         }
 
+        // 野外遭遇激活与滞回生命周期：仅在无 manifest 副本命中且非副本实例时运行。
+        var isInstancedNonManifest = frame.Encounter.ContentId is > 0
+            || frame.Encounter.IsDungeon == true
+            || frame.Encounter.InDeepDungeon == true
+            || frame.Encounter.IsPvp == true;
         var script = _activeScriptResult?.Script;
-        if (script is null && _activeDutyKey is null)
+        var useBuiltInHunt = false;
+        if (!hasManifestDuty && !isInstancedNonManifest)
+        {
+            var owSettings = _configuration.Mechanics;
+            var hasOverworldCandidate = TryResolveOverworldEncounter(
+                in frame,
+                out var owEntry,
+                out var owObjectId,
+                out var owFateId,
+                out var owPos,
+                out var hasOwPos,
+                out useBuiltInHunt);
+
+            if (_activeOverworldEntry is not null)
+            {
+                var policyRevoked = !IsOverworldAllowedByPolicy(_activeOverworldEntry, owSettings);
+                var leftActiveFate = _activeOverworldEntry.Category == OverworldCategory.Fate
+                    && _activeOverworldFateId != 0u
+                    && frame.Encounter.ActiveFateId != _activeOverworldFateId;
+                var tooFarOutOfCombat = frame.Player.InCombat != true
+                    && _activeOverworldEntry.Category != OverworldCategory.GoldSaucer
+                    && _hasActiveOverworldLastPos
+                    && frame.Player.PositionYalms is { } playerPos
+                    && Vector3.DistanceSquared(playerPos, _activeOverworldLastPos) > OverworldMaxOutOfCombatDistanceSq;
+
+                if (policyRevoked || leftActiveFate || tooFarOutOfCombat || useBuiltInHunt)
+                {
+                    DisposeActiveOverworld();
+                    script = null;
+                }
+                else if (hasOverworldCandidate && owEntry is not null)
+                {
+                    if (string.Equals(owEntry.EntryKey, _activeOverworldEntry.EntryKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _activeOverworldObjectId = owObjectId;
+                        _activeOverworldFateId = owFateId != 0u ? owFateId : _activeOverworldFateId;
+                        if (hasOwPos)
+                        {
+                            _activeOverworldLastPos = owPos;
+                            _hasActiveOverworldLastPos = true;
+                        }
+                        _activeOverworldMissing = false;
+                    }
+                    else
+                    {
+                        SwitchOverworldEncounter(territoryId, owEntry, owObjectId, owFateId, owPos, hasOwPos);
+                        script = _activeScriptResult?.Script;
+                    }
+                }
+                else
+                {
+                    if (!_activeOverworldMissing || nowSec < _activeOverworldMissingSinceSec)
+                    {
+                        _activeOverworldMissing = true;
+                        _activeOverworldMissingSinceSec = nowSec;
+                    }
+                    else if (nowSec - _activeOverworldMissingSinceSec >= OverworldGracePeriodSec)
+                    {
+                        DisposeActiveOverworld();
+                        script = null;
+                    }
+                }
+            }
+            else if (hasOverworldCandidate && owEntry is not null)
+            {
+                SwitchOverworldEncounter(territoryId, owEntry, owObjectId, owFateId, owPos, hasOwPos);
+                script = _activeScriptResult?.Script;
+            }
+        }
+        else if (_activeOverworldEntry is not null)
+        {
+            DisposeActiveOverworld();
+            script = null;
+        }
+
+        if (script is null && (_activeDutyKey is null || useBuiltInHunt))
         {
             var hunt = HuntEncounterModule.Resolve(in frame, _hunt);
             if (_hunt is not null && hunt is null)
@@ -415,22 +533,30 @@ public sealed class EncounterHost : IDisposable
             _lastActiveModule = activeModule;
         }
 
-        PushLiveFrameMarkersToWorld(in frame);
-        var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
-        if (newlyActivatedModule && _prewarmEventCount > 0)
-            ReplayBufferedPrewarmEvents(activeModule!, nowSec);
-        var timeOffsetSec = nowSec - world.NowSec;
-        _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
-        sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
-        sink.SetActiveSource(HazardSourceKind.Script);
-        script.Update(in world);
-        script.Emit(in world, sink);
-        // 脚本提交结束后复位时钟偏移，避免后续按宿主 nowSec 发射的深宫/自动传感规约被二次偏移。
-        sink.SetEncounterTimeOffset(0f);
-        // 深层迷宫同一 TerritoryId 覆盖 X1–X9 小怪层与 X0 首领层；即便已加载 X0 首领脚本，仍同步发射非首领层小怪规则与已显露陷阱。
-        if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.HasAnyRules)
-            _deepDungeonMechanics.Emit(in frame, nowSec, sink);
-        return true;
+        _inEvaluateFrame = true;
+        try
+        {
+            PushLiveFrameMarkersToWorld(in frame);
+            var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
+            if (newlyActivatedModule && _prewarmEventCount > 0)
+                ReplayBufferedPrewarmEvents(activeModule!, nowSec);
+            var timeOffsetSec = nowSec - world.NowSec;
+            _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
+            sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
+            sink.SetActiveSource(HazardSourceKind.Script);
+            script.Update(in world);
+            script.Emit(in world, sink);
+            // 脚本提交结束后复位时钟偏移，避免后续按宿主 nowSec 发射的深宫/自动传感规约被二次偏移。
+            sink.SetEncounterTimeOffset(0f);
+            // 深层迷宫同一 TerritoryId 覆盖 X1–X9 小怪层与 X0 首领层；即便已加载 X0 首领脚本，仍同步发射非首领层小怪规则与已显露陷阱。
+            if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.HasAnyRules)
+                _deepDungeonMechanics.Emit(in frame, nowSec, sink);
+            return true;
+        }
+        finally
+        {
+            _inEvaluateFrame = false;
+        }
     }
 
     /// <summary>
@@ -486,7 +612,7 @@ public sealed class EncounterHost : IDisposable
         {
             if (_disposed)
                 return;
-            if (Volatile.Read(ref _catalogPrewarmInFlight) != 0 && _prewarmingTerritoryId == territoryId)
+            if (Volatile.Read(ref _catalogPrewarmInFlight) != 0 && Volatile.Read(ref _prewarmingManifestTerritoryId) == territoryId)
                 return;
 
             generation = ++_prewarmGeneration;
@@ -496,7 +622,8 @@ public sealed class EncounterHost : IDisposable
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
             prevActive = Interlocked.Exchange(ref _activeScriptResult, null);
-            Volatile.Write(ref _prewarmingTerritoryId, territoryId);
+            Volatile.Write(ref _prewarmingDutyKey, $"territory:{territoryId}");
+            Volatile.Write(ref _prewarmingManifestTerritoryId, territoryId);
             Volatile.Write(ref _catalogPrewarmInFlight, 1);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
             Volatile.Write(ref _lastScriptError, string.Empty);
@@ -508,6 +635,7 @@ public sealed class EncounterHost : IDisposable
 
         _activeTerritoryId = territoryId;
         _activeDutyKey = null;
+        ClearActiveOverworldState();
         _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeWaymarks = null;
@@ -544,7 +672,8 @@ public sealed class EncounterHost : IDisposable
                     {
                         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
                         Volatile.Write(ref _lastScriptError, ex.Message);
-                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
                     }
                 }
                 CoreLogger.Warning($"Encounter async catalog/script prewarm failed for TerritoryId={territoryId}: {ex.Message}");
@@ -556,7 +685,8 @@ public sealed class EncounterHost : IDisposable
                     if (_prewarmGeneration == generation)
                     {
                         Volatile.Write(ref _catalogPrewarmInFlight, 0);
-                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
                     }
                     if (ReferenceEquals(_prewarmCts, cts))
                         _prewarmCts = null;
@@ -584,7 +714,7 @@ public sealed class EncounterHost : IDisposable
             _prewarmedSessionUnbound = true;
         }
 
-        if (timeout > TimeSpan.Zero && Volatile.Read(ref _prewarmingTerritoryId) == territoryId)
+        if (timeout > TimeSpan.Zero && Volatile.Read(ref _prewarmingManifestTerritoryId) == territoryId)
         {
             var prewarmTask = Volatile.Read(ref _prewarmTask);
             if (prewarmTask is not null && !prewarmTask.IsCompleted)
@@ -594,6 +724,57 @@ public sealed class EncounterHost : IDisposable
         DrainPendingPrewarmCommits();
         FlushPendingCompileLog();
         return IsCustomScriptActive;
+    }
+
+    /// <summary>
+    /// 离线回放与测试用同步预热：加载指定野外遭遇条目脚本并等待编译完成。
+    /// 已移除条目（<c>removed_*</c>）或未知条目始终返回 false。
+    /// </summary>
+    public bool PrewarmOverworldForReplay(string entryKey, TimeSpan timeout)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(entryKey))
+            return false;
+
+        DrainPendingPrewarmCommits();
+        EnsureCatalogLoaded();
+        if (!_catalog.TryGetOverworldByKey(entryKey, out var entry) || entry.Category == OverworldCategory.Removed)
+            return false;
+
+        if (_activeOverworldEntry is null || !string.Equals(_activeOverworldEntry.EntryKey, entry.EntryKey, StringComparison.OrdinalIgnoreCase))
+        {
+            SwitchOverworldEncounter(0u, entry, objectId: 0UL, fateId: 0u, Vector3.Zero, hasPos: false);
+            _prewarmedSessionUnbound = true;
+        }
+
+        if (timeout > TimeSpan.Zero && string.Equals(Volatile.Read(ref _prewarmingDutyKey), entry.EntryKey, StringComparison.OrdinalIgnoreCase))
+        {
+            var prewarmTask = Volatile.Read(ref _prewarmTask);
+            if (prewarmTask is not null && !prewarmTask.IsCompleted)
+                _ = prewarmTask.Wait(timeout);
+        }
+
+        DrainPendingPrewarmCommits();
+        FlushPendingCompileLog();
+        return IsCustomScriptActive;
+    }
+
+    /// <summary>尝试在离线回放 boss DataId 列表中查找首个未移除的野外条目键（供 CombatReplay 接线）。</summary>
+    public bool TryFindOverworldEntryForReplay(ReadOnlySpan<uint> dataIds, out string entryKey)
+    {
+        EnsureCatalogLoaded();
+        for (var i = 0; i < dataIds.Length; i++)
+        {
+            if (_catalog.TryGetOverworldByDataId(dataIds[i], out var entry)
+                && entry.Category != OverworldCategory.Removed
+                && !string.IsNullOrWhiteSpace(entry.EntryKey))
+            {
+                entryKey = entry.EntryKey;
+                return true;
+            }
+        }
+
+        entryKey = string.Empty;
+        return false;
     }
 
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
@@ -638,8 +819,10 @@ public sealed class EncounterHost : IDisposable
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
             _pendingCatalogCommit = null;
+            _pendingScriptClear = false;
             Volatile.Write(ref _catalogPrewarmInFlight, 0);
-            Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            Volatile.Write(ref _prewarmingDutyKey, null);
+            Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
             Volatile.Write(ref _lastScriptError, string.Empty);
@@ -650,6 +833,8 @@ public sealed class EncounterHost : IDisposable
         staleCommit?.Loaded?.Dispose();
         ClearPrewarmEventBuffer();
         _prewarmedSessionUnbound = false;
+        ClearActiveOverworldState();
+        ClearFailedOverworldKeys();
         Interlocked.Exchange(ref _pendingCompileLog, null);
         _activeTerritoryId = 0u;
         _lastLoggedMissTerritoryId = 0u;
@@ -682,6 +867,8 @@ public sealed class EncounterHost : IDisposable
             _disposed = true;
         }
 
+        if (_contentPackRuntime is not null)
+            _contentPackRuntime.SnapshotChanged -= OnContentPackSnapshotChanged;
         ReleaseAll();
     }
 
@@ -697,6 +884,7 @@ public sealed class EncounterHost : IDisposable
     {
         _activeTerritoryId = territoryId;
         _activeDutyKey = null;
+        ClearActiveOverworldState();
         _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeWaymarks = null;
@@ -766,13 +954,453 @@ public sealed class EncounterHost : IDisposable
                 _prewarmGeneration++;
                 prevCts = _prewarmCts;
                 _prewarmCts = null;
-                Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                Volatile.Write(ref _prewarmingDutyKey, null);
+                Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
                 Volatile.Write(ref _prewarmTask, null);
             }
             CancelTokenSourceSafely(prevCts);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
             Volatile.Write(ref _lastScriptError, string.Empty);
         }
+    }
+
+    private bool IsOverworldKeyFailed(string entryKey, int reloadVersion)
+    {
+        if (Volatile.Read(ref _failedOverworldCount) == 0)
+            return false;
+
+        lock (_scriptSwapLock)
+            return _failedOverworldKeys.Contains((entryKey, reloadVersion));
+    }
+
+    private void MarkOverworldKeyFailed(string entryKey, int reloadVersion)
+    {
+        lock (_scriptSwapLock)
+            MarkOverworldKeyFailedLocked(entryKey, reloadVersion);
+    }
+
+    private void MarkOverworldKeyFailedLocked(string entryKey, int reloadVersion)
+    {
+        if (_failedOverworldKeys.Add((entryKey, reloadVersion)))
+            Volatile.Write(ref _failedOverworldCount, _failedOverworldKeys.Count);
+    }
+
+    private void ClearFailedOverworldKeys()
+    {
+        lock (_scriptSwapLock)
+        {
+            _failedOverworldKeys.Clear();
+            Volatile.Write(ref _failedOverworldCount, 0);
+        }
+    }
+
+    private void ClearActiveOverworldState()
+    {
+        _activeOverworldEntry = null;
+        _activeOverworldObjectId = 0UL;
+        _activeOverworldTerritoryId = 0u;
+        _activeOverworldFateId = 0u;
+        _activeOverworldLastPos = Vector3.Zero;
+        _hasActiveOverworldLastPos = false;
+        _activeOverworldMissing = false;
+        _activeOverworldMissingSinceSec = 0f;
+    }
+
+    private void DisposeActiveOverworld()
+    {
+        ClearActiveOverworldState();
+        _activeDutyKey = null;
+        _lastActiveModule = null;
+        _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
+        _lastEncounterTimeOffsetSec = 0f;
+        DisposeActiveScript();
+        _worldTracker.Reset();
+        _runState.ResetRun();
+    }
+
+    private static bool IsOverworldAllowedByPolicy(OverworldEntry entry, MechanicsSettings settings)
+    {
+        if (!settings.EnableOverworldEncounters)
+            return false;
+
+        if (entry.Category is OverworldCategory.Removed or OverworldCategory.Unknown)
+            return false;
+
+        if (entry.Category == OverworldCategory.Hunt && settings.PreferBuiltInHunts && HuntEncounterModule.SupportsDataId(entry.DataId))
+            return false;
+
+        return settings.OverworldMaturity switch
+        {
+            OverworldMaturityPolicy.VerifiedOnly => entry.MaturityLevel == OverworldMaturity.Verified,
+            OverworldMaturityPolicy.IncludeContributed => entry.MaturityLevel is OverworldMaturity.Verified or OverworldMaturity.Contributed,
+            OverworldMaturityPolicy.IncludeAllWip => entry.MaturityLevel is OverworldMaturity.Verified or OverworldMaturity.Contributed or OverworldMaturity.Wip,
+            _ => false
+        };
+    }
+
+    private bool TryResolveOverworldEncounter(
+        in CombatFrame frame,
+        out OverworldEntry? selectedEntry,
+        out ulong selectedObjectId,
+        out uint selectedFateId,
+        out Vector3 selectedPos,
+        out bool hasSelectedPos,
+        out bool preferBuiltInHunt)
+    {
+        selectedEntry = null;
+        selectedObjectId = 0UL;
+        selectedFateId = 0u;
+        selectedPos = Vector3.Zero;
+        hasSelectedPos = false;
+        preferBuiltInHunt = false;
+
+        var settings = _configuration.Mechanics;
+        if (!settings.EnableOverworldEncounters || _catalog.OverworldEntries.Count == 0)
+            return false;
+
+        var selectedTargetId = frame.CurrentTarget.ObjectId ?? frame.Player.CurrentTargetObjectId;
+        var playerId = frame.Player.ObjectId;
+        var hasPlayerPos = frame.Player.PositionYalms.HasValue;
+        var pPos = frame.Player.PositionYalms.GetValueOrDefault();
+        var inMission = frame.Encounter.InMission == true;
+        var activeFateId = frame.Encounter.ActiveFateId ?? 0u;
+        var bestRank = -1;
+        var bestDistSq = float.MaxValue;
+        var bestBuiltInHuntRank = -1;
+        var reloadVersion = _catalog.ReloadVersion;
+
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == 0UL || entity.DataId == 0u || entity.IsDead == true || entity.CurrentHp == 0 || entity.IsPlayerCharacter == true)
+                continue;
+            if (entity.Category == CombatEntityCategory.PartyMember)
+                continue;
+
+            var builtInHunt = settings.PreferBuiltInHunts
+                && entity.FateId is not > 0
+                && entity.IsHostile != false
+                && entity.Category == CombatEntityCategory.Hostile
+                && HuntEncounterModule.SupportsDataId(entity.DataId);
+            if (builtInHunt)
+            {
+                var hRank = selectedTargetId == entity.ObjectId ? 3
+                    : _hunt?.ObjectId == entity.ObjectId ? 2
+                    : (playerId != 0UL && entity.CurrentTargetObjectId == playerId)
+                        || frame.EnemyList.Contains(entity.ObjectId)
+                        || entity.InCombat == true ? 1 : 0;
+                if (hRank > bestBuiltInHuntRank)
+                    bestBuiltInHuntRank = hRank;
+                continue;
+            }
+
+            if (!_catalog.TryGetOverworldByDataId(entity.DataId, out var candidate))
+                continue;
+            if (!IsOverworldAllowedByPolicy(candidate, settings))
+                continue;
+            if (IsOverworldKeyFailed(candidate.EntryKey, reloadVersion))
+                continue;
+
+            var isGoldSaucer = candidate.Category == OverworldCategory.GoldSaucer;
+            var isFate = candidate.Category == OverworldCategory.Fate;
+            if (!isGoldSaucer && entity.IsHostile == false)
+                continue;
+            if (isFate && entity.FateId is > 0 && activeFateId != 0u && entity.FateId != activeFateId)
+                continue;
+
+            var isCurrentTarget = selectedTargetId == entity.ObjectId;
+            var isActiveActor = _activeOverworldObjectId == entity.ObjectId
+                && _activeOverworldEntry is not null
+                && string.Equals(_activeOverworldEntry.EntryKey, candidate.EntryKey, StringComparison.OrdinalIgnoreCase);
+            var isEngaged = (playerId != 0UL && entity.CurrentTargetObjectId == playerId)
+                || frame.EnemyList.Contains(entity.ObjectId)
+                || entity.InCombat == true;
+
+            if (!isCurrentTarget && !isActiveActor && !isEngaged && !isFate && !isGoldSaucer && !inMission)
+                continue;
+
+            var rank = isCurrentTarget ? 3 : isActiveActor ? 2 : isEngaged ? 1 : 0;
+            var distSq = hasPlayerPos && entity.PositionYalms is { } ePos
+                ? Vector3.DistanceSquared(pPos, ePos)
+                : float.MaxValue;
+
+            if (rank > bestRank || (rank == bestRank && distSq < bestDistSq))
+            {
+                bestRank = rank;
+                bestDistSq = distSq;
+                selectedEntry = candidate;
+                selectedObjectId = entity.ObjectId;
+                selectedFateId = entity.FateId ?? activeFateId;
+                if (entity.PositionYalms is { } pos)
+                {
+                    selectedPos = pos;
+                    hasSelectedPos = true;
+                }
+                else
+                {
+                    selectedPos = Vector3.Zero;
+                    hasSelectedPos = false;
+                }
+            }
+        }
+
+        if (bestBuiltInHuntRank >= 1 && bestBuiltInHuntRank >= bestRank)
+        {
+            preferBuiltInHunt = true;
+            selectedEntry = null;
+            selectedObjectId = 0UL;
+            selectedFateId = 0u;
+            selectedPos = Vector3.Zero;
+            hasSelectedPos = false;
+            return false;
+        }
+
+        return selectedEntry is not null;
+    }
+
+    private void SwitchOverworldEncounter(
+        uint territoryId,
+        OverworldEntry entry,
+        ulong objectId,
+        uint fateId,
+        Vector3 pos,
+        bool hasPos)
+    {
+        DisposeActiveScript();
+        _worldTracker.Reset();
+        _deepDungeonMechanics.ClearTraps();
+        _runState.ResetRun();
+
+        _activeTerritoryId = territoryId;
+        _activeDutyKey = entry.EntryKey;
+        _activeOverworldEntry = entry;
+        _activeOverworldObjectId = objectId;
+        _activeOverworldTerritoryId = territoryId;
+        _activeOverworldFateId = entry.Category == OverworldCategory.Fate ? fateId : 0u;
+        _activeOverworldLastPos = pos;
+        _hasActiveOverworldLastPos = hasPos;
+        _activeOverworldMissing = false;
+        _activeOverworldMissingSinceSec = 0f;
+        _lastActiveModule = null;
+        _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
+        _lastEncounterTimeOffsetSec = 0f;
+
+        var selection = _configuration.Mechanics.GetEffectiveSelection(entry.EntryKey);
+        _activeStrategyId = selection.StrategyId;
+        ScheduleOverworldScriptPrewarm(entry, selection);
+    }
+
+    private string[] ResolveOverworldScriptFiles(string entryKey)
+    {
+        if (!IsValidDutyKey(entryKey))
+            return [];
+
+        var relativeDir = $"global/overworld/scripts/{entryKey}";
+        var hasUserOverride = !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory);
+        var writablePackRoot = ResolvePackRootFromCandidate(_dutiesDirectory);
+        var bundledPackRoot = ResolvePackRootFromCandidate(_bundledDutiesDirectory);
+        if (hasUserOverride && !string.IsNullOrWhiteSpace(writablePackRoot))
+        {
+            var overrideFiles = ResolveScriptFiles(writablePackRoot, entryKey, relativeDir);
+            if (overrideFiles.Length > 0)
+                return overrideFiles;
+            return [];
+        }
+
+        // B6 信任锚与授权门禁：运行期接入 IContentPackRuntime 时，overworldScript 仅限受信任官方包解析，绝不回退 Packs/local。
+        if (_contentPackRuntime is not null)
+        {
+            if (_contentPackRuntime.TryResolve(entryKey, ContentPackRoles.OverworldScript, "main", sourceId: null, out var runtimeEntry, out _)
+                && runtimeEntry is { IsOfficial: true }
+                && runtimeEntry.EntryFiles.Length > 0)
+            {
+                return runtimeEntry.EntryFiles;
+            }
+
+            return [];
+        }
+
+        if (GetContentPackResolver() is { } contentPackResolver
+            && contentPackResolver.TryResolve(entryKey, ContentPackRoles.OverworldScript, "main", out var packResolution)
+            && packResolution.Kind == ContentPackResolutionKind.Pack
+            && packResolution.Entry is { } packEntry
+            && contentPackResolver.TryResolveEntryFiles(packEntry, out var packFiles))
+        {
+            return packFiles.ToArray();
+        }
+
+        if (!string.IsNullOrWhiteSpace(bundledPackRoot))
+            return ResolveScriptFiles(bundledPackRoot, entryKey, relativeDir);
+
+        return [];
+    }
+
+    private void ScheduleOverworldScriptPrewarm(OverworldEntry entry, DutyStrategySelection selection)
+    {
+        var scriptPaths = ResolveOverworldScriptFiles(entry.EntryKey);
+        if (scriptPaths.Length == 0)
+        {
+            var missingMsg = $"Overworld script files missing for entryKey='{entry.EntryKey}' (dataId={entry.DataId}).";
+            CoreLogger.Warning(missingMsg);
+            MarkOverworldKeyFailed(entry.EntryKey, _catalog.ReloadVersion);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
+            Volatile.Write(ref _lastScriptError, missingMsg);
+            return;
+        }
+
+        StartOverworldScriptPrewarm(
+            entry.EntryKey,
+            _catalog.ReloadVersion,
+            scriptPaths,
+            selection,
+            _dutiesDirectory,
+            _pathLayout?.PacksDirectory,
+            _scriptCacheDirectoryOverride);
+    }
+
+    private void StartOverworldScriptPrewarm(
+        string entryKey,
+        int reloadVersion,
+        string[] scriptPaths,
+        DutyStrategySelection selection,
+        string? writableDutiesDir,
+        string? packsDirectory,
+        string? cacheDirectoryOverride)
+    {
+        long generation;
+        CancellationTokenSource cts;
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
+        lock (_scriptSwapLock)
+        {
+            if (_disposed || string.Equals(_prewarmingDutyKey, entryKey, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            generation = ++_prewarmGeneration;
+            prevCts = _prewarmCts;
+            cts = new CancellationTokenSource();
+            _prewarmCts = cts;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
+            Volatile.Write(ref _prewarmingDutyKey, entryKey);
+            Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
+            Volatile.Write(ref _lastScriptError, string.Empty);
+        }
+
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
+
+        var cacheDir = ResolveEncounterScriptCacheDirectory(cacheDirectoryOverride, packsDirectory, writableDutiesDir);
+        var token = cts.Token;
+        var prewarmTask = Task.Run(() =>
+        {
+            EncounterScriptLoadResult? loaded = null;
+            try
+            {
+                var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
+                lock (_compileLock)
+                {
+                    token.ThrowIfCancellationRequested();
+                    lock (_scriptSwapLock)
+                    {
+                        if (_disposed || _prewarmGeneration != generation)
+                            return;
+                    }
+
+                    loaded = _scriptCompiler.CompileFromFilesCancellable(scriptPaths, cacheDir, token);
+                }
+
+                token.ThrowIfCancellationRequested();
+                var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
+                if (loaded.Succeeded && loaded.Script is not null)
+                    loaded.Script.ApplyStrategy(selection);
+
+                PendingPrewarmCommit commit;
+                if (loaded.Succeeded && loaded.Script is not null)
+                {
+                    commit = new PendingPrewarmCommit(
+                        generation,
+                        TerritoryId: 0u,
+                        DutyKey: entryKey,
+                        Loaded: loaded,
+                        Strategies: DutyStrategyCatalog.Empty,
+                        Waymarks: null,
+                        StrategyRuntime: DutyStrategyRuntime.Default,
+                        DefaultArenaSpec: null,
+                        CompileLog: new PendingCompileLog(entryKey, true, elapsedMs, 0, null),
+                        FinalState: EncounterScriptState.Loaded,
+                        ErrorSummary: string.Empty,
+                        HasScriptCommit: true);
+                    loaded = null;
+                }
+                else
+                {
+                    MarkOverworldKeyFailed(entryKey, reloadVersion);
+                    var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
+                    var errorSummary = loaded.ErrorSummary ?? string.Empty;
+                    loaded.Dispose();
+                    loaded = null;
+                    commit = new PendingPrewarmCommit(
+                        generation,
+                        TerritoryId: 0u,
+                        DutyKey: entryKey,
+                        Loaded: null,
+                        Strategies: DutyStrategyCatalog.Empty,
+                        Waymarks: null,
+                        StrategyRuntime: DutyStrategyRuntime.Default,
+                        DefaultArenaSpec: null,
+                        CompileLog: new PendingCompileLog(entryKey, false, elapsedMs, 1, errorSummary),
+                        FinalState: state,
+                        ErrorSummary: errorSummary,
+                        HasScriptCommit: true);
+                }
+
+                PublishPrewarmCommit(commit);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                loaded?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                loaded?.Dispose();
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                    {
+                        MarkOverworldKeyFailedLocked(entryKey, reloadVersion);
+                        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
+                        Volatile.Write(ref _lastScriptError, ex.Message);
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
+                    }
+                }
+                CoreLogger.Warning($"Overworld script prewarm failed for '{entryKey}': {ex.Message}");
+            }
+            finally
+            {
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                    {
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
+                    }
+                    if (ReferenceEquals(_prewarmCts, cts))
+                        _prewarmCts = null;
+                }
+                DisposeTokenSourceSafely(cts);
+            }
+        }, CancellationToken.None);
+        Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
     private DutyManifestEntry? FindManifestEntry(string dutyKey)
@@ -981,7 +1609,7 @@ public sealed class EncounterHost : IDisposable
         PendingPrewarmCommit? staleCommit;
         lock (_scriptSwapLock)
         {
-            if (_disposed || _prewarmingTerritoryId == territoryId)
+            if (_disposed || string.Equals(_prewarmingDutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
                 return;
 
             generation = ++_prewarmGeneration;
@@ -990,7 +1618,8 @@ public sealed class EncounterHost : IDisposable
             _prewarmCts = cts;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
-            Volatile.Write(ref _prewarmingTerritoryId, territoryId);
+            Volatile.Write(ref _prewarmingDutyKey, dutyKey);
+            Volatile.Write(ref _prewarmingManifestTerritoryId, territoryId);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
             Volatile.Write(ref _lastScriptError, string.Empty);
         }
@@ -1028,7 +1657,8 @@ public sealed class EncounterHost : IDisposable
                     {
                         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
                         Volatile.Write(ref _lastScriptError, ex.Message);
-                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
                     }
                 }
                 CoreLogger.Warning($"Encounter script prewarm failed for '{dutyKey}': {ex.Message}");
@@ -1038,7 +1668,10 @@ public sealed class EncounterHost : IDisposable
                 lock (_scriptSwapLock)
                 {
                     if (_prewarmGeneration == generation)
-                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                    {
+                        Volatile.Write(ref _prewarmingDutyKey, null);
+                        Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
+                    }
                     if (ReferenceEquals(_prewarmCts, cts))
                         _prewarmCts = null;
                 }
@@ -1192,7 +1825,8 @@ public sealed class EncounterHost : IDisposable
             customDutiesOverride,
             writableDutiesDir,
             bundledDutiesDir,
-            packResolver);
+            packResolver,
+            _contentPackRuntime);
         if (scriptPaths.Length == 0)
         {
             var writablePackRoot = ResolvePackRootFromCandidate(writableDutiesDir);
@@ -1367,10 +2001,26 @@ public sealed class EncounterHost : IDisposable
 
         lock (_scriptSwapLock)
         {
-            catalogCommit = _pendingCatalogCommit;
-            _pendingCatalogCommit = null;
-            scriptCommit = _pendingPrewarmCommit;
-            _pendingPrewarmCommit = null;
+            if (_pendingScriptClear)
+            {
+                _pendingScriptClear = false;
+                prevScript = Interlocked.Exchange(ref _activeScriptResult, null);
+                var droppedCommit = _pendingPrewarmCommit;
+                _pendingPrewarmCommit = null;
+                if (droppedCommit?.Loaded is not null)
+                    droppedCommit.Loaded.Dispose();
+                Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
+                Volatile.Write(ref _lastScriptError, string.Empty);
+                catalogCommit = null;
+                scriptCommit = null;
+            }
+            else
+            {
+                catalogCommit = _pendingCatalogCommit;
+                _pendingCatalogCommit = null;
+                scriptCommit = _pendingPrewarmCommit;
+                _pendingPrewarmCommit = null;
+            }
 
             if (scriptCommit is not null)
             {
@@ -1481,7 +2131,8 @@ public sealed class EncounterHost : IDisposable
         string? customDutiesOverride,
         string? writableDutiesDir,
         string? bundledDutiesDir,
-        ContentPackResolver? contentPackResolver)
+        ContentPackResolver? contentPackResolver,
+        IContentPackRuntime? contentPackRuntime = null)
     {
         string[] scriptPaths = [];
         var hasUserOverride = !string.IsNullOrWhiteSpace(customDutiesOverride);
@@ -1494,6 +2145,18 @@ public sealed class EncounterHost : IDisposable
         if (hasUserOverride && !string.IsNullOrWhiteSpace(writablePackRoot))
             scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
         if (scriptPaths.Length == 0
+            && !hasUserOverride
+            && defaultScriptDirectory
+            && contentPackRuntime is not null
+            && contentPackRuntime.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", sourceId: null, out var runtimeEntry, out _)
+            && runtimeEntry is not null
+            && runtimeEntry.EntryFiles.Length > 0)
+        {
+            scriptPaths = runtimeEntry.EntryFiles;
+        }
+        if (scriptPaths.Length == 0
+            && !hasUserOverride
+            && contentPackRuntime is null
             && defaultScriptDirectory
             && contentPackResolver is not null
             && contentPackResolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var packResolution)
@@ -1504,10 +2167,14 @@ public sealed class EncounterHost : IDisposable
             scriptPaths = packFiles.ToArray();
         }
 
-        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(writablePackRoot))
-            scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
-        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledPackRoot))
+        // B6 安全门禁：未显式配置 CustomDutiesDirectory 时，严禁自动扫描加载 Packs/local/duties/scripts/ 下未授权 C# 脚本。
+        if (scriptPaths.Length == 0
+            && !hasUserOverride
+            && contentPackRuntime is null
+            && !string.IsNullOrWhiteSpace(bundledPackRoot))
+        {
             scriptPaths = ResolveScriptFiles(bundledPackRoot, dutyKey, effectiveScriptDir);
+        }
         return scriptPaths;
     }
 
@@ -1909,16 +2576,52 @@ public sealed class EncounterHost : IDisposable
             _prewarmCts = null;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
-            Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            Volatile.Write(ref _prewarmingDutyKey, null);
+            Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
             Volatile.Write(ref _lastScriptError, string.Empty);
+            _pendingScriptClear = false;
             prev = Interlocked.Exchange(ref _activeScriptResult, null);
         }
 
         CancelTokenSourceSafely(prevCts);
         staleCommit?.Loaded?.Dispose();
         prev?.Dispose();
+    }
+
+    private void OnContentPackSnapshotChanged(ContentPackRuntimeSnapshot snapshot, ContentPackChangeReason reason)
+    {
+        if (_disposed)
+            return;
+
+        _contentPackResolver = null;
+        _contentPackResolverInitialized = false;
+        _catalogInitialized = false;
+        ClearActiveOverworldState();
+
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
+        lock (_scriptSwapLock)
+        {
+            _failedOverworldKeys.Clear();
+            Volatile.Write(ref _failedOverworldCount, 0);
+            _prewarmGeneration++;
+            prevCts = _prewarmCts;
+            _prewarmCts = null;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
+            Volatile.Write(ref _prewarmingDutyKey, null);
+            Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
+            Volatile.Write(ref _prewarmTask, null);
+            if (_inEvaluateFrame)
+                _pendingScriptClear = true;
+        }
+
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
+        if (!_inEvaluateFrame)
+            DisposeActiveScript();
     }
 
     private static bool IsValidDutyKey(string dutyKey)
@@ -2021,9 +2724,9 @@ public sealed class EncounterHost : IDisposable
         if (layout is null)
             return (null, null);
 
-        // 官方内容来自当前官方包的 duties/；用户本地可写层（录制、覆盖）落在 Packs/local/duties。
+        // 官方内容来自当前官方包的 duties/；默认不再回退加载未授权的 Packs/local/duties。
         // 显式 CustomDutiesDirectory 已在上方作为完全替代。
-        return (layout.OfficialDutiesDirectory, layout.LocalDutiesDirectory);
+        return (layout.OfficialDutiesDirectory, null);
     }
 
     /// <summary>
@@ -2141,7 +2844,7 @@ public sealed class EncounterHost : IDisposable
     }
 
     private bool ShouldBufferPrewarmEvent()
-        => Volatile.Read(ref _prewarmingTerritoryId) != 0u
+        => Volatile.Read(ref _prewarmingDutyKey) is not null
             || Volatile.Read(ref _catalogPrewarmInFlight) != 0
             || Volatile.Read(ref _activeScriptResult) is not null
             || Volatile.Read(ref _pendingPrewarmCommit) is not null;

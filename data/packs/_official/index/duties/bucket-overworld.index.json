@@ -1,0 +1,3696 @@
+{
+  "schema": "aeassist4-content-pack-bucket-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "bucketId": "duties/bucket-overworld",
+  "expansion": "overworld",
+  "entries": [
+    {
+      "dutyKey": "fate_archaeotania",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_archaeotania",
+      "sha256": "c1f6c85790d187c362bf206eeae46810944e92ab431f3b1ccbafcfbab94a5959",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_archaeotania",
+      "dataId": 10157,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_archaeotania/FateArchaeotaniaEncounterScript.cs",
+          "sha256": "f676e14d0862f432fdb76fa2605d9311ab8bc342bbb98cad7d2bd4e5cfc677bf"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_chi",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_chi",
+      "sha256": "3b5a228f4953c17efdf841c14b38b46ff79ee1086b2afa6ca16a2b1b50400ada",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_chi",
+      "dataId": 13515,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_chi/FateChiEncounterScript.cs",
+          "sha256": "55bc810234f6565a959c44f1a9c3cf0d0b861247e0090591ef74f72fd01ae50b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_daivadipa",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_daivadipa",
+      "sha256": "c7c01549ba6243a23c03309014f1ec3a06eb8c789d1c6652ce0ddf777352f33a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_daivadipa",
+      "dataId": 13677,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_daivadipa/FateDaivadipaEncounterScript.cs",
+          "sha256": "09108266f1ec2a8054c563794a8f780e44583aa84834b4e6756964774529998f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_darkscale1",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_darkscale1",
+      "sha256": "8f092c2ad55ebc49e542dcfd5e18927e86cc4312b2eb9147571b0844629fa1ac",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_darkscale1",
+      "dataId": 5097,
+      "overworldCategory": "fate",
+      "maturity": "WIP",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_darkscale1/FateDarkscale1EncounterScript.cs",
+          "sha256": "8c6017c480522c3c7aad7c948ca037f5109c2a8d61a3b33c9e1f5e51276a9307"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_darkscale2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_darkscale2",
+      "sha256": "fa11de605c86b666588d87a324f694c5d4c52dc8d04b670bf6bcd766768f5c43",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_darkscale2",
+      "dataId": 4852,
+      "overworldCategory": "fate",
+      "maturity": "WIP",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_darkscale2/FateDarkscale2EncounterScript.cs",
+          "sha256": "c801ae3ae4a3581d89b123c368b76686072590ce4caa6bd83512f783c6cad9f9"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_darkscale3",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_darkscale3",
+      "sha256": "2355d4f3e548fe32c6529f5e63cdf2af6e648438ece7e5773f14ca01cb11872b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_darkscale3",
+      "dataId": 4795,
+      "overworldCategory": "fate",
+      "maturity": "WIP",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_darkscale3/FateDarkscale3EncounterScript.cs",
+          "sha256": "bda150925bd7f766a4f13296cf57d18f27b1552f86c052bb26e951f36ecca0c4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_formidable",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_formidable",
+      "sha256": "d34249c01d9ab40c7c20627b4286a827aa1ab38cb59fc09c6ced953543d56b47",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_formidable",
+      "dataId": 10573,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_formidable/FateFormidableEncounterScript.cs",
+          "sha256": "2ead8f7626538df26a4f14b03d41f9ab29c99fc67c9565c50358e49718a27892"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_mica_the_magical_mu",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_mica_the_magical_mu",
+      "sha256": "f8cb43a3819408b47ce9c9f9905c53d1fd6210cfbf5a439f41d9e9dd6df1cbb7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_mica_the_magical_mu",
+      "dataId": 17387,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_mica_the_magical_mu/FateMicaTheMagicalMuEncounterScript.cs",
+          "sha256": "b8363c850f8da4c9daefde20b957e65b7943cdfcbf3483f1c4045f8c3c34e1ab"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fate_ttokrrone",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/fate_ttokrrone",
+      "sha256": "33d6aa83bfa8330496bd9feffcb6a9aa5e49e0ec7343ae97129430e6a68db0b0",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/fate_ttokrrone",
+      "dataId": 16863,
+      "overworldCategory": "fate",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/fate_ttokrrone/FateTtokrroneEncounterScript.cs",
+          "sha256": "22c7235107901385d234d9242290eed1dd34608e24445b7881a33465f072ee0e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "goldsaucer_the_slice_is_right",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/goldsaucer_the_slice_is_right",
+      "sha256": "c1b2912e3e15bfb422db12e2fe7198f0bdaf4412b178587299bfe0b1c9a6ffe6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/goldsaucer_the_slice_is_right",
+      "dataId": 9643,
+      "overworldCategory": "goldsaucer",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/goldsaucer_the_slice_is_right/GoldsaucerTheSliceIsRightEncounterScript.cs",
+          "sha256": "41ad7c62b5a5b2444ebdf4e6c86e4807e07a9ba31eb13692062223d6acfd2047"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_aegeiros",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_aegeiros",
+      "sha256": "837d1d7b7a0462d9cead0f8bf2d13e4e68b41559c09c2ef8eb74555101f80e47",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_aegeiros",
+      "dataId": 13937,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_aegeiros/HuntAegeirosEncounterScript.cs",
+          "sha256": "c0529b8caf27fef73080a123df8fbc0910903ffb35d0259c2b50b821de65a570"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_aglaope",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_aglaope",
+      "sha256": "e987c5094e79979b6827f35bafb4e3ce8a707a4d78d823819889539b9cc722ee",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_aglaope",
+      "dataId": 10270,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_aglaope/HuntAglaopeEncounterScript.cs",
+          "sha256": "1a5a978a08f05c7345523f1b986c8a67c47074d113f33e29777e0192c32cad82"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_angada",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_angada",
+      "sha256": "66163e348ad6dc713b90a131c0618cb128402413cc56bafa59b194d95b9e2bba",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_angada",
+      "dataId": 6848,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_angada/HuntAngadaEncounterScript.cs",
+          "sha256": "a4842c29c59062422a9107f95a7258aaff5756d9d84f59761972f997e34be8d2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_arch_aethereater",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_arch_aethereater",
+      "sha256": "8a9f0e746389e9a9b6fb4e77a1e1065f24c841d392401ee698ac4df0847f255e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_arch_aethereater",
+      "dataId": 17732,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_arch_aethereater/HuntArchAethereaterEncounterScript.cs",
+          "sha256": "507f8e3a699572252c02954320005ec4061b1a10b59a0a356bf9aff111ec086a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_arch_eta",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_arch_eta",
+      "sha256": "3c77349dd068dfe54f1374991dea3d1fdfbd609ef659b34ed1dc6a8ebeb364a1",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_arch_eta",
+      "dataId": 13760,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_arch_eta/HuntArchEtaEncounterScript.cs",
+          "sha256": "4773840dddcc3eced245fe300004b9ccb0a185fe75359b1ccda27bc128f42a46"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_armstrong",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_armstrong",
+      "sha256": "f517fe7eb51aca0298d23194f5ed89f1bd91b32d10b55b5389d3b50dd34fc5f8",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_armstrong",
+      "dataId": 13758,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_armstrong/HuntArmstrongEncounterScript.cs",
+          "sha256": "32b63f223d54ef1c46b6010adb3395027042d9aff3227cab4ff86565e92b5de0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_atticus_the_primogenitor",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_atticus_the_primogenitor",
+      "sha256": "4d3107079142927ff15b6a8c6eebf3652563257d1c6cce84f2e2503f7cf07fd6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_atticus_the_primogenitor",
+      "dataId": 16749,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_atticus_the_primogenitor/HuntAtticusThePrimogenitorEncounterScript.cs",
+          "sha256": "520436872eb6be0bfbeaf7eb52b2d726c18ed2a9fafa4dac7ad991e4d0975bc3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_baal",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_baal",
+      "sha256": "080b9a646a90c551ce5789956426e62fa4860e7e94073a903a7a1c419952a636",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_baal",
+      "dataId": 10324,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_baal/HuntBaalEncounterScript.cs",
+          "sha256": "b62d844b7a4d6942e472d9b8f06187bd533947e2286e4efb8dfccd745efdc138"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_bone_crawler",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_bone_crawler",
+      "sha256": "5350c695c71849009605edf209d79842622a236d8658d287ea27db604a7dccc1",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_bone_crawler",
+      "dataId": 6837,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_bone_crawler/HuntBoneCrawlerEncounterScript.cs",
+          "sha256": "b6517b921a1d56df9a98afb5c7fe8454d97c64542151974b73e9f63b33eabbcc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_burfurlur",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_burfurlur",
+      "sha256": "b7654864b71f25ac1342239a91eec0f22459697fa8f6bcf5ce60674d95c2392a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_burfurlur",
+      "dataId": 13834,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_burfurlur/HuntBurfurlurEncounterScript.cs",
+          "sha256": "fa74803fd33c449a97c5c9571c438704876d124d8bd957b0ee8e163664f15ec7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_cats_eye",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_cats_eye",
+      "sha256": "3b882e36700d284d9c6564c474b8901d439943b47e448b76f824c72416af210d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_cats_eye",
+      "dataId": 17302,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_cats_eye/HuntCatsEyeEncounterScript.cs",
+          "sha256": "d949b72b691c73d273c1d8b2446ddaae54b12a77393da130e608ebedfb9a13a9"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_crystal_incarnation",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_crystal_incarnation",
+      "sha256": "17fd88ac9ae17642b772739021db775eec175d9fe64189574f0bede7776b8134",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_crystal_incarnation",
+      "dataId": 17777,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_crystal_incarnation/HuntCrystalIncarnationEncounterScript.cs",
+          "sha256": "93c4d05df1e8c374d3ec2b8e81392ed0a55f64b0e6d2f8c69a7f62511bcd4515"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_fan_ail",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_fan_ail",
+      "sha256": "ff3eed45e097e73b8d15f8652c16796b41f24f9f063b2b883104fe1470da053e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_fan_ail",
+      "dataId": 13761,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_fan_ail/HuntFanAilEncounterScript.cs",
+          "sha256": "85d8bef13c9f1def706af9e0a94592a7bbb41f33da446734a9460e2f4a1a94e8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_forgiven_gossip",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_forgiven_gossip",
+      "sha256": "adf611c908ec08d55ae0c1e0c954a3e1374ab85dba684df9358c43e2a3b209ea",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_forgiven_gossip",
+      "dataId": 10755,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_forgiven_gossip/HuntForgivenGossipEncounterScript.cs",
+          "sha256": "48837f3a34616a1624ee2bc8e7b866649827089f041abb22364118208fe5ffb7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_forgiven_pedantry",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_forgiven_pedantry",
+      "sha256": "db00565e1313350056f848acdb714db619e53e1f21ffa138a5eeea66c3d3f259",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_forgiven_pedantry",
+      "dataId": 10634,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_forgiven_pedantry/HuntForgivenPedantryEncounterScript.cs",
+          "sha256": "1facf5bffc3df01d1775ef8db6e923b2096f5f030107045c34fb803cc514fc4f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_forgiven_rebellion",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_forgiven_rebellion",
+      "sha256": "ee8cebd438f28093ea5014932b127e9a568f5dd266ce9e5b5482880d6d278d53",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_forgiven_rebellion",
+      "dataId": 10422,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_forgiven_rebellion/HuntForgivenRebellionEncounterScript.cs",
+          "sha256": "a4a34fcdc18414e10b908122da565b8ae4fb6001a5ea1472de8dbea3b6a28aa9"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_gajasura",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_gajasura",
+      "sha256": "0dc17f5fd6f87d6484a0b363ab261ebd3870c54c81d0c217ca420b59642d8ae3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_gajasura",
+      "dataId": 6847,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_gajasura/HuntGajasuraEncounterScript.cs",
+          "sha256": "2e551c634207ffd8419bbcb7df53362e3426c07c4633514f6a209697a38386b4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_gamma",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_gamma",
+      "sha256": "f6dcf121bb933b57a7159045146862f7fa5e99a4748828bb2dcd067270a3e17c",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_gamma",
+      "dataId": 6834,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_gamma/HuntGammaEncounterScript.cs",
+          "sha256": "c8d31bd34aeb0cbfc38bbbd435e31031c2eaeeabe2d47b2cc821709a94a42f10"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_grassman",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_grassman",
+      "sha256": "a2642f891d7b1f6c3a54f852fe7c8549b8c3f83352c3a4c8cdf4a59a7c533c2e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_grassman",
+      "dataId": 10298,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_grassman/HuntGrassmanEncounterScript.cs",
+          "sha256": "aded3ca497c171bbb659030f78b2ab8ce6543e32d0615b14b9eed1654035e64b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_gunitt",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_gunitt",
+      "sha256": "14c9ed278b91a57e6d3799586c32b5eed22549f0cf8963283523373ea5280913",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_gunitt",
+      "dataId": 10322,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_gunitt/HuntGunittEncounterScript.cs",
+          "sha256": "ee9745a114effaf5fc6e5087afcc4030390d0ba5c0ae10b4aa34b60f8374b95f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_gurangatch",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_gurangatch",
+      "sha256": "3a89e4889bfa01152f13bd8dafb3856bf3f100306f9d276cd5b54e1efd59cf25",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_gurangatch",
+      "dataId": 13851,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_gurangatch/HuntGurangatchEncounterScript.cs",
+          "sha256": "b4c28dca4a4f3ed65750158eec0bb7c6da6b5b19e99790541d8b34fb13e8eabb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_heshuala",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_heshuala",
+      "sha256": "ebd4c5f109f7ad83e8a7e0ddd59932905a0032a52bfee707265520a984a2e2d6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_heshuala",
+      "dataId": 16750,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_heshuala/HuntHeshualaEncounterScript.cs",
+          "sha256": "3558360e62d697ff8bb3b71bab32ab220bb63276a38217d5b8058b627dc13ddd"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_hulder",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_hulder",
+      "sha256": "8047d587cf0d71c191137b1ae5e67a2aca294d16e02ee1bdd8894e5a183769e7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_hulder",
+      "dataId": 13789,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_hulder/HuntHulderEncounterScript.cs",
+          "sha256": "cb6061f35c065a8bc73f38640f4ded42ddd7cfb0e7c26e653430265e1f79cb1c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_huracan",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_huracan",
+      "sha256": "2a46b608cc379aedcdffbb1234acc3377e6b72b7511446cb5ae4648340356bde",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_huracan",
+      "dataId": 10421,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_huracan/HuntHuracanEncounterScript.cs",
+          "sha256": "2cba628a45559b0b9c064c7788220853294a09106ef9099d29bfc06fd4b2588d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ihnuxokiy",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ihnuxokiy",
+      "sha256": "ecf27bf2f270c06e0fc65522b86a0072a7ca72715b7d4d78b6ba281af2487bc3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ihnuxokiy",
+      "dataId": 17794,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ihnuxokiy/HuntIhnuxokiyEncounterScript.cs",
+          "sha256": "019a21f82a1877b6c2c213e132e6584f0172a65cc15c51ce222ce42eca64552d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ixtab",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ixtab",
+      "sha256": "85d4e82c31e3f9c6f96d651f8d8c0cda0e9736dde7b9403d2577566e4c4aba66",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ixtab",
+      "dataId": 10296,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ixtab/HuntIxtabEncounterScript.cs",
+          "sha256": "d3b29f87e0544732be2577be0d24330982f8e15a08b957077cf7797db025b0ed"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_keheniheyamewi",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_keheniheyamewi",
+      "sha256": "5de98bc0d794e8740f960dfdcd06ae26a6eb256f29cc6be9d5f08494a601f574",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_keheniheyamewi",
+      "dataId": 17372,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_keheniheyamewi/HuntKeheniheyamewiEncounterScript.cs",
+          "sha256": "9af53ec9f38480c3764f3634a403e6c972dc95620dd07e5540db2db4cd22bc2b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ker",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ker",
+      "sha256": "fddcfd72ad4ace9997b53936716fe67511750e86c339322fab1a319a2a84aaad",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ker",
+      "dataId": 13775,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ker/HuntKerEncounterScript.cs",
+          "sha256": "6688705efcd832b8d86168d8e8b38827a0af6706eee3e3f6d59379163a3ff84d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ker_shroud",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ker_shroud",
+      "sha256": "b06a027c7bb413a51f2af832435bd1c810e60b511ec3b1402f799934fcd67eda",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ker_shroud",
+      "dataId": 13938,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ker_shroud/HuntKerShroudEncounterScript.cs",
+          "sha256": "9eba40e21b03e905cee8d6af029755a9ea45d2279b285da94c645c253aaeb491"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_kirlirger_the_abhorrent",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_kirlirger_the_abhorrent",
+      "sha256": "22ba50e6750a163d65ee71b2281e173580b54f2b1e59a11eeb05afc1b0c815fb",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_kirlirger_the_abhorrent",
+      "dataId": 17706,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_kirlirger_the_abhorrent/HuntKirlirgerTheAbhorrentEncounterScript.cs",
+          "sha256": "706fae23444f667a3ebb5b68aa47f6876935955db354ced003211211d1a5ce1c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_lil_murderer",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_lil_murderer",
+      "sha256": "90a579a1b943a9767c794b1c4bb7de5f6372607fa203b347f63e8fb1a881d3de",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_lil_murderer",
+      "dataId": 10420,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_lil_murderer/HuntLilMurdererEncounterScript.cs",
+          "sha256": "3dce86906592f09e40e34fbf82a8a048d5d89e8a736ca8f77937871227d3cdcc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_lunatender_queen",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_lunatender_queen",
+      "sha256": "4bb67f4a3bfccb663b0233edda08265a086fd8d00d0e6eb1927ee8cedfd9af03",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_lunatender_queen",
+      "dataId": 13791,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_lunatender_queen/HuntLunatenderQueenEncounterScript.cs",
+          "sha256": "cf7edf6fdaaae7a8c8d21ed8662637a5df5871ca9aea0f1f239bec0918b5d542"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_maliktender",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_maliktender",
+      "sha256": "103c6e0de5c37e6fb0d762ffc9bca285fdd24837c4a7bf14505dd5b8741ba023",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_maliktender",
+      "dataId": 10356,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_maliktender/HuntMaliktenderEncounterScript.cs",
+          "sha256": "32a1d8522f3a01fd2c3db1143f0dd78bf00acf10994870cd8f4a8e32c00595d5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_minerva",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_minerva",
+      "sha256": "176c0ad566adfe89890765f9946992630e2ec2efd6e33088919021e1e0da562a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_minerva",
+      "dataId": 13833,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_minerva/HuntMinervaEncounterScript.cs",
+          "sha256": "7f0e67394b415a2f67db2dfab211719f04cbae5a17dead55c70cc3d39074a70b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_mousse_princess",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_mousse_princess",
+      "sha256": "344a57e4198b504d06f2cb53bcba3f3374f30dd2772ef26332860a3f75d6904a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_mousse_princess",
+      "dataId": 13835,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_mousse_princess/HuntMoussePrincessEncounterScript.cs",
+          "sha256": "539f3cc3147a4352699d508d80557e3e8ba2b7bdc036ad98611557bb24f79e60"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_nariphon",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_nariphon",
+      "sha256": "db2be66ad6e69a82871ae26a6520b040ab5fa79410446f1a8519b341f02f0385",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_nariphon",
+      "dataId": 10384,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_nariphon/HuntNariphonEncounterScript.cs",
+          "sha256": "4322ffea6930d54edf7370e5fea0f709eb2f321ae1e0e7df0411b540057987e5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_narrow_rift",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_narrow_rift",
+      "sha256": "376bf873b4becb7d5a4eb51172b45b4b593aba213b1fead6a01a02ff8ab358e8",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_narrow_rift",
+      "dataId": 13787,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_narrow_rift/HuntNarrowRiftEncounterScript.cs",
+          "sha256": "df4a6371406def680cb432f2f52bb9bd465ee612188615f1916f3cd7b970239b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_nechuciho",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_nechuciho",
+      "sha256": "cb7c850924afdf6d5d12d281717877386d07183e0fc4e6e35736760dce3251e8",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_nechuciho",
+      "dataId": 17708,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_nechuciho/HuntNechucihoEncounterScript.cs",
+          "sha256": "ec183fd492d9e58922e74e2487f33a9dda619dee558a88cf91c075917aa32f1b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_neyoozoteel",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_neyoozoteel",
+      "sha256": "8e6cf0ff5599fd92e4f1f23ce66f6c6d71b83992e169c0625fd1e7f3ade585db",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_neyoozoteel",
+      "dataId": 16947,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_neyoozoteel/HuntNeyoozoteelEncounterScript.cs",
+          "sha256": "dcefa5c66f570f10a257fcec6115b3bb35d5f70eed611a361b40865fd0349d12"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_nuckelavee",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_nuckelavee",
+      "sha256": "62af54bb196755b5ba102ffdd58d446d59f3b00c6de1439f5f7ca69caf5c2b25",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_nuckelavee",
+      "dataId": 10383,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_nuckelavee/HuntNuckelaveeEncounterScript.cs",
+          "sha256": "0702c7eb747cbc50cccd75a7f03cf7bc54efcc74a13b01a07dceb9bf7b0c8dcf"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_okina",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_okina",
+      "sha256": "a118d8eddbf9a09b456dec36ae4e886af9894c11280da1f22507487f6ae396f8",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_okina",
+      "dataId": 6833,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_okina/HuntOkinaEncounterScript.cs",
+          "sha256": "32dc78e05bca267054b1dee9232711d3c1c2c86deefc0eeae435bfa52f960eb8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ophioneus",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ophioneus",
+      "sha256": "1d2316c20b84315fca1dd3e33c8769c0180867079c6e63bee3be80ea5dfd63a9",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ophioneus",
+      "dataId": 13788,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ophioneus/HuntOphioneusEncounterScript.cs",
+          "sha256": "ccd939e17d8702965466c26b0a4987357f263e65654fa9166822098de57b085f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_opoorest_pauldia",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_opoorest_pauldia",
+      "sha256": "71814c836fe69fd3af3d1cb17c5e4dd67551200325f8edfe3f5a01ad8227dfe7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_opoorest_pauldia",
+      "dataId": 10272,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_opoorest_pauldia/HuntOpoorestPauldiaEncounterScript.cs",
+          "sha256": "be012f86ae3470818a2550fbdc575111692625f5924322088f8627e69d638a41"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_orghana",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_orghana",
+      "sha256": "675c09957f028d2dc176d870415c6242566ff34a2419cd06e36bd140d466309a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_orghana",
+      "dataId": 6835,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_orghana/HuntOrghanaEncounterScript.cs",
+          "sha256": "d07e09485f3e23799f65c1ab9faac41b51e51d89d5112c228c41d8ec24922383"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_petalodus",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_petalodus",
+      "sha256": "351e71cd6fe71bee98549e3c97abba3d5cf5194adf873a86a52d7c6bd69cc638",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_petalodus",
+      "dataId": 13819,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_petalodus/HuntPetalodusEncounterScript.cs",
+          "sha256": "05ddddc46203f7a55f619f00a9ecaeed4becc61db704e15b0fac6ff3cf8e86b4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_pkuucha",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_pkuucha",
+      "sha256": "69cc519372691d59d79ec7de6f173f9d6917693e45de59cb91fa785992f9424b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_pkuucha",
+      "dataId": 17792,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_pkuucha/HuntPkuuchaEncounterScript.cs",
+          "sha256": "26eb2c6bb022cf19caae5fcd6e76d5ec73da055d5ae29a3abe52394f9c52be35"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_queen_hawk",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_queen_hawk",
+      "sha256": "6df7d7756ef4f4e7eb213963f6c6dcb480178d27923b1aca40661c4a2e0f23c5",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_queen_hawk",
+      "dataId": 17707,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_queen_hawk/HuntQueenHawkEncounterScript.cs",
+          "sha256": "1be0d6983920ab28876fa1f7fcf5edbf18ed7fcd3261b367eefd7f7aa7e9d0cf"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_rrax_yitya",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_rrax_yitya",
+      "sha256": "3a8bf1d58e28c2e740504487619990ba191e17793709e007be762246c06a3c60",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_rrax_yitya",
+      "dataId": 16946,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_rrax_yitya/HuntRraxYityaEncounterScript.cs",
+          "sha256": "3e84fb553efb154ca80fd69bbc05e7f98fb2ecccbe028171909f9e6a91e67a34"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_ruminator",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_ruminator",
+      "sha256": "a8e4133fc35fd1a508f63f3a56c8748e8b3a492de050b0b7d448036cc32b227f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_ruminator",
+      "dataId": 13757,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_ruminator/HuntRuminatorEncounterScript.cs",
+          "sha256": "6121adb096d153a0bcfaec474bc7babd432707e0475a3b5621f35509d868e5a8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_rusalka",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_rusalka",
+      "sha256": "aa0742376d797aed54cdfcbcc8bb7f1db64a35426d05969578ac1b07867d127f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_rusalka",
+      "dataId": 10323,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_rusalka/HuntRusalkaEncounterScript.cs",
+          "sha256": "6e9bd2273b66e8992118b6ad2c42c6fba37ec4fea20759c973d081cd21647bce"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_sally_the_sweeper",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_sally_the_sweeper",
+      "sha256": "5ff0128a0a3ec31a9377467fcfb0b37cbd921f9877baecf057f7145c3b12095a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_sally_the_sweeper",
+      "dataId": 17301,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_sally_the_sweeper/HuntSallyTheSweeperEncounterScript.cs",
+          "sha256": "054d4ffb222097ec8392d87ffc24811d77b0f8db929f670a9957eb66fd48ca9e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_sansheya",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_sansheya",
+      "sha256": "74a3020d729813efa0d6d3d9b033999c21d09ab8bca9fd1c0e6e7a4d6e788571",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_sansheya",
+      "dataId": 17373,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_sansheya/HuntSansheyaEncounterScript.cs",
+          "sha256": "f6ebee9b5751cf2c4046ce1c0cb8dba8287d9487956cdf7aca97cfd798ad0240"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_sphatika",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_sphatika",
+      "sha256": "d4b668f665bc9a7669658fd8bf2078566920c6d0e9376df92e70bda42c1e7790",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_sphatika",
+      "dataId": 13936,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_sphatika/HuntSphatikaEncounterScript.cs",
+          "sha256": "3eb0d7886157547172d0dcb53b20e880f0f9b56d6d2031137806861353cb95ec"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_starcrier",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_starcrier",
+      "sha256": "26455f50ed1ed43625ec80ab06326be9391660a8ff0c46857b3a16aeaa8a1ead",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_starcrier",
+      "dataId": 16892,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_starcrier/HuntStarcrierEncounterScript.cs",
+          "sha256": "6a4155a95b4c87439d25788f24a30882d1264fa490558ed0ecd268be025d5a8b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_storsie",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_storsie",
+      "sha256": "be79597e1c0531a270548acfdef8833b209211d7bbfacc7e5482bcb1afee8fab",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_storsie",
+      "dataId": 13790,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_storsie/HuntStorsieEncounterScript.cs",
+          "sha256": "f62a457d915d13b25717011117af5db4cbd31de30437dd69b73f7b104a18a3ac"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_sugaar",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_sugaar",
+      "sha256": "653a7ea45f6a64d6a9cf3bd53a4e7ceb3a74bbf72aab687031e5922d449d5dd4",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_sugaar",
+      "dataId": 10357,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_sugaar/HuntSugaarEncounterScript.cs",
+          "sha256": "105024c7eb077a8136b1f276a796f861b4994005cb995c3aa30ba5f93c71e5a9"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_sugriva",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_sugriva",
+      "sha256": "39eb252717145b491da81fb748a1ae335e0d1a31869ce174b8537d1f03eab376",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_sugriva",
+      "dataId": 13820,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_sugriva/HuntSugrivaEncounterScript.cs",
+          "sha256": "cf3bd0b2c86ed5b8254a3f6fcfb11d9f71aa9ff14384d59a69018f67d878946f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_supay",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_supay",
+      "sha256": "38590a335269b5e70ad4e7b6322045adca69712267d2a7019c626105359c9095",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_supay",
+      "dataId": 10297,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_supay/HuntSupayEncounterScript.cs",
+          "sha256": "c7fc6b7e0a831f79fa65ba908f141ca4262256189bd9333811565c15d08dd15c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_tarchia",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_tarchia",
+      "sha256": "7096cd802123a88682b455643a5c13f30525bb6aaa15b84a28dc1a2fc82049b6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_tarchia",
+      "dataId": 10355,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_tarchia/HuntTarchiaEncounterScript.cs",
+          "sha256": "8238edcd33b8221c2233a50ba1624ac63660d552b8d170a313f559b012d6ee94"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_the_forecaster",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_the_forecaster",
+      "sha256": "636dd82423f25e59ea91828c2c9501fa257f4c09ec6fe9f22c6524a184e4097e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_the_forecaster",
+      "dataId": 17303,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_the_forecaster/HuntTheForecasterEncounterScript.cs",
+          "sha256": "ac55aed4fa26310a6727d86ad9f785d887f8c2682abf6be90dec1969f36c9b37"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_the_mudman",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_the_mudman",
+      "sha256": "2150506a21143e214c33b76dfcf46ae607a21e2febd399640bf652c16a119606",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_the_mudman",
+      "dataId": 10271,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_the_mudman/HuntTheMudmanEncounterScript.cs",
+          "sha256": "4b27a7286a7f33537fec75ec7a096019635d1e99fc1f7bbb081afae435d9fb10"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_the_raintriller",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_the_raintriller",
+      "sha256": "ce8c189b3c8a79ce0d6cc04efa22c47efb3d4516bfb5a0cc5c2f834430466db5",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_the_raintriller",
+      "dataId": 17791,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_the_raintriller/HuntTheRaintrillerEncounterScript.cs",
+          "sha256": "fd0bb8c3064151252570dc470fd149669f92119c00bc9e6b512594c619c20acd"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_tyger",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_tyger",
+      "sha256": "e1a31977d38f2aee07e6c6c430c6464187d41abf22b48c4997093d1b685a22df",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_tyger",
+      "dataId": 10382,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_tyger/HuntTygerEncounterScript.cs",
+          "sha256": "eea27faa843c0d7b4985a88a0289d82055d23fe60f7bb06ede5af21a5937cdfc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_urna_variabilis",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_urna_variabilis",
+      "sha256": "f14213efc6d4d80b715f2ea49f3c182c452ed97de39186c7b9b8272bce6cd1e3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_urna_variabilis",
+      "dataId": 16751,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_urna_variabilis/HuntUrnaVariabilisEncounterScript.cs",
+          "sha256": "67e8ac758cf923a6f5ebf56dbd02899d52db0b9fe1496560583bb7ea5c1d3f3e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_yehehetoauapyo",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_yehehetoauapyo",
+      "sha256": "6c340b1595e92c4ff4051d1b39e5622100e62005a58a99af61edb48c06b63967",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_yehehetoauapyo",
+      "dataId": 17371,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_yehehetoauapyo/HuntYehehetoauapyoEncounterScript.cs",
+          "sha256": "0b63af630333326c2fd7344d4d0c8b072481455cabb13d59cc447ab688d244e0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hunt_yilan",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/hunt_yilan",
+      "sha256": "8ba9e32d5777d3430fe13650fea99bcea252d0f3b8498d47779b4489ec789257",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/hunt_yilan",
+      "dataId": 13759,
+      "overworldCategory": "hunt",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/hunt_yilan/HuntYilanEncounterScript.cs",
+          "sha256": "4f761283e65ce94d1e1a477a8ee45b10e616680df4a08d8996994cceaf35ccd5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_aetheric_shadow",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_aetheric_shadow",
+      "sha256": "450dfbfc6ef6582ba779f55598dd5b0ccbfd2bf2cf9bdfc5e63f1edda7bfd260",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_aetheric_shadow",
+      "dataId": 10951,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_aetheric_shadow/QuestAethericShadowEncounterScript.cs",
+          "sha256": "00abb8020eeb2ae182393ab02b48d75426db7a763bee2eb3e62d89a15079a988"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_afather_first",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_afather_first",
+      "sha256": "6a35f29d1926ebcbf6a93634bb873c731c17cfb737cc3115854bf3e7ae06a300",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_afather_first",
+      "dataId": 16758,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_afather_first/QuestAfatherFirstEncounterScript.cs",
+          "sha256": "760c95c70f49e0827567fa08323f702fd3059dc477a65d80558334da2e832a7a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ahunter_true",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ahunter_true",
+      "sha256": "6ff089fde0942c543be15e301bf01e77043761c58cb6e602c651219815c66325",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ahunter_true",
+      "dataId": 16894,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ahunter_true/QuestAhunterTrueEncounterScript.cs",
+          "sha256": "653c6247f01243394ff9daeae1d3aaea3e525256bdbf01b8b9221db75297e768"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_alpha_alligator",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_alpha_alligator",
+      "sha256": "7e08e50f3a70b96f7ca7bb4af0e264e89f3d70530346777370bdc165a9e85844",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_alpha_alligator",
+      "dataId": 17970,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_alpha_alligator/QuestAlphaAlligatorEncounterScript.cs",
+          "sha256": "9b88edad3b82d5d9b56b236c0ba2c6fda4245a843f646cfb84bce22bd53e01ba"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_an_antidote_for_anarchy",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_an_antidote_for_anarchy",
+      "sha256": "db0c1029474be16c97964503b07eb856cce252e3c00c1c00ae0067296b381936",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_an_antidote_for_anarchy",
+      "dataId": 16983,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_an_antidote_for_anarchy/QuestAnAntidoteForAnarchyEncounterScript.cs",
+          "sha256": "d00eba463f1c4955a73a71ca758cb1c7fce0d0824892c1b3ce39ad80cf8b9424"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ancel_and_mahaud",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ancel_and_mahaud",
+      "sha256": "f2f984094182ee93cd325a0ec0c7eb1bb6437039c2e663cf27d71b5362f47b5d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ancel_and_mahaud",
+      "dataId": 13765,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ancel_and_mahaud/QuestAncelAndMahaudEncounterScript.cs",
+          "sha256": "5ad6a26108dbde19b9170cf4843f0e6c23550502d5a22a82ec3a8f9979e4a274"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ancel_rockfist",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ancel_rockfist",
+      "sha256": "c09d9cc70e8c9c04aebb033573f24ec9b0b508359d56dfd749e5b63897e26758",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ancel_rockfist",
+      "dataId": 13703,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ancel_rockfist/QuestAncelRockfistEncounterScript.cs",
+          "sha256": "252f9fbf3854bc3aa29b78381c8d013fae8aa0a226e93940632a6e0dcc9ee75f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_andromalius",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_andromalius",
+      "sha256": "cfb5e3337b4583b9fa146fa8de2895e1cbd796065eeb3ebca2f35471c863bb02",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_andromalius",
+      "dataId": 15734,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_andromalius/QuestAndromaliusEncounterScript.cs",
+          "sha256": "80f9a44bb95b74356a99fbdf615eeb2b19c1ea32f67813eafc2545a1a83331a7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_arch_ultima",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_arch_ultima",
+      "sha256": "5e8042ecac8bee888815f43bb23bac237ce4a4910b866fe8df5a5e438501066a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_arch_ultima",
+      "dataId": 11397,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_arch_ultima/QuestArchUltimaEncounterScript.cs",
+          "sha256": "2bcd9a23b0bc7c54bfcae3a8e74a9393a5e5b8a35c9b02fb70e74910fa2cc315"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ardbert",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ardbert",
+      "sha256": "2d808cdcda8671bc27019e348fb1a52ba1d6e7971fa74815464ab5197fe1fef8",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ardbert",
+      "dataId": 12078,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ardbert/QuestArdbertEncounterScript.cs",
+          "sha256": "5900129452ff464f4d3b9f3931abe399040dac1f5c8a1021eb83c0c787f482dc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_asleep_disturbed",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_asleep_disturbed",
+      "sha256": "0facccfbdb4b1cec5ddd16aa0d0a96549069a59fe125743deda62827b7d4b861",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_asleep_disturbed",
+      "dataId": 11580,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_asleep_disturbed/QuestAsleepDisturbedEncounterScript.cs",
+          "sha256": "f17d84d206847235411a1f63845d1f490b30e321869f5b90ef600071f9b8257a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_balam_quitz",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_balam_quitz",
+      "sha256": "7479a5914b5f64247f0d8d3df34f86b2b3466a72d813d8a4b738b3b349211f3d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_balam_quitz",
+      "dataId": 10734,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_balam_quitz/QuestBalamQuitzEncounterScript.cs",
+          "sha256": "388a850e211600ba02073b0c3d4206a5f56d07f6389c73e26d6956b0af209480"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_beroald_the_last_standing",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_beroald_the_last_standing",
+      "sha256": "c0f0a2e68cd2f979963152f0677f96385b0e42f949e1b8f48addd8c27aa889d6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_beroald_the_last_standing",
+      "dataId": 7852,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_beroald_the_last_standing/QuestBeroaldTheLastStandingEncounterScript.cs",
+          "sha256": "bb39e820337d70d9d3aaea66ef77f7cf327c11cdfa566f18c0b79b666c016bd2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_bovian",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_bovian",
+      "sha256": "7d049eb09e2eb30b7b965226281452f7dd1c4584e84b135996e846ef394b92e1",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_bovian",
+      "dataId": 10615,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_bovian/QuestBovianEncounterScript.cs",
+          "sha256": "51a75463f580b24624b964647f1157576e85493656952b4457e2e94c7c56aebb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_dikaiosyne",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_dikaiosyne",
+      "sha256": "cec175c7a609285aac65dcfe09309cfc1bc810e82bae2e519d3b8eca00253477",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_dikaiosyne",
+      "dataId": 10535,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_dikaiosyne/QuestDikaiosyneEncounterScript.cs",
+          "sha256": "ac605b4102d7bb5429c44c57681e371f848a1ce1bde7f6b7070dda2d9f14c32f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_dreams_of_anew_day_p1",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_dreams_of_anew_day_p1",
+      "sha256": "a9d4e01910198c01f750f0a62d9fc5b28b94faa2912bf62be776a9f0497fd027",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_dreams_of_anew_day_p1",
+      "dataId": 17537,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_dreams_of_anew_day_p1/QuestDreamsOfAnewDayP1EncounterScript.cs",
+          "sha256": "5661feb912858a87ab761b5006004c8759f466e53dc0fbef02ee81bb971bd075"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_dreams_of_anew_day_p2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_dreams_of_anew_day_p2",
+      "sha256": "a260a3c86272279b23612622a61219e81f737a562a1f9a304f74b8dafd394429",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_dreams_of_anew_day_p2",
+      "dataId": 17569,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_dreams_of_anew_day_p2/QuestDreamsOfAnewDayP2EncounterScript.cs",
+          "sha256": "486fb8d6022f9a1e02128b4d7bf535204082f5e807203ec807a438056999c32f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_endwalker",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_endwalker",
+      "sha256": "924593c0408c0757eb49ffa4b306d56c1a166feb52c77e1984467aac45785643",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_endwalker",
+      "dataId": 13156,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_endwalker/QuestEndwalkerEncounterScript.cs",
+          "sha256": "96b557fbd969afff365e3b2d7756037b51a4634d445ae3f50c98a4ddde5bbc32"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ever_march_heavensward",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ever_march_heavensward",
+      "sha256": "5c5a173b9764cc214a8be47afa302d82675ceb86a7f61183604e9ed32bd8a168",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ever_march_heavensward",
+      "dataId": 13770,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ever_march_heavensward/QuestEverMarchHeavenswardEncounterScript.cs",
+          "sha256": "39117c863d02871965181f484c6defd998d310579f2eef8d314922f473c491b7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_everliving_bibliotaph",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_everliving_bibliotaph",
+      "sha256": "bd74ce057db88e4ffa08c64621c63a44fc97cb6bec96904be073332d9a603128",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_everliving_bibliotaph",
+      "dataId": 7065,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_everliving_bibliotaph/QuestEverlivingBibliotaphEncounterScript.cs",
+          "sha256": "4abad0143559f2cf59e654aad8908e1bcdf095530f0904082b97016086a79bc1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_fangs_of_the_viper",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_fangs_of_the_viper",
+      "sha256": "5ac7c229bc38c0f1f9b34914126fdd5288378f8c9aa0381274f68188105d180c",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_fangs_of_the_viper",
+      "dataId": 17055,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_fangs_of_the_viper/QuestFangsOfTheViperEncounterScript.cs",
+          "sha256": "33811a3c4c2fcef673827e524cb3ccc0b90731dd65c41576a2d7d97a05d9dafb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_faunehm",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_faunehm",
+      "sha256": "b2a9914c008369c647e53613ab2883b5fa3e0fa676608ce58171d51b58a1569e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_faunehm",
+      "dataId": 7389,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_faunehm/QuestFaunehmEncounterScript.cs",
+          "sha256": "984fda21c5cac3044b99f5ff5d55af37069239095eb9aa2d250910c57bab76b6"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_fear_gorta",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_fear_gorta",
+      "sha256": "1ea7975624717f69af832115f3d00be1b8aefbfaed7a71abeee49df9b3e52507",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_fear_gorta",
+      "dataId": 6881,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_fear_gorta/QuestFearGortaEncounterScript.cs",
+          "sha256": "ce64384de2bc4d496b352673ac9699774286b99fcf95a1bd14a30c692c3f2f21"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_flame_general_aldynn",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_flame_general_aldynn",
+      "sha256": "fcf939c5f8e0247c8cc1dee12caa86f7598fb989a0e8a8e72189a14cacd7af21",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_flame_general_aldynn",
+      "dataId": 5454,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_flame_general_aldynn/QuestFlameGeneralAldynnEncounterScript.cs",
+          "sha256": "d8580c8360668959d5cdc5dd7eaecbdf941afe261d50d265579d960fc7c7cb9a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_flame_general_aldynn_2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_flame_general_aldynn_2",
+      "sha256": "67ea12f54ed4d437f9ca7f51a6f3c286c32238c7914a459816796877366ff04d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_flame_general_aldynn_2",
+      "dataId": 12062,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_flame_general_aldynn_2/QuestFlameGeneralAldynn2EncounterScript.cs",
+          "sha256": "9c1a4890ac2176428424df52ffe6d42c701332c94f8ce4467870699699aed463"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_flight_of_the_griffin",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_flight_of_the_griffin",
+      "sha256": "7360c15ff69ef4b9dac46aa194f93419ce424aafc06acbba18df81e268aaadca",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_flight_of_the_griffin",
+      "dataId": 17046,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_flight_of_the_griffin/QuestFlightOfTheGriffinEncounterScript.cs",
+          "sha256": "9a3ee885a129493d9b7e68d7c9d73fed7eaefabd6490852587c8e24894c779a4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_fool_me_twice",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_fool_me_twice",
+      "sha256": "1188411c4ade5996da497cb8ce3e62dd7dd65693eccf1eae4df0bfef0a698926",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_fool_me_twice",
+      "dataId": 1988,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_fool_me_twice/QuestFoolMeTwiceEncounterScript.cs",
+          "sha256": "0a1d3b8964c7582ac53606b70fd20ead670c8ceef08133cd2b4bc75ead911187"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_fordola_rem_lupis",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_fordola_rem_lupis",
+      "sha256": "5a05d4917f32db11974d8c7984f79161adf4497616b56a5f787950f6c7bc144b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_fordola_rem_lupis",
+      "dataId": 6792,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_fordola_rem_lupis/QuestFordolaRemLupisEncounterScript.cs",
+          "sha256": "93adb02ea31feaa0bd77899493f14cc51a9af98ffdb8c62dea4ca46539565afb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_fordola_rem_lupis_2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_fordola_rem_lupis_2",
+      "sha256": "71bc8da6fff1b72a815ce987069dca93b16c0a021557891328f9a47f7c7e661d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_fordola_rem_lupis_2",
+      "dataId": 7037,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_fordola_rem_lupis_2/QuestFordolaRemLupis2EncounterScript.cs",
+          "sha256": "e665ba76a86badae098d4e82b2ac8429b402c16ec247814675dd2e9ac93baed3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_furcas",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_furcas",
+      "sha256": "a374b83badfec7dc50717847708f77ddd52574dbf421ed4888571e6970fd85d3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_furcas",
+      "dataId": 15729,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_furcas/QuestFurcasEncounterScript.cs",
+          "sha256": "cdf52e11188efc09b9c135d1e12e816ba7b636d7028285fcb8a080c3136c1051"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_garuda",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_garuda",
+      "sha256": "2910aadd319c6d5d60ed19c8fe5d586bb065fa408cae4fd964982c6de95df316",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_garuda",
+      "dataId": 9594,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_garuda/QuestGarudaEncounterScript.cs",
+          "sha256": "8d96066419ab32ce2a2271d0b873adf6a46c366092c5e491de17ab063e45fb95"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_giant_colibri",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_giant_colibri",
+      "sha256": "7e10df8344a68fe4368426a0b521e9f9d704aa33043752022ac40c4e97b58ed4",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_giant_colibri",
+      "dataId": 16439,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_giant_colibri/QuestGiantColibriEncounterScript.cs",
+          "sha256": "f5c9a68350137bd97a24a6cfefc8ceac93643f503a1561e05b6869bbb4273373"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_graoully",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_graoully",
+      "sha256": "dcd920a6d0bd2ee64996ec67fb41b9c2a6544d0f45d034696e8e90858f48552f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_graoully",
+      "dataId": 4281,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_graoully/QuestGraoullyEncounterScript.cs",
+          "sha256": "0573da5f0f75ef8ece3926707752137e3e6926e292cc4afad0444972f06b86e2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_greater_behemoth",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_greater_behemoth",
+      "sha256": "931264db555ea54c00f7a2c920625d4a70a5b5384ebfa3153d3708cb83a61ac7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_greater_behemoth",
+      "dataId": 19277,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_greater_behemoth/QuestGreaterBehemothEncounterScript.cs",
+          "sha256": "a6d846ab3078a036cdf8b77dea494c4dbb1c1c43c03bea9f559826e014c712da"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_grynewaht",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_grynewaht",
+      "sha256": "18e9cf45502a12b2b27a9c6bcb91dce5656dcb1ad27832263213227420f432c6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_grynewaht",
+      "dataId": 6494,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_grynewaht/QuestGrynewahtEncounterScript.cs",
+          "sha256": "b5c00fbcdaa10756cfad0a2929b405b4f52b8bd8bff6d2cd551760f9f8fd7991"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_guidance_system",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_guidance_system",
+      "sha256": "8dc4bf3a44d6b0a7641f9fc9a57cb32e0b1e1d65e901f88f24369958ca66b43a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_guidance_system",
+      "dataId": 11775,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_guidance_system/QuestGuidanceSystemEncounterScript.cs",
+          "sha256": "49775bb63154f69a1ed3bc6d4ffa8bd2413f024c1efd47988e3e74caae9bb71b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_guildivain",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_guildivain",
+      "sha256": "c4498e1924ede4e28581c99bc73a57709246b9dc72687827e0125fae22265ca2",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_guildivain",
+      "dataId": 13766,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_guildivain/QuestGuildivainEncounterScript.cs",
+          "sha256": "8b150da7c15cc2e020a70f03bb32258b32be48ad78f66a73bc97c792740c66f0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_gurumi_borlumi",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_gurumi_borlumi",
+      "sha256": "9fea934de2b9ec99ca824c122c5925abaee5c94ce147029961c89b6040e33a82",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_gurumi_borlumi",
+      "dataId": 7149,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_gurumi_borlumi/QuestGurumiBorlumiEncounterScript.cs",
+          "sha256": "83381fc0981dd5bb72e0fa20bc743a42f62182fa1ba3bb0394bd94b5a2bed17c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_gwyddrud",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_gwyddrud",
+      "sha256": "5a6d7aff382945132d9fd90bf25b6c54d9f5b1d53c54fdb1e841bcb9da6c3644",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_gwyddrud",
+      "dataId": 17225,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_gwyddrud/QuestGwyddrudEncounterScript.cs",
+          "sha256": "91acabae08cdec3a6d75898e5ff7dd5c47ed835f0c49a2faa50560105bbf0f7b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_hakuro_whitefang",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_hakuro_whitefang",
+      "sha256": "2a45d731d24916e948a573cc2318eb5161e1ffe933e04ef121b801587c65e57b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_hakuro_whitefang",
+      "dataId": 7240,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_hakuro_whitefang/QuestHakuroWhitefangEncounterScript.cs",
+          "sha256": "9d7d182fa03f6f21b7e0f7eccd7f7c0fdb64c750df173b9a298deb4ac7cb0262"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_heroes_and_pretenders",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_heroes_and_pretenders",
+      "sha256": "67feaff89f24ae8c388aea2aff023c5056b606f0a9d557cf9b7c95a3674ba745",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_heroes_and_pretenders",
+      "dataId": 17034,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_heroes_and_pretenders/QuestHeroesAndPretendersEncounterScript.cs",
+          "sha256": "379c98b582851f0644c7091c896764bf676035f061490ea6851ddd107cc360c3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_hostile_sky_armor",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_hostile_sky_armor",
+      "sha256": "aa53922475216f07788774707363da01dc0843b45eef98ce7157bb77f251dd8f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_hostile_sky_armor",
+      "dataId": 9035,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_hostile_sky_armor/QuestHostileSkyArmorEncounterScript.cs",
+          "sha256": "b257b41fb1e19dde233a70a0016db71f6cffee88e1b1c9fff32105d2cb185514"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_immaculate_warrior",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_immaculate_warrior",
+      "sha256": "bfd59e5cc54c5b3355953dc20bd4eb301e75ffacb6976ee17dcaa69c45eac684",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_immaculate_warrior",
+      "dataId": 10721,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_immaculate_warrior/QuestImmaculateWarriorEncounterScript.cs",
+          "sha256": "20861ce8f68cb1755675448ee16aaffb6fe6fe734ef91ed7bce72aaf4e3fdc51"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_imperial_centurion",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_imperial_centurion",
+      "sha256": "1dee129d92f18b6cf912f9e6facbd0b594b9514f2b8d03751c2d2a758dc5079b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_imperial_centurion",
+      "dataId": 8625,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_imperial_centurion/QuestImperialCenturionEncounterScript.cs",
+          "sha256": "4a6fe48f4a72b714b18c1a2b29572614d420f69e8d2e94450ca55b909ce0e5c0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_infernal_shadow",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_infernal_shadow",
+      "sha256": "b310f5ef9ede0085c8cf900bb72c0b41a31a0274226ff887d3ee92d5f0517270",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_infernal_shadow",
+      "dataId": 16356,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_infernal_shadow/QuestInfernalShadowEncounterScript.cs",
+          "sha256": "8ad6a76927179d127c3a146778ffb002d3ee0eaf134528f18a2fd423be17701e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_into_the_dragons_maw",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_into_the_dragons_maw",
+      "sha256": "55529b63cdd0c27da9465ecefd76c717933d17cf58260838dd44c6ebe77f3e79",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_into_the_dragons_maw",
+      "dataId": 1591,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_into_the_dragons_maw/QuestIntoTheDragonsMawEncounterScript.cs",
+          "sha256": "1eae3734a0bb02995d2f4f638727567d31e0b53e0b0f9a91a205898a902cfa6e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_io",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_io",
+      "sha256": "9b071f61c8970fe7e36435087721879dd4d753b55bd21c9a09022a4c4ea651b1",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_io",
+      "dataId": 7115,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_io/QuestIoEncounterScript.cs",
+          "sha256": "629c2e09a6022b14d8a8b69ec5d3393127ba4124aaa4565b6a31aa4f394f0e69"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_iseultalon",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_iseultalon",
+      "sha256": "bb5634be625a1fabc8a6989619addc732063f1f22ac1890904c57a8e58aaf1d5",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_iseultalon",
+      "dataId": 9516,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_iseultalon/QuestIseultalonEncounterScript.cs",
+          "sha256": "53e3f79545f8209be46cea538fab34f9ba6ebfa682303b1f91f742907cacfcde"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_janquetilaques_portrait",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_janquetilaques_portrait",
+      "sha256": "d5807e06e3367ca2712b3839a170e6a64b7e0406255d6a8ef1a16f3e23a95f50",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_janquetilaques_portrait",
+      "dataId": 17048,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_janquetilaques_portrait/QuestJanquetilaquesPortraitEncounterScript.cs",
+          "sha256": "0504e9777c213d1d5f572ac400ca8c13154358505001ce5843d243e8c4aee611"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_king_thordan",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_king_thordan",
+      "sha256": "ffceb30355e3b44f15de96ef8ce54fddc80c007d805c1720745ba96a3334a8da",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_king_thordan",
+      "dataId": 12061,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_king_thordan/QuestKingThordanEncounterScript.cs",
+          "sha256": "ff637766c753ef3b60510308e985b31f6026c2c6eb511d78a5d290cf90e27a88"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lahabrea",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lahabrea",
+      "sha256": "1182d5c75c924dcf2609d1420fb67a097d1fcf2e5be6e40b34a231c957fbd68f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lahabrea",
+      "dataId": 14643,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lahabrea/QuestLahabreaEncounterScript.cs",
+          "sha256": "76dc1a217f0f8140a2fe98d11be4018396d0025137bfba1eb111c43726eba15c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lakshmi",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lakshmi",
+      "sha256": "9391f93ca74aa6aa77cf1abc3c4e73f1332c976e7a44e87c14f2185420c2ae50",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lakshmi",
+      "dataId": 8146,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lakshmi/QuestLakshmiEncounterScript.cs",
+          "sha256": "6e6fba455196c209065b28f8f619b1331854c103b1b3d8cdce116c119f930a0d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lambard",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lambard",
+      "sha256": "f9e4b2ca229367b6765b59456d07974b14c72900d0f63044c82c3063fe90a92a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lambard",
+      "dataId": 6901,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lambard/QuestLambardEncounterScript.cs",
+          "sha256": "b28a5a746193a166522cd4587e81ad36dbbe412794c5e8e8a4790a7f0d91cfd3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_leias_legacy",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_leias_legacy",
+      "sha256": "95442fabb8cdcc5a744323bb3e595c1032a3a33496f00b750b4dbd33ca99e1ba",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_leias_legacy",
+      "dataId": 152,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_leias_legacy/QuestLeiasLegacyEncounterScript.cs",
+          "sha256": "9d65c30a5250437a5c16c418ff875ba4bc337d2fb2c8dfa5faa77d072f8b3773"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lilith",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lilith",
+      "sha256": "cc25c577ddb254ab4643080c8e7cc95f22eb9a761aab66b347661b9124031322",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lilith",
+      "dataId": 6873,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lilith/QuestLilithEncounterScript.cs",
+          "sha256": "abbd1b48747d92c50edece83cdb8a7516f55ca17c37fcf09b9bb18f7ddf003aa"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lunar_ifrit",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lunar_ifrit",
+      "sha256": "881dd83a4aa05a530e5142d61020d75183120879785b1728b97b8b689e77a983",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lunar_ifrit",
+      "dataId": 12802,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lunar_ifrit/QuestLunarIfritEncounterScript.cs",
+          "sha256": "7984f9bfa027e3190afc6ebdc3c3f5fa6d732b635f642e655bbcaa3610aedd4d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lunar_odin",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lunar_odin",
+      "sha256": "844bbbac98cc8b286b6e1208448800f50088b40f3e671777979088b88a3f20ed",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lunar_odin",
+      "dataId": 12800,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lunar_odin/QuestLunarOdinEncounterScript.cs",
+          "sha256": "a492326addbbe7c3e307c5768556f8df458ac15b4e8ac80133a99c28ed46f131"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_lunar_ravana",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_lunar_ravana",
+      "sha256": "2561c2aaec4927dc8375b3d11aa0ff341d152344286f8d0acbd025351d77a285",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_lunar_ravana",
+      "dataId": 12801,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_lunar_ravana/QuestLunarRavanaEncounterScript.cs",
+          "sha256": "a44edabecb6aacd73c0280ebbfa1de5bdce98574dd91f00f279bfba4a40656e2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_magitek_vanguard_iprototype",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_magitek_vanguard_iprototype",
+      "sha256": "2f9544cc33c63562bca62f48bac2920b091cdbb5a794eec2b180005eed6c0b4e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_magitek_vanguard_iprototype",
+      "dataId": 6738,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_magitek_vanguard_iprototype/QuestMagitekVanguardIprototypeEncounterScript.cs",
+          "sha256": "0be255f4fe8b6882b120d0368c4bd5771179df9103d2d253fb5247aa51ac183b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_magnai_the_older",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_magnai_the_older",
+      "sha256": "99dc76512a23e8125faf50c0491004d7da1f8edcf69bc90bc6c58c736aaa6462",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_magnai_the_older",
+      "dataId": 9377,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_magnai_the_older/QuestMagnaiTheOlderEncounterScript.cs",
+          "sha256": "8771a537094513735bd5c75d8859a01c5c32d92fcb7043c76c79102232b97223"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_masked_mage",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_masked_mage",
+      "sha256": "ae5bb75dac57727d4a899ac06c9163da50647014933007b48d9fc179b97d7e08",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_masked_mage",
+      "dataId": 930,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_masked_mage/QuestMaskedMageEncounterScript.cs",
+          "sha256": "305ac9c6d8b91c3d05cdde749a8572b704a3d3cf7cc35aa6ce805021a1ce886b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_max",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_max",
+      "sha256": "13ab1d54e386175659882d68aa1f4d116f91cc23b56f90792d01e83c0506251e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_max",
+      "dataId": 9515,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_max/QuestMaxEncounterScript.cs",
+          "sha256": "0ffc106a32c3128b2bd6a57f6be8dafd8dbf843a0a31659aef3cb68504acb215"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_mind_over_manor",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_mind_over_manor",
+      "sha256": "e809971cd47a309aeaa4b3ade19a5dab2ea096424821ddf342b818d230e79e9d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_mind_over_manor",
+      "dataId": 17042,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_mind_over_manor/QuestMindOverManorEncounterScript.cs",
+          "sha256": "0706d4c1de8d5dfc2c2509e480f480e1a253e3a23096b749245eb87b57bd403a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_musosai",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_musosai",
+      "sha256": "fdbe2f537cd6f9c23fc926866f8cc19fb9ec2bac1a72e649ef4ec868e8942cc7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_musosai",
+      "dataId": 7150,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_musosai/QuestMusosaiEncounterScript.cs",
+          "sha256": "51b1ec9ecb84a98a87221026abf0f8d191a516cc1a8d285c2ea9f092d403d1d4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_nidhogg",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_nidhogg",
+      "sha256": "9f4a636cf37a4b0388f41157ce456f213f1e0c6db4d795af495ea408dc9b9441",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_nidhogg",
+      "dataId": 12065,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_nidhogg/QuestNidhoggEncounterScript.cs",
+          "sha256": "692989130c04cfc1bb7642fb778863870a496417d29a546b13b389b62ab359f6"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ompagne_deepblack",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ompagne_deepblack",
+      "sha256": "8eaa37ea1a08cc84bb0e5577d32f9c6866702296eda4e69f7586f841c653f9f2",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ompagne_deepblack",
+      "dataId": 7262,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ompagne_deepblack/QuestOmpagneDeepblackEncounterScript.cs",
+          "sha256": "05d8f52d44b0547a44217586957a8fadc8d74c2cad37210f9a70d2b36ee8a854"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_orcus",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_orcus",
+      "sha256": "ddb4fe129884cb4b580e6de0302285d82cff96128632805f365e36fb077f1764",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_orcus",
+      "dataId": 13924,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_orcus/QuestOrcusEncounterScript.cs",
+          "sha256": "d10b40c62036ad97f831ae050ceb0d3146c3faf9da30f8570ae9e40be4a0f16a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_otis_oathbroken",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_otis_oathbroken",
+      "sha256": "8ca52e9f5c32aab529f3b32ecb3d81ef226464758c4867272335b80af8f89d8e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_otis_oathbroken",
+      "dataId": 17218,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_otis_oathbroken/QuestOtisOathbrokenEncounterScript.cs",
+          "sha256": "69f87833a063fea9d8472c913f55fb0967ad4dc9486cbb03de1d9edf6761a6c3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ovoo",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ovoo",
+      "sha256": "fe97abe97f7c88538d537d72edb5f2a76d64a5819e17275d2e305cd6dd61cb7e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ovoo",
+      "dataId": 2008289,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ovoo/QuestOvooEncounterScript.cs",
+          "sha256": "9e8467504c4efc84b313172bf624435e89bb83aa3f2f233d3563800225477157"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_parley_in_the_sagolii",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_parley_in_the_sagolii",
+      "sha256": "720dca36fbe563be64ca8599b68105294e5ac7c1ab3dd8cd6ae6afa11711d35b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_parley_in_the_sagolii",
+      "dataId": 1663,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_parley_in_the_sagolii/QuestParleyInTheSagoliiEncounterScript.cs",
+          "sha256": "9a0fcc49e9fd4cf8c8edc7143b594f5b9f4303a18c1cde42272ff5027381ba98"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_phronesis",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_phronesis",
+      "sha256": "fc935aa7780126a3da8ef0e2b7434711228aaaeffcc9ed728da5d6d543a23ec7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_phronesis",
+      "dataId": 10693,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_phronesis/QuestPhronesisEncounterScript.cs",
+          "sha256": "7a2902093eff9b60c4bf496286c94ba3a3f1beda49a10dab5ec9483fa1e49af4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_proof_of_might",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_proof_of_might",
+      "sha256": "199c0fa229d08c1adffa41fae934f52022b7e56628bf0a151202fb5344deb3b7",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_proof_of_might",
+      "dataId": 547,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_proof_of_might/QuestProofOfMightEncounterScript.cs",
+          "sha256": "e5590d500d85b6fc0ed9bed4d864959934113e42ca5038e819189caa71b6ccdb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_quzal_huatotl",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_quzal_huatotl",
+      "sha256": "668fd78c2c54b30be199f5da2f062996beb01a56d9805f26ff29dd2295c49d99",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_quzal_huatotl",
+      "dataId": 924,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_quzal_huatotl/QuestQuzalHuatotlEncounterScript.cs",
+          "sha256": "029206c00d792b6305b1c346db5de5531b20eea2b5cc0d8232b6f778a89f9c06"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ranaa_mihgo",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ranaa_mihgo",
+      "sha256": "70ef1174dfc5eeae107841b941ecfdb66ea59544c280f46661ed686c8c477b20",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ranaa_mihgo",
+      "dataId": 10706,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ranaa_mihgo/QuestRanaaMihgoEncounterScript.cs",
+          "sha256": "d7f03c54e676ae4e8e4a82501cfabd7525c4e330aab8798a9f32b0585edee5ff"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ranjit",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ranjit",
+      "sha256": "9018d290aeb3907d108cc64845418cdb0425b906a4e490805b8d0a3ce67cadb0",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ranjit",
+      "dataId": 10653,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ranjit/QuestRanjitEncounterScript.cs",
+          "sha256": "77e41d507931a2e45dad91672c5b393b5b2014f1606fcc10949661f9735b4300"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ranjit_2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ranjit_2",
+      "sha256": "70c14d76be9d8ea0757412892e9a16713e62c4057be456fd295766d93861cf42",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ranjit_2",
+      "dataId": 10588,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ranjit_2/QuestRanjit2EncounterScript.cs",
+          "sha256": "17c06d617ec1ed80eba2bf624b1ad5c3e991a33607ffb6501f6b6d9f0104b465"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ranjit_3",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ranjit_3",
+      "sha256": "9abf3aa46b7952b56081647284bc3425c7abf4207f092504680feba9b05ad506",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ranjit_3",
+      "dataId": 10586,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ranjit_3/QuestRanjit3EncounterScript.cs",
+          "sha256": "f1d6a17cd8c92f0615b7cfa7cffda21e1ec41a85c89085e4ab32a6179a62752d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_regula_van_hydrus",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_regula_van_hydrus",
+      "sha256": "b3c2074a5fba43edb2da5abf8df2d936eb4ba97c2657fa33fc9ad1dd5d80707b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_regula_van_hydrus",
+      "dataId": 3868,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_regula_van_hydrus/QuestRegulaVanHydrusEncounterScript.cs",
+          "sha256": "e086348b42530f1aa7d9800085e95b5ce16cfd0c3fea55438aa7a819804dd1d5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_rhitahtyn_sas_arvina",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_rhitahtyn_sas_arvina",
+      "sha256": "6b327189f78abf8babcd61232a39c6a63fc8658ce9c43c04693d4194078f2a3a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_rhitahtyn_sas_arvina",
+      "dataId": 14581,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_rhitahtyn_sas_arvina/QuestRhitahtynSasArvinaEncounterScript.cs",
+          "sha256": "aa4167e71a53b183b4352d1716b0773997a708f472940cd64edf7c84687be8fe"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_sadu_heavensflame",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_sadu_heavensflame",
+      "sha256": "9deeb1f6ee9dec60d9ae147a81d651c86c8dbf62599e5fce2a0cbaf5a7c02a6d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_sadu_heavensflame",
+      "dataId": 9376,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_sadu_heavensflame/QuestSaduHeavensflameEncounterScript.cs",
+          "sha256": "d3761eca56066365bbc5a9ac872a3d45610f74fae3bec61fa4dd54d8bcd8a72b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_scarmiglione_p1",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_scarmiglione_p1",
+      "sha256": "1040b603b01e8b0e5cdcc83503ea2a3f13e34176db68b262dc7a83ddf186917d",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_scarmiglione_p1",
+      "dataId": 14771,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_scarmiglione_p1/QuestScarmiglioneP1EncounterScript.cs",
+          "sha256": "3922f33707f4582756620ccadaff9b9497779b691e180b09d307fc22e1d45980"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_scarmiglione_p2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_scarmiglione_p2",
+      "sha256": "81cee2d4eeec75bc93413fe13cf640a8ee591fa9c346e3a613176378637a0317",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_scarmiglione_p2",
+      "dataId": 14775,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_scarmiglione_p2/QuestScarmiglioneP2EncounterScript.cs",
+          "sha256": "1b18d59cd6a421e246ab772d7947ea173616410981e64d794d491fbc77f76e03"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_second_order_rocksplitter",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_second_order_rocksplitter",
+      "sha256": "ed17a1fb5dfda5f22763ce8938c1e076d112daf4c02a1c6e7c9ef9d93b768d76",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_second_order_rocksplitter",
+      "dataId": 12679,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_second_order_rocksplitter/QuestSecondOrderRocksplitterEncounterScript.cs",
+          "sha256": "0d9434be977d40139eddefaa90053e8c8feedcd79253b4cb3d0519c41cc93a49"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ser_grinnaux",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ser_grinnaux",
+      "sha256": "1e1f2bbd63e4e1ba65d59b194459fd71b5a1dcff2d2c5254dcad1e9d316393b6",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ser_grinnaux",
+      "dataId": 4112,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ser_grinnaux/QuestSerGrinnauxEncounterScript.cs",
+          "sha256": "ec2c89b1fc35117ae7de07e6475ddfc8f9a3e84e5a8329fcf1b28eda55912d65"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_slickshell_captain",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_slickshell_captain",
+      "sha256": "21d8e2892214af691c89cc4655798ff13998d2c1f9f4de56ffb3e85309648846",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_slickshell_captain",
+      "dataId": 8506,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_slickshell_captain/QuestSlickshellCaptainEncounterScript.cs",
+          "sha256": "89a3eefa16bf0c8a6d6b841bd75b53e39f044fe62739b18aa529172bd85931df"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_sophrosyne",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_sophrosyne",
+      "sha256": "95d8a947d3e77b0c7aec1401c49869185e8eb303abdd66bb6ee54d2f171923fa",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_sophrosyne",
+      "dataId": 10666,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_sophrosyne/QuestSophrosyneEncounterScript.cs",
+          "sha256": "2120ab87494acb4ded43435ee54e5d7fa40c3948715a517abecba605f3e03dbd"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_sophrosyne_2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_sophrosyne_2",
+      "sha256": "153140f18da903f90e05558183739d046891381c616615d4d65066683390a813",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_sophrosyne_2",
+      "dataId": 10702,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_sophrosyne_2/QuestSophrosyne2EncounterScript.cs",
+          "sha256": "529ea8fdd792609138c1b88724d738ef3d828aef46954bb8a586a2bafc98b5c8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_soroban",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_soroban",
+      "sha256": "6487405bb25bb298ef9cf79f79f6c64ae04124605fc76e9eb1034391a27e9e57",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_soroban",
+      "dataId": 9017,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_soroban/QuestSorobanEncounterScript.cs",
+          "sha256": "7874e16307928d2475aca4108e12dd4cf1691d804806eeb543128eb8abae8e06"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_summoning_node",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_summoning_node",
+      "sha256": "256d4961e9d7ca49aba261ff89eb44941e4ddc6cc74337adf8eeff15d59ce104",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_summoning_node",
+      "dataId": 7354,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_summoning_node/QuestSummoningNodeEncounterScript.cs",
+          "sha256": "9e9b95cc1599b3ed1ab6226e053e50cfbe2bc29c3d36d76830ca0e47eaf72bf2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_sworn_upon_alance",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_sworn_upon_alance",
+      "sha256": "029a359dc6b581297673f41b90eecd7cf892834d42acf3d9cca8284a9571eded",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_sworn_upon_alance",
+      "dataId": 4350,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_sworn_upon_alance/QuestSwornUponAlanceEncounterScript.cs",
+          "sha256": "e1f12ca8988747da873ea35bf9979c8cb3524d3f819b76d55e5d2c2aa9864ca6"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_tadric_the_vainglorious",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_tadric_the_vainglorious",
+      "sha256": "a9bcdce63d72caecdc8c10b06ac1061ee3bea31d51d9e4d67a8811eba45fe5a3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_tadric_the_vainglorious",
+      "dataId": 10521,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_tadric_the_vainglorious/QuestTadricTheVaingloriousEncounterScript.cs",
+          "sha256": "260dbef327c994380e4f9df77771d9fa57046282f2aceb588e9dfd151e24d8b2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_taking_astand",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_taking_astand",
+      "sha256": "8d90e3bdd4dcf7c67cebe58396318e53bca2e51d454d9656072659ab3ff3eefd",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_taking_astand",
+      "dataId": 16913,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_taking_astand/QuestTakingAstandEncounterScript.cs",
+          "sha256": "a37cafd6b437c08ab1cefeb27566e81f96b6833a5ad2d4a60aaf4e4981b67a78"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_telotek_gamma",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_telotek_gamma",
+      "sha256": "c82925cbb4e36d38fc6e43c7ebb4a22f72be6966112dcdecc351f930243a822b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_telotek_gamma",
+      "dataId": 13174,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_telotek_gamma/QuestTelotekGammaEncounterScript.cs",
+          "sha256": "b4d3ea1c54a6249f620f0e9435ace652ef686b6bf154256d487db3ee5b0bda50"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_the_feat_of_brotherhood",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_the_feat_of_brotherhood",
+      "sha256": "ac7af7d2aab6d5b141ac2731f216f44d371eb8bb444686f7611857228725b22b",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_the_feat_of_brotherhood",
+      "dataId": 16902,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_the_feat_of_brotherhood/QuestTheFeatOfBrotherhoodEncounterScript.cs",
+          "sha256": "f3749ceefc8b458fb7ba018121688d058e590264bfe781251940b166686ddaf5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_the_heretic_among_us",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_the_heretic_among_us",
+      "sha256": "b1af6f2c44529b70ad629837ed567bb546c239a7c67e73ca9c62dfb9fb19eb9a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_the_heretic_among_us",
+      "dataId": 1746,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_the_heretic_among_us/QuestTheHereticAmongUsEncounterScript.cs",
+          "sha256": "489441293808004022c6881a9953d3c93001e187774c36b8b45f314ee32789d1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_the_mightiest_shield",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_the_mightiest_shield",
+      "sha256": "d9ff5ba34b15789488d5c98c6080d6dfbaff8798c71f006ebf90dd4a4e927b34",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_the_mightiest_shield",
+      "dataId": 17351,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_the_mightiest_shield/QuestTheMightiestShieldEncounterScript.cs",
+          "sha256": "7d97d9c172797c3bad916720fa75c1b4d905da8dd1d3ee649990040551c96f5b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_the_sapphire_weapon",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_the_sapphire_weapon",
+      "sha256": "e6037ae52ff95cc1cde2532d89e3f7727c4d6e4f79de675f73b22e3de2dde3bd",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_the_sapphire_weapon",
+      "dataId": 11770,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_the_sapphire_weapon/QuestTheSapphireWeaponEncounterScript.cs",
+          "sha256": "43f98462ca976c325fc4ef7c988fc4fe9a5d0936f2c4a77b597b6384913ecbf8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_the_winged_steed",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_the_winged_steed",
+      "sha256": "5734c5057ca45aca94036b9da89300cc810a9879027f252dc4e1bef9b289b21e",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_the_winged_steed",
+      "dataId": 17043,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_the_winged_steed/QuestTheWingedSteedEncounterScript.cs",
+          "sha256": "4cd2d92f67afa1096135c33bfe46f23d1ad8a95ca1b3523479bc4e0b4ece06f1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_tturuhhetso",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_tturuhhetso",
+      "sha256": "9231e8c844741e57390f01509482db4da6c5d4d86610ee7efaaec2716a058b26",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_tturuhhetso",
+      "dataId": 17976,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_tturuhhetso/QuestTturuhhetsoEncounterScript.cs",
+          "sha256": "2cfbcdf5d9c6a2c068ebd596596f591662d560129b37d4a628bae55b1169a8de"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_ugetsu_slayer_of_athousand_souls",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_ugetsu_slayer_of_athousand_souls",
+      "sha256": "cfbd3952d2635544f42b0544385429ba8b047b3d8b6e920376537cd738580256",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_ugetsu_slayer_of_athousand_souls",
+      "dataId": 7160,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_ugetsu_slayer_of_athousand_souls/QuestUgetsuSlayerOfAthousandSoulsEncounterScript.cs",
+          "sha256": "7fef2cd48526e1603bda48d7b2a32e015d92b55464aa46b1efc60880fb7518ea"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_vengeance_of_the_viper",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_vengeance_of_the_viper",
+      "sha256": "3a1d75ba178e3ca8537ad39581deee1b99d8565686a50bc56a39a7abbedd8f9c",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_vengeance_of_the_viper",
+      "dataId": 17063,
+      "overworldCategory": "quest",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_vengeance_of_the_viper/QuestVengeanceOfTheViperEncounterScript.cs",
+          "sha256": "549dafd787d0ae537df69cdeb85995f413f81e742ad507d874f98166a72d95bc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_vergilia_van_corculum",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_vergilia_van_corculum",
+      "sha256": "918a8cc2fc286c1e3621c0b05d381d0bd5e7abe3b52c5e0707cde44a38948109",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_vergilia_van_corculum",
+      "dataId": 13894,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_vergilia_van_corculum/QuestVergiliaVanCorculumEncounterScript.cs",
+          "sha256": "08b60e140823e9d6b18d1cc68d87a832368f61ca85f20a8ad2ba59b8f3ec0b1e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_vishap",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_vishap",
+      "sha256": "76a9e4eeaf1b516c77f54dcb6fd4ab8d7f1f509a5d206c673c0dd85185dc23fc",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_vishap",
+      "dataId": 14943,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_vishap/QuestVishapEncounterScript.cs",
+          "sha256": "e520780a334bdbb5262e6182989f5d1da781d602513cee487d70803088be71ec"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_vitus_quo_messalla",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_vitus_quo_messalla",
+      "sha256": "593a6274fe07ac7fa90899e77f88fb839b88b36b2dc6754c3a058ed9091a8ced",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_vitus_quo_messalla",
+      "dataId": 10821,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_vitus_quo_messalla/QuestVitusQuoMessallaEncounterScript.cs",
+          "sha256": "b812d53fba50f21592b70959f8b74023e404b373f5492dfcffaf70b139527624"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_warrior_of_darkness",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_warrior_of_darkness",
+      "sha256": "c4930a3023d4fca33be3052024a0d6baca140db44a3ccf42517ec1adc51b89f5",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_warrior_of_darkness",
+      "dataId": 6093,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_warrior_of_darkness/QuestWarriorOfDarknessEncounterScript.cs",
+          "sha256": "5beb31bb806a13f2d263dbec9b29c6315158e48912ac279aa30f0b90651a5764"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_worthy_of_his_back",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_worthy_of_his_back",
+      "sha256": "0eadb145e529638125f4540bc3a19f78debb534cb6d09b76aa26e74b7d6a9c3f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_worthy_of_his_back",
+      "dataId": 13356,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_worthy_of_his_back/QuestWorthyOfHisBackEncounterScript.cs",
+          "sha256": "ecc4225bd06549c19187beb81a0e1203fe60d1ecb1f302d8cd3a715946de3a2c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_yxtlilton",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_yxtlilton",
+      "sha256": "dc60568c918975785d3e85a10826a63c11e9fbe65193617e37ae94555b48e4ca",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_yxtlilton",
+      "dataId": 10672,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_yxtlilton/QuestYxtliltonEncounterScript.cs",
+          "sha256": "751f012de1e59c1959dbcc3458c626dc750406992312fde1411849c9298022f1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_zenos_p1",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_zenos_p1",
+      "sha256": "13f3742ebf174a6c31dc68ecae60312a015e25d46612dda4419a6a9a7881ecf2",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_zenos_p1",
+      "dataId": 9866,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_zenos_p1/QuestZenosP1EncounterScript.cs",
+          "sha256": "838fa1f62d8cd5460d9fe002fe8c8ae63d2f8cd1de0a305b3ada81a6fa3565ed"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_zenos_p2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_zenos_p2",
+      "sha256": "b0c067f407fee50f3d785932d20764b27f3ceb1be0da89907b5b41ec6356d6b0",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_zenos_p2",
+      "dataId": 9868,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_zenos_p2/QuestZenosP2EncounterScript.cs",
+          "sha256": "e5e95bb0ffaa8ee7d3767730782c84b5c1a8d4af4b34c187fc6f1d456a36fd90"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_zenos_yae_galvus",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_zenos_yae_galvus",
+      "sha256": "a0374b33e87a4fb188d526f62ea444f20a05418f176586412d160271a5df7392",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_zenos_yae_galvus",
+      "dataId": 6710,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_zenos_yae_galvus/QuestZenosYaeGalvusEncounterScript.cs",
+          "sha256": "41c910aee8b001afe07d1765d23346ebea7ba1114fadbbccbcdb1eb9897f35bc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "quest_zenos_yae_galvus_2",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/quest_zenos_yae_galvus_2",
+      "sha256": "5b7a35cce813a3c494b6581295c11ae100cdc37a80df8de338b773afbde8ba58",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/quest_zenos_yae_galvus_2",
+      "dataId": 12072,
+      "overworldCategory": "quest",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/quest_zenos_yae_galvus_2/QuestZenosYaeGalvus2EncounterScript.cs",
+          "sha256": "2fc7292311fe0109264b383f641ff673c939ee9385173ae06a5682addfea54e0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un1byakko",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un1byakko",
+      "sha256": "39aa1f23bf7486fa6119a7d8b26f2e9af6bd4639e4711054facc7a05264f096a",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un1byakko",
+      "dataId": 17785,
+      "overworldCategory": "removed",
+      "maturity": "WIP",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un1byakko/RemovedUnrealUn1byakkoEncounterScript.cs",
+          "sha256": "c710cd238aaabcdedad5e9a4ed9e19775ed4657d41e461df61d6c3745d271155"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un1ultima",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un1ultima",
+      "sha256": "87f01e3372832a2a466731f13c2c7f98f33318c7acb1e9c2070f49eb1555ebcf",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un1ultima",
+      "dataId": 14427,
+      "overworldCategory": "removed",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un1ultima/RemovedUnrealUn1ultimaEncounterScript.cs",
+          "sha256": "7457a53f66c49e8e146342d3da4d4a555f7d6f1b53236159839b20348667e736"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un2sephirot",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un2sephirot",
+      "sha256": "3c967a449fc65b00988711afcbce0299f7b18d99dd0801117dd90e697b0b76f5",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un2sephirot",
+      "dataId": 14810,
+      "overworldCategory": "removed",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un2sephirot/RemovedUnrealUn2sephirotEncounterScript.cs",
+          "sha256": "1a7903f90f4476ad4c80f8b649a6e777713210ae930a740d498af8d7513dfac8"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un3sophia",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un3sophia",
+      "sha256": "1fcf971e9432629b2b1360807024b3da51ba0890893f64cfa29dba4db4512806",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un3sophia",
+      "dataId": 15892,
+      "overworldCategory": "removed",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un3sophia/RemovedUnrealUn3sophiaEncounterScript.cs",
+          "sha256": "eb41d68a469ab97cbc512c3b07074cf298eef698d2bddec5ac788a6b53d4c558"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un4tsukuyomi",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un4tsukuyomi",
+      "sha256": "f4fc19369752957f9b959dc5cce2f6ddf855bb51afe2be8eb8b9f1eaa237b4be",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un4tsukuyomi",
+      "dataId": 19065,
+      "overworldCategory": "removed",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un4tsukuyomi/RemovedUnrealUn4tsukuyomiEncounterScript.cs",
+          "sha256": "ee744a9cecce63582cb51aa427f54dde7a3d0a49d16578301ddb664a8ea4bdda"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un4zurvan",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un4zurvan",
+      "sha256": "dd69a7551218330888004e84d8b61af6bdf467e11d150cc0750d61638b7fd9f3",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un4zurvan",
+      "dataId": 16230,
+      "overworldCategory": "removed",
+      "maturity": "Verified",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un4zurvan/RemovedUnrealUn4zurvanEncounterScript.cs",
+          "sha256": "6ea88fabe795a24481f7d575ff0f81c533cf2316856e9e29f62c8b0e70e35892"
+        }
+      ]
+    },
+    {
+      "dutyKey": "removed_unreal_un5thordan",
+      "role": "overworldScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "global/overworld/scripts/removed_unreal_un5thordan",
+      "sha256": "db054b036a78a6a64e9327a6bb5af19b464da515ccf83538523181c7b1a9588f",
+      "sourceId": "_official",
+      "scriptDirectory": "global/overworld/scripts/removed_unreal_un5thordan",
+      "dataId": 16497,
+      "overworldCategory": "removed",
+      "maturity": "Contributed",
+      "files": [
+        {
+          "path": "global/overworld/scripts/removed_unreal_un5thordan/RemovedUnrealUn5thordanEncounterScript.cs",
+          "sha256": "f4c7d1dd21e38fb6fa69ee84d6df5aa4891aed80df6fe6f7638fa3a10efa2cf0"
+        }
+      ]
+    }
+  ]
+}

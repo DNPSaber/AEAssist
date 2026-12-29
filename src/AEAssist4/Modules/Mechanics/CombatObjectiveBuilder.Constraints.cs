@@ -245,6 +245,24 @@ public sealed partial class CombatObjectiveBuilder
         return h == 0UL ? 1UL : h;
     }
 
+    /// <summary>判断两个圆盘/点锚点型空间目标是否互不相交（单名玩家无法同时满足两者）。</summary>
+    internal static bool AreSpatialGoalsDisjoint(in GoalSpec a, in GoalSpec b)
+    {
+        if (a.Kind is not (GoalKind.SoakDisk or GoalKind.PointAnchor)
+            || b.Kind is not (GoalKind.SoakDisk or GoalKind.PointAnchor))
+        {
+            return false;
+        }
+
+        var ra = MathF.Max(a.DeadbandYalms, a.MaxRangeYalms);
+        var rb = MathF.Max(b.DeadbandYalms, b.MaxRangeYalms);
+        if (!float.IsFinite(ra) || !float.IsFinite(rb))
+            return false;
+
+        var dist = Vector2.Distance(a.TargetPosition, b.TargetPosition);
+        return float.IsFinite(dist) && dist > (ra + rb + 0.05f);
+    }
+
     /// <summary>评估多阶段组合槽位并输出主目标与后续阶段前瞻锚点（零堆分配）。</summary>
     internal bool EvaluateSlotsForSpecs(
         ReadOnlySpan<SlotAssignmentSpec> specs,
@@ -262,7 +280,8 @@ public sealed partial class CombatObjectiveBuilder
         out float slotGoalDeadlineSec,
         Span<Vector2> nextStageAnchors,
         Span<float> nextStageDeadlines,
-        out int nextStageSlotCount)
+        out int nextStageSlotCount,
+        EncounterMechanicSink? sink = null)
     {
         slotGoal = GoalSpec.None();
         slotGoalMandatory = false;
@@ -319,7 +338,7 @@ public sealed partial class CombatObjectiveBuilder
         {
             ref readonly var rule = ref specs[sortedOrder[ord]];
             var sr = _slotSolver.Solve(in rule, strategyRuntime, _slotMembers.AsSpan(0, memberCount), nowSec);
-            _slotSolver.TryGetStageDebugState(sr.StageIndex, nowSec, out _, out _, out _, out _, out _, out var tabuMask);
+            _slotSolver.TryGetStageDebugState(sr.StageIndex, rule.RuleId, nowSec, out _, out _, out _, out _, out _, out var tabuMask);
             _slotDebugEntries[written++] = new SlotDebugEntry(
                 sr.StageIndex,
                 rule.RuleId,
@@ -338,11 +357,16 @@ public sealed partial class CombatObjectiveBuilder
                     ? rule.ResolveAtSec
                     : float.PositiveInfinity;
 
+                if (rule.IsSingleSoakerTowerSet || rule.Mode == SlotAssignmentMode.RoleBalancedPairStack)
+                    sink?.RecordExpectedSoakUntil(resolveAt);
+
                 if (!hasSlotGoal)
                 {
                     var assignedSlot = rule.Slots[sr.SelfSlotIndex];
                     var isVital = assignedSlot.IsVitalSlot;
-                    var deadband = MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
+                    var deadband = isVital
+                        ? GoalSpec.ComputeSafeSoakRadius(assignedSlot.CoreRadiusYalms)
+                        : MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
                     var weight = sr.IsSelfLocked ? 6.0f : (isVital ? 4.0f : 2.5f);
                     slotGoal = GoalSpec.CreatePointAnchor(sr.SelfAnchorXZ, deadband, anchorWeight: weight, requiresExactOccupancy: isVital) with
                     {
@@ -725,6 +749,69 @@ public sealed partial class CombatObjectiveBuilder
         }
 
         return found;
+    }
+
+    private static bool IsPartyLeavingDungeonArena(
+        in CombatFrame frame, in ArenaBounds arena, Vector2 playerXZ, bool requireBossGone)
+    {
+        if (frame.Encounter is not { IsDungeon: true, InBossBattle: true }
+            || frame.Encounter.IsHighEndDuty == true || frame.Encounter.InDeepDungeon == true || frame.Party.Length > 4
+            || arena.Kind is not (ArenaBoundsKind.Circle or ArenaBoundsKind.Rect or ArenaBoundsKind.ConvexPolygon)
+            || arena.SignedDistanceInside(playerXZ) >= CenterDriftEdgeTriggerDistanceYalms)
+            return false;
+
+        // Two allies at the same edge, at least one beyond the raw boundary. Keep counting allies farther down the exit.
+        var atExit = 0;
+        var crossed = false;
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == 0 || member.ObjectId == frame.Player.ObjectId
+                || member.IsDead != false || member.PositionYalms is not { } pos)
+                continue;
+            var ally = new Vector2(pos.X, pos.Z);
+            if (Vector2.DistanceSquared(ally, playerXZ) >= Vector2.DistanceSquared(ally, arena.Center))
+                continue;
+            var distance = arena.SignedDistanceInside(ally, applyPlayerInset: false);
+            if (distance <= CenterDriftEdgeTriggerDistanceYalms)
+            {
+                atExit++;
+                crossed |= distance < 0f;
+            }
+        }
+        if (atExit < 2 || !crossed)
+            return false;
+
+        // Untargetable bosses may appear friendly. Keep boundary recovery until they despawn.
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.IsDead == true || entity.Category == CombatEntityCategory.PartyMember)
+                continue;
+            var enemy = entity.IsBoss == true || entity.IsHostile == true || entity.Category == CombatEntityCategory.Hostile;
+            if (!enemy && entity.ObjectKind != EntityObjectKind.BattleNpc)
+                continue;
+            if (entity.InCombat == false && entity.PositionYalms is { } pos && !arena.ContainsRawPoint(new Vector2(pos.X, pos.Z)))
+                continue;
+            if (entity is { IsCasting: true, Category: CombatEntityCategory.Friendly, IsHostile: false, IsBoss: false }
+                && entity.OwnerObjectId is > 0UL and var ownerId && IsPartyOwner(ownerId, in frame))
+                continue;
+            if (entity.IsCasting == true || (entity.ObjectKind == EntityObjectKind.BattleNpc && entity.IsBoss is null))
+                return false;
+            if (enemy && (requireBossGone || entity.IsTargetable != false))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsPartyOwner(ulong ownerId, in CombatFrame frame)
+    {
+        if (ownerId == frame.Player.ObjectId)
+            return true;
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == ownerId)
+                return true;
+        }
+        return false;
     }
 
     private static bool HasAnyAttackableHostile(ReadOnlySpan<EntitySnapshot> entities)

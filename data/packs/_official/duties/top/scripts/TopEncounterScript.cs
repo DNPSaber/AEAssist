@@ -349,6 +349,67 @@ public sealed class TopEncounterScript : EcsEncounterModule
         return world.TryFindPartySlot(entityId, out var slot) && (uint)slot < 8u ? slot : -1;
     }
 
+    private static void AddPendingIconTarget(ulong[] pendingIds, ref int pendingCount, ulong targetId)
+    {
+        if (targetId == 0UL)
+            return;
+        for (var i = 0; i < pendingCount; i++)
+        {
+            if (pendingIds[i] == targetId)
+                return;
+        }
+        if (pendingCount < pendingIds.Length)
+            pendingIds[pendingCount++] = targetId;
+    }
+
+    private static void AddPendingIconOrder(ulong[] pendingIds, byte[] pendingOrders, ref int pendingCount, ulong targetId, byte order)
+    {
+        if (targetId == 0UL || order == 0)
+            return;
+        for (var i = 0; i < pendingCount; i++)
+        {
+            if (pendingIds[i] == targetId)
+            {
+                pendingOrders[i] = order;
+                return;
+            }
+        }
+        if (pendingCount < pendingIds.Length)
+        {
+            pendingIds[pendingCount] = targetId;
+            pendingOrders[pendingCount] = order;
+            pendingCount++;
+        }
+    }
+
+    private static void FlushPendingIconMask(in EncounterWorldView world, ulong[] pendingIds, ref int pendingCount, ref PartyBitMask mask)
+    {
+        for (var i = pendingCount - 1; i >= 0; i--)
+        {
+            var slot = FindSlot(in world, pendingIds[i]);
+            if ((uint)slot < 8u)
+            {
+                mask = mask.With(slot);
+                pendingIds[i] = pendingIds[--pendingCount];
+            }
+        }
+    }
+
+    private static void FlushPendingIconOrders(in EncounterWorldView world, ulong[] pendingIds, byte[] pendingOrders, ref int pendingCount, byte[] orders)
+    {
+        for (var i = pendingCount - 1; i >= 0; i--)
+        {
+            var slot = FindSlot(in world, pendingIds[i]);
+            if ((uint)slot < 8u)
+            {
+                orders[slot] = pendingOrders[i];
+                pendingCount--;
+                pendingIds[i] = pendingIds[pendingCount];
+                pendingOrders[i] = pendingOrders[pendingCount];
+            }
+        }
+    }
+
     private static Vector2 OrthoL(Vector2 v) => new(-v.Y, v.X);
     private static Vector2 OrthoR(Vector2 v) => new(v.Y, -v.X);
 
@@ -827,6 +888,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private bool _waveCannonActive;
         private float _waveCannonEndSec;
         private PartyBitMask _kyriosIconMask;
+        private readonly ulong[] _kyriosIconPendingIds = new ulong[8];
+        private int _kyriosIconPendingCount;
         private float _kyriosIconEndSec;
         private float _atomicRayEndSec;
         private ulong _atomicRaySource;
@@ -847,6 +910,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _waveCannonActive = false;
             _waveCannonEndSec = 0f;
             _kyriosIconMask = PartyBitMask.Empty;
+            _kyriosIconPendingCount = 0;
             _kyriosIconEndSec = 0f;
             _atomicRayEndSec = 0f;
             _atomicRaySource = 0UL;
@@ -947,7 +1011,9 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _waveCannonActive = true;
             _waveCannonEndSec = nowSec + 10f;
             _kyriosIconEndSec = nowSec + 5.5f;
-            if ((uint)actor.PartySlot < 8u)
+            if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                AddPendingIconTarget(_kyriosIconPendingIds, ref _kyriosIconPendingCount, targetEntityId);
+            else if ((uint)actor.PartySlot < 8u)
                 _kyriosIconMask = _kyriosIconMask.With(actor.PartySlot);
         }
 
@@ -980,8 +1046,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 _active = false;
             if (_waveCannonActive && world.NowSec > _waveCannonEndSec)
                 _waveCannonActive = false;
-            if (_kyriosIconMask.Bits != 0UL && world.NowSec > _kyriosIconEndSec)
+            if ((_kyriosIconMask.Bits != 0UL || _kyriosIconPendingCount > 0) && world.NowSec > _kyriosIconEndSec)
+            {
                 _kyriosIconMask = PartyBitMask.Empty;
+                _kyriosIconPendingCount = 0;
+            }
+            if (_kyriosIconPendingCount > 0)
+                FlushPendingIconMask(in world, _kyriosIconPendingIds, ref _kyriosIconPendingCount, ref _kyriosIconMask);
             for (var i = 0; i < world.Statuses.Length; i++)
             {
                 var st = world.Statuses[i];
@@ -1019,7 +1090,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                         continue;
                     var o = _order[s];
                     if (o == spreadOrder && m.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, resolve, AidGuidedMissileKyrios * 16u + (uint)s, 1.6f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, resolve, AidGuidedMissileKyrios * 16u + (uint)s, 1.6f, actionId: AidGuidedMissileKyrios);
                     else if (o == stackOrder && m.EntityId != world.Player.EntityId)
                     {
                         var dir = MechanicsMath.FacingBetween(bossPos, m.PosXZ);
@@ -1246,7 +1317,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 if (b.ExpectSecondHit)
                     SubmitHint(sink, CombatHintKind.TankSwap, b.SourceId, b.TargetId, b.ActionId, b.EndSec, 4, "top_p5_solar_ray_swap");
                 if (world.TryFindActor(b.TargetId, out var target) && target.IsAlive && target.EntityId != world.Player.EntityId)
-                    SubmitCircleSpreadHazard(sink, in world, in target, 5f, b.StartSec, b.EndSec, b.ActionId * 8u + (uint)i, 2.0f);
+                    SubmitCircleSpreadHazard(sink, in world, in target, 5f, b.StartSec, b.EndSec, b.ActionId * 8u + (uint)i, 2.0f, actionId: b.ActionId);
             }
 
             // Suppress Omega-M when holding Invincibility (SID 671) and track Firewall PacketFilterM/F.
@@ -1393,6 +1464,11 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private float _eb2StartSec;
         private float _eb2EndSec;
         private PartyBitMask _spotlightMask;
+        private readonly ulong[] _orderPendingIds = new ulong[8];
+        private readonly byte[] _orderPendingVals = new byte[8];
+        private int _orderPendingCount;
+        private readonly ulong[] _spotlightPendingIds = new ulong[4];
+        private int _spotlightPendingCount;
         private float _spotlightEndSec;
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
@@ -1417,6 +1493,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _eb2StartSec = 0f;
             _eb2EndSec = 0f;
             _spotlightMask = PartyBitMask.Empty;
+            _orderPendingCount = 0;
+            _spotlightPendingCount = 0;
             _spotlightEndSec = 0f;
         }
 
@@ -1462,11 +1540,19 @@ public sealed class TopEncounterScript : EcsEncounterModule
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
             var o = PartySynergyOrderFromIcon(iconId);
-            if (o != 0 && (uint)actor.PartySlot < 8u)
-                _order[actor.PartySlot] = o;
-            else if (iconId == IconSpotlight && (uint)actor.PartySlot < 8u)
+            if (o != 0)
             {
-                _spotlightMask = _spotlightMask.With(actor.PartySlot);
+                if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                    AddPendingIconOrder(_orderPendingIds, _orderPendingVals, ref _orderPendingCount, targetEntityId, o);
+                else if ((uint)actor.PartySlot < 8u)
+                    _order[actor.PartySlot] = o;
+            }
+            else if (iconId == IconSpotlight)
+            {
+                if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                    AddPendingIconTarget(_spotlightPendingIds, ref _spotlightPendingCount, targetEntityId);
+                else if ((uint)actor.PartySlot < 8u)
+                    _spotlightMask = _spotlightMask.With(actor.PartySlot);
                 _spotlightEndSec = nowSec + 11f;
             }
         }
@@ -1612,8 +1698,15 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 _eb2EndSec = 0f;
             if (_dischargerEndSec > 0f && nowSec > _dischargerEndSec + 0.3f)
                 _dischargerEndSec = 0f;
-            if (_spotlightMask.Bits != 0UL && nowSec > _spotlightEndSec)
+            if (_orderPendingCount > 0)
+                FlushPendingIconOrders(in world, _orderPendingIds, _orderPendingVals, ref _orderPendingCount, _order);
+            if ((_spotlightMask.Bits != 0UL || _spotlightPendingCount > 0) && nowSec > _spotlightEndSec)
+            {
                 _spotlightMask = PartyBitMask.Empty;
+                _spotlightPendingCount = 0;
+            }
+            if (_spotlightPendingCount > 0)
+                FlushPendingIconMask(in world, _spotlightPendingIds, ref _spotlightPendingCount, ref _spotlightMask);
             if (_fireEndSec > 0f && nowSec > _fireEndSec + 0.3f)
                 _fireEndSec = 0f;
 
@@ -1710,7 +1803,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 {
                     var m = world.Party[i];
                     if (m.IsAlive && m.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 7f, nowSec, _fireEndSec, AidOptimizedFire * 8u + (uint)i, 1.5f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 7f, nowSec, _fireEndSec, AidOptimizedFire * 8u + (uint)i, 1.5f, actionId: AidOptimizedFire);
                 }
                 if ((uint)world.PlayerSlot < 8u)
                 {
@@ -1808,6 +1901,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private readonly ulong[] _beyondDefenseHitIds = new ulong[4];
         private int _beyondDefenseHitCount;
         private PartyBitMask _meteorMask;
+        private readonly ulong[] _meteorPendingIds = new ulong[4];
+        private int _meteorPendingCount;
         private float _meteorEndSec;
         private float _cosmoMemoryEndSec;
         private ulong _cosmoMemorySource;
@@ -1826,6 +1921,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _beyondDefenseHitMask = PartyBitMask.Empty;
             _beyondDefenseHitCount = 0;
             _meteorMask = PartyBitMask.Empty;
+            _meteorPendingCount = 0;
             _meteorEndSec = 0f;
             _cosmoMemoryEndSec = 0f;
             _cosmoMemorySource = 0UL;
@@ -1921,11 +2017,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconOptimizedMeteor && (uint)actor.PartySlot < 8u)
-            {
+            if (iconId != IconOptimizedMeteor)
+                return;
+            if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                AddPendingIconTarget(_meteorPendingIds, ref _meteorPendingCount, targetEntityId);
+            else if ((uint)actor.PartySlot < 8u)
                 _meteorMask = _meteorMask.With(actor.PartySlot);
-                _meteorEndSec = nowSec + 8.5f;
-            }
+            _meteorEndSec = nowSec + 8.5f;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1969,8 +2067,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
             }
             if (_beyondDefenseState != 0 && nowSec > _beyondDefenseEndSec + 0.5f)
                 _beyondDefenseState = 0;
-            if (_meteorMask.Bits != 0UL && nowSec > _meteorEndSec)
+            if ((_meteorMask.Bits != 0UL || _meteorPendingCount > 0) && nowSec > _meteorEndSec)
+            {
                 _meteorMask = PartyBitMask.Empty;
+                _meteorPendingCount = 0;
+            }
+            if (_meteorPendingCount > 0)
+                FlushPendingIconMask(in world, _meteorPendingIds, ref _meteorPendingCount, ref _meteorMask);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -1999,9 +2102,9 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 {
                     var c2 = c1 >= 0 && world.TryGetPartyMember(c1, out var m1) ? FindClosestPartySlot(in world, bdSrc.PosXZ, m1.EntityId) : -1;
                     if (c1 >= 0 && world.TryGetPartyMember(c1, out var t1) && t1.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t1, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u, 2.0f);
+                        SubmitCircleSpreadHazard(sink, in world, in t1, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u, 2.0f, actionId: AidBeyondDefenseAOE);
                     if (c2 >= 0 && world.TryGetPartyMember(c2, out var t2) && t2.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t2, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u + 1u, 2.0f);
+                        SubmitCircleSpreadHazard(sink, in world, in t2, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u + 1u, 2.0f, actionId: AidBeyondDefenseAOE);
                 }
                 else if (c1 >= 0 && world.TryGetPartyMember(c1, out var st))
                 {
@@ -2026,7 +2129,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 {
                     if (!_meteorMask.Has(s) || !world.TryGetPartyMember(s, out var m) || !m.IsAlive || m.EntityId == world.Player.EntityId)
                         continue;
-                    SubmitCircleSpreadHazard(sink, in world, in m, 14f, nowSec, _meteorEndSec, AidOptimizedMeteorAOE * 8u + (uint)s, 1.5f);
+                    SubmitCircleSpreadHazard(sink, in world, in m, 14f, nowSec, _meteorEndSec, AidOptimizedMeteorAOE * 8u + (uint)s, 1.5f, actionId: AidOptimizedMeteorAOE);
                 }
             }
 
@@ -2273,7 +2376,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (!world.TryGetPartyMember(s, out var m) || !m.IsAlive)
                         continue;
                     if (_spreadMask.Has(s) && m.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 6f, nowSec, _sniperEndSec, AidSniperCannon * 8u + (uint)s, 1.8f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 6f, nowSec, _sniperEndSec, AidSniperCannon * 8u + (uint)s, 1.8f, actionId: AidSniperCannon);
                     else if (_stackMask.Has(s))
                         SubmitSlot(sink, AidHighPoweredSniperCannon, 0, s, m.PosXZ, 2.5f, _sniperEndSec, PartyBitMask.All8, vital: false);
                 }
@@ -2470,9 +2573,9 @@ public sealed class TopEncounterScript : EcsEncounterModule
                         continue;
                     var role = RoleForRound(_initRole[s], round);
                     if (role == 1 && (selfRole != 4 || round >= 3))
-                        SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, _towers[0].EndSec, AidHWDefamation * 8u + (uint)s, 2.0f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, _towers[0].EndSec, AidHWDefamation * 8u + (uint)s, 2.0f, actionId: AidHWDefamation);
                     else if (role == 3 && selfRole != 2)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, _towers[0].EndSec, AidHWStack * 8u + (uint)s, 1.5f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, _towers[0].EndSec, AidHWStack * 8u + (uint)s, 1.5f, actionId: AidHWStack);
                 }
             }
             else if (_numRotDone < _numTowersDone)
@@ -2483,7 +2586,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (st.StatusId is not (SidHWRedRot or SidHWBlueRot))
                         continue;
                     if (world.TryFindActor(st.TargetEntityId, out var holder) && holder.IsAlive && holder.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in holder, 5f, nowSec, nowSec + MathF.Max(0.5f, st.RemainingSec), AidHWRedRot * 8u + (uint)(holder.PartySlot >= 0 ? holder.PartySlot : 0), 1.8f);
+                        SubmitCircleSpreadHazard(sink, in world, in holder, 5f, nowSec, nowSec + MathF.Max(0.5f, st.RemainingSec), AidHWRedRot * 8u + (uint)(holder.PartySlot >= 0 ? holder.PartySlot : 0), 1.8f, actionId: st.StatusId == SidHWRedRot ? AidHWRedRot : AidHWBlueRot);
                 }
             }
         }
@@ -2582,7 +2685,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 if ((uint)s >= 8u || !m.IsAlive)
                     continue;
                 if (m.EntityId != world.Player.EntityId)
-                    SubmitCircleSpreadHazard(sink, in world, in m, 7f, nowSec, _endSec, AidOversampledWaveCannonAOE * 8u + (uint)s, 1.4f);
+                    SubmitCircleSpreadHazard(sink, in world, in m, 7f, nowSec, _endSec, AidOversampledWaveCannonAOE * 8u + (uint)s, 1.4f, actionId: AidOversampledWaveCannonAOE);
 
                 if (MathF.Abs(_playerAngle[s]) > 0.1f && m.EntityId == world.Player.EntityId)
                 {
@@ -3288,6 +3391,11 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private PartyBitMask _waveCannonMask;
         private bool _waveCannonActive;
         private ulong _waveCannonSource;
+        private readonly ulong[] _orderPendingIds = new ulong[8];
+        private readonly byte[] _orderPendingVals = new byte[8];
+        private int _orderPendingCount;
+        private readonly ulong[] _waveCannonPendingIds = new ulong[8];
+        private int _waveCannonPendingCount;
         private float _waveCannonEndSec;
         private ulong _hpSource;
         private ulong _hpTarget;
@@ -3317,6 +3425,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _towerCount = 0;
             _soakerSum = 0;
             _waveCannonMask = PartyBitMask.Empty;
+            _orderPendingCount = 0;
+            _waveCannonPendingCount = 0;
             _waveCannonActive = false;
             _hpSource = 0UL;
             _hpTarget = 0UL;
@@ -3354,14 +3464,20 @@ public sealed class TopEncounterScript : EcsEncounterModule
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
             var o = PartySynergyOrderFromIcon(iconId);
-            if (o != 0 && (uint)actor.PartySlot < 8u)
+            if (o != 0)
             {
-                _order[actor.PartySlot] = o;
+                if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                    AddPendingIconOrder(_orderPendingIds, _orderPendingVals, ref _orderPendingCount, targetEntityId, o);
+                else if ((uint)actor.PartySlot < 8u)
+                    _order[actor.PartySlot] = o;
                 return;
             }
-            if (iconId == IconSigmaWaveCannon && (uint)actor.PartySlot < 8u)
+            if (iconId == IconSigmaWaveCannon)
             {
-                _waveCannonMask = _waveCannonMask.With(actor.PartySlot);
+                if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                    AddPendingIconTarget(_waveCannonPendingIds, ref _waveCannonPendingCount, targetEntityId);
+                else if ((uint)actor.PartySlot < 8u)
+                    _waveCannonMask = _waveCannonMask.With(actor.PartySlot);
                 return;
             }
             if (actor.DataId == OidRearPowerUnit)
@@ -3475,6 +3591,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 case AidSigmaWaveCannonAOE:
                     _waveCannonActive = false;
                     _waveCannonMask = PartyBitMask.Empty;
+                    _waveCannonPendingCount = 0;
                     break;
                 case AidSigmaHyperPulse:
                     _hpEndSec = 0f;
@@ -3513,6 +3630,10 @@ public sealed class TopEncounterScript : EcsEncounterModule
         public override void Update(in EncounterWorldView world)
         {
             var nowSec = world.NowSec;
+            if (_orderPendingCount > 0)
+                FlushPendingIconOrders(in world, _orderPendingIds, _orderPendingVals, ref _orderPendingCount, _order);
+            if (_waveCannonPendingCount > 0)
+                FlushPendingIconMask(in world, _waveCannonPendingIds, ref _waveCannonPendingCount, ref _waveCannonMask);
             if (_active && nowSec > _sigmaStartSec + 75f)
                 _active = false;
             if (_dischargerEndSec > 0f && nowSec > _dischargerEndSec + 0.3f)
@@ -3911,9 +4032,9 @@ public sealed class TopEncounterScript : EcsEncounterModule
             if (_blasterEndSec > nowSec)
             {
                 if (_blasterT1 != 0UL && world.TryFindActor(_blasterT1, out var b1) && b1.EntityId != world.Player.EntityId)
-                    SubmitCircleSpreadHazard(sink, in world, in b1, 15f, nowSec, _blasterEndSec, AidOmegaBlasterAOE * 4u, 2.2f);
+                    SubmitCircleSpreadHazard(sink, in world, in b1, 15f, nowSec, _blasterEndSec, AidOmegaBlasterAOE * 4u, 2.2f, actionId: AidOmegaBlasterAOE);
                 if (_blasterT2 != 0UL && world.TryFindActor(_blasterT2, out var b2) && b2.EntityId != world.Player.EntityId)
-                    SubmitCircleSpreadHazard(sink, in world, in b2, 15f, nowSec, _blasterEndSec, AidOmegaBlasterAOE * 4u + 1u, 2.2f);
+                    SubmitCircleSpreadHazard(sink, in world, in b2, 15f, nowSec, _blasterEndSec, AidOmegaBlasterAOE * 4u + 1u, 2.2f, actionId: AidOmegaBlasterAOE);
             }
         }
     }
@@ -4074,13 +4195,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 {
                     allowed = allowed.Without(c1);
                     if (t1.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t1, 8f, nowSec, _cosmoDiveEndSec, AidCosmoDiveTankbuster * 4u, 2.4f);
+                        SubmitCircleSpreadHazard(sink, in world, in t1, 8f, nowSec, _cosmoDiveEndSec, AidCosmoDiveTankbuster * 4u, 2.4f, actionId: AidCosmoDiveTankbuster);
                 }
                 if (c2 >= 0 && world.TryGetPartyMember(c2, out var t2))
                 {
                     allowed = allowed.Without(c2);
                     if (t2.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t2, 8f, nowSec, _cosmoDiveEndSec, AidCosmoDiveTankbuster * 4u + 1u, 2.4f);
+                        SubmitCircleSpreadHazard(sink, in world, in t2, 8f, nowSec, _cosmoDiveEndSec, AidCosmoDiveTankbuster * 4u + 1u, 2.4f, actionId: AidCosmoDiveTankbuster);
                 }
                 if (far >= 0 && world.TryGetPartyMember(far, out var sf))
                     SubmitSlot(sink, AidCosmoDiveStack, 0, far, sf.PosXZ, 3f, _cosmoDiveEndSec, allowed, vital: true);
@@ -4095,7 +4216,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     var p6 = world.Actors[i];
                     var farSlot = FindFarthestPartySlot(in world, p6.PosXZ, 0UL);
                     if (farSlot >= 0 && world.TryGetPartyMember(farSlot, out var farM) && farM.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in farM, 5f, nowSec, _flashGaleActiveUntil, AidFlashGale * 4u, 1.2f);
+                        SubmitCircleSpreadHazard(sink, in world, in farM, 5f, nowSec, _flashGaleActiveUntil, AidFlashGale * 4u, 1.2f, actionId: AidFlashGale);
                     break;
                 }
             }
@@ -4139,6 +4260,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private ulong _proteanSource;
         private float _proteanEndSec;
         private PartyBitMask _flareMask;
+        private readonly ulong[] _flarePendingIds = new ulong[4];
+        private int _flarePendingCount;
         private float _flareEndSec;
         private float _meteorSpreadUntil;
         private float _magicNumberEndSec;
@@ -4159,6 +4282,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _puddleCount = 0;
             _proteanActive = false;
             _flareMask = PartyBitMask.Empty;
+            _flarePendingCount = 0;
             _flareEndSec = 0f;
             _meteorSpreadUntil = 0f;
             _magicNumberEndSec = 0f;
@@ -4243,11 +4367,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconOptimizedMeteor && (uint)actor.PartySlot < 8u)
-            {
+            if (iconId != IconOptimizedMeteor)
+                return;
+            if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+                AddPendingIconTarget(_flarePendingIds, ref _flarePendingCount, targetEntityId);
+            else if ((uint)actor.PartySlot < 8u)
                 _flareMask = _flareMask.With(actor.PartySlot);
-                _flareEndSec = nowSec + 8.1f;
-            }
+            _flareEndSec = nowSec + 8.1f;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -4280,6 +4406,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 case AidCosmoMeteorStack:
                 case AidCosmoMeteorFlare:
                     _flareMask = PartyBitMask.Empty;
+                    _flarePendingCount = 0;
                     _flareEndSec = 0f;
                     break;
             }
@@ -4300,8 +4427,13 @@ public sealed class TopEncounterScript : EcsEncounterModule
             }
             if (_proteanActive && nowSec > _proteanEndSec + 0.6f)
                 _proteanActive = false;
-            if (_flareMask.Bits != 0UL && nowSec > _flareEndSec + 0.3f)
+            if ((_flareMask.Bits != 0UL || _flarePendingCount > 0) && nowSec > _flareEndSec + 0.3f)
+            {
                 _flareMask = PartyBitMask.Empty;
+                _flarePendingCount = 0;
+            }
+            if (_flarePendingCount > 0)
+                FlushPendingIconMask(in world, _flarePendingIds, ref _flarePendingCount, ref _flareMask);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -4346,7 +4478,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 {
                     var m = world.Party[i];
                     if (m.IsAlive && m.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, _meteorSpreadUntil, AidCosmoMeteorSpread * 8u + (uint)i, 1.4f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 5f, nowSec, _meteorSpreadUntil, AidCosmoMeteorSpread * 8u + (uint)i, 1.4f, actionId: AidCosmoMeteorSpread);
                 }
             }
 
@@ -4357,7 +4489,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (!_flareMask.Has(s) || !world.TryGetPartyMember(s, out var m) || !m.IsAlive)
                         continue;
                     if (m.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, _flareEndSec, AidCosmoMeteorFlare * 8u + (uint)s, 2.0f);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, _flareEndSec, AidCosmoMeteorFlare * 8u + (uint)s, 2.0f, actionId: AidCosmoMeteorFlare);
                 }
                 // 5-man stack anchor on first non-flare alive party member.
                 for (var s = 0; s < 8; s++)

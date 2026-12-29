@@ -35,7 +35,7 @@ internal static class TimelinePackTestFixture
     public static string EncounterPath(string root, string dutyKey) =>
         Path.Combine(DutyTimelineDir(root, dutyKey), "encounter.json");
 
-    /// <summary>指向临时 pack 的运行时布局（PacksDirectory=临时根/Packs，无内置 Packs）。</summary>
+    /// <summary>指向临时 pack 的运行时布局（只读内置包为临时根/Packs，用户可写包根为独立 UserPacks）。</summary>
     public static RuntimePathLayout CreateLayout(string root) =>
         new(
             RuntimeRoot: root,
@@ -44,11 +44,11 @@ internal static class TimelinePackTestFixture
             AcrRootDirectory: root,
             TimelineSkillsDirectory: root,
             LogDirectory: Path.Combine(root, "Log"),
-            PacksDirectory: Path.Combine(root, "Packs"),
+            PacksDirectory: Path.Combine(root, "UserPacks"),
             BundledAcrRootDirectory: null,
             ToolsDirectory: null,
             DataRootDirectory: root,
-            BundledPacksDirectory: null);
+            BundledPacksDirectory: Path.Combine(root, "Packs"));
 
     /// <summary>
     /// 扫描 pack 内 <c>duties/&lt;dutyKey&gt;/timeline/</c> 正文并重写 Pack v2 L0/L1/L2 索引。

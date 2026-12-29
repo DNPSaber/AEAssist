@@ -12,11 +12,14 @@ public sealed record TimelineStudioOptions
     /// <summary>初始加载的职业轴文件路径（<c>.job.json</c>）。</summary>
     public string? JobPath { get; init; }
 
-    /// <summary>AEAssist4 用户可写 <c>Packs/</c> 根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...</c>）。</summary>
+    /// <summary>AEAssist4 内容包 <c>Packs/</c> 根目录（包含只读 <c>_official</c>、已安装受管包与 <c>local/&lt;draftId&gt;</c> 本地稿）。</summary>
     public string? PacksDir { get; init; }
 
     /// <summary>可选的只读内置 <c>Packs/</c> 根目录（生产环境为安装目录下的 <c>Packs/</c>；仅可读、禁止原位覆盖保存）。</summary>
     public string? BundledPacksDir { get; init; }
+
+    /// <summary>Studio 可写工作区根目录（WIP 保存与 <c>.bak.*</c> 备份落盘处；默认取 <c>runtime-paths.json</c> 或 <c>{DataRoot}/StudioWorkspace</c>）。</summary>
+    public string? WorkspaceDir { get; init; }
 
     /// <summary>ACR 包用户目录（用于能力清单解析与 L5 离线仿真）。</summary>
     public string? AcrDir { get; init; }

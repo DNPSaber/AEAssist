@@ -764,8 +764,8 @@
         jobJson: sendJob ? JSON.stringify(S.state.jobDoc, null, 2) : null,
         encounterPath: srv.encounter ? srv.encounter.path : null, jobPath: sendJob && srv.job ? srv.job.path : null,
         scripts: sendJob ? S.state.scripts.map(s => ({ relativePath: s.relativePath, content: s.content })) : [], backup: true,
-        // Deploy writes to the user pack `<packsDir>/<packId>/duties/<dutyKey>/timeline/...`; default user pack is `local`.
-        packId: mode === 'deploy' ? 'local' : null
+        // Deploy requires an explicit non-reserved target packId or draftId (never defaults to 'local').
+        packId: null
       };
       const res = await apiJson('/api/save', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

@@ -14,9 +14,9 @@
 - `IActionExecutionHost` / `IManualActionExecutionHost` / `IExactActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`、`ExecutionWindowGates`、`CombatActionToggleGate`。
 - `FacingGateEvaluator` — 预检与提交门共享 `FacingGate` 弧/锁向与可能朝向；未知回退 `SuppressTargetFacingActions`，外部/手操背对阻断。
 - `ManualActionQueue` / `HotbarPressSequence` — 插队容量 4；GCD 每 `140ms` 续播。
-- `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤；`mit.*` 已接管不重复响应；阶段 `Knockback` 回填 `KnockbackAtMs`。
+- `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/世界提示/时间轴减伤；`mit.*` 已接管不重复响应；阶段 `Knockback` 回填 `KnockbackAtMs`。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期与三段式确认。
-- `BossModRebornIpc` / `BossModRebornReflectionFallback` / `MovementActionCatalog` — 非 PvP 帧经 `ICallGateSubscriber` 读 `BossModReborn.*`（IPC V2 优先）/`BossMod.*` 的 `Movement`/`Hints`/`Timeline`/`HasActiveModule`；状态优先 `AI.IsEnabled`/`AI.IsMovementPaused`，回退 `Config.Get`、反射探测与 `Presets.GetActive`；无 Preset 时经 `Config.SetTemporary` 桥接身位，兼容未修改 BMR 临时让权、热病强断与 `ActionManagerEx` 兜底。
+- `MovementActionCatalog` — 位移技能几何参数、路径安全与距离上限目录。
 - 契约与诊断：`ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`。
 
 ## 每帧顺序与优先级
@@ -26,7 +26,7 @@
 - 预推进前 `SetPaused(IsPaused || IsStopped || !executionEnabled)`；`SyncPhaseStateBeforeFrameConsumers` 以 `TryPreAdvancePhase` 单次观测 + `PublishObservation` 原子发布（切 run/阶段清作用域）；`ResolveDecisionForecast` 投影 `DecisionView.Forecast`/`Constraints`。
 - 选敌前 `ApplyEarlyPolicies` 门控 启用且未暂停/停止/前置抑制、非 PvP/倒计时；仅静态策略（偏好/暂缓自动选敌/可撤销预站位）；按所有权撤销未被旧脚本覆写的输出；失败停用（`RuntimeFailure`）回退。
 - 优先级：`Forced` → 手动热栏 → 宿主 utility → 自动减伤 → 框架共通 → 自动盾姿 → 副本技能 → 激活 Plan → `High` → Resolver（`Always → Gcd → Ogcd`）。
-- Resolver 空闲时依次尝试 `TryAfterRotationTrueNorth`、特殊迷宫锐眼追击、`RequiresFreeWeave` 位移。未声明 `ManagesAutoTrueNorth()` 时受 `AutoTrueNorth` 控制，声明者仍受 `ICombatFrame.AutoTrueNorthEnabled` 约束。≥50 威力近战有 550ms 救场窗。多变复活且 ACR 声明即刻咏唱时保留 Swiftcast。
+- Resolver 空闲时依次尝试 `TryAfterRotationTrueNorth`、特殊迷宫锐眼追击、`RequiresFreeWeave` 位移。未声明 `ManagesAutoTrueNorth()` 时受 `AutoTrueNorth` 控制，声明者仍受 `ICombatFrame.AutoTrueNorthEnabled` 约束。≥50 威力近战有 550ms 救场窗。多变复活且 ACR 声明即刻咏唱时保留 Swiftcast。治疗硬读条复活让位于 ACR 治疗/减伤/辅助决策，仅在 ACR 准备输出进攻动作（或无动作）且满足坦克/队友/群伤/团伤/死刑安全门控时补位；对已起/持有 `148`/`1140` 的复活读条与队列主动取消，宿主自动硬读条复活遇急救且剩余 `>1200ms` 时主动断条（`HealingEmergency`）。
 - `Forced` 可打断 plan；上层抢占暂停扣步预算（`preempted: true`）；减伤/共通/盾姿/副本技能不推进也不打断 plan，对声明 `"auto-interrupt"`/`"esuna"` 的 ACR 让权。
 - `WeaveTiming.Asap` oGCD 在 `CanSubmitGcd` 为真时顺延一帧。
 

@@ -106,7 +106,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
             services.AddSingleton<ICombatFrameConsumer>(postConsumer);
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = false;
 
@@ -587,7 +586,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
             services.AddSingleton<ICombatFrameConsumer>(new RecordingConsumer(frame => postTargets.Add(frame.CurrentTarget.ObjectId)));
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -667,7 +665,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
             });
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -730,7 +727,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
             });
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -822,7 +818,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
             });
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -952,7 +947,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
                 targetSelector: sp.GetRequiredService<ICombatFrameTargetSelector>()));
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -1092,7 +1086,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
                 targetSelector: sp.GetRequiredService<ICombatFrameTargetSelector>()));
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -1192,7 +1185,6 @@ public sealed class PhaseForecastOrderingTests : IDisposable
                 targetSelector: sp.GetRequiredService<ICombatFrameTargetSelector>()));
         });
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
         config.TargetSelector.Enabled = true;
         config.TargetSelector.Priority = TargetSelectorPriority.Nearest;
@@ -1291,6 +1283,7 @@ public sealed class PhaseForecastOrderingTests : IDisposable
         config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         config.DataRootOverride = _rootDir;
         services.AddSingleton(config);
+        services.AddSingleton(TimelinePackTestFixture.CreateLayout(_rootDir));
         configureServices?.Invoke(services);
         var provider = services.BuildServiceProvider();
         _providers.Add(provider);

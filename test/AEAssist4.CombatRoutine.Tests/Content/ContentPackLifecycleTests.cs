@@ -14,6 +14,8 @@ public sealed class ContentPackLifecycleTests
 {
     private const string StrategyRelativePath = "m10s/strategies.json";
     private const string StrategyBundlePath = "duties/" + StrategyRelativePath;
+    private const ulong CharA = 0x1111222233334444UL;
+    private const ulong CharB = 0xAAAABBBBCCCCDDDDUL;
 
     private static string CreatePackSource(
         ContentPackTestFixtures.TempDirectory temp,
@@ -133,21 +135,27 @@ public sealed class ContentPackLifecycleTests
             Assert.True(service.TryGetInstalledPackInfo("beta", out _, out packHash, out _));
 
             // 未授权：不解析、不返回路径。
-            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var denied));
+            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var denied));
             Assert.False(denied.Resolved);
             Assert.Equal("unauthorized", denied.Reason);
             Assert.Null(denied.AbsolutePath);
 
-            // 只授权 strategy：strategy 可解析，waymark 仍不可。
-            var authStrategy = service.AuthorizePack("beta", [ContentPackRoles.Strategy]);
+            // ContentId == 0 fail-closed。
+            Assert.Null(service.AuthorizePack("beta", [ContentPackRoles.Strategy], 0UL));
+
+            // 只为 CharA 授权 strategy：CharA 的 strategy 可解析，waymark 与 CharB 均不可。
+            var authStrategy = service.AuthorizePack("beta", [ContentPackRoles.Strategy], CharA);
             Assert.NotNull(authStrategy);
             Assert.Equal("1.0.0", authStrategy!.Version);
             Assert.Equal(packHash, authStrategy.ContentHash);
+            Assert.Equal(CharA, authStrategy.CharacterContentId);
             Assert.Equal([ContentPackRoles.Strategy], authStrategy.Roles.ToArray());
-            Assert.True(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Waymark));
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var strategyResolved));
+            Assert.True(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharB));
+            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Strategy, 0UL));
+            Assert.False(service.IsRoleAuthorized("beta", ContentPackRoles.Waymark, CharA));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var strategyResolved));
             Assert.True(strategyResolved.Resolved);
             Assert.Equal("beta", strategyResolved.PackId);
             Assert.Equal("beta", strategyResolved.SourceId);
@@ -155,39 +163,43 @@ public sealed class ContentPackLifecycleTests
             Assert.Equal(StrategyBundlePath, strategyResolved.RelativePath);
             Assert.Equal(Path.GetFullPath(StrategyFile(packsRoot, "beta")), strategyResolved.AbsolutePath);
             Assert.Contains("\"strat\"", File.ReadAllText(strategyResolved.AbsolutePath!));
-            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", out var waymarkDenied));
+            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", CharA, out var waymarkDenied));
             Assert.Equal("unauthorized", waymarkDenied.Reason);
+            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharB, out var charBDenied));
+            Assert.Equal("unauthorized", charBDenied.Reason);
 
-            Assert.NotNull(service.AuthorizePack("beta", [ContentPackRoles.Strategy, ContentPackRoles.Waymark]));
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", out var waymarkResolved));
+            Assert.NotNull(service.AuthorizePack("beta", [ContentPackRoles.Strategy, ContentPackRoles.Waymark], CharA));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", CharA, out var waymarkResolved));
             Assert.EndsWith("duties/m10s/waymarks.json", waymarkResolved.AbsolutePath!.Replace('\\', '/'));
         }
 
-        // 重启（新服务实例）：授权记录从磁盘读回并仍生效。
+        // 重启（新服务实例）：授权记录从 schemaVersion=2 磁盘读回并仍按 ContentId 隔离生效。
         using (var restarted = new ContentPackLifecycleService(packsRoot))
         {
-            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Waymark));
-            Assert.Equal(packHash, restarted.GetAuthorization("beta")!.ContentHash);
-            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var resolvedAfterRestart));
+            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Waymark, CharA));
+            Assert.False(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharB));
+            Assert.Equal(packHash, restarted.GetAuthorization("beta", CharA)!.ContentHash);
+            Assert.Null(restarted.GetAuthorization("beta", CharB));
+            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var resolvedAfterRestart));
             Assert.True(resolvedAfterRestart.Resolved);
 
             // 按角色撤销：仅 waymark 失效，strategy 保留。
-            Assert.True(restarted.RevokeRole("beta", ContentPackRoles.Waymark));
-            Assert.False(restarted.RevokeRole("beta", ContentPackRoles.Waymark));
-            Assert.False(restarted.IsRoleAuthorized("beta", ContentPackRoles.Waymark));
-            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", out _));
+            Assert.True(restarted.RevokeRole("beta", ContentPackRoles.Waymark, CharA));
+            Assert.False(restarted.RevokeRole("beta", ContentPackRoles.Waymark, CharA));
+            Assert.False(restarted.IsRoleAuthorized("beta", ContentPackRoles.Waymark, CharA));
+            Assert.True(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", CharA, out _));
 
             // 整包撤销：全部失效，且重启后依旧未授权。
-            Assert.True(restarted.RevokePack("beta"));
-            Assert.False(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out _));
+            Assert.True(restarted.RevokePack("beta", CharA));
+            Assert.False(restarted.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out _));
         }
 
         using var afterRevoke = new ContentPackLifecycleService(packsRoot);
-        Assert.False(afterRevoke.IsRoleAuthorized("beta", ContentPackRoles.Strategy));
-        Assert.Null(afterRevoke.GetAuthorization("beta"));
+        Assert.False(afterRevoke.IsRoleAuthorized("beta", ContentPackRoles.Strategy, CharA));
+        Assert.Null(afterRevoke.GetAuthorization("beta", CharA));
     }
 
     // 3. 本地稿：独立写不改基包；绑定 basePackId/version/hash；重启保留；升级禁用保稿且不自动重绑
@@ -203,7 +215,7 @@ public sealed class ContentPackLifecycleTests
         using (var service = new ContentPackLifecycleService(packsRoot))
         {
             Assert.True(service.InstallPack(sourceV1).Succeeded);
-            Assert.NotNull(service.AuthorizePack("gamma", [ContentPackRoles.Strategy]));
+            Assert.NotNull(service.AuthorizePack("gamma", [ContentPackRoles.Strategy], CharA));
 
             // 保存独立本地稿：基包文件不变。
             var draft = service.SaveLocalDraft("gamma", "edit-gamma", "bundle", StrategyBundlePath, draftContent);
@@ -215,17 +227,18 @@ public sealed class ContentPackLifecycleTests
             Assert.Contains("\"v1\"", File.ReadAllText(StrategyFile(packsRoot, "gamma")));
             Assert.Contains("\"draft-edit\"", File.ReadAllText(DraftFile(packsRoot, "edit-gamma")));
 
-            // 未授权的本地稿不生效；显式授权后生效。
-            Assert.False(service.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy));
-            Assert.False(service.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out _, out var draftDenied));
+            // 未授权的本地稿不生效；显式授权后仅对 CharA 生效。
+            Assert.False(service.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.False(service.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out _, out var draftDenied));
             Assert.Equal("unauthorized", draftDenied);
-            Assert.NotNull(service.AuthorizeDraft("edit-gamma", [ContentPackRoles.Strategy]));
-            Assert.True(service.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy));
-            Assert.True(service.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out var draftPath, out _));
+            Assert.NotNull(service.AuthorizeDraft("edit-gamma", [ContentPackRoles.Strategy], CharA));
+            Assert.True(service.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.False(service.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharB));
+            Assert.True(service.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out var draftPath, out _));
             Assert.Equal(Path.GetFullPath(DraftFile(packsRoot, "edit-gamma")), Path.GetFullPath(draftPath!));
             Assert.Contains("\"draft-edit\"", File.ReadAllText(draftPath!));
             // 基包解析仍返回原内容（草稿不原地改写基包）。
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var baseResolved));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var baseResolved));
             Assert.Contains("\"v1\"", File.ReadAllText(baseResolved.AbsolutePath!));
         }
 
@@ -235,15 +248,15 @@ public sealed class ContentPackLifecycleTests
             var state = restarted.GetDraftState("edit-gamma");
             Assert.NotNull(state);
             Assert.Equal(ContentPackDraftStatus.Active, state!.Status);
-            Assert.True(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy));
-            Assert.True(restarted.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out var path, out _));
+            Assert.True(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.True(restarted.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out var path, out _));
             Assert.Equal(Path.GetFullPath(DraftFile(packsRoot, "edit-gamma")), Path.GetFullPath(path!));
 
             // 升级基包：旧授权（绑定旧版本/哈希）失效；本地稿因基包变化禁用但文件保留，不得自动重绑。
             var update = restarted.InstallPack(sourceV2);
             Assert.True(update.Succeeded, update.Error);
-            Assert.False(restarted.IsRoleAuthorized("gamma", ContentPackRoles.Strategy));
-            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var afterUpdate));
+            Assert.False(restarted.IsRoleAuthorized("gamma", ContentPackRoles.Strategy, CharA));
+            Assert.False(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var afterUpdate));
             Assert.Equal("unauthorized", afterUpdate.Reason);
 
             var disabled = restarted.GetDraftState("edit-gamma");
@@ -251,18 +264,31 @@ public sealed class ContentPackLifecycleTests
             Assert.Equal(ContentPackDraftStatus.Disabled, disabled!.Status);
             Assert.Equal("base-pack-changed", disabled.Reason);
             Assert.True(File.Exists(DraftFile(packsRoot, "edit-gamma")));
-            Assert.False(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy));
-            Assert.False(restarted.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out _, out var reason));
+            Assert.False(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.False(restarted.TryResolveDraftFile("edit-gamma", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out _, out var reason));
             Assert.Equal("base-pack-changed", reason);
             // 禁止静默把旧草稿改绑到新基包：保存必须显式 rebase（当前返回 null 拒绝）。
             Assert.Null(restarted.SaveLocalDraft("gamma", "edit-gamma", "bundle", StrategyBundlePath, "{\"rebased\":true}"));
             Assert.Contains("\"v2\"", File.ReadAllText(StrategyFile(packsRoot, "gamma")));
 
             // 重新授权新版本：基包生效，但旧草稿仍保持禁用（不自动恢复）。
-            Assert.NotNull(restarted.AuthorizePack("gamma", [ContentPackRoles.Strategy]));
-            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var resolvedV2));
+            Assert.NotNull(restarted.AuthorizePack("gamma", [ContentPackRoles.Strategy], CharA));
+            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var resolvedV2));
             Assert.Contains("\"v2\"", File.ReadAllText(resolvedV2.AbsolutePath!));
             Assert.Equal(ContentPackDraftStatus.Disabled, restarted.GetDraftState("edit-gamma")!.Status);
+
+            // 显式 RebaseLocalDraft：更新基包版本/哈希并强制清除该草稿在所有角色上的旧授权。
+            var rebased = restarted.RebaseLocalDraft("edit-gamma", CharA);
+            Assert.NotNull(rebased);
+            Assert.Equal(ContentPackDraftStatus.Active, rebased!.Status);
+            Assert.Equal("2.0.0", rebased.BaseVersion);
+            Assert.False(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.Null(restarted.GetAuthorization("edit-gamma", CharA));
+            Assert.NotNull(restarted.AuthorizeDraft("edit-gamma", [ContentPackRoles.Strategy], CharA));
+            Assert.True(restarted.IsDraftRoleAuthorized("edit-gamma", ContentPackRoles.Strategy, CharA));
+            Assert.True(restarted.DeleteLocalDraft("edit-gamma"));
+            Assert.Null(restarted.GetDraftState("edit-gamma"));
+            Assert.Null(restarted.GetAuthorization("edit-gamma", CharA));
         }
     }
 
@@ -275,16 +301,16 @@ public sealed class ContentPackLifecycleTests
         using var service = new ContentPackLifecycleService(packsRoot);
         var source = CreatePackSource(temp, "src-delta", "delta", "1.0.0", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"base\"}]}");
         Assert.True(service.InstallPack(source).Succeeded);
-        Assert.NotNull(service.AuthorizePack("delta", [ContentPackRoles.Strategy]));
+        Assert.NotNull(service.AuthorizePack("delta", [ContentPackRoles.Strategy], CharA));
         var draft = service.SaveLocalDraft("delta", "edit-delta", "bundle", StrategyBundlePath, "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"draft-delta\"}]}");
         Assert.NotNull(draft);
-        Assert.NotNull(service.AuthorizeDraft("edit-delta", [ContentPackRoles.Strategy]));
+        Assert.NotNull(service.AuthorizeDraft("edit-delta", [ContentPackRoles.Strategy], CharA));
         Assert.Equal(ContentPackDraftStatus.Active, service.GetDraftState("edit-delta")!.Status);
 
         Assert.True(service.UninstallPack("delta"));
         Assert.False(Directory.Exists(Path.Combine(packsRoot, "delta")));
-        Assert.False(service.IsRoleAuthorized("delta", ContentPackRoles.Strategy));
-        Assert.Null(service.GetAuthorization("delta"));
+        Assert.False(service.IsRoleAuthorized("delta", ContentPackRoles.Strategy, CharA));
+        Assert.Null(service.GetAuthorization("delta", CharA));
 
         var state = service.GetDraftState("edit-delta");
         Assert.NotNull(state);
@@ -292,7 +318,7 @@ public sealed class ContentPackLifecycleTests
         Assert.Equal("base-pack-missing", state.Reason);
         Assert.True(File.Exists(DraftFile(packsRoot, "edit-delta")));
         Assert.Contains("\"draft-delta\"", File.ReadAllText(DraftFile(packsRoot, "edit-delta")));
-        Assert.False(service.TryResolveDraftFile("edit-delta", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out _, out var reason));
+        Assert.False(service.TryResolveDraftFile("edit-delta", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out _, out var reason));
         Assert.Equal("base-pack-missing", reason);
         Assert.Single(service.ListDraftStates());
         Assert.Equal(ContentPackDraftStatus.Disabled, service.ListDraftStates()[0].Status);
@@ -312,10 +338,10 @@ public sealed class ContentPackLifecycleTests
         using (var service = new ContentPackLifecycleService(packsRoot))
         {
             Assert.True(service.InstallPack(source).Succeeded);
-            Assert.NotNull(service.AuthorizePack("epsilon", [ContentPackRoles.Strategy]));
+            Assert.NotNull(service.AuthorizePack("epsilon", [ContentPackRoles.Strategy], CharA));
             Assert.True(service.SetTemporaryReplayOverride("m10s", ContentPackRoles.Strategy, "default", "bundle", StrategyBundlePath, overrideContent));
 
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var overridden));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var overridden));
             Assert.True(overridden.Resolved);
             Assert.Null(overridden.PackId);
             Assert.Equal("replay-override", overridden.SourceId);
@@ -334,7 +360,7 @@ public sealed class ContentPackLifecycleTests
         // 重启（新服务实例）：临时覆写不可见，解析回基包。
         using (var restarted = new ContentPackLifecycleService(packsRoot))
         {
-            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var afterRestart));
+            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var afterRestart));
             Assert.Equal("epsilon", afterRestart.PackId);
             Assert.Contains("\"base\"", File.ReadAllText(afterRestart.AbsolutePath!));
         }
@@ -343,12 +369,12 @@ public sealed class ContentPackLifecycleTests
         using (var service = new ContentPackLifecycleService(packsRoot))
         {
             Assert.True(service.SetTemporaryReplayOverride("m10s", ContentPackRoles.Strategy, "default", "bundle", StrategyBundlePath, overrideContent));
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var overridden));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var overridden));
             Assert.Equal("replay-override", overridden.SourceId);
             var overlayPath = overridden.AbsolutePath!;
             service.ClearTemporaryReplayOverrides();
             Assert.False(File.Exists(overlayPath));
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var restored));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", CharA, out var restored));
             Assert.Equal("epsilon", restored.PackId);
             Assert.Contains("\"base\"", File.ReadAllText(restored.AbsolutePath!));
         }
@@ -376,13 +402,13 @@ public sealed class ContentPackLifecycleTests
         Assert.NotNull(draft);
         Assert.Equal(ContentPackDraftStatus.Active, draft!.Status);
         // 未授权草稿不可解析。
-        Assert.False(service.TryResolveDraftFile("draft-z", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out _, out var reason));
+        Assert.False(service.TryResolveDraftFile("draft-z", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out _, out var reason));
         Assert.Equal("unauthorized", reason);
         // 授权仅 strategy：waymark 角色仍不可解析。
-        Assert.NotNull(service.AuthorizeDraft("draft-z", [ContentPackRoles.Strategy]));
-        Assert.True(service.TryResolveDraftFile("draft-z", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, out var path, out _));
+        Assert.NotNull(service.AuthorizeDraft("draft-z", [ContentPackRoles.Strategy], CharA));
+        Assert.True(service.TryResolveDraftFile("draft-z", ContentPackRoles.Strategy, "bundle", StrategyBundlePath, CharA, out var path, out _));
         Assert.Contains("\"z-draft\"", File.ReadAllText(path!));
-        Assert.False(service.TryResolveDraftFile("draft-z", ContentPackRoles.Waymark, "bundle", StrategyBundlePath, out _, out var roleReason));
+        Assert.False(service.TryResolveDraftFile("draft-z", ContentPackRoles.Waymark, "bundle", StrategyBundlePath, CharA, out _, out var roleReason));
         Assert.Equal("unauthorized", roleReason);
         // 基包始终未被改写。
         Assert.Contains("\"base\"", File.ReadAllText(StrategyFile(packsRoot, "zeta")));

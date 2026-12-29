@@ -15,7 +15,7 @@ namespace AEAssist4.Analyzers;
 /// AEAS0014：宿主架构与边界不变量编译期门禁，整合自原 <c>StaticInvariantsTests</c>：
 /// 1. 禁止所有生产程序集按路径加载程序集（<c>AssemblyLoadContext.LoadFromAssemblyPath</c>、<c>Assembly.LoadFrom</c>、<c>Assembly.LoadFile</c>、<c>Assembly.UnsafeLoadFrom</c>，含方法组）；
 /// 2. <c>AEAssist4</c> 中 <c>FFXIVClientStructs</c> 引用限定在 <c>Framework/MemApi/</c>（含 <c>global using</c> 穿透检测，特例须显式 <c>[SuppressMessage]</c>）；
-/// 3. <c>AEAssist4</c> 中 <c>IDalamudPluginInterface.GetIpcSubscriber</c> 仅允许在 <c>AEAssist4.CombatRoutine.BossModRebornIpc</c> 或 <c>Framework/MemApi/</c> IPC 网关中调用；
+/// 3. <c>AEAssist4</c> 中 <c>IDalamudPluginInterface.GetIpcSubscriber</c> 仅允许在 <c>Framework/MemApi/</c> IPC 网关中调用；
 /// 4. <c>AEAssist4.ImGuiEx</c> 中返回 <c>*Scope</c> 的方法在 <c>ImGui.Begin/Push*</c> 与 <c>return new(...) / new *Scope(...)</c> 之间的语句须包进带对应清理与裸 <c>throw;</c> 的无条件 broad <c>try/catch</c>；
 /// 5. 编译 <c>AEAssist4</c> 时校验每个 <c>HostPreferenceKey</c> 枚举项（白名单除外）均在 <c>RotationPanel</c>/<c>RotationUiStore</c> 之外有运行时引用。
 /// </summary>
@@ -186,7 +186,7 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(
                     Rule,
                     invocation.GetLocation(),
-                    "IDalamudPluginInterface.GetIpcSubscriber must only be called in AEAssist4.CombatRoutine.BossModRebornIpc or a Framework/MemApi/ IPC gateway (e.g., MemApiNavigation.cs)."));
+                    "IDalamudPluginInterface.GetIpcSubscriber must only be called in a Framework/MemApi/ IPC gateway (e.g., MemApiNavigation.cs)."));
             }
 
             return;
@@ -759,27 +759,7 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsAllowedIpcGateway(SyntaxNodeAnalysisContext context)
-    {
-        if (IsBossModRebornIpc(context))
-            return true;
-
-        return IsInsideFrameworkMemApi(context.Node.SyntaxTree.FilePath);
-    }
-
-    private static bool IsBossModRebornIpc(SyntaxNodeAnalysisContext context)
-    {
-        var currentType = context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType;
-        for (var type = currentType; type is not null; type = type.ContainingType)
-        {
-            if (string.Equals(type.Name, "BossModRebornIpc", StringComparison.Ordinal)
-                && AnalyzerHelpers.IsExactNamespace(type.ContainingNamespace, "AEAssist4", "CombatRoutine"))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => IsInsideFrameworkMemApi(context.Node.SyntaxTree.FilePath);
 
     private static bool IsRotationPanelOrUiStore(SyntaxNodeAnalysisContext context)
     {

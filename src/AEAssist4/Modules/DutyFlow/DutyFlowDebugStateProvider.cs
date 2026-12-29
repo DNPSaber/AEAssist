@@ -169,6 +169,9 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
 
         target["movement"] = new JsonObject
         {
+            ["mode"] = _configuration.DutyFlow.MovementMode.ToString(),
+            ["setPosCooldownSec"] = Finite(_configuration.DutyFlow.SetPosCooldownSec),
+            ["wasMacroTeleported"] = _movementArbiter.WasMacroTeleportedLastFrame,
             ["owner"] = _movementArbiter.Owner.ToString(),
             ["lockReason"] = _movementArbiter.LastLockReason.ToString(),
             ["navexAvailable"] = _navigation?.IsAvailable ?? false,

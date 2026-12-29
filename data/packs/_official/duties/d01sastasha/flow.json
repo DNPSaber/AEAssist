@@ -108,9 +108,9 @@
       "id": "lgb_cave_3",
       "kind": "PullAnchor",
       "position": {
-        "x": 245,
-        "y": 38,
-        "z": -129
+        "x": 233,
+        "y": 30.042,
+        "z": -125
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -120,9 +120,9 @@
       "id": "lgb_cave_4",
       "kind": "PullAnchor",
       "position": {
-        "x": 181.17,
-        "y": 32.105,
-        "z": -128.069
+        "x": 180.463,
+        "y": 31.788,
+        "z": -127.362
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -144,9 +144,9 @@
       "id": "lgb_cave_6",
       "kind": "PullAnchor",
       "position": {
-        "x": 94.598,
-        "y": 26.865,
-        "z": -68.584
+        "x": 94.407,
+        "y": 27.375,
+        "z": -68.122
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -229,7 +229,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 29.8,
-        "y": 33.6,
+        "y": 24.148,
         "z": 5.2
       },
       "toleranceYalms": 2.5,
@@ -279,7 +279,7 @@
       "label": "Captain Madison",
       "position": {
         "x": -39.113,
-        "y": 18.475,
+        "y": 19.471,
         "z": 125.326
       },
       "toleranceYalms": 2.5,
@@ -316,7 +316,7 @@
       "label": "Captains Quarters Key",
       "position": {
         "x": -100.625,
-        "y": 15.6,
+        "y": 13.65,
         "z": 137.151
       },
       "toleranceYalms": 2.5,

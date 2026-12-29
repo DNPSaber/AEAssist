@@ -620,7 +620,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var rawArena = _sink.HasArenaBounds ? _sink.ArenaBounds : ArenaBounds.CreateUnbounded();
         var arena = rawArena;
-        if (!_arenaGate.Allows(in arena, playerXZ))
+        if (!_arenaGate.Allows(in arena, playerXZ, allowOverworldUnengaged: _encounterHost.IsOverworldScriptActive))
             arena = ArenaBounds.CreateUnbounded();
         _lastArenaBounds = arena;
 

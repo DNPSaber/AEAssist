@@ -373,7 +373,7 @@
       "kind": "Transition",
       "position": {
         "x": 9.306,
-        "y": 347.382,
+        "y": 342.439,
         "z": -109.494
       },
       "toleranceYalms": 2,
@@ -382,7 +382,7 @@
       "requiresYesNo": false,
       "expectedDestination": {
         "x": 63.82,
-        "y": 597.497,
+        "y": 596.268,
         "z": -113.891
       },
       "transitionMinDisplacementYalms": 12,

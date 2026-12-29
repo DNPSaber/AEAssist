@@ -369,9 +369,9 @@
       "id": "wp_14",
       "kind": "PullAnchor",
       "position": {
-        "x": 343.44,
-        "y": 144.88,
-        "z": -165.26
+        "x": 342.978,
+        "y": 143.875,
+        "z": -165.069
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -450,9 +450,9 @@
       "id": "wp_18",
       "kind": "PullAnchor",
       "position": {
-        "x": 412.302,
-        "y": 152.807,
-        "z": -300.417
+        "x": 412.493,
+        "y": 151.196,
+        "z": -299.955
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -490,7 +490,7 @@
       "label": "d150xelphatolskycaller",
       "position": {
         "x": 352.505,
-        "y": 166.66,
+        "y": 163.754,
         "z": -404.238
       },
       "toleranceYalms": 2.5,

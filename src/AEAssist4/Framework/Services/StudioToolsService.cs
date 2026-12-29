@@ -186,9 +186,10 @@ public sealed class StudioToolsService : IDisposable
         {
             var pointer = new StudioRuntimePathsPointer
             {
-                SchemaVersion = 2,
+                SchemaVersion = 3,
                 InstallDir = _layout.RuntimeRoot,
                 DataRootDir = _layout.EffectiveDataRootDirectory,
+                StudioWorkspaceDir = _layout.StudioWorkspaceDirectory,
                 PacksDir = _layout.PacksDirectory,
                 BundledPacksDir = _layout.BundledPacksDirectory,
                 BundledAcrDir = _layout.BundledAcrRootDirectory,

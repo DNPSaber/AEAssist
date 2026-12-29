@@ -66,7 +66,7 @@ internal sealed class BossArenaGate
     }
 
     /// <summary>给定场地对当前玩家位置是否生效（带进/出滞回）。</summary>
-    public bool Allows(in ArenaBounds arena, Vector2 playerXZ)
+    public bool Allows(in ArenaBounds arena, Vector2 playerXZ, bool allowOverworldUnengaged = false)
     {
         var signed = arena.SignedDistanceInside(playerXZ, applyPlayerInset: false);
         LastSignedDistanceInside = signed;
@@ -75,8 +75,9 @@ internal sealed class BossArenaGate
             _wasAllowedForBoundedArena = false;
             _hasLastAllowedArena = false;
             _lastAllowedArena = default;
-            LastAllows = _bossEngaged;
-            return _bossEngaged;
+            var unboundedAllowed = _bossEngaged || allowOverworldUnengaged;
+            LastAllows = unboundedAllowed;
+            return unboundedAllowed;
         }
 
         var isSameArena = _wasAllowedForBoundedArena
@@ -84,7 +85,7 @@ internal sealed class BossArenaGate
         var outsideTolerance = isSameArena
             ? ExitOutsideToleranceYalms
             : EnterOutsideToleranceYalms;
-        var allowed = _bossEngaged && signed >= -outsideTolerance;
+        var allowed = (_bossEngaged || allowOverworldUnengaged) && signed >= -outsideTolerance;
         _wasAllowedForBoundedArena = allowed;
         if (allowed && signed >= -EnterOutsideToleranceYalms)
         {

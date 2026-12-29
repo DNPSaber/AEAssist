@@ -383,8 +383,34 @@ internal readonly ref struct BlackMageContext
     public uint PendingIceMpGain => TrackerSnapshot.GetPendingIceMpGain(Frame, in _gauge);
     public uint? EffectiveIceMp => Mp is { } rawMp ? Math.Min(MaxMp, rawMp + PendingIceMpGain) : null;
     public bool ElementTransitionPending => TrackerSnapshot.IsElementTransitionPending(Frame, in _gauge);
-    public bool TransposePending => TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending, EffectiveIceMp);
+    public bool TransposePending =>
+        TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending, EffectiveIceMp)
+        || (NeedsLowLevelAoeIceEntry
+            && (PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+                || PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)));
     public bool StarSpiritEntryActive => TrackerSnapshot.IsStarSpiritEntryActive(Frame);
+
+    // Before Aspect Mastery III, Blizzard II only clears fire. A second cast needs MP.
+    public bool NeedsLowLevelAoeIceEntry =>
+        Level is >= FireIILevel and < BlizzardIIILevel && InCombat && Gauge.InAstralFire && Mp < BlizzardIIMpCost && Aoe;
+
+    public bool CanTransposeIntoLowLevelAoeIce =>
+        !ElementTransitionPending && !ShouldWaitForManafont && !PendingEffectQuery.WasActionRecentlyRejected(Frame, Transpose.Key);
+
+    public bool HoldForLowLevelAoeTranspose
+    {
+        get
+        {
+            if (!NeedsLowLevelAoeIceEntry)
+                return false;
+
+            // Keep Blizzard II out of the spell queue until the next weave or idle slot opens.
+            var window = Frame.ExecutionWindow;
+            return TransposePending || (Ready(Transpose) && CanTransposeIntoLowLevelAoeIce
+                && (window.CanSubmitOgcd || window.CanSubmitIdleOgcd
+                    || window.GcdRemainingMs > 0 || window.AnimationLockRemainingMs > 0));
+        }
+    }
 
     public bool IceReadyToLeave =>
         Gauge.UmbralIceStacks >= ElementStackCap
@@ -745,6 +771,9 @@ internal readonly ref struct BlackMageContext
         {
             if (Aoe)
             {
+                if (HoldForLowLevelAoeTranspose)
+                    return true;
+
                 if (Gauge.InAstralFire
                     && ShouldWaitForManafont
                     && ((Level >= HighBlizzardIILevel && CanCast(HighBlizzardII))

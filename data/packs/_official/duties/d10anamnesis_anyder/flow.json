@@ -283,7 +283,7 @@
       "waypoints": [
         {
           "x": 23.994,
-          "y": 92,
+          "y": 94.6,
           "z": -230.821
         }
       ],
@@ -301,7 +301,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 20.011,
-        "y": 92.5,
+        "y": 89.554,
         "z": -328.358
       },
       "toleranceYalms": 2.5,
@@ -321,7 +321,7 @@
       "label": "auto_transition",
       "position": {
         "x": 20.011,
-        "y": 92.5,
+        "y": 89.554,
         "z": -328.358
       },
       "toleranceYalms": 2.5,

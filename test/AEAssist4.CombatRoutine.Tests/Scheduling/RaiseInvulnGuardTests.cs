@@ -137,7 +137,7 @@ public sealed class RaiseInvulnGuardTests
                 HasActiveModule: true);
             Assert.False(RaiseInvulnGuard.ShouldHoldActions(in frameWithShortInvuln, in safeHints, out _));
 
-            // 2. 无世界提示数据（机制/BMR 均关闭）且无原生 AoE 信号 -> 不暂停。
+            // 2. 无世界提示数据（机制关闭）且无原生 AoE 信号 -> 不暂停。
             WorldHintsFrameOutput emptyHints = default;
             Assert.False(RaiseInvulnGuard.ShouldHoldActions(in frameWithShortInvuln, in emptyHints, out _));
 
@@ -335,7 +335,7 @@ public sealed class RaiseInvulnGuardTests
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.False(service.Snapshot.HostState.RaiseInvulnHold);
         Assert.False(service.Snapshot.HostState.ActionsSuppressed);
-        Assert.Equal(config.CombatRoutine.EffectiveBossModRaidwideLeadMs, hints.LastOptions.RaidwideLeadMs);
+        Assert.Equal(IncomingDamageMitigation.LeadMs, hints.LastOptions.RaidwideLeadMs);
         Assert.Equal(3, world.ActionRequests);
 
         // 5. 手动暂停不受复活保护解除干扰：IsPaused=true 在无敌/危险消失后保持 true。

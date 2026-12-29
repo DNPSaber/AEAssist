@@ -238,7 +238,8 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
         HardConstraintBuffer hardConstraints = default,
         CombatValueField combatValue = default,
         MobilityOptionBuffer mobilityOptions = default,
-        bool controlMovement = true)
+        bool controlMovement = true,
+        bool allowDungeonExitIdle = false)
     {
         EnsureStarted();
         ExpireStaleCommitments(nowSec);
@@ -279,7 +280,7 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
             && activeBranchMask == 0
             && forbiddenArcs.IsEmpty
             && !stillnessWindow.IsActive
-            && playerWithinArena
+            && (playerWithinArena || (allowDungeonExitIdle && domain.LearnedDeathwall.IsUnbounded))
             && !playerOnBlockedFloor;
 
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)

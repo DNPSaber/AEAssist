@@ -246,7 +246,7 @@
       "interactTimeoutSec": 15,
       "expectedDestination": {
         "x": -0.232,
-        "y": -739.95,
+        "y": -741,
         "z": 323.813
       },
       "transitionMinDisplacementYalms": 25,
@@ -257,7 +257,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -0.232,
-        "y": -739.95,
+        "y": -741,
         "z": 323.813
       },
       "toleranceYalms": 2.5,
@@ -270,7 +270,7 @@
       "label": "auto_transition",
       "position": {
         "x": -0.232,
-        "y": -739.95,
+        "y": -741,
         "z": 323.813
       },
       "toleranceYalms": 2.5,
@@ -288,7 +288,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -0.5,
-        "y": -730,
+        "y": -731,
         "z": 174.45
       },
       "toleranceYalms": 2.5,
@@ -308,7 +308,7 @@
       "label": "auto_transition",
       "position": {
         "x": -0.5,
-        "y": -730,
+        "y": -731,
         "z": 174.45
       },
       "toleranceYalms": 2.5,
@@ -339,12 +339,12 @@
         },
         {
           "x": -0.14,
-          "y": -732,
+          "y": -733,
           "z": 40.35
         },
         {
           "x": -0.025,
-          "y": -726,
+          "y": -720,
           "z": -12.02
         }
       ],

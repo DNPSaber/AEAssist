@@ -83,11 +83,31 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return;
         }
 
+        var autoDamageDash = SettingQuery.ReadBoolOrDefault(context, DragoonSettings.AutoDamageDash, true);
+        var level = RoutineGuard.EffectiveLevel(frame);
         var nowMs = TimelineNowMs(frame);
         var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
-        var reserveNow = frame.BurstDisabled || IsTimelineBurstHeld(nowMs, fightRemainingMs, 35_000);
-        // 龙炎冲（96u）与坠星冲（16480u）均为纯爆发冷却；红龙血激活时优先保护坠星冲，不误封 Tier-0 后跳/翼跃。
-        var targetActionId = frame.JobGauge?.Dragoon?.IsLifeOfTheDragonActive == true ? 16480u : 96u;
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out _, RangedReach);
+        var isDungeonTrash = hasTarget
+            ? DungeonTrashQuery.IsDungeonTrash(frame, in target)
+            : (frame.Encounter.IsDungeon == true && frame.Encounter.InBossBattle != true);
+        var lifeActive = frame.JobGauge?.Dragoon?.IsLifeOfTheDragonActive == true;
+        var missingPowerSurge = level >= DisembowelLevel && Remaining(frame, PowerSurgeStatus) <= 0;
+        var raidBuffActive = hasTarget && ReadRaidBuffRemainingCached(frame, target.ObjectId) > 0;
+        var inBurstWindow = Remaining(frame, LanceChargeStatus) > 0
+            || Remaining(frame, BattleLitanyStatus) > 0
+            || lifeActive
+            || raidBuffActive;
+        var reserveNow = !autoDamageDash
+            || frame.BurstDisabled
+            || isDungeonTrash
+            || IsTimelineBurstHeld(nowMs, fightRemainingMs, 35_000)
+            || missingPowerSurge
+            || !inBurstWindow;
+        // 龙炎冲（96u）与坠星冲（16480u）均为纯爆发冷却；红龙血激活且坠星冲已解锁就绪时保护坠星冲，不误封 Tier-0 后跳/翼跃。
+        var stardiverReady = lifeActive && level >= StardiverLevel
+            && FrameQuery.Action(frame, Stardiver.Key) is { IsUnlocked: true, CooldownRemainingMs: <= 0 };
+        var targetActionId = stardiverReady ? 16480u : 96u;
         AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow, targetActionId);
     }
 

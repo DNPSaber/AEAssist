@@ -216,7 +216,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
             hardConstraints: objective.HardConstraints,
             combatValue: objective.SolverCombatValue,
             mobilityOptions: objective.MobilityOptions,
-            controlMovement: controlMovement);
+            controlMovement: controlMovement,
+            allowDungeonExitIdle: objective.AllowDungeonExitIdle);
 
         // M-08: 无界走廊 L0 解析落点按需经 RollingPatchSampler.ValidateL0LandingPoint 兜底校验（每帧至多 3 次）。
         if (arena.IsUnbounded && _patchSampler is not null && _patchSampler.Patch.HasAnchor)

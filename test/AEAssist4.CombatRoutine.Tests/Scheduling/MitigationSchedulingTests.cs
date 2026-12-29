@@ -28,7 +28,7 @@ public sealed class MitigationSchedulingTests
     [InlineData(8ul, false, false, false)]
     [InlineData(7ul, true, false, false)]
     [InlineData(7ul, false, true, false)]
-    public void BossModTankBusterRequiresOneMatchingCastWithAConfirmedTarget(ulong target, bool ambiguous, bool mismatchedTime, bool expected)
+    public void WorldTankBusterRequiresOneMatchingCastWithAConfirmedTarget(ulong target, bool ambiguous, bool mismatchedTime, bool expected)
     {
         var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null);
         using var rotation = new MitigationRotation(tankBuster: true);
@@ -43,12 +43,12 @@ public sealed class MitigationSchedulingTests
         {
             Assert.Equal(new MitigationRequest(30, 26153, 2_800) { TargetObjectId = 7 }, rotation.LastRequest);
             var verdict = Assert.IsType<MitigationVerdict>(scheduler.Verdicts.LastMitigation);
-            Assert.Equal(MitigationHintSource.BossModTankBuster, verdict.Incoming.Source);
+            Assert.Equal(MitigationHintSource.WorldTankBuster, verdict.Incoming.Source);
         }
     }
 
     [Fact]
-    public void BossModTankBusterPlayersMaskResolvesCastlessSelfAndAllyTankBuster()
+    public void WorldTankBusterPlayersMaskResolvesCastlessSelfAndAllyTankBuster()
     {
         // 无敌方读条时，依据 TankBusterPlayersMask（bit 0 = 自己，bit 2 = 3 号位坦克）精确锁定死刑目标且不误触发团减。
         var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null);
@@ -74,7 +74,7 @@ public sealed class MitigationSchedulingTests
         Assert.Equal(1, rotation.TankBusterCalls);
         Assert.Equal(0, rotation.Calls);
         Assert.Equal(7UL, rotation.LastRequest.TargetObjectId);
-        Assert.Equal(MitigationHintSource.BossModTankBuster, Assert.IsType<MitigationVerdict>(scheduler.Verdicts.LastMitigation).Incoming.Source);
+        Assert.Equal(MitigationHintSource.WorldTankBuster, Assert.IsType<MitigationVerdict>(scheduler.Verdicts.LastMitigation).Incoming.Source);
 
         // 仅点名 3 号位搭档坦克时，由己方触发对队友 77 的单减保护。
         var allyScheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null);
@@ -87,22 +87,6 @@ public sealed class MitigationSchedulingTests
         Assert.True(allyScheduler.ExecuteFrame(frame, allyState, new Host(), allyRotation, true, false).Succeeded);
         Assert.Equal(1, allyRotation.TankBusterCalls);
         Assert.Equal(77UL, allyRotation.LastRequest.TargetObjectId);
-    }
-
-    [Theory]
-    [InlineData(2.0f, false)]
-    [InlineData(6.0f, true)]
-    public void BossModConfiguredLeadWindowsControlMitigationTriggerTime(float leadSeconds, bool expectedTriggered)
-    {
-        var scheduler = new CombatScheduler(
-            new CombatRoutineSettings { AutoMitigation = true, BossModRaidwideLeadSeconds = leadSeconds },
-            aoeActions: null,
-            diagnosticsEnabled: false);
-        using var rotation = new MitigationRotation();
-        var state = State(1_000) with { RaidwideAtMs = 6_000 }; // 距离命中 5.0s
-
-        Assert.Equal(expectedTriggered, scheduler.ExecuteFrame(Frame(1_000, []), state, new Host(), rotation, true, false).Succeeded);
-        Assert.Equal(expectedTriggered ? 1 : 0, rotation.Calls);
     }
 
     [Fact]
@@ -127,7 +111,7 @@ public sealed class MitigationSchedulingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void BossModRaidwideUsesTheExistingMitigationSwitchAndActionPath(bool enabled)
+    public void WorldRaidwideUsesTheExistingMitigationSwitchAndActionPath(bool enabled)
     {
         var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = enabled },
             aoeActions: null, diagnosticsEnabled: false);
@@ -146,7 +130,7 @@ public sealed class MitigationSchedulingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ALocalCastAndBossModPredictionOnlyMitigateTheSameHitOnce(bool predictionFirst)
+    public void ALocalCastAndWorldPredictionOnlyMitigateTheSameHitOnce(bool predictionFirst)
     {
         var scheduler = Scheduler();
         var host = new Host();
@@ -493,7 +477,7 @@ public sealed class MitigationSchedulingTests
     [InlineData(JobRole.Healer, false)]
     [InlineData(JobRole.MeleeDps, false)]
     [InlineData(JobRole.Tank, true)]
-    public void BossModTankBusterCastFallbackOnlyProtectsPartyTanks(JobRole role, bool expected)
+    public void WorldTankBusterCastFallbackOnlyProtectsPartyTanks(JobRole role, bool expected)
     {
         var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null);
         using var rotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
@@ -807,7 +791,7 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
-    public void BossModRaidwideCollidingWithConfirmedTankBusterIsSuppressedWhileDistinctRaidwideFires()
+    public void WorldRaidwideCollidingWithConfirmedTankBusterIsSuppressedWhileDistinctRaidwideFires()
     {
         var scheduler = new CombatScheduler(
             new CombatRoutineSettings { AutoMitigation = true },
@@ -823,7 +807,7 @@ public sealed class MitigationSchedulingTests
             Party = new[] { default(PartyMemberSnapshot) with { ObjectId = 8, Role = JobRole.Tank, IsDead = false } }
         };
 
-        // 与死刑同一落地时刻冲突的 BMR Raidwide 预测被抑制，不广播给 DPS。
+        // 与死刑同一落地时刻冲突的 Raidwide 预测被抑制，不广播给 DPS。
         Assert.False(scheduler.ExecuteFrame(frame, State(1_000) with { RaidwideAtMs = 2_750 }, host, rotation, true, false).Succeeded);
         Assert.Equal(0, rotation.Calls);
 
@@ -966,7 +950,7 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
-    public void TimelineKnockbackDrivesAntiKnockbackWithoutBossMod()
+    public void TimelineKnockbackDrivesAntiKnockbackWithoutExternalHints()
     {
         const uint armsLengthId = 7548;
         var world = new SimulatedCombatWorld();
@@ -1025,9 +1009,9 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
-    public void BossModTankBusterMaskResolvesLocalPlayerByPartySlotAndFallsBackOnlyWhenPlayerOmitted()
+    public void WorldTankBusterMaskResolvesLocalPlayerByPartySlotAndFallsBackOnlyWhenPlayerOmitted()
     {
-        // 1. 本地玩家（治疗）在 3 号位、队友坦克在 1 号位，BMR 仅标记 1 号位（mask = 1UL）：
+        // 1. 本地玩家（治疗）在 3 号位、队友坦克在 1 号位，仅标记 1 号位（mask = 1UL）：
         //    不得把 bit 0 误认为本地玩家；开启队友保护时只对 1 号位队友释放死刑减伤，关闭队友保护时不触发。
         var nonTankFrame = Frame(100, []) with
         {
@@ -1104,7 +1088,7 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
-    public void BossModTankBusterPlayersMaskOnlyProtectsAllyTanksAndIgnoresNonTankAllies()
+    public void WorldTankBusterPlayersMaskOnlyProtectsAllyTanksAndIgnoresNonTankAllies()
     {
         // 4 人本：Slot 1 为非坦克 DPS（8），Slot 2 为本地玩家战士（7）；即使掩码置位 bit 0 或 bit 0|1，也不得向 DPS 触发支援减。
         var dungeonFrame = Frame(1_000, []) with
@@ -1259,7 +1243,7 @@ public sealed class MitigationSchedulingTests
         Assert.Equal(1, beyondBoundary.Calls);
     }
 
-    // 无技能 ID 的 BossMod 团伤/死刑提示：脚本接管的死刑事件不能误杀团伤通道，反之亦然。
+    // 无技能 ID 的团伤/死刑提示：脚本接管的死刑事件不能误杀团伤通道，反之亦然。
     [Fact]
     public void ScriptCoverageDoesNotCrossChannelsWhenEnemyActionIdIsUnknown()
     {

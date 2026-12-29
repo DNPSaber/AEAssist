@@ -38,7 +38,9 @@ public sealed class Knockback : EncounterComponent
         bool stopAfterWall = false,
         float minDistanceYalms = 0f,
         bool isPerpendicularPull = false,
-        HazardSpec? scopeShape = null)
+        HazardSpec? scopeShape = null,
+        float scopeRectLengthYalms = 0f,
+        float scopeRectHalfWidthYalms = 0f)
         : base(module)
     {
         ActionId = actionId;
@@ -54,6 +56,8 @@ public sealed class Knockback : EncounterComponent
         MinDistanceYalms = MathF.Max(0f, minDistanceYalms);
         IsPerpendicularPull = isPerpendicularPull;
         ScopeShape = scopeShape;
+        ScopeRectLengthYalms = MathF.Max(0f, scopeRectLengthYalms);
+        ScopeRectHalfWidthYalms = MathF.Max(0f, scopeRectHalfWidthYalms);
 
         if (safeWalls is not null)
             SetSafeWalls(safeWalls);
@@ -85,6 +89,10 @@ public sealed class Knockback : EncounterComponent
     public bool IsPerpendicularPull { get; }
     /// <summary>可选作用范围限制形状。</summary>
     public HazardSpec? ScopeShape { get; }
+    /// <summary>可选按施法位置与朝向自动生成的矩形作用范围前向长度（&gt; 0 时优先于固定 <see cref="ScopeShape"/>）。</summary>
+    public float ScopeRectLengthYalms { get; }
+    /// <summary>可选按施法位置与朝向自动生成的矩形作用范围半宽。</summary>
+    public float ScopeRectHalfWidthYalms { get; }
     /// <summary>已配置安全墙线段数量（0..8）。</summary>
     public int SafeWallCount => _safeWallCount;
     /// <summary>当前活跃击退来源数量。</summary>
@@ -174,7 +182,17 @@ public sealed class Knockback : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _sources[i].EndSec + 0.1f)
+            ref var s = ref _sources[i];
+            if (s.CasterId != 0UL && world.TryFindActor(s.CasterId, out var actor) && actor.IsCasting && actor.CastActionId == ActionId)
+            {
+                if (!FixedOriginXZ.HasValue && actor.HasCastLocation)
+                    s.OriginXZ = actor.CastLocationXZ;
+                if (!FixedDirectionRad.HasValue && float.IsFinite(actor.CastRotationRad))
+                    s.DirectionRad = actor.CastRotationRad;
+                if (actor.CastRemainingSec > 0.05f)
+                    s.EndSec = MathF.Max(s.EndSec, world.NowSec + actor.CastRemainingSec);
+            }
+            if (world.NowSec > s.EndSec + 0.1f)
                 RemoveAt(i);
         }
     }
@@ -192,6 +210,17 @@ public sealed class Knockback : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref readonly var s = ref _sources[i];
+            var scope = ScopeRectLengthYalms > 0f && ScopeRectHalfWidthYalms > 0f
+                ? HazardSpec.Rect(
+                    s.OriginXZ,
+                    s.DirectionRad,
+                    ScopeRectLengthYalms,
+                    ScopeRectHalfWidthYalms,
+                    s.StartSec,
+                    s.EndSec,
+                    backLengthYalms: 0f,
+                    actionId: ActionId)
+                : ScopeShape;
             sink.SubmitKinematicsOverride(new KinematicsSpec
             {
                 Kind = KinematicsKind.Knockback,
@@ -212,7 +241,7 @@ public sealed class Knockback : EncounterComponent
                 IsPerpendicularPull = IsPerpendicularPull,
                 SafeWalls = _safeWalls,
                 SafeWallCount = _safeWallCount,
-                ScopeShape = ScopeShape
+                ScopeShape = scope
             });
         }
     }

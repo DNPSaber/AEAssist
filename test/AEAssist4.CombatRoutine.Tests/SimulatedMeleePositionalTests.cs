@@ -805,7 +805,7 @@ public sealed class SimulatedMeleePositionalTests
         // 正确身位 + 慢预告危险区内且留在背面扇区移动 → 不误开。
         Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f), isMoving: true, facing: MathF.PI), in target, JobActionPositional.Rear, in slowUnsafe, 850));
 
-        // 正确背面靠侧边界 + BMR 安全但正在向东跑出扇区 → 外推命中侧面，提前开。
+        // 正确背面靠侧边界 + 安全但正在向东跑出扇区 → 外推命中侧面，提前开。
         Assert.True(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(1.5f, 0f, -2.5f), isMoving: true, facing: MathF.PI * 0.5f), in target, JobActionPositional.Rear, in safeHints, 850));
         // 正确背面正中 + 向南跑（仍留在背面扇区）→ 不误开。
         Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f), isMoving: true, facing: MathF.PI), in target, JobActionPositional.Rear, in safeHints, 850));

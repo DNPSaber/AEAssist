@@ -217,7 +217,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return JobActionPositional.None;
 
         var primary = plan.Primary;
-        // 无机制反馈（独立/BMR）下，无强化双选且玩家已站定无损备选侧时与 GCD 选招保持一致，避免误耗真北。
+        // 无机制反馈下，无强化双选且玩家已站定无损备选侧时与 GCD 选招保持一致，避免误耗真北。
         if (!frame.WorldHints.MeleePositional.IsAvailable
             && primary.HasAlternate
             && primary.AlternatePenaltyPotency == 0

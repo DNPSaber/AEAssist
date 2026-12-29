@@ -74,7 +74,7 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": 0.02,
+          "x": 10,
           "y": -600,
           "z": 196.875
         },
@@ -100,9 +100,9 @@
       "pullPolicy": "NpcTankLead",
       "waypoints": [
         {
-          "x": 123.963,
-          "y": -584.999,
-          "z": 135.397
+          "x": 115.963,
+          "y": -584.871,
+          "z": 143.397
         }
       ]
     },
@@ -174,7 +174,7 @@
       "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 255.4,
-        "y": -497.9,
+        "y": -498.9,
         "z": -49.604
       },
       "transitionMinDisplacementYalms": 12,
@@ -186,7 +186,7 @@
       "position": {
         "x": 245.18,
         "y": -500,
-        "z": -105.888
+        "z": -106.388
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -278,8 +278,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": -20.894,
-        "y": -484.91,
-        "z": -207.057
+        "y": -485.206,
+        "z": -204.057
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -297,16 +297,16 @@
       "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -156.9,
-        "y": -397.6,
+        "y": -398.9,
         "z": 113.4
       },
       "transitionMinDisplacementYalms": 12,
       "transitionTimeoutSec": 20,
       "waypoints": [
         {
-          "x": -56.71,
-          "y": -485.001,
-          "z": -154.764
+          "x": -59.538,
+          "y": -486.001,
+          "z": -151.936
         }
       ]
     },
@@ -315,8 +315,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": -103.325,
-        "y": -398,
-        "z": 178.499
+        "y": -393.92,
+        "z": 179.499
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,

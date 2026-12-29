@@ -1563,12 +1563,12 @@ public sealed class TimelineFiveLevelValidationTests
             Directory.CreateDirectory(scriptsDir);
             File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/Bad.cs"] }));
 
-            // 1. 原先受限的 IO/unsafe API 现在可以通过 L4；缺失入口类仍触发 L4-SCRIPT-ENTRY。
+            // 1. M2 沙箱门禁：受限的 IO/unsafe API 在 L4 被拒绝（SSEC003/SSEC001）；缺失入口类触发 L4-SCRIPT-ENTRY。
             File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """
                 using System.IO;
                 using AEAssist4.CombatRoutine.Contracts;
 
-                public class UnrestrictedOk : ITimelineJobScript
+                public class ForbiddenApi : ITimelineJobScript
                 {
                     public void Configure(ITimelineJobPlan plan)
                     {
@@ -1586,13 +1586,15 @@ public sealed class TimelineFiveLevelValidationTests
                 }
                 """);
 
-            var okReport = TimelineValidatorRunner.Run(new ValidationRequest
+            var forbiddenReport = TimelineValidatorRunner.Run(new ValidationRequest
             {
                 EncounterPath = encPath,
                 JobPath = jobPath,
                 Level = "L4",
             });
-            Assert.True(okReport.Passed, okReport.Summary + " | " + string.Join("; ", okReport.Findings.Select(f => $"{f.Code}:{f.Message}")));
+            Assert.False(forbiddenReport.Passed);
+            Assert.Contains(forbiddenReport.Findings, static f => f.Level == ValidationLevel.L4 && f.Code == "L4-SCRIPT-COMPILE" && f.Message.Contains("SSEC003", StringComparison.Ordinal));
+            Assert.Contains(forbiddenReport.Findings, static f => f.Level == ValidationLevel.L4 && f.Code == "L4-SCRIPT-COMPILE" && f.Message.Contains("SSEC001", StringComparison.Ordinal));
 
             File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """
                 public sealed class MissingInterface { }

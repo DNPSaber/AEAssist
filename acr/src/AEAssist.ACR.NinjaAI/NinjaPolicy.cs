@@ -108,6 +108,14 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             return;
         }
 
+        var autoDamageDash = SettingQuery.ReadBoolOrDefault(context, NinjaSettings.AutoDamageDash, true);
+        if (!autoDamageDash)
+        {
+            // 关闭自动突进时仅撤销月影雷兽牙（25777u），避免阻塞 Tier-0 缩地。
+            AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow: true, actionId: 25777u);
+            return;
+        }
+
         var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
         EntitySnapshot? target = hasTarget ? targetEntity : null;
         var snapshot = _tracker.CaptureSnapshot();

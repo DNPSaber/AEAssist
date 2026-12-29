@@ -92,12 +92,19 @@
       "kind": "PullAnchor",
       "position": {
         "x": -126.066,
-        "y": -10.5,
+        "y": -17.13,
         "z": 0
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -124,
+          "y": -1,
+          "z": -30
+        }
+      ]
     },
     {
       "id": "wp_4_poprange",
@@ -147,7 +154,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -55.515,
-        "y": -11,
+        "y": -11.678,
         "z": -61.68
       },
       "toleranceYalms": 2.5,
@@ -159,7 +166,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 9.008,
-        "y": -16.389,
+        "y": -19,
         "z": -27.5
       },
       "toleranceYalms": 2.5,
@@ -202,7 +209,7 @@
       "waypoints": [
         {
           "x": 57.102,
-          "y": -42,
+          "y": -40.694,
           "z": -66.323
         }
       ],
@@ -215,7 +222,7 @@
       "label": "Temple Guardian",
       "position": {
         "x": 55,
-        "y": -47.8,
+        "y": -49.872,
         "z": -8.8
       },
       "toleranceYalms": 3,
@@ -238,7 +245,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 48.113,
-        "y": -45.23,
+        "y": -48.041,
         "z": 19.5
       },
       "toleranceYalms": 2.5,
@@ -250,7 +257,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 74.885,
-        "y": -43,
+        "y": -37.976,
         "z": 59.477
       },
       "toleranceYalms": 2.5,
@@ -261,9 +268,9 @@
       "id": "wp_12_stairs_up_2",
       "kind": "PullAnchor",
       "position": {
-        "x": 82.15,
-        "y": -29.092,
-        "z": 77.517
+        "x": 82.915,
+        "y": -29.35,
+        "z": 79.365
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -298,7 +305,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 124.5,
-        "y": -2,
+        "y": -3.678,
         "z": 0
       },
       "toleranceYalms": 2.5,
@@ -317,7 +324,7 @@
       "waypoints": [
         {
           "x": 191.802,
-          "y": -1.87,
+          "y": -4,
           "z": 0
         }
       ],

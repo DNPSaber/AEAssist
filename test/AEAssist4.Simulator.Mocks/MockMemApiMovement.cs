@@ -91,8 +91,20 @@ public sealed class MockMemApiMovement : IMemApiMovement
     /// <summary>显式模拟用户按下手动移动键（抢占自动移动）。</summary>
     public bool SimulatedUserManualOverride { get; set; }
 
+    /// <summary>显式模拟读条门控触发的键鼠/手柄轻微输入（如 10%-18% 摇杆偏转或跳跃）。</summary>
+    public bool SimulatedCastInterruptInput { get; set; }
+
+    /// <summary>当前是否处于读条期间禁止移动锁定状态。</summary>
+    public bool IsCastMovementLockActive { get; private set; }
+
+    /// <summary>设置读条期间禁止移动锁定状态（供宿主回归测试验证锁定/解锁时机）。</summary>
+    public void SetCastMovementLock(bool active) => IsCastMovementLockActive = active;
+
     /// <summary>Game-controlled movement, independent of physical input.</summary>
     public bool SimulatedMovementLock { get; set; }
+
+    /// <summary>模拟 <see cref="TrySetPosition"/> 失败（用于验证失败保护与看门狗中止）。</summary>
+    public bool SimulatedSetPositionFailure { get; set; }
 
     public bool IsMovementLocked() => SimulatedMovementLock;
 
@@ -101,6 +113,12 @@ public sealed class MockMemApiMovement : IMemApiMovement
 
     /// <summary>最近一次跳跃时刻（模拟世界单调毫秒）。</summary>
     public long? LastJumpAtMs { get; private set; }
+
+    /// <summary>累计 <see cref="TrySetPosition"/> 成功调用次数。</summary>
+    public int SetPositionCallCount { get; private set; }
+
+    /// <summary>最近一次 <see cref="TrySetPosition"/> 写入的世界坐标。</summary>
+    public Vector3? LastSetPosition { get; private set; }
 
     public bool IsOverrideActive => _overrideActive;
 
@@ -186,6 +204,33 @@ public sealed class MockMemApiMovement : IMemApiMovement
         return true;
     }
 
+    public bool TrySetPosition(Vector3 worldPosition)
+    {
+        if (SimulatedSetPositionFailure
+            || _world.IsSourceLost
+            || _world.Player.IsDead
+            || IsMovementLocked()
+            || !float.IsFinite(worldPosition.X)
+            || !float.IsFinite(worldPosition.Y)
+            || !float.IsFinite(worldPosition.Z))
+        {
+            return false;
+        }
+
+        _overrideActive = false;
+        _desiredDirection = null;
+        _desiredDestination = null;
+        _stopLagRemainingMs = 0;
+        SetPositionCallCount++;
+        LastSetPosition = worldPosition;
+        _world.SetPlayer(_world.Player with
+        {
+            PositionYalms = worldPosition,
+            IsMoving = false
+        });
+        return true;
+    }
+
     public float? GetMovementSpeed() => _world.IsSourceLost ? null : ResolveEffectiveMovementSpeed();
 
     private float ResolveEffectiveMovementSpeed()
@@ -218,6 +263,10 @@ public sealed class MockMemApiMovement : IMemApiMovement
             || _keyState[VirtualKey.LEFT]
             || _keyState[VirtualKey.RIGHT];
     }
+
+    public bool IsManualCastInterruptInputActive()
+        => SimulatedCastInterruptInput || IsManualMovementActive()
+            || (_keyState is not null && _keyState[VirtualKey.SPACE]);
 
     /// <summary>
     /// 启动一次确定性的跳板抛物线飞行，在 <paramref name="durationSec"/> 秒内将玩家从当前位置抛物线移至
@@ -424,6 +473,7 @@ public sealed class MockMemApiMovement : IMemApiMovement
     private void ResetMovementState()
     {
         SimulatedMovementLock = false;
+        SimulatedSetPositionFailure = false;
         _overrideActive = false;
         _desiredDirection = null;
         _desiredDestination = null;
@@ -437,6 +487,8 @@ public sealed class MockMemApiMovement : IMemApiMovement
         MidFlightOverrideAttemptCount = 0;
         JumpCount = 0;
         LastJumpAtMs = null;
+        SetPositionCallCount = 0;
+        LastSetPosition = null;
     }
 
     private static float NormalizeAngle(float rad)

@@ -8,7 +8,7 @@ namespace AEAssist4.ContentPacks;
 /// （0 个 L1 索引/分桶、0 个 L2 职业分片加载），按查询维度（副本键 / territoryId / cfcId / encounterId / acrId / scriptKey / 角色）
 /// 仅校验并加载命中的 L1 与 L2 分片，绝不拉起无关副本或其余职业分片。
 /// 所有条目只允许 <c>root=bundle</c>（包自身物理根）；折叠在 <c>jobAxis.files[]</c> 内的职业阶段脚本在查询时复核路径与 SHA-256；
-/// 不同 sourceId 的同名同哈希条目并存不折叠；野外 194 条永不从包激活，无旧根回退。
+/// 不同 sourceId 的同名同哈希条目并存不折叠；官方包允许按需解析 <c>static:overworld/registry</c> 与 <c>overworldScript</c>（<c>removed_*</c> 恒拒绝），无旧根回退。
 /// </summary>
 [SuppressMessage("AEAssist4", "AEAS0011", Justification = "Lazy L1/L2 index loading cache guarded by lock for deterministic on-demand materialization and parallel test safety.")]
 public sealed class ContentPackResolver
@@ -472,7 +472,11 @@ public sealed class ContentPackResolver
             validationMode);
     }
 
-    /// <summary>判断 dutyKey 是否属于野外登记组（仅历史物理保留、不可从包激活）。</summary>
+    /// <summary>判断 dutyKey 是否属于已移除历史条目（任何情况下都不得激活）。</summary>
+    public static bool IsRemovedOverworldDutyKey(string? dutyKey) =>
+        !string.IsNullOrWhiteSpace(dutyKey) && dutyKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>判断 dutyKey 是否属于野外登记组（仅官方包的 overworldScript 可解析；removed_* 恒拒绝）。</summary>
     public bool IsOverworldDutyKey(string? dutyKey)
     {
         if (string.IsNullOrWhiteSpace(dutyKey))
@@ -486,9 +490,17 @@ public sealed class ContentPackResolver
             || dutyKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsAllowedOverworldQuery(string dutyKey, string role, string? variant) =>
+        (string.Equals(role, ContentPackRoles.OverworldScript, StringComparison.OrdinalIgnoreCase)
+            && !IsRemovedOverworldDutyKey(dutyKey))
+        || (string.Equals(dutyKey, "@global", StringComparison.Ordinal)
+            && string.Equals(role, ContentPackRoles.Static, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(variant, "overworld/registry", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// 解析单个身份：包内唯一命中且路径/哈希复核通过 → Pack；
-    /// 跨越多个来源且未指定 sourceId → 歧义未解析；野外 → 永不解析（overworld-legacy-only）；其余 NotFound。
+    /// 跨越多个来源且未指定 sourceId → 歧义未解析；<c>removed_*</c> → 恒拒绝（overworld-removed）；
+    /// 非官方包/非 <c>overworldScript</c> 角色查询野外键 → 永不解析（overworld-legacy-only）；其余 NotFound。
     /// 仅加载匹配该 <paramref name="dutyKey"/> 与 <paramref name="role"/> 的至多 1 个 L1（以及当 <c>role==jobAxis</c> 时的匹配 L2）。
     /// </summary>
     public bool TryResolve(
@@ -502,7 +514,13 @@ public sealed class ContentPackResolver
         if (string.IsNullOrWhiteSpace(dutyKey) || string.IsNullOrWhiteSpace(role))
             return false;
 
-        if (IsOverworldDutyKey(dutyKey))
+        if (IsRemovedOverworldDutyKey(dutyKey))
+        {
+            resolution = ContentPackResolution.NotFound(dutyKey, role, variant, "overworld-removed");
+            return false;
+        }
+
+        if (IsOverworldDutyKey(dutyKey) && !IsAllowedOverworldQuery(dutyKey, role, variant))
         {
             resolution = ContentPackResolution.NotFound(dutyKey, role, variant, "overworld-legacy-only");
             return false;
@@ -542,7 +560,11 @@ public sealed class ContentPackResolver
         string? variant = null,
         string? sourceId = null)
     {
-        if (string.IsNullOrWhiteSpace(dutyKey) || string.IsNullOrWhiteSpace(role) || IsOverworldDutyKey(dutyKey))
+        if (string.IsNullOrWhiteSpace(dutyKey) || string.IsNullOrWhiteSpace(role))
+            return [];
+        if (IsRemovedOverworldDutyKey(dutyKey))
+            return [];
+        if (IsOverworldDutyKey(dutyKey) && !IsAllowedOverworldQuery(dutyKey, role, variant))
             return [];
 
         List<ContentPackEntry> matches;
@@ -555,6 +577,11 @@ public sealed class ContentPackResolver
         var results = new List<ContentPackResolution>();
         foreach (var entry in matches)
         {
+            if (entry.Role == ContentPackRoles.OverworldScript
+                && (string.Equals(entry.OverworldCategory, "removed", StringComparison.OrdinalIgnoreCase)
+                    || IsRemovedOverworldDutyKey(entry.DutyKey)
+                    || !string.Equals(entry.PackId, "_official", StringComparison.Ordinal)))
+                continue;
             if (TryValidateEntry(entry, out var absolutePath, out _))
             {
                 results.Add(new ContentPackResolution(
@@ -934,11 +961,11 @@ public sealed class ContentPackResolver
         return FinalizeSingleMatch(matches, matches.Count == 1 ? matches[0].DutyKey : (dutyKey ?? scriptKey), ContentPackRoles.FlowScript, scriptKey, out resolution);
     }
 
-    /// <summary>解析多文件条目（<c>encounterScript</c> 编译组或 <c>jobAxis</c> 折叠阶段脚本）的全部文件绝对路径并逐文件复核路径、重解析点与 SHA-256。</summary>
+    /// <summary>解析多文件条目（<c>encounterScript</c>、<c>overworldScript</c> 编译组或 <c>jobAxis</c> 折叠阶段脚本）的全部文件绝对路径并逐文件复核路径、重解析点与 SHA-256。</summary>
     public bool TryResolveEntryFiles(ContentPackEntry entry, out IReadOnlyList<string> absoluteFiles)
     {
         absoluteFiles = [];
-        if (entry.Role is not (ContentPackRoles.EncounterScript or ContentPackRoles.JobAxis)
+        if (entry.Role is not (ContentPackRoles.EncounterScript or ContentPackRoles.OverworldScript or ContentPackRoles.JobAxis)
             || !_rootsByPackId.TryGetValue(entry.PackId, out var roots)
             || !roots.TryGetRoot(entry.RootAlias, out var rootDirectory))
             return false;
@@ -973,6 +1000,21 @@ public sealed class ContentPackResolver
         if (matches.Count == 1)
         {
             var entry = matches[0];
+            if (entry.Role == ContentPackRoles.OverworldScript)
+            {
+                if (string.Equals(entry.OverworldCategory, "removed", StringComparison.OrdinalIgnoreCase)
+                    || IsRemovedOverworldDutyKey(entry.DutyKey))
+                {
+                    resolution = ContentPackResolution.NotFound(dutyKey, role, variant, "overworld-removed");
+                    return false;
+                }
+
+                if (!string.Equals(entry.PackId, "_official", StringComparison.Ordinal))
+                {
+                    resolution = ContentPackResolution.NotFound(dutyKey, role, variant, "overworld-official-only");
+                    return false;
+                }
+            }
             if (TryValidateEntry(entry, out var absolutePath, out var invalidReason))
             {
                 resolution = new ContentPackResolution(
@@ -1349,7 +1391,7 @@ public sealed class ContentPackResolver
             return false;
         }
 
-        if (entry.Role == ContentPackRoles.EncounterScript)
+        if (entry.Role is ContentPackRoles.EncounterScript or ContentPackRoles.OverworldScript)
         {
             if (!Directory.Exists(fullPath))
             {

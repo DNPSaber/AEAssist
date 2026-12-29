@@ -219,8 +219,10 @@ internal static class BlackMageOgcdRules
         if (lease.AmMode == BlmAmMode.Disabled)
             return ResolverResult.NoDecision;
 
-        // 玩家正在主动移动时抑制自动以太步抢控（仅显式 Aggressive 租约允许豁免）。
-        if (ctx.Moving && lease.AmMode != BlmAmMode.Aggressive)
+        // A confirmed stack walk sets IsMoving before the teleport window opens.
+        var plan = ctx.Frame.WorldHints.MovementPlan;
+        var autoStack = plan.IsAvailable && (plan.IntentFlags & MovementIntentFlags.IsAutoStackApproach) != 0;
+        if (ctx.Moving && !autoStack && lease.AmMode != BlmAmMode.Aggressive)
             return ResolverResult.NoDecision;
 
         var mob = ctx.Frame.WorldHints.CasterMobility;
@@ -249,7 +251,6 @@ internal static class BlackMageOgcdRules
             if (mob.RequiredMoveDistanceYalms > 0f && mob.RequiredMoveDistanceYalms < 9.0f)
                 return ResolverResult.NoDecision;
 
-            var plan = ctx.Frame.WorldHints.MovementPlan;
             var seg0Urgent = plan.IsAvailable
                 && plan.SegmentCount > 0
                 && (plan.Segments[0].Flags & (MovementSegmentFlags.RequiresSprint | MovementSegmentFlags.ContinuousRequired)) != 0;
@@ -1172,6 +1173,7 @@ internal static class BlackMageOgcdRules
             || !ctx.InCombat
             || ctx.Level >= BlizzardIIILevel
             || ctx.Level < TransposeLevel
+            || ctx.ElementTransitionPending
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             || !ctx.Ready(Transpose))
         {
@@ -1179,9 +1181,15 @@ internal static class BlackMageOgcdRules
         }
 
         if (ctx.Gauge.InAstralFire && ctx.Mp < FireMpCost * 2)
-            return SelfOgcd(Transpose);
+        {
+            var recoverPack = ctx.NeedsLowLevelAoeIceEntry;
+            if (recoverPack && (ctx.TransposePending || !ctx.CanTransposeIntoLowLevelAoeIce))
+                return ResolverResult.NoDecision;
+
+            return SelfOgcd(Transpose, allowIdle: recoverPack);
+        }
         if (ctx.Gauge.InUmbralIce && ctx.EffectiveIceMp >= 9_000)
-            return SelfOgcd(Transpose);
+            return SelfOgcd(Transpose, allowIdle: ctx.Aoe && ctx.Level >= FireIILevel);
 
         return ResolverResult.NoDecision;
     }

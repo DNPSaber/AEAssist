@@ -425,12 +425,14 @@ public static class TimelineL5Simulator
         long prePullCountdownMs = 0)
     {
         var tempConfigDir = Path.Combine(Path.GetTempPath(), "ae-l5-sim-" + Guid.NewGuid().ToString("N"));
+        var tempRuntimeRoot = Path.Combine(Path.GetTempPath(), "ae-l5-rt-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfigDir);
+        Directory.CreateDirectory(tempRuntimeRoot);
 
         try
         {
             if (captureTimeline && jobJson is not null)
-                StageTimelineFiles(tempConfigDir, pkg.Info.RotationId.Value, encounterJson, jobJson, encounterId, resolvedScriptSources, resolvedEncounterScriptSources, jobOrigin);
+                StageTimelineFiles(tempRuntimeRoot, pkg.Info.RotationId.Value, encounterJson, jobJson, encounterId, resolvedScriptSources, resolvedEncounterScriptSources, jobOrigin);
 
             var world = new SimulatedCombatWorld();
             var role = InferJobRole(pkg.PrimaryJob);
@@ -478,6 +480,8 @@ public static class TimelineL5Simulator
 
             using var core = CoreEntry.Initialize(services, overrides =>
             {
+                RemoveService(overrides, typeof(RuntimePathLayout));
+                overrides.AddSingleton(RuntimePathLayout.Resolve(tempRuntimeRoot, tempConfigDir));
                 overrides.AddSingleton(world);
                 SimulatorEnvironment.Apply(overrides, world);
                 overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
@@ -722,6 +726,11 @@ public static class TimelineL5Simulator
             if (Directory.Exists(tempConfigDir))
             {
                 try { Directory.Delete(tempConfigDir, recursive: true); }
+                catch { /* ignore cleanup lock */ }
+            }
+            if (Directory.Exists(tempRuntimeRoot))
+            {
+                try { Directory.Delete(tempRuntimeRoot, recursive: true); }
                 catch { /* ignore cleanup lock */ }
             }
         }

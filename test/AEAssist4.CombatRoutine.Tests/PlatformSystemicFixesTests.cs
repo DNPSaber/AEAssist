@@ -137,17 +137,20 @@ public sealed class PlatformSystemicFixesTests
 
         // 含 null / 非对象条目的 authorizations.json 必须保留其余有效授权。
         Directory.CreateDirectory(packsRoot);
+        const ulong charId = 0x1111222233334444UL;
         File.WriteAllText(Path.Combine(packsRoot, "authorizations.json"), """
             {
-              "schemaVersion": 1,
-              "records": [
-                null,
-                123,
-                { "packId": "alpha", "version": "1.0.0", "contentHash": "abc", "roles": [null, "strategy"] }
-              ]
+              "schemaVersion": 2,
+              "characters": {
+                "cid:1111222233334444": [
+                  null,
+                  123,
+                  { "packId": "alpha", "version": "1.0.0", "contentHash": "abc", "roles": [null, "strategy"] }
+                ]
+              }
             }
             """);
-        var auth = service.GetAuthorization("alpha");
+        var auth = service.GetAuthorization("alpha", charId);
         Assert.NotNull(auth);
         Assert.Equal(["strategy"], auth!.Roles.ToArray());
 
@@ -180,10 +183,10 @@ public sealed class PlatformSystemicFixesTests
         // 本地稿授权后若磁盘文件被篡改，TryResolveDraftFile 必须以 hash-mismatch 拒绝。
         var savedDraft = service.SaveLocalDraft("alpha", "edit-alpha", "bundle", "duties/demo/strategies.json", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"draft\"}]}");
         Assert.NotNull(savedDraft);
-        Assert.NotNull(service.AuthorizeDraft("edit-alpha", [ContentPackRoles.Strategy]));
-        Assert.True(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", out var draftPath, out _));
+        Assert.NotNull(service.AuthorizeDraft("edit-alpha", [ContentPackRoles.Strategy], charId));
+        Assert.True(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", charId, out var draftPath, out _));
         File.WriteAllText(draftPath!, "tampered-after-authorization");
-        Assert.False(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", out _, out var tamperReason));
+        Assert.False(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", charId, out _, out var tamperReason));
         Assert.Equal("hash-mismatch", tamperReason);
 
         // PruneStaleFoldersBefore：清理过期 staging/trash 与已存在活跃包的旧 backup，但保留活跃包缺失时的唯一 backup。
@@ -216,21 +219,22 @@ public sealed class PlatformSystemicFixesTests
         using var service = new ContentPackLifecycleService(packsRoot);
         var srcA = CreateManagedPackSource(temp, "src-a", "pack-a", "1.0.0", "{\"strategies\":[{\"strategyId\":\"default\"}]}");
         var srcB = CreateManagedPackSource(temp, "src-b", "pack-b", "1.0.0", "{\"strategies\":[{\"strategyId\":\"default\"}]}");
+        const ulong charId = 0x1111222233334444UL;
         Assert.True(service.InstallPack(srcA).Succeeded);
         Assert.True(service.InstallPack(srcB).Succeeded);
-        Assert.NotNull(service.AuthorizePack("pack-a", [ContentPackRoles.Strategy]));
+        Assert.NotNull(service.AuthorizePack("pack-a", [ContentPackRoles.Strategy], charId));
 
         var authFile = Path.Combine(packsRoot, "authorizations.json");
         var originalJson = File.ReadAllText(authFile);
 
         using (LockFileUnreadable(authFile))
         {
-            Assert.Null(service.AuthorizePack("pack-b", [ContentPackRoles.Strategy]));
-            Assert.False(service.RevokePack("pack-a"));
+            Assert.Null(service.AuthorizePack("pack-b", [ContentPackRoles.Strategy], charId));
+            Assert.False(service.RevokePack("pack-a", charId));
         }
 
         Assert.Equal(originalJson, File.ReadAllText(authFile));
-        Assert.True(service.IsRoleAuthorized("pack-a", ContentPackRoles.Strategy));
+        Assert.True(service.IsRoleAuthorized("pack-a", ContentPackRoles.Strategy, charId));
     }
 
     [Fact]

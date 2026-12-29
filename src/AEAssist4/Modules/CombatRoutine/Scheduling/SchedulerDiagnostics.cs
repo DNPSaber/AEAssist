@@ -53,7 +53,7 @@ internal sealed class SchedulerDiagnostics(bool enabled)
     private PlanCancellationReason _observedPlanCancel = PlanCancellationReason.None;
     private long _observedPlanActivation;
     private long _observedPlanProgress;
-    // 当仅由宿主断条防抖窗驱动 HoldCasts（而非 BMR 走位）时置位，防止把 CastSettleHold 误归类为 BMR 移动。
+    // 当仅由宿主断条防抖窗驱动 HoldCasts（而非机制走位）时置位，防止把 CastSettleHold 误归类为机制移动。
     private bool _castSettleHoldOnly;
 
     public bool Enabled => enabled;
@@ -543,9 +543,10 @@ internal sealed class SchedulerDiagnostics(bool enabled)
     private static string CastCancelReasonName(CastCancelReason reason) => reason switch
     {
         CastCancelReason.Movement => "Movement",
-        CastCancelReason.BossModForceCancelCast => "BossModForceCancelCast",
+        CastCancelReason.MechanicForceCancelCast => "MechanicForceCancelCast",
         CastCancelReason.TargetDead => "TargetDead",
         CastCancelReason.DuplicateRaise => "DuplicateRaise",
+        CastCancelReason.HealingEmergency => "HealingEmergency",
         CastCancelReason.ManualOrOther => "ManualOrOther",
         _ => "Unknown",
     };

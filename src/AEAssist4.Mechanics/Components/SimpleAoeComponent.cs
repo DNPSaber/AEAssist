@@ -24,6 +24,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
 
     private const int MaxFutureSteps = 2;
     private const float DelayedEventCastStaleTimeoutSec = 6.0f;
+    private const float EventCastClearDedupWindowSec = 0.15f;
 
     private struct ActiveCast
     {
@@ -50,6 +51,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
     private readonly int _maxCasts;
     private readonly float _riskyWithSecondsLeft;
     private readonly int _maxRisky;
+    private float _lastClearEventSec = float.NegativeInfinity;
 
     /// <summary>构造通用简单 AoE 组件。</summary>
     public SimpleAoeComponent(
@@ -126,6 +128,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
         _count = 0;
         _gateActiveCount = 0;
         _nextSeq = 1u;
+        _lastClearEventSec = float.NegativeInfinity;
     }
 
     /// <inheritdoc />
@@ -237,8 +240,14 @@ public sealed class SimpleAoeComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (_clearOnEventCastActionId != 0u && cast.ActionId == _clearOnEventCastActionId && _count > 0)
-            RemoveAt(0);
+        if (_clearOnEventCastActionId == 0u || cast.ActionId != _clearOnEventCastActionId || _count <= 0)
+            return;
+
+        // 同一波次多目标结算会产生同刻多条 ActionEffect；按短时间窗去重防止单波误弹多个队列项。
+        if (nowSec - _lastClearEventSec < EventCastClearDedupWindowSec)
+            return;
+        _lastClearEventSec = nowSec;
+        RemoveAt(0);
     }
 
     /// <inheritdoc />
@@ -310,7 +319,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
             return;
 
         var earliestStartSec = float.PositiveInfinity;
-        if (_count > 1 && _staggerStepSec > 0f)
+        if (_count > 1)
         {
             for (var i = 0; i < _count; i++)
             {
@@ -357,9 +366,9 @@ public sealed class SimpleAoeComponent : EncounterComponent
             sink.SubmitHazard(in spec);
 
             if (c.IsDelayedQueueItem
-                && _staggerStepSec > 0f
                 && futureEmitted < MaxFutureSteps
                 && c.EndSec > world.NowSec
+                && float.IsFinite(earliestStartSec)
                 && c.StartSec > earliestStartSec + 0.25f)
             {
                 sink.SubmitFutureHazard(in spec);

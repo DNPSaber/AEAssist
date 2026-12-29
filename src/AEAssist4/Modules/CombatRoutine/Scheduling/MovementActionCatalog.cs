@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 
 namespace AEAssist4.CombatRoutine;
 
-/// <summary>位移技能在 BossModReborn 安全检查中的分类。</summary>
+/// <summary>位移技能在安全检查中的分类。</summary>
 internal enum MovementActionKind : byte
 {
     TargetDash = 0,

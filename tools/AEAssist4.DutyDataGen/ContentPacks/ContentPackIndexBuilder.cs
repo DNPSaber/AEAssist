@@ -7,7 +7,8 @@ namespace AEAssist4.DutyDataGen.ContentPacks;
 /// Pack v2 三层 Merkle 索引生成器：从包物理根（<c>global/</c> + <c>duties/</c>）全量枚举内容，
 /// 生成确定性 L0 <c>pack.json</c>、L1 <c>index/duties/{&lt;dutyKey&gt;,bucket-&lt;exp&gt;}.index.json</c> 与
 /// L2 <c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>（职业脚本折叠进 <c>jobAxis.files[]</c>）。
-/// 输出完全确定：无时间戳/绝对路径，条目与文件均按序数排序，野外（<c>global/overworld/**</c>）永不入索引。
+/// 输出完全确定：无时间戳/绝对路径，条目与文件均按序数排序。
+/// 官方包 <c>_official</c> 将 <c>global/overworld/overworld.json</c> 纳入 L0 <c>static</c> 并生成专用 L1 分桶 <c>bucket-overworld</c>（含全部 <c>overworldScript</c>）；非官方包仍排除野外内容。
 /// </summary>
 internal static partial class ContentPackIndexBuilder
 {
@@ -40,6 +41,7 @@ internal static partial class ContentPackIndexBuilder
         ("deepdungeon/trash-casts", "trash-casts", "global/deepdungeon/trash-casts.json"),
         ("duties/manifest", "manifest", "global/duties/manifest.json"),
         ("duties/metadata", "metadata", "global/duties/metadata.json"),
+        ("overworld/registry", "overworld-registry", "global/overworld/overworld.json"),
         ("quest-battles/quest-flows", "quest-flows", "global/quest-battles/quest-flows.json"),
         ("quest-battles/roleplay-ids", "roleplay-ids", "global/quest-battles/roleplay-ids.json"),
         ("timeline/game-dict", "game-dict", "global/i18n/game-dict.json"),
@@ -82,10 +84,14 @@ internal static partial class ContentPackIndexBuilder
         var staticEntries = new List<ContentPackIndexEntry>();
         foreach (var (variant, tableId, relPath) in OfficialStaticTables)
         {
+            var isOverworldRegistry = string.Equals(variant, "overworld/registry", StringComparison.Ordinal);
+            if (isOverworldRegistry && !isOfficial)
+                continue;
+
             var full = Path.Combine(packRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(full))
             {
-                if (isOfficial)
+                if (isOfficial && !isOverworldRegistry)
                     throw new InvalidOperationException($"static table '{relPath}' not found under '{packRoot}'.");
                 continue;
             }
@@ -500,17 +506,22 @@ internal static partial class ContentPackIndexBuilder
             }
         }
 
-        // 防御：绝不索引 overworld；验证全局唯一键。
+        // 防御：常规副本条目绝不索引 overworld；官方包单独收集 overworldScript 至 bucket-overworld。
         var allEntries = staticEntries.Concat(dutyEntries).ToList();
         var overworldKeys = LoadOverworldKeys(Path.Combine(packRoot, "global"));
         var seenIdentities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in allEntries)
         {
-            if (entry.Path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
-                || entry.Path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase)
-                || overworldKeys.Contains(entry.DutyKey))
+            var isOfficialOverworldRegistry = isOfficial
+                && entry.Role == ContentPackRoleIds.Static
+                && string.Equals(entry.Variant, "overworld/registry", StringComparison.Ordinal)
+                && string.Equals(entry.Path, "global/overworld/overworld.json", StringComparison.Ordinal);
+            if (!isOfficialOverworldRegistry
+                && (entry.Path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
+                    || entry.Path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase)
+                    || overworldKeys.Contains(entry.DutyKey)))
             {
-                throw new InvalidOperationException($"overworld entry '{entry.DutyKey}' ('{entry.Path}') must not be indexed.");
+                throw new InvalidOperationException($"overworld entry '{entry.DutyKey}' ('{entry.Path}') must not be indexed outside official bucket-overworld.");
             }
 
             if (entry.DutyKey == "@global" && entry.Role != ContentPackRoleIds.Static)
@@ -518,6 +529,10 @@ internal static partial class ContentPackIndexBuilder
             if (!seenIdentities.Add($"{entry.DutyKey}\u0000{entry.Role}\u0000{entry.Variant}"))
                 throw new InvalidOperationException($"duplicate index identity (dutyKey={entry.DutyKey}, role={entry.Role}, variant={entry.Variant}).");
         }
+
+        var overworldScriptEntries = isOfficial
+            ? BuildOfficialOverworldScriptEntries(options, packRoot, globalRoot, seenIdentities)
+            : [];
 
         // ── 拆分 L0 / L1 / L2 Merkle 树 ──
         var entriesByDuty = dutyEntries
@@ -723,6 +738,54 @@ internal static partial class ContentPackIndexBuilder
                 sortedBucketEntries));
         }
 
+        // L1 官方专用野外分桶（index/duties/bucket-overworld.index.json）
+        if (overworldScriptEntries.Count > 0)
+        {
+            var sortedOverworld = overworldScriptEntries
+                .OrderBy(e => e.DutyKey, StringComparer.Ordinal)
+                .ThenBy(e => e.Path, StringComparer.Ordinal)
+                .ToList();
+            const string overworldBucketId = "duties/bucket-overworld";
+            const string overworldExpansion = "overworld";
+            const string overworldBucketPath = "index/duties/bucket-overworld.index.json";
+            var owDoc = new ContentPackDutyBucketDocument
+            {
+                PackId = options.PackId,
+                SourceId = options.SourceId,
+                BucketId = overworldBucketId,
+                Expansion = overworldExpansion,
+                Entries = sortedOverworld,
+            };
+            var owJson = ContentPackIndexCodec.SerializeDutyBucket(owDoc);
+            var owSha = ContentPackPathPolicy.Sha256Utf8(owJson);
+            var owDutyKeys = sortedOverworld
+                .Select(e => e.DutyKey)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToArray();
+
+            bucketDescriptors.Add(new ContentPackDutyBucketDescriptor
+            {
+                Id = overworldBucketId,
+                Expansion = overworldExpansion,
+                Path = overworldBucketPath,
+                Sha256 = owSha,
+                EntryCount = sortedOverworld.Count,
+                Roles = [ContentPackRoleIds.OverworldScript],
+                TerritoryIds = [],
+                DutyKeys = owDutyKeys,
+                ScriptKeys = [],
+            });
+            bucketDescriptors.Sort(static (a, b) => string.CompareOrdinal(a.Id, b.Id));
+            generatedFiles.Add(new ContentPackGeneratedIndexFile(
+                "bucket",
+                overworldBucketId,
+                overworldBucketPath,
+                owSha,
+                owJson,
+                sortedOverworld));
+        }
+
         generatedFiles.Sort(static (a, b) => string.CompareOrdinal(a.Path, b.Path));
 
         return new ContentPackIndexDocument
@@ -795,6 +858,109 @@ internal static partial class ContentPackIndexBuilder
             if (!string.IsNullOrWhiteSpace(expansion))
                 expansionByKey[dutyKey] = expansion;
         }
+    }
+
+    private static List<ContentPackIndexEntry> BuildOfficialOverworldScriptEntries(
+        ContentPackIndexOptions options,
+        string packRoot,
+        string globalRoot,
+        HashSet<string> seenIdentities)
+    {
+        var registryPath = Path.Combine(globalRoot, "overworld", "overworld.json");
+        var scriptsRoot = Path.Combine(globalRoot, "overworld", "scripts");
+        var entries = new List<ContentPackIndexEntry>();
+        if (!File.Exists(registryPath))
+            return entries;
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(registryPath));
+        if (doc.RootElement.ValueKind != JsonValueKind.Object
+            || !doc.RootElement.TryGetProperty("entries", out var arr)
+            || arr.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException("global/overworld/overworld.json has no entries[] array.");
+        }
+
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenDataIds = new HashSet<uint>();
+        foreach (var item in arr.EnumerateArray())
+        {
+            var entryKey = RequiredString(item, "entryKey", "global/overworld/overworld.json");
+            var dataId = RequiredUInt(item, "dataId", $"overworld.json#{entryKey}");
+            if (dataId == 0u)
+                throw new InvalidOperationException($"overworld.json entry '{entryKey}' must have dataId > 0.");
+            var maturity = RequiredString(item, "maturity", $"overworld.json#{entryKey}");
+            if (maturity is not ("Verified" or "Contributed" or "WIP"))
+                throw new InvalidOperationException($"overworld.json entry '{entryKey}' has invalid maturity '{maturity}'.");
+            var category = ParseOverworldCategory(entryKey);
+            if (category is null)
+                throw new InvalidOperationException($"overworld.json entry '{entryKey}' has unrecognized category prefix.");
+            if (!seenKeys.Add(entryKey))
+                throw new InvalidOperationException($"duplicate entryKey '{entryKey}' in global/overworld/overworld.json.");
+            if (!seenDataIds.Add(dataId))
+                throw new InvalidOperationException($"duplicate dataId {dataId} in global/overworld/overworld.json.");
+            if (!seenIdentities.Add($"{entryKey}\u0000{ContentPackRoleIds.OverworldScript}\u0000main"))
+                throw new InvalidOperationException($"overworldScript '{entryKey}' collides with an existing pack identity.");
+
+            var scriptDir = Path.Combine(scriptsRoot, entryKey);
+            if (!Directory.Exists(scriptDir))
+                throw new InvalidOperationException($"overworld script directory 'global/overworld/scripts/{entryKey}' not found.");
+
+            var csFiles = EnumerateFiles(scriptDir, "*.cs", recursive: true)
+                .OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal)
+                .ThenBy(p => p, StringComparer.Ordinal)
+                .ToList();
+            if (csFiles.Count == 0)
+                throw new InvalidOperationException($"overworld script directory 'global/overworld/scripts/{entryKey}' contains no .cs files.");
+
+            var relScriptDir = $"global/overworld/scripts/{entryKey}";
+            var fileRefs = csFiles
+                .Select(p => new ContentPackFileRef(
+                    $"{relScriptDir}/{Path.GetRelativePath(scriptDir, p).Replace('\\', '/')}",
+                    ContentPackPathPolicy.Sha256File(p)))
+                .OrderBy(f => f.Path, StringComparer.Ordinal)
+                .ToList();
+
+            entries.Add(new ContentPackIndexEntry
+            {
+                PackId = options.PackId,
+                DutyKey = entryKey,
+                Role = ContentPackRoleIds.OverworldScript,
+                Variant = "main",
+                Root = ContentPackSchema.BundleRootAlias,
+                Path = relScriptDir,
+                Sha256 = ContentPackPathPolicy.ComputeScriptGroupHash(fileRefs),
+                SourceId = options.SourceId,
+                ScriptDirectory = relScriptDir,
+                DataId = dataId,
+                OverworldCategory = category,
+                Maturity = maturity,
+                Files = fileRefs,
+            });
+        }
+
+        if (Directory.Exists(scriptsRoot))
+        {
+            var orphans = Directory.EnumerateDirectories(scriptsRoot)
+                .Select(Path.GetFileName)
+                .Where(name => !string.IsNullOrEmpty(name) && !IsHiddenOrTemp(name) && !seenKeys.Contains(name!))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            if (orphans.Length > 0)
+                throw new InvalidOperationException($"orphan overworld script director(y/ies) under 'global/overworld/scripts': {string.Join(", ", orphans)}.");
+        }
+
+        _ = packRoot;
+        return entries;
+    }
+
+    private static string? ParseOverworldCategory(string entryKey)
+    {
+        if (entryKey.StartsWith("fate_", StringComparison.OrdinalIgnoreCase)) return "fate";
+        if (entryKey.StartsWith("hunt_", StringComparison.OrdinalIgnoreCase)) return "hunt";
+        if (entryKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase)) return "quest";
+        if (entryKey.StartsWith("goldsaucer_", StringComparison.OrdinalIgnoreCase)) return "goldsaucer";
+        if (entryKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase)) return "removed";
+        return null;
     }
 
     private static HashSet<string> LoadOverworldKeys(string globalRoot)

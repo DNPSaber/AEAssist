@@ -65,8 +65,12 @@ public sealed partial class SimulatedCombatWorld
     }
 
     public bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000)
+        => CanQueueGcd(spellId, cooldownRemainingMs, targetObjectId, ignoreActionQueued: false);
+
+    public bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId, bool ignoreActionQueued)
     {
-        if (_sourceLost || IsPlayerActionLocked || _animationLockMs > 0f || _castingActionId != 0 || _hasQueuedAction)
+        if (_sourceLost || IsPlayerActionLocked || _animationLockMs > 0f || _castingActionId != 0
+            || (!ignoreActionQueued && _hasQueuedAction))
             return false;
         if (!(cooldownRemainingMs is >= 0f and <= GcdQueueLeadMs))
             return false;
@@ -89,6 +93,12 @@ public sealed partial class SimulatedCombatWorld
             && !targetAccepted)
             return false;
         return true;
+    }
+
+    public void ClearActionQueue()
+    {
+        _hasQueuedAction = false;
+        _queuedAction = default;
     }
 
     public ActionQueueRead? ReadActionQueue() =>
@@ -193,6 +203,8 @@ public sealed partial class SimulatedCombatWorld
     public float GetActionRange(uint spellId) => TryFindSpec(spellId, out var spec) ? spec.RangeYalms : 0f;
 
     public ushort? RecastGroup(uint spellId) => TryFindSpec(spellId, out var spec) ? spec.RecastGroup : null;
+
+    public bool? IsGcdAction(uint spellId) => TryFindSpec(spellId, out var spec) ? spec.Kind == SimulatedActionKind.Gcd : null;
 
     public uint CurrentCastingActionId() => _castingActionId;
 

@@ -110,8 +110,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": -400,
-        "y": 9.5,
-        "z": -189
+        "y": 9.522,
+        "z": -186
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -223,8 +223,8 @@
         },
         {
           "x": 400,
-          "y": 9.6,
-          "z": 152
+          "y": 9.638,
+          "z": 156
         }
       ],
       "bossKey": "d13sohr_khai_b2",
@@ -247,7 +247,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 400,
-        "y": 25,
+        "y": 21.956,
         "z": 81
       },
       "toleranceYalms": 2.5,
@@ -260,7 +260,7 @@
       "label": "auto_transition",
       "position": {
         "x": 400,
-        "y": 25,
+        "y": 21.956,
         "z": 81
       },
       "toleranceYalms": 2.5,
@@ -291,8 +291,8 @@
         },
         {
           "x": 400,
-          "y": -58.5,
-          "z": -134
+          "y": -58.478,
+          "z": -131
         },
         {
           "x": 437.39,
@@ -340,8 +340,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": 363.5,
-        "y": -38.5,
-        "z": -248
+        "y": -38.478,
+        "z": -245
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -361,7 +361,7 @@
       "expectedDestination": {
         "x": 399.87,
         "y": -55,
-        "z": -380.52
+        "z": -381.02
       },
       "transitionMinDisplacementYalms": 25,
       "transitionTimeoutSec": 18
@@ -378,9 +378,9 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": 399.87,
+          "x": 399.516,
           "y": -55,
-          "z": -380.52
+          "z": -380.874
         }
       ],
       "bossKey": "d13sohr_khai_b3",

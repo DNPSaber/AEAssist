@@ -86,7 +86,7 @@ public static class MeleePositionalQuery
     /// <summary>
     /// 结合机制/规划器反馈推荐与本地站位，在两个可重排对立身位（<paramref name="preferredSide"/> / <paramref name="alternateSide"/>）间给出安全倾向。
     /// 机制反馈可用且允许安全重排时优先采纳 <see cref="MeleePositionalFeedback.RecommendedSide"/> 与预测安全扇区；
-    /// 反馈不可用（如 BMR 或未启用机制模块）时，若玩家当前已站在 <paramref name="alternateSide"/> 则就地选用以减少无效走位。
+    /// 反馈不可用（未启用机制模块）时，若玩家当前已站在 <paramref name="alternateSide"/> 则就地选用以减少无效走位。
     /// </summary>
     public static bool TryGetRecommendedSide(
         ICombatFrame frame,
@@ -375,7 +375,7 @@ public static class MeleePositionalQuery
     /// <see cref="TrueNorthDirectiveMode.WeaveNow"/> 按末段窗口立即释放；
     /// <see cref="TrueNorthDirectiveMode.None"/> 且 <see cref="MeleePositionalFeedback.CanReorderSafely"/> 时跳过真北（改走安全重排零消耗），
     /// 否则以 <see cref="MeleePositionalFeedback.EffectiveDesiredSide"/> 回退常规几何判定。</item>
-    /// <item>当 <paramref name="feedback"/> 不可用（未启用机制或使用 BMR）时，完全保持既有 <see cref="CanWeaveTrueNorth"/> + <see cref="NeedsTrueNorth(ICombatFrame, in EntitySnapshot, byte)"/> 行为。</item>
+    /// <item>当 <paramref name="feedback"/> 不可用（未启用机制模块）时，完全保持既有 <see cref="CanWeaveTrueNorth"/> + <see cref="NeedsTrueNorth(ICombatFrame, in EntitySnapshot, byte)"/> 行为。</item>
     /// </list>
     /// </summary>
     public static bool ShouldWeaveTrueNorth(

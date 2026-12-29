@@ -60,9 +60,9 @@ internal static class SprintReservationSystem
     {
         SprintScheduleRequest sprintReq = default;
         var wasActiveUptimeSprint = state.HasActiveSchedule && state.PrevPriority == SprintSchedulePriority.UptimeOptimization;
-        // 离散位移已接管或延迟排程同一段移动时，抑制全部档位疾跑（含 MandatoryHard/ContingencySafety），避免疾跑+位移双花；
-        // 仅当 FSM 明确驳回位移计划（如落点不安全或保守策略禁止）时才允许疾跑兜底。
-        var suppressedByPlannedMobility = isDelayingMobility || (result.PlannedMobility.HasAction && !mobilityRejectedByFsm);
+        // A stack dash waiting for a free weave still needs the walk's survival sprint.
+        var suppressedByPlannedMobility = isDelayingMobility
+            || (result.PlannedMobility.HasAction && result.PlannedMobility.StackTargetId == 0UL && !mobilityRejectedByFsm);
         var incapacitated = HasIncapacitatingStatus(in frame);
         var hasCandidate = sprintAllowed
             && !incapacitated

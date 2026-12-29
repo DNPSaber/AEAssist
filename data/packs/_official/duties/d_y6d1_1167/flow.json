@@ -93,7 +93,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -15.963,
-        "y": -207.604,
+        "y": -209.696,
         "z": -61.811
       },
       "toleranceYalms": 2.5,
@@ -221,15 +221,15 @@
       "id": "lgb_wp_ladder1_road",
       "kind": "PullAnchor",
       "position": {
-        "x": 190.44,
-        "y": -163,
+        "x": 191.44,
+        "y": -162.961,
         "z": 45
       },
       "toleranceYalms": 2.5,
       "waypoints": [
         {
           "x": 179.196,
-          "y": -169.5,
+          "y": -173.303,
           "z": 0.954
         }
       ],
@@ -380,8 +380,8 @@
       "id": "lgb_wp_15",
       "kind": "PullAnchor",
       "position": {
-        "x": -14.155,
-        "y": -111.125,
+        "x": -13.155,
+        "y": -111.437,
         "z": 212.102
       },
       "toleranceYalms": 2.5,

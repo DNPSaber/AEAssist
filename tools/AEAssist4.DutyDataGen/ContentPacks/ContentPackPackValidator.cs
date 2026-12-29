@@ -22,7 +22,7 @@ internal static class ContentPackPackValidator
 
     private static readonly HashSet<string> AllowedExpansions = new(StringComparer.Ordinal)
     {
-        "arr", "hw", "sb", "shb", "ew", "dt", "global",
+        "arr", "hw", "sb", "shb", "ew", "dt", "global", "overworld",
     };
 
     /// <summary>校验包目录下的 L0 <c>pack.json</c> 及全部 L1/L2 子索引文件与叶文件内容。</summary>
@@ -107,12 +107,15 @@ internal static class ContentPackPackValidator
                 : roots;
             var overworldKeys = LoadOverworldKeys(effectiveRoots.GlobalRoot);
 
+            var isOfficialPack = string.Equals(packId, "_official", StringComparison.Ordinal)
+                && string.Equals(origin, "official", StringComparison.Ordinal);
+
             if (staticElement.ValueKind == JsonValueKind.Array)
             {
                 var idx = 0;
                 foreach (var element in staticElement.EnumerateArray())
                 {
-                    var parsed = ParseEntry(element, idx, packId ?? string.Empty, sourceId ?? string.Empty, effectiveRoots, overworldKeys, issues, shardId: "static");
+                    var parsed = ParseEntry(element, idx, packId ?? string.Empty, sourceId ?? string.Empty, effectiveRoots, overworldKeys, issues, shardId: "static", allowOfficialOverworld: isOfficialPack);
                     if (parsed is not null)
                     {
                         if (parsed.Role != ContentPackRoleIds.Static || parsed.DutyKey != "@global")
@@ -150,6 +153,7 @@ internal static class ContentPackPackValidator
                     packDirectory,
                     packId ?? string.Empty,
                     sourceId ?? string.Empty,
+                    isOfficialPack,
                     effectiveRoots,
                     overworldKeys,
                     seenDutyKeys,
@@ -160,6 +164,7 @@ internal static class ContentPackPackValidator
             }
 
             ValidateCrossEntryRules(entries, effectiveRoots, issues, packId);
+            ValidateOverworldParity(effectiveRoots, entries, issues, packId, isOfficialPack);
             return new ContentPackPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, dutyIndexes, dutyBuckets, totalJobShards);
         }
     }
@@ -589,6 +594,7 @@ internal static class ContentPackPackValidator
         string packDirectory,
         string packId,
         string sourceId,
+        bool isOfficialPack,
         ContentPackRootMap effectiveRoots,
         HashSet<string> overworldKeys,
         HashSet<string> seenDutyKeys,
@@ -614,6 +620,7 @@ internal static class ContentPackPackValidator
             var sha256 = GetString(element, "sha256") ?? string.Empty;
             var entryCount = GetInt(element, "entryCount");
             var labelId = string.IsNullOrWhiteSpace(id) ? $"dutyBuckets[{idx}]" : id;
+            var isOverworldBucket = string.Equals(expansion, "overworld", StringComparison.Ordinal);
 
             void BucketIssue(string code, string message) =>
                 issues.Add(new ContentPackIssue(code, message, Path: path, PackId: packId, ShardId: labelId));
@@ -622,6 +629,11 @@ internal static class ContentPackPackValidator
             if (!AllowedExpansions.Contains(expansion))
             {
                 BucketIssue("BUCKET_INVALID", $"unknown bucket expansion '{expansion}'.");
+                ok = false;
+            }
+            else if (isOverworldBucket && !isOfficialPack)
+            {
+                BucketIssue("OVERWORLD_NOT_INDEXABLE", "bucket-overworld is only allowed in official '_official' pack.");
                 ok = false;
             }
 
@@ -683,6 +695,16 @@ internal static class ContentPackPackValidator
                     if (!ContentPackRoleIds.IsKnown(r))
                     {
                         BucketIssue("ROLE_UNKNOWN", $"bucket declares unknown role '{r}'.");
+                        ok = false;
+                    }
+                    else if (isOverworldBucket && r != ContentPackRoleIds.OverworldScript)
+                    {
+                        BucketIssue("BUCKET_INVALID", $"bucket-overworld allows only role 'overworldScript', got '{r}'.");
+                        ok = false;
+                    }
+                    else if (!isOverworldBucket && r == ContentPackRoleIds.OverworldScript)
+                    {
+                        BucketIssue("BUCKET_INVALID", $"non-overworld bucket '{id}' must not declare role 'overworldScript'.");
                         ok = false;
                     }
                 }
@@ -788,15 +810,22 @@ internal static class ContentPackPackValidator
                     var actualRoles = new HashSet<string>(StringComparer.Ordinal);
                     var actualDutyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var actualScriptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var seenOverworldDataIds = new HashSet<uint>();
 
                     var localIndex = 0;
                     foreach (var entryEl in bEntriesEl.EnumerateArray())
                     {
-                        var parsed = ParseEntry(entryEl, localIndex, packId, sourceId, effectiveRoots, overworldKeys, issues, shardId: labelId);
+                        var parsed = ParseEntry(entryEl, localIndex, packId, sourceId, effectiveRoots, overworldKeys, issues, shardId: labelId, allowOfficialOverworld: isOverworldBucket && isOfficialPack);
                         if (parsed is not null)
                         {
                             if (parsed.Role is ContentPackRoleIds.Static or ContentPackRoleIds.EncounterAxis or ContentPackRoleIds.JobAxis or ContentPackRoleIds.Forecast)
                                 issues.Add(new ContentPackIssue("BUCKET_SCOPE_MISMATCH", $"role '{parsed.Role}' is not allowed in L1 duty bucket.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, labelId));
+                            else if (isOverworldBucket && parsed.Role != ContentPackRoleIds.OverworldScript)
+                                issues.Add(new ContentPackIssue("BUCKET_SCOPE_MISMATCH", $"bucket-overworld allows only role 'overworldScript', got '{parsed.Role}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, labelId));
+                            else if (!isOverworldBucket && parsed.Role == ContentPackRoleIds.OverworldScript)
+                                issues.Add(new ContentPackIssue("BUCKET_SCOPE_MISMATCH", $"non-overworld bucket '{id}' must not contain role 'overworldScript'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, labelId));
+                            if (isOverworldBucket && parsed.Role == ContentPackRoleIds.OverworldScript && parsed.DataId is > 0 and var oid && !seenOverworldDataIds.Add(oid))
+                                issues.Add(new ContentPackIssue("DUPLICATE_KEY", $"duplicate overworldScript dataId {oid} in bucket-overworld.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, labelId));
                             if (!roleSet.Contains(parsed.Role))
                                 issues.Add(new ContentPackIssue("BUCKET_SCOPE_MISMATCH", $"entry role '{parsed.Role}' not declared in bucket roles[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, labelId));
                             if (!dutyKeySet.Contains(parsed.DutyKey))
@@ -841,7 +870,8 @@ internal static class ContentPackPackValidator
         ContentPackRootMap roots,
         HashSet<string> overworldKeys,
         List<ContentPackIssue> issues,
-        string? shardId)
+        string? shardId,
+        bool allowOfficialOverworld = false)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
@@ -890,15 +920,29 @@ internal static class ContentPackPackValidator
             {
                 fullPath = resolved;
                 // 前缀与 overworld 边界校验
+                var isOfficialOverworldRegistry = allowOfficialOverworld
+                    && role == ContentPackRoleIds.Static
+                    && string.Equals(dutyKey, "@global", StringComparison.Ordinal)
+                    && string.Equals(variant, "overworld/registry", StringComparison.Ordinal)
+                    && string.Equals(path, "global/overworld/overworld.json", StringComparison.Ordinal);
+                var isOfficialOverworldScript = allowOfficialOverworld
+                    && role == ContentPackRoleIds.OverworldScript
+                    && string.Equals(path, $"global/overworld/scripts/{dutyKey}", StringComparison.Ordinal);
                 var isOverworldPath = path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
                     || path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase);
-                if (isOverworldPath || overworldKeys.Contains(dutyKey) || IsOverworldLookupKeyName(dutyKey))
-                    Issue("OVERWORLD_NOT_INDEXABLE", "overworld registry/scripts are unverified legacy-only content and must not be indexed.");
+                if (!isOfficialOverworldRegistry && !isOfficialOverworldScript
+                    && (isOverworldPath || overworldKeys.Contains(dutyKey) || IsOverworldLookupKeyName(dutyKey)))
+                    Issue("OVERWORLD_NOT_INDEXABLE", "overworld registry/scripts are only allowed in official '_official' pack at canonical global/overworld/ paths.");
 
                 if (role == ContentPackRoleIds.Static)
                 {
                     if (!path.StartsWith("global/", StringComparison.Ordinal))
                         Issue("PATH_PREFIX_INVALID", $"static entry path '{path}' must start with 'global/'.");
+                }
+                else if (role == ContentPackRoleIds.OverworldScript)
+                {
+                    if (!isOfficialOverworldScript)
+                        Issue("OVERWORLD_NOT_INDEXABLE", $"overworldScript path '{path}' must equal 'global/overworld/scripts/{dutyKey}' inside official '_official' pack.");
                 }
                 else if (ContentPackRoleIds.IsKnown(role))
                 {
@@ -918,6 +962,9 @@ internal static class ContentPackPackValidator
         var scriptStep = GetString(element, "scriptStep");
         var strategyId = GetString(element, "strategyId");
         var scriptDirectory = GetString(element, "scriptDirectory");
+        var dataId = GetUInt(element, "dataId");
+        var overworldCategory = GetString(element, "overworldCategory");
+        var maturity = GetString(element, "maturity");
         var tableId = GetString(element, "tableId");
         var mapId = GetUInt(element, "mapId");
         var unknownStepResult = GetString(element, "unknownStepResult");
@@ -932,7 +979,7 @@ internal static class ContentPackPackValidator
         if (rootValid)
             roots.TryGetRoot(rootAlias, out resolvedRootDirectory);
         if (ContentPackRoleIds.IsKnown(role))
-            ValidateRole(dutyKey, role, variant, path, sha256, fullPath, rootValid, resolvedRootDirectory, files, scriptSteps, scriptNodes, territoryId, cfcId, encounterId, acrId, encounterHash, scriptKey, scriptStep, strategyId, scriptDirectory, tableId, mapId, Issue);
+            ValidateRole(dutyKey, role, variant, path, sha256, fullPath, rootValid, resolvedRootDirectory, files, scriptSteps, scriptNodes, territoryId, cfcId, encounterId, acrId, encounterHash, scriptKey, scriptStep, strategyId, scriptDirectory, dataId, overworldCategory, maturity, tableId, mapId, Issue);
 
         return new ContentPackIndexEntry
         {
@@ -954,6 +1001,9 @@ internal static class ContentPackPackValidator
             ScriptStep = scriptStep,
             StrategyId = strategyId,
             ScriptDirectory = scriptDirectory,
+            DataId = dataId,
+            OverworldCategory = overworldCategory,
+            Maturity = maturity,
             TableId = tableId,
             MapId = mapId,
             UnknownStepResult = unknownStepResult,
@@ -986,6 +1036,9 @@ internal static class ContentPackPackValidator
         string? scriptStep,
         string? strategyId,
         string? scriptDirectory,
+        uint? dataId,
+        string? overworldCategory,
+        string? maturity,
         string? tableId,
         uint? mapId,
         Action<string, string> issue)
@@ -993,11 +1046,24 @@ internal static class ContentPackPackValidator
         switch (role)
         {
             case ContentPackRoleIds.EncounterScript:
+            case ContentPackRoleIds.OverworldScript:
+                var isOverworldScript = role == ContentPackRoleIds.OverworldScript;
                 if (string.IsNullOrWhiteSpace(scriptDirectory) || !string.Equals(scriptDirectory, path, StringComparison.Ordinal))
-                    issue("ROLE_KEY_MISMATCH", "encounterScript requires scriptDirectory equal to path.");
+                    issue("ROLE_KEY_MISMATCH", $"{role} requires scriptDirectory equal to path.");
+                if (isOverworldScript)
+                {
+                    if (dataId is null or 0u)
+                        issue("ROLE_KEY_MISMATCH", "overworldScript requires a non-zero dataId.");
+                    if (!IsValidOverworldCategory(overworldCategory))
+                        issue("ROLE_KEY_MISMATCH", $"overworldScript overworldCategory '{overworldCategory ?? "<missing>"}' must be fate/hunt/quest/goldsaucer/removed.");
+                    else if (!string.Equals(ExpectedOverworldCategoryForKey(dutyKey), overworldCategory, StringComparison.Ordinal))
+                        issue("ROLE_KEY_MISMATCH", $"overworldScript overworldCategory '{overworldCategory}' does not match dutyKey prefix of '{dutyKey}'.");
+                    if (maturity is not ("Verified" or "Contributed" or "WIP"))
+                        issue("ROLE_KEY_MISMATCH", $"overworldScript maturity '{maturity ?? "<missing>"}' must be Verified/Contributed/WIP.");
+                }
                 if (files.Count == 0)
                 {
-                    issue("FILES_EMPTY", "encounterScript requires a non-empty files[] compilation group.");
+                    issue("FILES_EMPTY", $"{role} requires a non-empty files[] compilation group.");
                     break;
                 }
 
@@ -1426,6 +1492,113 @@ internal static class ContentPackPackValidator
         }
 
         _ = roots;
+    }
+
+    private static bool IsValidOverworldCategory(string? category) =>
+        category is "fate" or "hunt" or "quest" or "goldsaucer" or "removed";
+
+    private static string? ExpectedOverworldCategoryForKey(string dutyKey)
+    {
+        if (dutyKey.StartsWith("fate_", StringComparison.OrdinalIgnoreCase)) return "fate";
+        if (dutyKey.StartsWith("hunt_", StringComparison.OrdinalIgnoreCase)) return "hunt";
+        if (dutyKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase)) return "quest";
+        if (dutyKey.StartsWith("goldsaucer_", StringComparison.OrdinalIgnoreCase)) return "goldsaucer";
+        if (dutyKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase)) return "removed";
+        return null;
+    }
+
+    private static void ValidateOverworldParity(
+        ContentPackRootMap effectiveRoots,
+        IReadOnlyList<ContentPackIndexEntry> entries,
+        List<ContentPackIssue> issues,
+        string? packId,
+        bool isOfficialPack)
+    {
+        var registryEntries = entries
+            .Where(e => e.Role == ContentPackRoleIds.Static && string.Equals(e.Variant, "overworld/registry", StringComparison.Ordinal))
+            .ToList();
+        var overworldScripts = entries
+            .Where(e => e.Role == ContentPackRoleIds.OverworldScript)
+            .ToList();
+
+        if (registryEntries.Count == 0 && overworldScripts.Count == 0)
+            return;
+
+        if (!isOfficialPack)
+        {
+            if (!issues.Any(i => i.Code == "OVERWORLD_NOT_INDEXABLE"))
+                issues.Add(new ContentPackIssue("OVERWORLD_NOT_INDEXABLE", "static:overworld/registry and overworldScript are only allowed in official '_official' pack.", PackId: packId));
+            return;
+        }
+
+        if (registryEntries.Count != 1)
+        {
+            issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"official pack with overworldScript requires exactly 1 static:overworld/registry entry, got {registryEntries.Count}.", PackId: packId));
+            return;
+        }
+
+        var registryPath = Path.Combine(effectiveRoots.GlobalRoot, "overworld", "overworld.json");
+        if (!File.Exists(registryPath))
+        {
+            issues.Add(new ContentPackIssue("FILE_NOT_FOUND", "global/overworld/overworld.json not found for overworld parity check.", DutyKey: "@global", Role: ContentPackRoleIds.Static, Variant: "overworld/registry", Path: "global/overworld/overworld.json", PackId: packId));
+            return;
+        }
+
+        var scriptByKey = new Dictionary<string, ContentPackIndexEntry>(StringComparer.OrdinalIgnoreCase);
+        var seenDataIds = new HashSet<uint>();
+        foreach (var ow in overworldScripts)
+        {
+            scriptByKey[ow.DutyKey] = ow;
+            if (ow.DataId is > 0 and var oid && !seenDataIds.Add(oid))
+                issues.Add(new ContentPackIssue("DUPLICATE_KEY", $"duplicate overworldScript dataId {oid}.", DutyKey: ow.DutyKey, Role: ow.Role, Variant: ow.Variant, Path: ow.Path, PackId: packId));
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(registryPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("entries", out var jsonEntries)
+                || jsonEntries.ValueKind != JsonValueKind.Array)
+            {
+                issues.Add(new ContentPackIssue("CROSS_REFERENCE", "global/overworld/overworld.json must contain an entries[] array.", DutyKey: "@global", Role: ContentPackRoleIds.Static, Variant: "overworld/registry", Path: "global/overworld/overworld.json", PackId: packId));
+                return;
+            }
+
+            var jsonKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in jsonEntries.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+                var key = GetString(item, "entryKey");
+                var dataId = GetUInt(item, "dataId");
+                var maturity = GetString(item, "maturity");
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+                jsonKeys.Add(key);
+
+                if (!scriptByKey.TryGetValue(key, out var matched))
+                {
+                    issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"overworld.json entry '{key}' has no matching overworldScript entry in bucket-overworld.", DutyKey: key, Role: ContentPackRoleIds.OverworldScript, Variant: "main", Path: $"global/overworld/scripts/{key}", PackId: packId));
+                    continue;
+                }
+
+                if (dataId is > 0 && matched.DataId != dataId)
+                    issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"overworldScript '{key}' dataId {matched.DataId?.ToString() ?? "null"} does not match overworld.json dataId {dataId}.", DutyKey: key, Role: matched.Role, Variant: matched.Variant, Path: matched.Path, PackId: packId));
+
+                if (!string.IsNullOrWhiteSpace(maturity) && !string.Equals(matched.Maturity, maturity, StringComparison.Ordinal))
+                    issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"overworldScript '{key}' maturity '{matched.Maturity ?? "null"}' does not match overworld.json maturity '{maturity}'.", DutyKey: key, Role: matched.Role, Variant: matched.Variant, Path: matched.Path, PackId: packId));
+            }
+
+            foreach (var ow in overworldScripts)
+            {
+                if (!jsonKeys.Contains(ow.DutyKey))
+                    issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"overworldScript '{ow.DutyKey}' is not present in overworld.json.", DutyKey: ow.DutyKey, Role: ow.Role, Variant: ow.Variant, Path: ow.Path, PackId: packId));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            issues.Add(new ContentPackIssue("CROSS_REFERENCE", $"cannot read overworld.json for cross-reference check: {ex.Message}", DutyKey: "@global", Role: ContentPackRoleIds.Static, Variant: "overworld/registry", Path: "global/overworld/overworld.json", PackId: packId));
+        }
     }
 
     private static string GetParentRelativeDir(string relativePath)

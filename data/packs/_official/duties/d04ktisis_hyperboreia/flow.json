@@ -259,9 +259,9 @@
       "id": "pull_13",
       "kind": "PullAnchor",
       "position": {
-        "x": -112.858,
-        "y": 624.02,
-        "z": 144.991
+        "x": -104.86,
+        "y": 624.05,
+        "z": 142.99
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -272,7 +272,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -47.61,
-        "y": 625.197,
+        "y": 624.003,
         "z": 177.28
       },
       "toleranceYalms": 2.5,

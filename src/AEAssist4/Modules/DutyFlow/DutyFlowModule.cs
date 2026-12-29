@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using AEAssist4.Config;
+using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
@@ -15,14 +16,15 @@ using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using AEAssist4.Movement;
+using AEAssist4.SystemData;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Plugin;
 
 namespace AEAssist4.DutyFlow;
 
-/// <summary>纯 JSON 副本流程与自动进退本设置页（分运行与配置、录制与调试双页签）。</summary>
-internal sealed class DutyFlowModule : IModule
+/// <summary>纯 JSON 副本流程与自动进退本设置页（分运行与配置、录制与调试、配置仓库三页签）。</summary>
+internal sealed partial class DutyFlowModule : IModule
 {
     private const float FormComboWidth = 280f;
     private const float RunCountInputWidth = 96f;
@@ -51,8 +53,10 @@ internal sealed class DutyFlowModule : IModule
     private readonly RuntimePathLayout? _pathLayout;
     private readonly IMemApiNavigation? _navigation;
     private readonly StudioToolsService? _studioTools;
+    private readonly DutyFlowRepositoryService? _repositoryService;
+    private readonly MainWindow? _mainWindow;
 
-    private readonly string[] _tabLabels = new string[2];
+    private readonly string[] _tabLabels = new string[3];
     private readonly string[] _expansionTabLabels = new string[ExpansionTabCount];
     private readonly Card _coreCard;
     private readonly Card _planCard;
@@ -64,6 +68,7 @@ internal sealed class DutyFlowModule : IModule
 
     private readonly Action _drawFoodOptions;
     private readonly Action _drawEntryModeOptions;
+    private readonly Action _drawMovementModeOptions;
     private readonly Action _drawDutyList;
     private readonly Action _drawResumeModeOptions;
     private readonly Action _drawManualNodeOptions;
@@ -137,7 +142,9 @@ internal sealed class DutyFlowModule : IModule
         ILocalization? localization = null,
         RuntimePathLayout? pathLayout = null,
         IMemApiNavigation? navigation = null,
-        StudioToolsService? studioTools = null)
+        StudioToolsService? studioTools = null,
+        DutyFlowRepositoryService? repositoryService = null,
+        MainWindow? mainWindow = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -156,6 +163,8 @@ internal sealed class DutyFlowModule : IModule
         _pathLayout = pathLayout;
         _navigation = navigation;
         _studioTools = studioTools;
+        _repositoryService = repositoryService;
+        _mainWindow = mainWindow;
 
         _coreCard = new Card { Id = "dutyflow_core_card", ContentsAction = DrawCoreCardContent };
         _planCard = new Card { Id = "dutyflow_plan_card", ContentsAction = DrawPlanCardContent };
@@ -164,9 +173,11 @@ internal sealed class DutyFlowModule : IModule
         _manualControlCard = new Card { Id = "dutyflow_manual_control_card", ContentsAction = DrawManualControlCardContent };
         _diagCard = new Card { Id = "dutyflow_diag_card", ContentsAction = DrawDiagnosticsCardContent };
         _traceCard = new Card { Id = "dutyflow_trace_card", ContentsAction = DrawTraceCardContent };
+        InitializeRepositoryTabCards();
 
         _drawFoodOptions = DrawFoodOptions;
         _drawEntryModeOptions = DrawEntryModeOptions;
+        _drawMovementModeOptions = DrawMovementModeOptions;
         _drawDutyList = DrawDutyList;
         _drawResumeModeOptions = DrawResumeModeOptions;
         _drawManualNodeOptions = DrawManualNodeOptions;
@@ -188,7 +199,7 @@ internal sealed class DutyFlowModule : IModule
 
         PageScaffold.DrawHeader(App.Loc("module.dutyflow"), App.Loc("dutyflow.subtitle")); // 副本流程 / 按纯 JSON 流程自动进出副本、寻路推进与战备维护。
 
-        if (!IsNavexAvailable())
+        if (!CanMoveInCurrentMode())
         {
             UiBanner.Warning(App.Loc("dutyflow.navex_missing")); // 未检测到导航插件 Navex，副本流程无法启动。请先安装并启用 Navex。
             UiLayout.Spacer();
@@ -196,6 +207,7 @@ internal sealed class DutyFlowModule : IModule
 
         _tabLabels[0] = App.Loc("dutyflow.tab_general"); // 运行与配置
         _tabLabels[1] = App.Loc("dutyflow.tab_debug"); // 录制与调试
+        _tabLabels[2] = App.Loc("dutyflow.tab_repositories"); // 配置仓库
 
         SegmentedTabs.Draw("##dutyflow-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
@@ -208,13 +220,17 @@ internal sealed class DutyFlowModule : IModule
             _planCard.Draw();
             _displayCard.Draw();
         }
-        else
+        else if (_activeTab == 1)
         {
             if (_recorder is not null)
                 _recorderCard.Draw();
             _manualControlCard.Draw();
             _diagCard.Draw();
             _traceCard.Draw();
+        }
+        else
+        {
+            DrawRepositoriesTabContent();
         }
 
         if (_changed)
@@ -235,6 +251,9 @@ internal sealed class DutyFlowModule : IModule
 
     private bool IsNavexAvailable() => _navigation?.IsAvailable ?? false;
 
+    internal bool CanMoveInCurrentMode() =>
+        _configuration.DutyFlow.MovementMode == DutyFlowMovementMode.SetPos || IsNavexAvailable();
+
     // ── 页签 0：运行与配置 ──
 
     private void DrawCoreCardContent()
@@ -243,7 +262,7 @@ internal sealed class DutyFlowModule : IModule
         var runPlan = settings.GetActiveRunPlan();
         var enabled = settings.Enabled;
         var isPaused = _service.IsPaused;
-        var navexAvailable = IsNavexAvailable();
+        var canMove = CanMoveInCurrentMode();
         var accent = UiColors.Accent();
         var style = ImGui.GetStyle();
 
@@ -283,6 +302,13 @@ internal sealed class DutyFlowModule : IModule
         if (IslandButton.Draw("##df-refresh-flows", refreshLabel, IslandButtonKind.Bordered, accent, enabled: !_service.IsPreviewFlowsLoading))
             RequestSyncAvailableFlows(forceReload: true);
 
+        if (_mainWindow is not null)
+        {
+            UiLayout.SameLine();
+            if (IslandButton.Draw("##df-open-packs", App.Loc("content_packs.open_manager"), IslandButtonKind.Bordered, accent)) // 管理内容包
+                _mainWindow.NavigateTo("system", SystemDataModule.TabContentPacks);
+        }
+
         if (!string.IsNullOrEmpty(_studioLaunchError))
         {
             var canInstallOrUpdate = _studioTools is not null
@@ -302,13 +328,13 @@ internal sealed class DutyFlowModule : IModule
         UiLayout.Divider();
 
         // 主开关
-        using (UiLayout.Disabled(!navexAvailable && !enabled))
+        using (UiLayout.Disabled(!canMove && !enabled))
         {
             if (ConfigCheckbox.Draw(SettingSearch.Label("dutyflow.enabled"), ref enabled)) // 启用自动副本流程
             {
                 if (enabled)
                 {
-                    if (navexAvailable)
+                    if (canMove)
                     {
                         _service.StartCycle();
                         _changed = true;
@@ -323,6 +349,41 @@ internal sealed class DutyFlowModule : IModule
         }
         UiTooltip.ForLast(App.Loc("dutyflow.enabled_hint")); // 开启后按下方副本计划自动排本、进本推进并完成战备维护；未开启时零开销。
 
+        // 移动方式与 SetPos 传送间隔（停止或暂停时可修改）
+        using (UiLayout.Disabled(enabled && !isPaused))
+        {
+            var moveModeLabel = SettingSearch.Label("dutyflow.movement_mode"); // 移动方式
+            using (UiLayout.WithLabeledItemWidth(FormComboWidth, moveModeLabel))
+                UiSelect.Combo(moveModeLabel, MovementModeLabel(settings.MovementMode), _drawMovementModeOptions);
+            UiTooltip.ForLast(App.Loc("dutyflow.movement_mode_hint")); // 选择副本内移动方式：默认 Navex 导航寻路，或改用 SetPos 直接传送至路点。
+
+            if (settings.MovementMode == DutyFlowMovementMode.SetPos)
+            {
+                var cooldownSec = settings.SetPosCooldownSec;
+                var cooldownLabel = SettingSearch.Label("dutyflow.setpos_cooldown"); // 传送间隔（秒）
+                using (UiLayout.WithLabeledItemWidth(FormComboWidth, cooldownLabel))
+                {
+                    if (UiInput.SliderFloat(
+                        cooldownLabel,
+                        ref cooldownSec,
+                        DutyFlowSettings.MinSetPosCooldownSec,
+                        DutyFlowSettings.MaxSetPosCooldownSec,
+                        "%.2f s"))
+                    {
+                        settings.SetPosCooldownSec = cooldownSec;
+                        _changed = true;
+                    }
+                }
+                UiTooltip.ForLast(App.Loc("dutyflow.setpos_cooldown_hint")); // 两次 SetPos 传送之间的最小间隔，默认 0.25 秒。
+            }
+        }
+
+        if (settings.MovementMode == DutyFlowMovementMode.SetPos)
+        {
+            UiLayout.Spacer();
+            UiBanner.Warning(App.Loc("dutyflow.setpos_warning_desc")); // 已启用 SetPos 传送：仅副本内生效，主城修理仍步行，请注意风险。
+        }
+
         // 运行态快捷控制条：暂停/继续、中止、重载继续
         if (enabled || _service.LastInDuty)
         {
@@ -332,7 +393,7 @@ internal sealed class DutyFlowModule : IModule
                 : App.Loc("dutyflow.action.pause"); // 暂停
             var pauseKind = isPaused ? IslandButtonKind.Primary : IslandButtonKind.Chip;
             var pauseColor = isPaused ? UiColors.StateRunning : UiColors.StatePaused;
-            if (IslandButton.Draw("##df-core-pause", pauseLabel, pauseKind, pauseColor, enabled: !isPaused || navexAvailable))
+            if (IslandButton.Draw("##df-core-pause", pauseLabel, pauseKind, pauseColor, enabled: !isPaused || canMove))
             {
                 if (isPaused)
                     _service.ResumeCycle();
@@ -350,7 +411,7 @@ internal sealed class DutyFlowModule : IModule
             }
 
             UiLayout.SameLine();
-            if (IslandButton.Draw("##df-core-reload", App.Loc("dutyflow.action.reload"), IslandButtonKind.Primary, accent, enabled: navexAvailable)) // 重载继续
+            if (IslandButton.Draw("##df-core-reload", App.Loc("dutyflow.action.reload"), IslandButtonKind.Primary, accent, enabled: canMove)) // 重载继续
             {
                 var ok = _service.ReloadAndResume(_selectedResumeMode, _selectedManualNodeIndex, out var msg);
                 _controlFeedback = msg;
@@ -395,7 +456,10 @@ internal sealed class DutyFlowModule : IModule
             MovementOwnerLabels.Color(owner));
 
         // 提示横幅与错误反馈
-        if (enabled && _service.CycleState == DutyCycleState.RunningDuty && _navex is { Status: MacroNavigationStatus.Failed, ConsecutiveFailures: >= 2 })
+        if (enabled
+            && settings.MovementMode == DutyFlowMovementMode.Navex
+            && _service.CycleState == DutyCycleState.RunningDuty
+            && _navex is { Status: MacroNavigationStatus.Failed, ConsecutiveFailures: >= 2 })
         {
             UiLayout.Spacer();
             UiBanner.Warning(App.Loc("dutyflow.warn_navex_failed", _navex.ConsecutiveFailures, _navex.LastPathStatus)); // 寻路失败：当前目标节点不可达，已连续重试 {0} 次（状态码 {1}）
@@ -680,7 +744,7 @@ internal sealed class DutyFlowModule : IModule
             if (ImGui.GetContentRegionAvail().X >= jumpW)
                 UiLayout.SameLine();
 
-            if (IslandButton.Draw("##df-debug-jump", jumpLabel, IslandButtonKind.Bordered, accent, enabled: IsNavexAvailable()))
+            if (IslandButton.Draw("##df-debug-jump", jumpLabel, IslandButtonKind.Bordered, accent, enabled: CanMoveInCurrentMode()))
             {
                 var ok = _service.JumpToNode(_selectedManualNodeIndex, out var msg);
                 _controlFeedback = msg;
@@ -820,6 +884,17 @@ internal sealed class DutyFlowModule : IModule
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"{DutyFlowUiLabels.StuckStageLabel(watchdog.Stage)} | {watchdog.StuckDurationSec:F1}s / -{watchdog.RemainingToAbortSec:F1}s | D/R/J={watchdog.DeflectCount}/{watchdog.ReplanCount}/{watchdog.JumpCount}"));
+        var moveMode = _configuration.DutyFlow.MovementMode;
+        var moveModeSummary = moveMode == DutyFlowMovementMode.SetPos
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"{MovementModeLabel(moveMode)} ({_configuration.DutyFlow.SetPosCooldownSec:F2}s) | {_movementArbiter.LastLockReason}")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{MovementModeLabel(moveMode)} | {_movementArbiter.LastLockReason}");
+        MetricWrappedRow(
+            App.Loc("dutyflow.metric_move_mode"), // 移动模式：
+            moveModeSummary);
         var navexStatus = _navex?.Status.ToString() ?? "-";
         var navexPlanId = _navex?.ActivePlanId ?? 0UL;
         var navexDegraded = _navex?.IsDegradedMode == true ? "Yes" : "No";
@@ -1011,6 +1086,28 @@ internal sealed class DutyFlowModule : IModule
         DutyEntryMode.Trust => App.Loc("dutyflow.entry_mode.trust"), // 亲信战友
         DutyEntryMode.DutyFinder => App.Loc("dutyflow.entry_mode.duty_finder"), // 常规任务搜索器
         _ => App.Loc("dutyflow.entry_mode.duty_support") // 剧情辅助器
+    };
+
+    private void DrawMovementModeOptions()
+    {
+        var settings = _configuration.DutyFlow;
+        SelectMovementMode(settings, DutyFlowMovementMode.Navex);
+        SelectMovementMode(settings, DutyFlowMovementMode.SetPos);
+    }
+
+    private void SelectMovementMode(DutyFlowSettings settings, DutyFlowMovementMode mode)
+    {
+        if (UiSelect.Selectable(MovementModeLabel(mode), settings.MovementMode == mode))
+        {
+            settings.MovementMode = mode;
+            _changed = true;
+        }
+    }
+
+    private static string MovementModeLabel(DutyFlowMovementMode mode) => mode switch
+    {
+        DutyFlowMovementMode.SetPos => App.Loc("dutyflow.movement_mode.setpos"), // 直接传送（SetPos）
+        _ => App.Loc("dutyflow.movement_mode.navex") // 导航寻路（Navex）
     };
 
     private void DrawDutyList()
@@ -1272,7 +1369,7 @@ internal sealed class DutyFlowModule : IModule
         sb.AppendLine($"Flow={flow.State} Node=[{flow.NodeIndex}/{flow.TotalNodes}] {flow.NodeId} ({flow.NodeKind}) Dist3D={flow.Distance3DYalms:F1}y");
         sb.AppendLine($"Wait={flow.WaitPhase}/{flow.WaitCondition} {flow.WaitElapsedSec:F1}/{flow.WaitTimeoutSec:F1}s Interact=0x{flow.ActiveInteractGameObjectId:X}");
         sb.AppendLine($"Watchdog={wd.Stage} Stuck={wd.StuckDurationSec:F1}s D/R/J={wd.DeflectCount}/{wd.ReplanCount}/{wd.JumpCount}");
-        sb.AppendLine($"MoveOwner={_movementArbiter.Owner} Navex={_navex?.Status} Plan={_navex?.ActivePlanId}");
+        sb.AppendLine($"MoveMode={_configuration.DutyFlow.MovementMode} MoveOwner={_movementArbiter.Owner} Lock={_movementArbiter.LastLockReason} Navex={_navex?.Status} Plan={_navex?.ActivePlanId}");
         if (!string.IsNullOrEmpty(snap.ErrorDetail))
             sb.AppendLine($"Error={snap.ErrorDetail}");
         return sb.ToString();

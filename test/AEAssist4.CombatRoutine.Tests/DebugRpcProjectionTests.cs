@@ -142,7 +142,7 @@ public sealed class DebugRpcProjectionTests
         using var rotation = new ScriptedRotation([new("spell", ResolverLane.Gcd)], [ResolverResult.Execute(castSpell)]);
         SchedulerScaffold.WithFrame(frame =>
         {
-            scheduler.SetCastSettleHold(castSettleHold: true, bossModHoldCasts: false);
+            scheduler.SetCastSettleHold(castSettleHold: true, worldHoldCasts: false);
             scheduler.NotifyCastCancelled(CastCancelReason.Movement, 3577, 7, 1_100, in frame, rotation, deliver: false);
             scheduler.ExecuteFrame(
                 frame with { ActionStates = new[] { SchedulerScaffold.ItemState(castSpell.ActionKey, 0) with { CastTimeMs = 1500 } } },
@@ -166,7 +166,7 @@ public sealed class DebugRpcProjectionTests
         // 模拟未被 ActionsSuppressed 暂停时的 CastSettleHold 拦截。
         SchedulerScaffold.WithFrame(frame =>
         {
-            scheduler.SetCastSettleHold(castSettleHold: true, bossModHoldCasts: false);
+            scheduler.SetCastSettleHold(castSettleHold: true, worldHoldCasts: false);
             scheduler.ExecuteFrame(
                 frame with { ActionStates = new[] { SchedulerScaffold.ItemState(castSpell.ActionKey, 0) with { CastTimeMs = 1500 } } },
                 SchedulerScaffold.State(1_200, gcd: 0) with { HoldCasts = true },

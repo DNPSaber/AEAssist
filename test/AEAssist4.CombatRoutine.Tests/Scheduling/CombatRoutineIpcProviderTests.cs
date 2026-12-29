@@ -240,106 +240,6 @@ public sealed class CombatRoutineIpcProviderTests
     }
 
     [Fact]
-    public void PresetPositionalBridgeDrivesActiveBossModRebornPresetOnlyWhileLoopRuns()
-    {
-        var world = new SimulatedCombatWorld();
-        world.SetPlayer(world.Player with { Job = JobId.Samurai, Role = JobRole.MeleeDps, Level = 100 });
-        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
-        var target = player with
-        {
-            ObjectId = 9,
-            DataId = 200,
-            Category = CombatEntityCategory.Hostile,
-            IsHostile = true,
-            PositionYalms = Vector3.UnitZ,
-            FacingRadians = MathF.PI / 2,
-            HitboxRadiusYalms = 1f,
-            IsTargetable = true,
-            IsDead = false,
-            InCombat = true
-        };
-        world.SetEntities([new(player, "Player"), new(target, "Boss")]);
-        world.SetCurrentTarget(9);
-        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
-        world.DeclareRange([
-            SimulatedActionSpec.Gcd(SamuraiActions.Jinpu.CanonicalId, rangeYalms: 3f) with { ComboDurationMs = 30_000 },
-            SimulatedActionSpec.Gcd(SamuraiActions.Shifu.CanonicalId, rangeYalms: 3f) with { ComboDurationMs = 30_000 }
-        ]);
-        Assert.True(world.TryUseAction(SamuraiActions.Jinpu.CanonicalId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(9)).Succeeded);
-
-        var ipc = new InMemoryIpcHub { BossModLoaded = true };
-        var config = new Configuration
-        {
-            Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModPresetPositionalBridge = true }
-        };
-        var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldProjection: new FixedWorldProjection());
-        service.IsEnabled = true;
-
-        var dispatcher = new RecordingDispatcher();
-        var hotkeys = CreateHotkeys(dispatcher);
-        var timeline = new TimelineInterpreter();
-        void Frame()
-        {
-            world.Advance(100);
-            service.ProcessFrame(hotkeys, timeline, dispatcher);
-        }
-
-        Assert.True(config.CombatRoutine.BossModIntegrationEnabled);
-        Assert.True(service.BossModStatus.PluginLoaded);
-        Frame();
-        InstallDummyRotation(service, JobId.Samurai);
-        Frame();
-        Frame();
-        Assert.Equal(MeleePositionalAdvisor.Rear, ipc.InvokeGetDesiredPositional());
-        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Rear"), ipc.PresetCalls[^1]);
-        var callsAfterRear = ipc.PresetCalls.Count;
-        Frame();
-        Assert.True(ipc.PresetCalls.Count == callsAfterRear);
-
-        world.Advance(2_500);
-        Assert.True(world.TryUseAction(SamuraiActions.Shifu.CanonicalId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(9)).Succeeded);
-        Frame();
-        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
-
-        service.IsPaused = true;
-        Frame();
-        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
-
-        service.IsPaused = false;
-        Frame();
-        Frame();
-        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
-
-        // 内置机制移动控制或副本流程启用时互斥关闭 BMR 身位桥接，防止双控抢方向。
-        config.Mechanics.Enabled = true;
-        config.Mechanics.ControlMovement = true;
-        Frame();
-        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
-        config.Mechanics.ControlMovement = false;
-        config.Mechanics.Enabled = false;
-        Frame();
-        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
-
-        config.DutyFlow.Enabled = true;
-        Frame();
-        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
-        config.DutyFlow.Enabled = false;
-        Frame();
-        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
-
-        config.CombatRoutine.BossModPresetPositionalBridge = false;
-        Frame();
-        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
-        var count = ipc.PresetCalls.Count;
-        Frame();
-        Assert.True(ipc.PresetCalls.Count == count);
-    }
-
-    [Fact]
     public void TriggerFaceAwayIpcFacesAwayUntilEndedOrExpired()
     {
         var world = new SimulatedCombatWorld();
@@ -500,9 +400,6 @@ public sealed class CombatRoutineIpcProviderTests
         private Action? _endFaceAway;
 
         public List<byte> PositionalChanges { get; } = [];
-        public List<PresetCall> PresetCalls { get; } = [];
-        public bool BossModLoaded { get; set; }
-        public string? ActivePreset { get; set; } = "Movement Only";
         public IDalamudPluginInterface Plugins { get; }
 
         public InMemoryIpcHub()
@@ -569,30 +466,6 @@ public sealed class CombatRoutineIpcProviderTests
                         return DispatchProxyStub.Default(method.ReturnType);
                 }
             });
-            var bmrPlugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
-            {
-                "get_InternalName" => "BossModReborn",
-                "get_IsLoaded" => true,
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
-            var bmrGetActive = DispatchProxyStub.Create<ICallGateSubscriber<string?>>((method, _) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => ActivePreset,
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
-            var bmrAdd = DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, string, bool>>((method, args) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => RecordPreset("Add", (string)args![0]!, (string)args[1]!, (string)args[2]!, (string)args[3]!),
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
-            var bmrClear = DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, bool>>((method, args) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => RecordPreset("Clear", (string)args![0]!, (string)args[1]!, (string)args[2]!, null),
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
             var triggerFaceAwayProvider = DispatchProxyStub.Create<ICallGateProvider<float, object?>>((method, args) =>
             {
                 switch (method.Name)
@@ -625,7 +498,7 @@ public sealed class CombatRoutineIpcProviderTests
             Plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
             {
                 "GetPluginConfigDirectory" => Path.GetTempPath(),
-                "get_InstalledPlugins" => BossModLoaded ? new[] { bmrPlugin } : Array.Empty<IExposedPlugin>(),
+                "get_InstalledPlugins" => Array.Empty<IExposedPlugin>(),
                 "GetIpcProvider" => args?[0] switch
                 {
                     CombatRoutineIpcProvider.AutorotationActiveChannel => autorotationProvider,
@@ -637,13 +510,6 @@ public sealed class CombatRoutineIpcProviderTests
                     CombatRoutineIpcProvider.EndFaceAwayChannel => endFaceAwayProvider,
                     _ => throw new NotImplementedException()
                 },
-                "GetIpcSubscriber" => args?[0] switch
-                {
-                    "BossMod.Presets.GetActive" => bmrGetActive,
-                    "BossMod.Presets.AddTransientStrategy" => bmrAdd,
-                    "BossMod.Presets.ClearTransientStrategy" => bmrClear,
-                    _ => DispatchProxyStub.Default(method.ReturnType)
-                },
                 _ => DispatchProxyStub.Default(method.ReturnType)
             });
         }
@@ -654,13 +520,5 @@ public sealed class CombatRoutineIpcProviderTests
         public void InvokeEndNoCasting() => _endNoCasting?.Invoke();
         public void InvokeTriggerFaceAway(float durationSeconds) => _triggerFaceAway?.Invoke(durationSeconds);
         public void InvokeEndFaceAway() => _endFaceAway?.Invoke();
-
-        private bool RecordPreset(string kind, string preset, string module, string track, string? value)
-        {
-            PresetCalls.Add(new PresetCall(kind, preset, module, track, value));
-            return true;
-        }
     }
-
-    private readonly record struct PresetCall(string Kind, string Preset, string Module, string Track, string? Value);
 }

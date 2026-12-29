@@ -365,8 +365,21 @@ public sealed class TriEngineReplayRunner
             }
 
             // 可选预热副本机制脚本（离线回放同步等待编译完成，确保首帧即激活 FruEncounterScript 等自定义脚本）。
-            if (options.EnableTrust && timeline.TerritoryId != 0)
-                _ = encounterHost.PrewarmTerritoryForReplay(timeline.TerritoryId, TimeSpan.FromSeconds(15));
+            if (options.EnableTrust)
+            {
+                var prewarmed = timeline.TerritoryId != 0
+                    && encounterHost.PrewarmTerritoryForReplay(timeline.TerritoryId, TimeSpan.FromSeconds(15));
+                if (!prewarmed)
+                {
+                    var actorDataIds = timeline.Actors
+                        .Where(a => a.Kind != ReplayEntityKind.Player && a.DataId != 0u)
+                        .Select(a => a.DataId)
+                        .Distinct()
+                        .ToArray();
+                    if (encounterHost.TryFindOverworldEntryForReplay(actorDataIds, out var owEntryKey))
+                        _ = encounterHost.PrewarmOverworldForReplay(owEntryKey, TimeSpan.FromSeconds(15));
+                }
+            }
 
             // 按 EncounterTimelineLoader 真实目录规范落盘并显式激活；支持仅副本时间轴（encounter-only）自动发现与加载。
             var combatTimelineService = App.Resolve<CombatTimelineService>();
@@ -394,6 +407,7 @@ public sealed class TriEngineReplayRunner
                     effectiveEncounterTimeline,
                     options.JobTimelineJson,
                     App.Resolve<EncounterTimelineLoader>(),
+                    App.Resolve<IContentPackRuntime>(),
                     combatService);
                 if (!timelineStaged)
                     Console.Error.WriteLine($"[CombatReplay] Warning: TryStageAndActivateTimeline returned false for territory={timeline.TerritoryId}, acrId='{loadedRotationId ?? "replay"}'.");
@@ -2003,6 +2017,7 @@ public sealed class TriEngineReplayRunner
         string? encounterJsonOrPath,
         string? jobJsonOrPath,
         EncounterTimelineLoader timelineLoader,
+        IContentPackRuntime contentPackRuntime,
         CombatRoutineService combatService)
     {
         try
@@ -2022,7 +2037,8 @@ public sealed class TriEngineReplayRunner
 
             if (hasEncounterTimeline || hasJobTimeline)
             {
-                var customPackDir = Path.Combine(configDir, "Packs", "_official");
+                // B6 信任锚合规：通过会话临时回放覆写（replay-override）注入，绝不伪造 Packs/_official/pack.json。
+                var stagingRoot = Path.Combine(configDir, "replay-staging");
                 string? encText = null;
                 var encIsFile = false;
                 (string EncounterId, uint TerritoryId, uint CfcId, List<string> PhaseIds, string? ScheduleHash) encMeta =
@@ -2054,185 +2070,81 @@ public sealed class TriEngineReplayRunner
                     ? encMeta.EncounterId
                     : (hasJobTimeline ? jobMeta.EncounterId : "replay");
                 var dutyKey = SanitizePathSegment(resolvedEncounterId).ToLowerInvariant();
-                var resolvedTerritoryId = hasEncounterTimeline && encMeta.TerritoryId != 0u
-                    ? encMeta.TerritoryId
-                    : (hasJobTimeline && jobMeta.TerritoryId != 0u ? jobMeta.TerritoryId : (territoryId != 0u ? territoryId : 1u));
-                var resolvedCfcId = hasEncounterTimeline && encMeta.CfcId != 0u ? encMeta.CfcId : resolvedTerritoryId;
                 stagedDutyKey = dutyKey;
-
-                var l1Entries = new JsonArray();
-                var l1JobShards = new JsonArray();
-                var roleSet = new SortedSet<string>(StringComparer.Ordinal);
 
                 if (hasEncounterTimeline && encText is not null)
                 {
-                    var encDir = Path.Combine(customPackDir, "duties", dutyKey, "timeline");
+                    var encDir = Path.Combine(stagingRoot, "encounters", dutyKey);
                     Directory.CreateDirectory(encDir);
-                    if (!TryCopyReferencedScripts(encIsFile ? encounterJsonOrPath : null, encText, encDir, out _))
+                    if (!TryCopyReferencedScripts(encIsFile ? encounterJsonOrPath : null, encText, encDir, out var copiedEncScripts))
                         return false;
 
-                    var encFullPath = Path.Combine(encDir, "encounter.json");
-                    WriteUtf8Lf(encFullPath, encText);
                     var encRelPath = $"duties/{dutyKey}/timeline/encounter.json";
-                    var encSha = ContentPackPathPolicy.Sha256File(encFullPath);
-
-                    var encEntry = new JsonObject
+                    foreach (var rel in copiedEncScripts)
                     {
-                        ["dutyKey"] = dutyKey,
-                        ["role"] = ContentPackRoles.EncounterAxis,
-                        ["variant"] = resolvedEncounterId,
-                        ["root"] = "bundle",
-                        ["path"] = encRelPath,
-                        ["sha256"] = encSha,
-                        ["sourceId"] = "_official",
-                        ["territoryId"] = resolvedTerritoryId,
-                        ["cfcId"] = resolvedCfcId,
-                        ["encounterId"] = resolvedEncounterId,
-                    };
-                    if (encMeta.PhaseIds.Count > 0)
-                    {
-                        var phasesArr = new JsonArray();
-                        foreach (var pid in encMeta.PhaseIds)
-                            phasesArr.Add(pid);
-                        encEntry["phaseIds"] = phasesArr;
+                        var normRel = rel.Replace('\\', '/');
+                        var scriptFull = Path.Combine(encDir, normRel.Replace('/', Path.DirectorySeparatorChar));
+                        var bundleRel = $"duties/{dutyKey}/timeline/{normRel}";
+                        var scriptStem = Path.GetFileNameWithoutExtension(scriptFull);
+                        if (!contentPackRuntime.Lifecycle.SetTemporaryReplayOverride(
+                                dutyKey,
+                                ContentPackRoles.EncounterScript,
+                                scriptStem,
+                                "bundle",
+                                bundleRel,
+                                NormalizeToLf(File.ReadAllText(scriptFull))))
+                            return false;
                     }
-                    l1Entries.Add(encEntry);
-                    roleSet.Add(ContentPackRoles.EncounterAxis);
+
+                    if (!contentPackRuntime.Lifecycle.SetTemporaryReplayOverride(
+                            dutyKey,
+                            ContentPackRoles.EncounterAxis,
+                            resolvedEncounterId,
+                            "bundle",
+                            encRelPath,
+                            encText))
+                        return false;
                 }
 
                 if (hasJobTimeline && jobText is not null)
                 {
-                    var jobDir = Path.Combine(customPackDir, "duties", dutyKey, "timeline", "jobs", safeAcrId);
+                    var jobDir = Path.Combine(stagingRoot, "jobs", dutyKey, safeAcrId);
                     Directory.CreateDirectory(jobDir);
                     if (!TryCopyReferencedScripts(jobIsFile ? jobJsonOrPath : null, jobText, jobDir, out var copiedScriptRels))
                         return false;
 
                     var jobFileName = $"{dutyKey}.job.json";
-                    var jobFullPath = Path.Combine(jobDir, jobFileName);
-                    WriteUtf8Lf(jobFullPath, jobText);
                     var jobRelPath = $"duties/{dutyKey}/timeline/jobs/{safeAcrId}/{jobFileName}";
-                    var jobSha = ContentPackPathPolicy.Sha256File(jobFullPath);
+                    if (!contentPackRuntime.Lifecycle.SetTemporaryReplayOverride(
+                            dutyKey,
+                            ContentPackRoles.JobAxis,
+                            safeAcrId,
+                            "bundle",
+                            jobRelPath,
+                            jobText))
+                        return false;
 
-                    var foldedFiles = new List<(string RelPath, string Sha256)>(copiedScriptRels.Count);
-                    foreach (var rel in copiedScriptRels)
+                    if (copiedScriptRels.Count > 0
+                        && contentPackRuntime.Lifecycle.TryResolveTemporaryOverride(dutyKey, ContentPackRoles.JobAxis, safeAcrId, out var jobOv)
+                        && !string.IsNullOrWhiteSpace(jobOv.AbsolutePath))
                     {
-                        var bundleRel = $"duties/{dutyKey}/timeline/jobs/{safeAcrId}/{rel.Replace('\\', '/')}";
-                        var scriptFull = Path.Combine(jobDir, rel.Replace('/', Path.DirectorySeparatorChar));
-                        var scriptSha = ContentPackPathPolicy.Sha256File(scriptFull);
-                        foldedFiles.Add((bundleRel, scriptSha));
-                    }
-                    foldedFiles.Sort(static (a, b) => string.CompareOrdinal(a.RelPath, b.RelPath));
-
-                    var filesArr = new JsonArray();
-                    foreach (var (filePath, fileSha) in foldedFiles)
-                    {
-                        filesArr.Add(new JsonObject
+                        var ovDir = Path.GetDirectoryName(jobOv.AbsolutePath)!;
+                        foreach (var rel in copiedScriptRels)
                         {
-                            ["path"] = filePath,
-                            ["sha256"] = fileSha,
-                        });
+                            var normRel = rel.Replace('\\', '/');
+                            var srcFull = Path.Combine(jobDir, normRel.Replace('/', Path.DirectorySeparatorChar));
+                            var dstFull = Path.Combine(ovDir, normRel.Replace('/', Path.DirectorySeparatorChar));
+                            Directory.CreateDirectory(Path.GetDirectoryName(dstFull)!);
+                            WriteUtf8Lf(dstFull, NormalizeToLf(File.ReadAllText(srcFull)));
+                        }
                     }
-
-                    var jobEntry = new JsonObject
-                    {
-                        ["dutyKey"] = dutyKey,
-                        ["role"] = ContentPackRoles.JobAxis,
-                        ["variant"] = safeAcrId,
-                        ["root"] = "bundle",
-                        ["path"] = jobRelPath,
-                        ["sha256"] = jobSha,
-                        ["sourceId"] = "_official",
-                        ["territoryId"] = jobMeta.TerritoryId != 0u ? jobMeta.TerritoryId : resolvedTerritoryId,
-                        ["encounterId"] = jobMeta.EncounterId,
-                        ["acrId"] = safeAcrId,
-                        ["encounterHash"] = jobMeta.EncounterHash,
-                        ["files"] = filesArr,
-                    };
-                    if (!string.IsNullOrWhiteSpace(jobMeta.AxisId))
-                        jobEntry["axisId"] = jobMeta.AxisId;
-
-                    var l2RelPath = $"index/timeline/{dutyKey}/{safeAcrId}.shard.json";
-                    var l2FullPath = Path.Combine(customPackDir, "index", "timeline", dutyKey, $"{safeAcrId}.shard.json");
-                    Directory.CreateDirectory(Path.GetDirectoryName(l2FullPath)!);
-                    var l2Doc = new JsonObject
-                    {
-                        ["schema"] = "aeassist4-content-pack-job-shard-v2",
-                        ["schemaVersion"] = 2,
-                        ["packId"] = "_official",
-                        ["sourceId"] = "_official",
-                        ["dutyKey"] = dutyKey,
-                        ["acrId"] = safeAcrId,
-                        ["entries"] = new JsonArray { jobEntry },
-                    };
-                    WriteUtf8Lf(l2FullPath, l2Doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-                    var l2Sha = ContentPackPathPolicy.Sha256File(l2FullPath);
-
-                    l1JobShards.Add(new JsonObject
-                    {
-                        ["acrId"] = safeAcrId,
-                        ["path"] = l2RelPath,
-                        ["sha256"] = l2Sha,
-                        ["entryCount"] = 1,
-                    });
-                    roleSet.Add(ContentPackRoles.JobAxis);
                 }
 
-                var l1RelPath = $"index/duties/{dutyKey}.index.json";
-                var l1FullPath = Path.Combine(customPackDir, "index", "duties", $"{dutyKey}.index.json");
-                Directory.CreateDirectory(Path.GetDirectoryName(l1FullPath)!);
-                var l1Doc = new JsonObject
-                {
-                    ["schema"] = "aeassist4-content-pack-duty-v2",
-                    ["schemaVersion"] = 2,
-                    ["packId"] = "_official",
-                    ["sourceId"] = "_official",
-                    ["dutyKey"] = dutyKey,
-                    ["territoryId"] = resolvedTerritoryId,
-                    ["cfcId"] = resolvedCfcId,
-                    ["encounterId"] = resolvedEncounterId,
-                    ["entries"] = l1Entries,
-                    ["jobShards"] = l1JobShards,
-                };
-                WriteUtf8Lf(l1FullPath, l1Doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-                var l1Sha = ContentPackPathPolicy.Sha256File(l1FullPath);
-
-                var rolesArr = new JsonArray();
-                foreach (var r in roleSet)
-                    rolesArr.Add(r);
-
-                var dutyIndexDesc = new JsonObject
-                {
-                    ["dutyKey"] = dutyKey,
-                    ["territoryId"] = resolvedTerritoryId,
-                    ["cfcId"] = resolvedCfcId,
-                    ["encounterId"] = resolvedEncounterId,
-                    ["path"] = l1RelPath,
-                    ["sha256"] = l1Sha,
-                    ["entryCount"] = l1Entries.Count,
-                    ["jobShardCount"] = l1JobShards.Count,
-                    ["roles"] = rolesArr,
-                };
-
-                var packDoc = new JsonObject
-                {
-                    ["schema"] = "aeassist4-content-pack-v2",
-                    ["schemaVersion"] = 2,
-                    ["packId"] = "_official",
-                    ["origin"] = "official",
-                    ["sourceId"] = "_official",
-                    ["version"] = "1.0.0",
-                    ["priority"] = 0,
-                    ["static"] = new JsonArray(),
-                    ["dutyIndexes"] = new JsonArray { dutyIndexDesc },
-                    ["dutyBuckets"] = new JsonArray(),
-                };
-                Directory.CreateDirectory(customPackDir);
-                var packJson = NormalizeToLf(packDoc.ToJsonString(new JsonSerializerOptions { WriteIndented = true })) + "\n";
-                WriteUtf8Lf(Path.Combine(customPackDir, "pack.json"), packJson);
-                packRootForCandidates = customPackDir;
+                contentPackRuntime.Refresh(ContentPackChangeReason.ReplayOverrideChanged);
+                packRootForCandidates = string.Empty;
             }
 
-            if (string.IsNullOrWhiteSpace(packRootForCandidates))
+            if (packRootForCandidates is null)
                 return false;
 
             var candidates = timelineLoader.FindCandidatesInTimelinesRoots(

@@ -24,7 +24,7 @@ public sealed record TimelineDeployOptions
     /// <summary>可选的脚本源根目录（缺省为 <see cref="JobPath"/> 所在目录）。</summary>
     public string? ScriptsBaseDir { get; init; }
 
-    /// <summary>目标用户内容包 id（<c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...</c>）；缺省写入 <c>local</c>；<c>_official</c> 只读不可写。</summary>
+    /// <summary>目标受管内容包 id（必填且不得为保留名 <c>local</c> 或只读 <c>_official</c>）。</summary>
     public string? PackId { get; init; }
 
     /// <summary>覆盖既有文件前是否创建 <c>.bak.&lt;timestamp&gt;</c> 备份（默认 true）。</summary>
@@ -262,9 +262,13 @@ public static class TimelineDeployer
 
     private static string? ResolvePackId(TimelineDeployOptions options, out string? error)
     {
-        var packId = string.IsNullOrWhiteSpace(options.PackId)
-            ? StudioPackLayout.DefaultUserPackId
-            : options.PackId.Trim();
+        if (string.IsNullOrWhiteSpace(options.PackId))
+        {
+            error = "Explicit non-reserved --pack-id is required (cannot default to 'local' or '_official').";
+            return null;
+        }
+
+        var packId = options.PackId.Trim();
         return StudioPackLayout.TryValidateUserPackId(packId, out error) ? packId : null;
     }
 

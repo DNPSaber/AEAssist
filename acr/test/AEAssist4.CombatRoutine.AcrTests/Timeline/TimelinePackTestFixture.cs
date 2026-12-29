@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.ContentPacks;
+using AEAssist4.Framework;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -23,6 +24,21 @@ internal static partial class TimelinePackTestFixture
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    /// <summary>指向临时 pack 的运行时布局（只读内置包为临时根/Packs，用户可写包根为独立 UserPacks）。</summary>
+    public static RuntimePathLayout CreateLayout(string root) =>
+        new(
+            RuntimeRoot: root,
+            CoreDirectory: AppContext.BaseDirectory,
+            ResourcesDirectory: root,
+            AcrRootDirectory: Path.Combine(root, "ACR"),
+            TimelineSkillsDirectory: Path.Combine(root, "TimelineSkills"),
+            LogDirectory: Path.Combine(root, "Log"),
+            PacksDirectory: Path.Combine(root, "UserPacks"),
+            BundledAcrRootDirectory: null,
+            ToolsDirectory: null,
+            DataRootDirectory: root,
+            BundledPacksDirectory: Path.Combine(root, "Packs"));
 
     /// <summary>临时根下的官方 pack 目录（<c>&lt;root&gt;/Packs/_official</c>）。</summary>
     public static string PackRoot(string root) => Path.Combine(root, "Packs", "_official");

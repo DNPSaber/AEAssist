@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.BlackMage;
@@ -145,12 +146,14 @@ public sealed class CombatRoutineServiceWindowTests
 
         var forceCancelMechanic = false;
         var forceCancelAi = false;
-        var plugins = CreateBmrPlugins(() => forceCancelMechanic, () => forceCancelAi, () => 0, () => float.MaxValue);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = forceCancelMechanic || forceCancelAi },
+            ForceCancelCast: forceCancelMechanic || forceCancelAi));
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var dispatcher = new RecordingDispatcher();
@@ -209,8 +212,8 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Theory]
-    [InlineData(true, false, 0u, CastCancelReason.BossModForceCancelCast)]
-    [InlineData(false, true, 0u, CastCancelReason.BossModForceCancelCast)]
+    [InlineData(true, false, 0u, CastCancelReason.MechanicForceCancelCast)]
+    [InlineData(false, true, 0u, CastCancelReason.MechanicForceCancelCast)]
     [InlineData(false, false, 3793u, CastCancelReason.ManualOrOther)]
     public void DutyFlowSuppressionStillHonorsExplicitCastRestrictions(
         bool forceCancel, bool pyretic, uint noCastingStatus, CastCancelReason expectedReason)
@@ -218,12 +221,19 @@ public sealed class CombatRoutineServiceWindowTests
         const uint actionId = 100u;
         var world = new SimulatedCombatWorld();
         world.Declare(SimulatedActionSpec.Gcd(actionId, castMs: 2_000));
-        var plugins = CreateBmrPlugins(() => forceCancel, () => false, () => pyretic ? 1 : 0, () => 0.5f);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints
+            {
+                IsAvailable = forceCancel || pyretic,
+                ImminentSpecialMode = pyretic ? WorldSpecialMode.Pyretic : WorldSpecialMode.None,
+            },
+            ForceCancelCast: forceCancel || pyretic,
+            SuppressActions: pyretic));
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
         service.SetExternalCombatSuppressed(true);
         var dispatcher = new RecordingDispatcher();
@@ -244,7 +254,7 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
-    public void BossModPyreticSuppressesActionsDisablesAutoAttackAndResumesCleanly()
+    public void WorldPyreticSuppressesActionsDisablesAutoAttackAndResumesCleanly()
     {
         var world = new SimulatedCombatWorld();
         var castingActionId = 100u;
@@ -263,12 +273,23 @@ public sealed class CombatRoutineServiceWindowTests
         var forceCancelMechanic = false;
         var specialModeType = 1;
         var specialModeIn = 3.0f;
-        var plugins = CreateBmrPlugins(() => forceCancelMechanic, () => false, () => specialModeType, () => specialModeIn);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) =>
+        {
+            var suppress = specialModeType == 1 && specialModeIn <= 1.0f;
+            return new WorldHintsFrameOutput(
+                WorldHints: new WorldHints
+                {
+                    IsAvailable = suppress || forceCancelMechanic,
+                    ImminentSpecialMode = suppress ? WorldSpecialMode.Pyretic : WorldSpecialMode.None,
+                },
+                ForceCancelCast: forceCancelMechanic || suppress,
+                SuppressActions: suppress);
+        });
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var dispatcher = new RecordingDispatcher();
@@ -410,10 +431,9 @@ public sealed class CombatRoutineServiceWindowTests
             Probe = new ProbeSettings { Enabled = false },
             CombatRoutine = new CombatRoutineSettings { AutoAutos = true }
         };
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras))
         {
             NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
@@ -498,7 +518,7 @@ public sealed class CombatRoutineServiceWindowTests
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 2.0f, true, 2663u, 4_000L, false)]
     [InlineData(JobId.WhiteMage, JobRole.Healer, 7559u, 2.0f, true, 160u, 4_000L, false)]
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 2.0f, true, 1209u, 1_500L, true)]
-    public void BossModKnockbackUsesRoleAntiKnockbackWhenEnabledAndNotAlreadyImmune(
+    public void WorldKnockbackUsesRoleAntiKnockbackWhenEnabledAndNotAlreadyImmune(
         JobId job, JobRole role, uint expectedActionId, float knockbackInSeconds,
         bool autoAntiKnockback, uint activeStatusId, long statusRemainingMs, bool expected)
     {
@@ -516,8 +536,11 @@ public sealed class CombatRoutineServiceWindowTests
             world.SetStatuses([new(world.Player.ObjectId, activeStatusId, world.Player.ObjectId, statusRemainingMs, 0)]);
 
         var kbIn = knockbackInSeconds;
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue,
-            predictedKnockback: () => kbIn);
+        var hints = new DelegateWorldHintsProvider((CombatFrame f) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = true },
+            KnockbackAtMs: float.IsFinite(kbIn) && kbIn >= 0f && kbIn < 30f
+                ? f.Header.SampledAtMs + (long)Math.Round(kbIn * 1000f)
+                : null));
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
@@ -525,8 +548,8 @@ public sealed class CombatRoutineServiceWindowTests
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var dispatcher = new RecordingDispatcher();
@@ -555,7 +578,7 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Theory]
-    [InlineData(968u, true, null, false, true, null, false)] // BMR 在真实读条前提前预测
+    [InlineData(968u, true, null, false, true, null, false)] // 在真实读条前提前预测
     [InlineData(968u, true, 2f, true, true, null, false)]
     [InlineData(968u, true, null, true, true, null, false)]
     [InlineData(968u, true, 8f, true, true, null, true)]
@@ -591,8 +614,11 @@ public sealed class CombatRoutineServiceWindowTests
         world.DeclareRange([SimulatedActionSpec.Ogcd(7548, recastMs: 120_000, rangeYalms: 0) with { Level = 32 }]);
 
         var knockbackIn = float.MaxValue;
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue,
-            predictedKnockback: () => knockbackIn);
+        var hints = new DelegateWorldHintsProvider((CombatFrame f) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = knockbackIn < 30f },
+            KnockbackAtMs: float.IsFinite(knockbackIn) && knockbackIn >= 0f && knockbackIn < 30f
+                ? f.Header.SampledAtMs + (long)Math.Round(knockbackIn * 1000f)
+                : null));
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
@@ -612,8 +638,8 @@ public sealed class CombatRoutineServiceWindowTests
         }
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), timelineService, new WorldProbe(config, world, auras));
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), timelineService, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var dispatcher = new RecordingDispatcher();
@@ -734,52 +760,10 @@ public sealed class CombatRoutineServiceWindowTests
                 PressedKeys: new HashSet<int>(), Control: false, Shift: false, Alt: false)
         }, new HotkeyCapture());
 
-    private static IDalamudPluginInterface CreateBmrPlugins(Func<bool> forceCancelMechanic, Func<bool> forceCancelAi,
-        Func<int> specialModeType, Func<float> specialModeIn,
-        Func<float>? timelineKnockback = null, Func<float>? predictedKnockback = null,
-        Func<int>? forbiddenDirectionsCount = null, Func<float>? forbiddenDirectionsNextIn = null)
+    private sealed class DelegateWorldHintsProvider(Func<CombatFrame, WorldHintsFrameOutput> evaluate) : IWorldHintsProvider
     {
-        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
-        {
-            "get_InternalName" => "BossModReborn",
-            "get_IsLoaded" => true,
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var movementGate = Gate(() => false);
-        var maxCastGate = Gate(() => float.MaxValue);
-        var timelineGate = Gate(() => float.MaxValue);
-        var cancelGate = Gate(forceCancelMechanic);
-        var cancelAiGate = Gate(forceCancelAi);
-        var specialModeTypeGate = Gate(specialModeType);
-        var specialModeInGate = Gate(specialModeIn);
-        var timelineKnockbackGate = Gate(timelineKnockback ?? (() => float.MaxValue));
-        var predictedKnockbackGate = Gate(predictedKnockback ?? (() => float.MaxValue));
-        var forbiddenCountGate = Gate(forbiddenDirectionsCount ?? (() => 0));
-        var forbiddenNextGate = Gate(forbiddenDirectionsNextIn ?? (() => float.MaxValue));
-        return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
-        {
-            "GetPluginConfigDirectory" => Path.GetTempPath(),
-            "get_InstalledPlugins" => new[] { plugin },
-            "GetIpcSubscriber" => args?[0] switch
-            {
-                "BossMod.Movement.IsMoving" => movementGate,
-                "BossMod.Hints.MaxCastTime" => maxCastGate,
-                "BossMod.Timeline.NextRaidwideIn" => timelineGate,
-                "BossMod.Hints.NextRaidwideDamageIn" => timelineGate,
-                "BossMod.Timeline.NextTankbusterIn" => timelineGate,
-                "BossMod.Hints.NextTankbusterDamageIn" => timelineGate,
-                "BossMod.Hints.ForceCancelCastMechanic" => cancelGate,
-                "BossMod.Hints.ForceCancelCastMechanicAI" => cancelAiGate,
-                "BossMod.Hints.SpecialModeType" => specialModeTypeGate,
-                "BossMod.Hints.SpecialModeIn" => specialModeInGate,
-                "BossMod.Timeline.NextKnockbackIn" => timelineKnockbackGate,
-                "BossMod.Hints.NextKnockbackIn" => predictedKnockbackGate,
-                "BossMod.Hints.ForbiddenDirectionsCount" => forbiddenCountGate,
-                "BossMod.Hints.ForbiddenDirectionsNextActivation" => forbiddenNextGate,
-                _ => throw new InvalidOperationException("Unexpected IPC.")
-            },
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
+        public bool IsActiveFor(in CombatFrame frame) => frame.Encounter is { DutyState: DutyState.InProgress, IsPvp: false };
+        public WorldHintsFrameOutput Evaluate(in CombatFrame frame, in WorldHintsReadOptions options) => evaluate(frame);
     }
 
     [Theory]
@@ -928,10 +912,9 @@ public sealed class CombatRoutineServiceWindowTests
             Probe = new ProbeSettings { Enabled = false },
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), source, config, plugins,
+            actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
 
         var catalog = new ActionCatalog([
@@ -1084,10 +1067,9 @@ public sealed class CombatRoutineServiceWindowTests
             Probe = new ProbeSettings { Enabled = false },
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, CancelCastOnDeadTarget = true }
         };
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
 
@@ -1194,10 +1176,9 @@ public sealed class CombatRoutineServiceWindowTests
             Probe = new ProbeSettings { Enabled = false },
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), source, config, plugins,
+            actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
 
         var dispatcher = new RecordingDispatcher();
@@ -1650,11 +1631,10 @@ public sealed class CombatRoutineServiceWindowTests
             nameof(IMemApiAction.GetGCDDurationMs) => 1_940f,
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras),
             rotationUi: uiService);
         service.IsEnabled = true;
@@ -1680,7 +1660,7 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
-    public void OnExpireMaxCastTimePropagatesToFrameWorldHintsWhenBossModIntegrationIsDisabled()
+    public void OnExpireMaxCastTimePropagatesToFrameWorldHints()
     {
         const uint longCastGcdId = 102u;
         const ulong enemyId = 7UL;
@@ -1702,7 +1682,7 @@ public sealed class CombatRoutineServiceWindowTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = false }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
@@ -1728,7 +1708,7 @@ public sealed class CombatRoutineServiceWindowTests
         var hotkeys = CreateHotkeys(dispatcher);
         var timeline = new TimelineInterpreter();
 
-        // 关闭 BMR 联动时，OnExpire 规则产出的 MaxCastTimeMs=2500 仍须写入 frame.WorldHints。
+        // OnExpire 规则产出的 MaxCastTimeMs=2500 须写入 frame.WorldHints。
         world.Advance(100);
         world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, 3793, enemyId, 4_000, 1)]);
         service.ProcessFrame(hotkeys, timeline, dispatcher);
@@ -1834,13 +1814,16 @@ public sealed class CombatRoutineServiceWindowTests
 
         var forbiddenCount = 1;
         var forbiddenNextIn = 0.5f;
-        var plugins = CreateBmrPlugins(
-            () => false,
-            () => false,
-            () => 0,
-            () => float.MaxValue,
-            forbiddenDirectionsCount: () => forbiddenCount,
-            forbiddenDirectionsNextIn: () => forbiddenNextIn);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints
+            {
+                IsAvailable = forbiddenCount > 0,
+                ForbiddenDirectionsActive = forbiddenCount > 0 && forbiddenNextIn <= 0.75f,
+            },
+            SuppressTargetFacingActions: forbiddenCount > 0 && forbiddenNextIn <= 0.75f,
+            ForbiddenDirectionsNextInMs: forbiddenCount > 0 && float.IsFinite(forbiddenNextIn)
+                ? (long)Math.Round(forbiddenNextIn * 1000f)
+                : null));
         var data = DispatchProxyStub.Create<IMemApiData>((method, args) => method.Name switch
         {
             nameof(IMemApiData.GetActionTargetInfo) when (uint)args![0]! == groundActionId =>
@@ -1850,12 +1833,12 @@ public sealed class CombatRoutineServiceWindowTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), data: data);
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), data: data, worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var groundKey = new ActionCatalogKey("ground_heal");
@@ -2073,20 +2056,33 @@ public sealed class CombatRoutineServiceWindowTests
 
         var specialModeType = 3; // Freezing
         var specialModeIn = 0.2f;
-        var plugins = CreateBmrPlugins(
-            () => false,
-            () => false,
-            () => specialModeType,
-            () => specialModeIn);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) =>
+        {
+            var isFreezing = specialModeType == 3 && specialModeIn <= 1.0f;
+            var isPyretic = specialModeType == 1 && specialModeIn <= 1.0f;
+            return new WorldHintsFrameOutput(
+                WorldHints: new WorldHints
+                {
+                    IsAvailable = isFreezing || isPyretic,
+                    ImminentSpecialMode = isFreezing ? WorldSpecialMode.Freezing
+                        : isPyretic ? WorldSpecialMode.Pyretic
+                        : WorldSpecialMode.None,
+                    MaxCastTimeMs = isFreezing ? 0L : null,
+                },
+                HoldCasts: isFreezing,
+                ForceCancelCast: isFreezing || isPyretic,
+                SuppressActions: isPyretic,
+                MaxCastTimeMs: isFreezing ? 0L : null);
+        });
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var instantKey = new ActionCatalogKey("instant_gcd");
@@ -2152,7 +2148,7 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
-    public void QueuedGcdBlockedByImpendingBmrGazeWhileInstantOgcdRemainsAllowed()
+    public void QueuedGcdBlockedByImpendingGazeWhileInstantOgcdRemainsAllowed()
     {
         const uint gcdId = 90201u;
         const uint ogcdId = 90202u;
@@ -2173,22 +2169,18 @@ public sealed class CombatRoutineServiceWindowTests
         ]);
 
         // 凝视将在 950ms 后结算（> 750ms，故 SuppressTargetFacingActions=false，但已落入 450ms 排队 GCD 的 750+450=1200ms 窗内）。
-        var plugins = CreateBmrPlugins(
-            () => false,
-            () => false,
-            () => 0,
-            () => float.MaxValue,
-            forbiddenDirectionsCount: () => 1,
-            forbiddenDirectionsNextIn: () => 0.95f);
+        var hints = new DelegateWorldHintsProvider((CombatFrame _) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = true },
+            ForbiddenDirectionsNextInMs: 950L));
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
 
         var gcdKey = new ActionCatalogKey("hostile_gcd");

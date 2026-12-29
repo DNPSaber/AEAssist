@@ -2598,33 +2598,56 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
 
                 switch (cast.ActionId)
                 {
+                    // Logged GigaSlash follow-ups finish at baseEnd +0.3s / +2.4s / +4.5s (700ms cast starts at +1.4s / +3.5s).
                     case 40766u: // LR
-                        Enqueue(40768u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(40769u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
+                        Enqueue(40768u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(40769u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
                         break;
                     case 40767u: // RL
-                        Enqueue(40770u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(40771u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
+                        Enqueue(40770u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(40771u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
                         break;
                     case 42020u: // LRF
-                        Enqueue(42027u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(42028u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
-                        Enqueue(42024u, origin, rot, 105f * DegToRad, baseEnd + 5.2f);
+                        Enqueue(42027u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(42028u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
+                        Enqueue(42024u, origin, rot, 105f * DegToRad, baseEnd + 4.5f);
                         break;
                     case 42021u: // LRB
-                        Enqueue(42027u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(42028u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
-                        Enqueue(42025u, origin, rot + MathF.PI, 105f * DegToRad, baseEnd + 5.2f);
+                        Enqueue(42027u, origin, rot + (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(42028u, origin, rot - (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
+                        Enqueue(42025u, origin, rot + MathF.PI, 105f * DegToRad, baseEnd + 4.5f);
                         break;
                     case 42022u: // RLF
-                        Enqueue(42029u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(42030u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
-                        Enqueue(42024u, origin, rot, 105f * DegToRad, baseEnd + 5.2f);
+                        Enqueue(42029u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(42030u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
+                        Enqueue(42024u, origin, rot, 105f * DegToRad, baseEnd + 4.5f);
                         break;
                     case 42023u: // RLB
-                        Enqueue(42029u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 1.0f);
-                        Enqueue(42030u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 3.1f);
-                        Enqueue(42025u, origin, rot + MathF.PI, 105f * DegToRad, baseEnd + 5.2f);
+                        Enqueue(42029u, origin, rot - (67.5f * DegToRad), 112.5f * DegToRad, baseEnd + 0.3f);
+                        Enqueue(42030u, origin, rot + (90f * DegToRad), 135f * DegToRad, baseEnd + 2.4f);
+                        Enqueue(42025u, origin, rot + MathF.PI, 105f * DegToRad, baseEnd + 4.5f);
+                        break;
+                    case 40768u:
+                    case 40769u:
+                    case 40770u:
+                    case 40771u:
+                    case 42024u:
+                    case 42025u:
+                    case 42027u:
+                    case 42028u:
+                    case 42029u:
+                    case 42030u:
+                        for (var i = 0; i < _count; i++)
+                        {
+                            if (_slashes[i].ActionId == cast.ActionId)
+                            {
+                                _slashes[i].Origin = origin;
+                                _slashes[i].FacingRad = rot;
+                                if (cast.EndSec > nowSec)
+                                    _slashes[i].EndSec = cast.EndSec;
+                                break;
+                            }
+                        }
                         break;
                 }
             }
@@ -2633,8 +2656,14 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId is 40768u or 40769u or 40770u or 40771u or 42024u or 42025u or 42027u or 42028u or 42029u or 42030u)
                 {
-                    if (_count > 0)
-                        RemoveAt(0);
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_slashes[i].ActionId == cast.ActionId)
+                        {
+                            RemoveAt(i);
+                            return;
+                        }
+                    }
                 }
             }
 
@@ -2669,23 +2698,42 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                     sink.SubmitFutureHazard(in hi);
                 }
 
-                // Pre-position close to the boss origin on the safe side of slash 0 so 0.7s follow-up cleaves are trivial to cross.
+                // Pre-position inside slash 0's safe arc on the edge closest to slash 1's safe arc
+                // so the follow-up cleave requires a short ~2.2-2.4y crossing instead of ~4.2y from opposite s0.
                 if (!darkNebula.HasPending && _count > 1 && Vector2.DistanceSquared(s0.Origin, _slashes[1].Origin) < 1f)
                 {
-                    var safeDir = MechanicsMath.DirectionFromFacing(s0.FacingRad + MathF.PI);
+                    var standAngle = ComputeBestPrePositionAngle(s0.FacingRad, s0.HalfAngleRad, _slashes[1].FacingRad);
+                    var safeDir = MechanicsMath.DirectionFromFacing(standAngle);
                     var standPos = s0.Origin + (safeDir * 2.5f);
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.PointAnchor,
                         TargetXZ = standPos,
-                        RadiusYalms = 1.5f,
-                        DeadbandYalms = 0.75f,
+                        RadiusYalms = 1.0f,
+                        DeadbandYalms = 0.5f,
                         Weight = 5f,
                         StartSec = world.NowSec,
                         EndSec = s0.EndSec,
                         IsMandatory = false
                     });
                 }
+            }
+
+            private static float ComputeBestPrePositionAngle(float s0Facing, float s0HalfAngle, float s1Facing)
+            {
+                const float safeEdgeMarginRad = 12f * DegToRad;
+                var candA = WrapAngle(s0Facing + s0HalfAngle + safeEdgeMarginRad);
+                var candB = WrapAngle(s0Facing - s0HalfAngle - safeEdgeMarginRad);
+                var distFromS1A = MathF.Abs(WrapAngle(candA - s1Facing));
+                var distFromS1B = MathF.Abs(WrapAngle(candB - s1Facing));
+                return distFromS1A >= distFromS1B ? candA : candB;
+            }
+
+            private static float WrapAngle(float rad)
+            {
+                while (rad > MathF.PI) rad -= MathF.PI * 2f;
+                while (rad < -MathF.PI) rad += MathF.PI * 2f;
+                return rad;
             }
 
             private void Enqueue(uint actionId, Vector2 origin, float facingRad, float halfAngleRad, float endSec)

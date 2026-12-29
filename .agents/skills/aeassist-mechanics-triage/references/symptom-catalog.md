@@ -103,6 +103,10 @@
 - **日志信号**：(a) `trust.move.plan` 指向对组治疗/集合点，或 `SlotAssignmentMode.PriorityQueue` 配 `PartyPositionMask.All` 跨组重绑；(b) `trust.arena_mismatch` 报告 `script_outside_but_floor_solid`，坐标落在旋转平台的斜边带内。
 - **易踩陷阱**：直接按 `DistanceSquared` 取最近治疗/队友会在中线（`x=100` 等）附近引发单帧跨组抖动；用多个轴对齐矩形洞近似旋转 45° 的 X 形/十字平台会误切真实可站地面。
 - **核查不变量**：固定分组机制须按小队 `PartyPosition` / 轻锐掩码绑定（仅在 `None` 或对应队友阵亡时带迟滞回退），并在预告期同步提交本组侧软引导；旋转/复杂场地须核对姐妹难度脚本与实测坐标极值，改用精确多边形（如 `ComplexPolygonArena`）描述。
+### 1.18 假身/虚像未认领抑制 + 击退逆像原语丢失扩展物理约束
+- **现象特征**　副本脚本已加载（`scriptState=Loaded`），但假身/虚像/辅助实体咏唱覆盖全场安全通道导致 `Unavoidable` 与大幅乱跑；或配置了 `SafeWalls`/`ScopeShape`/`StopAtWall` 的击退在雷达上正确、在求解器中却按无阻挡/全局击退判定。
+- **日志信号**　`trust.move.plan` 的 `hazards` 数翻倍且来源含 `AutoCast`，与队友实际安全站位矛盾（假身常具独立 `ActionId`、不同 `DataId`、隐藏 `Status`/`PlayActionTimeline` 或 `MapEffect` 状态）；击退阶段 `ToHazardPrimitive()` 丢失安全墙或局部作用范围，导致几乎全场判 `OutOfBounds` 或多向击退冲突不发走位计划。
+- **核查不变量**　对零伤害假身/辅助咏唱的独立 `ActionId` 显式通过 `RegisterOwnedActionId` 认领抑制；`KnockbackPreImageExtras`（`SafeWalls`/`StopAtWall`/`StopAfterWall`/`MinDistanceYalms`/`ScopeShape`）须经 `HazardPrimitive` 与 `HazardGeometrySoa` 冷池无损透传至求解器（`SignedDistance`、`ComputeLandingPointFromPrimitive`、候选投影），禁止仅在 `EvaluateLandingSafety` 生效。见 `D05OrigenicsIssue341RegressionTests`。
 
 ---
 

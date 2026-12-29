@@ -46,6 +46,68 @@ public sealed class SelfStackAndMultiStackTests
         IsTargetable = true
     };
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyAnUnrestrictedSinglePartyMarkerAuthorizesAnAllyDash(bool useIcon)
+    {
+        var module = new TestEncounterModule();
+        var boss = MakeBoss(new(16f, 2f));
+        var self = MakePlayer(Vector2.Zero);
+        var carrier = MakeAlly(Npc1Id, new(15f, 0f), 1, isNpcBuddy: false);
+        var other = MakeAlly(Npc2Id, new(-8f, 0f), 2, isNpcBuddy: false);
+        var world = new EncounterWorldView
+        {
+            NowSec = 11f, Player = self, PlayerSlot = 0, PrimaryBoss = boss, HasPrimaryBoss = true,
+            Party = [self, carrier, other], Arena = module.CurrentBounds, RunState = module.RunState
+        };
+        var sink = new RecordingMechanicSink();
+        EncounterComponent Create(int repeats = 1, bool donut = false, int min = 0, int max = int.MaxValue, PartyBitMask forbidden = default) =>
+            useIcon
+                ? new StackWithIconComponent(module, 62u, 123u, 5f, repeatCount: repeats, isDonutStack: donut,
+                    minSize: min, maxSize: max, forbiddenPlayers: forbidden)
+                : new StackWithCastComponent(module, 123u, 5f, repeatCount: repeats, isDonutStack: donut,
+                    minSize: min, maxSize: max, forbiddenPlayers: forbidden);
+
+        void Mark(EncounterComponent component, EncounterActor target)
+        {
+            if (useIcon)
+                component.OnEventIcon(target, 62u, target.EntityId, 10f);
+            else
+                component.OnCastStarted(boss, new ActorCastInfo { ActionId = 123u, TargetEntityId = target.EntityId, EndSec = 15f }, 10f);
+        }
+
+        var single = Create();
+        Mark(single, carrier);
+        single.Emit(in world, sink);
+        var goal = Assert.Single(sink.Goals);
+        Assert.True(goal.IsPartyStack);
+        Assert.Equal(carrier.EntityId, goal.TargetEntityId);
+        Assert.Equal(4f, goal.RadiusYalms);
+        Assert.Equal(15f, goal.EndSec);
+
+        foreach (var restricted in new[] { Create(repeats: 2), Create(donut: true), Create(min: 2), Create(max: 4),
+                     Create(forbidden: PartyBitMask.FromSlot(2)) })
+        {
+            sink.Clear();
+            Mark(restricted, carrier);
+            restricted.Emit(in world, sink);
+            Assert.False(Assert.Single(sink.Goals).IsPartyStack);
+        }
+
+        sink.Clear();
+        Mark(single, other);
+        single.OnEventCast(boss, new ActorCastInfo { ActionId = 123u, TargetEntityId = other.EntityId }, 11f);
+        single.Emit(in world, sink);
+        Assert.False(Assert.Single(sink.Goals).IsPartyStack);
+
+        sink.Clear();
+        single.Reset();
+        Mark(single, boss);
+        single.Emit(in world, sink);
+        Assert.False(Assert.Single(sink.Goals).IsPartyStack);
+    }
+
     [Fact]
     public void StackWithCast_SelfTargetWithDutySupportNpcs_Fight3Coords_EmitsMandatoryGatherGoalToNpcCentroid()
     {
@@ -83,6 +145,7 @@ public sealed class SelfStackAndMultiStackTests
         var goal = Assert.Single(sink.Goals);
         Assert.Equal(GoalHintKind.StackOnAlly, goal.Kind);
         Assert.True(goal.IsMandatory);
+        Assert.False(goal.IsPartyStack);
         Assert.Equal(0UL, goal.TargetEntityId);
 
         var expectedCentroid = (npc1.PosXZ + npc2.PosXZ + npc3.PosXZ) / 3f;
@@ -313,6 +376,7 @@ public sealed class SelfStackAndMultiStackTests
         var goal = Assert.Single(sink.Goals);
         Assert.Equal(GoalHintKind.StackOnAlly, goal.Kind);
         Assert.Equal(0UL, goal.TargetEntityId);
+        Assert.False(goal.IsPartyStack);
         Assert.True(Vector2.Distance((npc1.PosXZ + npc2.PosXZ + npc3.PosXZ) / 3f, goal.TargetXZ) < 0.05f);
 
         // 2. Concurrent 2-stack (self + npc1): emits Circle hazard on npc1 and avoids npc1/npc2/npc3 inside npc1's 6y circle.

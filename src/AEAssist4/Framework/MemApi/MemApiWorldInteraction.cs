@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using NativeGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using NativeTreasure = FFXIVClientStructs.FFXIV.Client.Game.Object.Treasure;
 
 namespace AEAssist4.Framework.MemApi;
 
@@ -225,11 +226,30 @@ internal sealed unsafe class MemApiWorldInteraction(
         if (obj.Address != 0)
         {
             var native = (NativeGameObject*)obj.Address;
-            return native->GetIsTargetable() && native->RenderFlags == 0;
+            var baseInteractable = native->GetIsTargetable() && native->RenderFlags == 0;
+            if (!baseInteractable)
+                return false;
+
+            if (obj.ObjectKind == ObjectKind.Treasure)
+            {
+                var treasure = (NativeTreasure*)obj.Address;
+                return IsTreasureInteractable(baseInteractable, treasure->State, treasure->Flags);
+            }
+
+            return true;
         }
 
         return obj.IsTargetable;
     }
+
+    // 宝箱开启中、已开启或淡出阶段仍可能保持可选中与可见，需结合原生 Treasure 状态与标志判定。
+    internal static bool IsTreasureInteractable(
+        bool baseInteractable,
+        NativeTreasure.TreasureState state,
+        NativeTreasure.TreasureFlags flags) =>
+        baseInteractable
+        && state == NativeTreasure.TreasureState.Unopened
+        && (flags & (NativeTreasure.TreasureFlags.Opened | NativeTreasure.TreasureFlags.FadedOut)) == 0;
 
     private IGameObject? FindObject(ulong objectId)
     {
@@ -255,6 +275,11 @@ internal sealed unsafe class MemApiWorldInteraction(
             eventId = native->EventId.Id;
             isTargetable = native->GetIsTargetable();
             isInteractable = isTargetable && native->RenderFlags == 0;
+            if (isInteractable && kind == WorldInteractableKind.Treasure)
+            {
+                var treasure = (NativeTreasure*)obj.Address;
+                isInteractable = IsTreasureInteractable(isInteractable, treasure->State, treasure->Flags);
+            }
         }
 
         var stableObjectId = obj.GameObjectId is not (0 or InvalidEntityId)

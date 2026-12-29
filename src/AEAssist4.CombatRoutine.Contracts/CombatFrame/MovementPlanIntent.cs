@@ -47,6 +47,8 @@ public enum MovementIntentFlags : ushort
     IsAvailable = 1 << 0,
     /// <summary>包含随机分支或概率加权位移段。</summary>
     HasStochasticBranches = 1 << 1,
+    /// <summary>The host is driving a confirmed stack approach without manual input.</summary>
+    IsAutoStackApproach = 1 << 2,
 }
 
 /// <summary>

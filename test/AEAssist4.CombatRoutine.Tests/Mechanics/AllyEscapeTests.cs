@@ -42,6 +42,205 @@ public sealed class AllyEscapeTests
         Assert.Equal(hints.TeleportGainYalms, Evaluate(ally: WalkTarget).TeleportGainYalms);
     }
 
+    [Theory]
+    [InlineData(145.247f, true)]
+    [InlineData(145.825f, false)]
+    [InlineData(146.810f, true)]
+    public void UltimaStackPrefersMarkedAllyOnlyOutsideTheLaserTransitWindow(float now, bool safe)
+    {
+        var player = new Vector2(-701.493f, 484.002f);
+        var marked = new Vector2(-699.062f, 470.786f);
+        var walk = new Vector2(-699.52057f, 474.37579f);
+        var objective = PartyStack(marked, out var sink, now, 149.581f) with
+        {
+            EffectiveCombatValue = CombatValueField.CreateCaster(new(-709.285f, 466.667f), 2.72f, false, 0f, 0f)
+        };
+        // The two adjacent lanes from the second stack in territory 1048.
+        HazardPrimitive[] lasers =
+        [
+            HazardPrimitive.CreateRect(new(-702.022f, 479.973f), 3.142f, 40f, 2f, 0f, 146.375f, 146.725f),
+            HazardPrimitive.CreateRect(new(-698.024f, 479.973f), 0f, 40f, 2f, 0f, 146.375f, 146.725f)
+        ];
+        var hints = Evaluate(objective, sink: sink, hazards: lasers, player: player, walkTarget: walk,
+            ally: marked, secondAlly: new(-699.306f, 473.533f), nowSec: now, earliestThreatSec: 149.581f,
+            arenaCenter: new(-700f, 480f));
+        if (!safe)
+        {
+            Reject(hints);
+            Assert.True(hints.IsMovingToSafety);
+            return;
+        }
+        Assert.True(hints.IsTeleportLandingSafe);
+        Assert.Equal(AllyId, hints.RecommendedTeleportAllyObjectId);
+        Assert.Equal(Vector2.Distance(player, walk) - 1.5f, hints.TeleportGainYalms, 3);
+        Assert.True(hints.TeleportGainYalms >= 8f);
+    }
+
+    [Fact]
+    public void PartyStackAllowsAnInRangeSubstituteOnlyWhenItCompletesTheStack()
+    {
+        var player = new Vector2(256f, 12f);
+        var marked = new Vector2(282f, 12f);
+        var objective = PartyStack(marked, out var sink);
+        var substitute = Evaluate(objective, sink: sink, hazards: [], player: player, walkTarget: marked,
+            ally: marked, secondAlly: new(280.75f, 12f));
+        Assert.True(substitute.IsTeleportLandingSafe);
+        Assert.Equal(3UL, substitute.RecommendedTeleportAllyObjectId);
+        Reject(Evaluate(objective, sink: sink, hazards: [], player: player, walkTarget: marked,
+            ally: marked, secondAlly: new(274f, 12f)));
+        Reject(Evaluate(objective, sink: sink, hazards: [], player: player, walkTarget: marked, ally: marked));
+    }
+
+    [Fact]
+    public void PartyStackRequiresAnActiveUncontestedMoveAndSafeArrival()
+    {
+        var objective = PartyStack(Ally, out var sink);
+        MechanicsSolverHintsContext Check(CombatObjectiveFrameOutput input, GuardGateOutput gate = default) =>
+            Evaluate(input, gate, sink, hazards: [], walkTarget: Ally);
+
+        Assert.True(Check(objective).IsTeleportLandingSafe);
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally, allowPartyStackTeleport: false));
+        Reject(Check(objective with { ActiveMobilityLease = MobilityLease.Revoke(155u, 1_000, 78_000L) }));
+        Reject(Check(objective with { ActiveMobilityLease = MobilityLease.Grant(155u, MobilityUsageFlags.AllySnap, 1_000, 78_000L) }));
+        Assert.True(Check(objective with { ActiveMobilityLease = MobilityLease.Revoke(7419u, 1_000, 78_000L) }).IsTeleportLandingSafe);
+        Assert.True(Check(objective with { ActiveMobilityLease = MobilityLease.Revoke(155u, 1_000, 77_000L) }).IsTeleportLandingSafe);
+        Reject(Check(objective, new GuardGateOutput { ManualOverrideActive = true }));
+        Reject(Check(objective, new GuardGateOutput { MovementProhibited = true }));
+        Reject(Check(objective with { HasActiveUnexemptLocalKnockback = true }));
+        Reject(Check(objective with { EffectiveLockedFacingRad = 1f }));
+        Reject(Check(objective with { ChoreographyBranchMask = 1 }));
+        Reject(Check(objective with { HasRecentMobilityAction = true }));
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally, takeoverActive: false));
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally, movePermitted: false));
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally, inPostManualTeleportWindow: true));
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally, player: Ally - new Vector2(4.6f, 0f)));
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally,
+            future: [HazardPrimitive.CreateCircle(Ally, 2f, Now + 3f, Now + 4f)]));
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.TankBuster,
+            TargetEntityId = AllyId,
+            TriggerAtSec = Now + 3f
+        });
+        Reject(Check(objective));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void AmbiguousPartyStackCannotFallBackToAnOrdinaryTeleport(bool stackFirst, bool slot, bool enabled)
+    {
+        var sink = new EncounterMechanicSink();
+        var stack = PartyStackHint(Ally, Now - 0.5f, Now + 5f);
+        sink.BeginFrame(stack.StartSec);
+        sink.SubmitGoal(in stack);
+        sink.BeginFrame(Now);
+        if (stackFirst)
+            sink.SubmitGoal(in stack);
+        if (slot)
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec { ResolveAtSec = Now + 4f });
+        else
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.SoakDisk,
+                IsMandatory = true,
+                TargetXZ = stackFirst ? Ally : Center,
+                RadiusYalms = 0.5f,
+                StartSec = Now,
+                EndSec = Now + 4f
+            });
+        if (!stackFirst)
+            sink.SubmitGoal(in stack);
+
+        var hints = Evaluate(GoalObjective(sink), sink: sink, hazards: [], walkTarget: Ally, allowPartyStackTeleport: enabled);
+        Assert.True(hints.IsMovingToSafety);
+        Reject(hints);
+    }
+
+    [Fact]
+    public void PendingStackDoesNotFallBackToGenericTeleportWhenStartRoundsForward()
+    {
+        var sink = new EncounterMechanicSink();
+        var start = MathF.BitIncrement(Now);
+        var stack = PartyStackHint(Ally, start - 64f, Now + 5f - 64f);
+        MechanicsSolverHintsContext At(float now)
+        {
+            sink.BeginFrame(now);
+            sink.SetEncounterTimeOffset(64f);
+            sink.SubmitGoal(in stack);
+            return Evaluate(GoalObjective(sink), sink: sink, hazards: [], walkTarget: Ally, nowSec: now);
+        }
+        Reject(At(Now));
+        Reject(At(Now + 0.199f));
+        Assert.Equal(AllyId, At(Now + 0.21f).RecommendedTeleportAllyObjectId);
+
+        sink.BeginFrame(Now + 0.25f);
+        Reject(At(Now + 0.27f));
+        Assert.Equal(AllyId, At(Now + 0.48f).RecommendedTeleportAllyObjectId);
+    }
+
+    [Fact]
+    public void AmbiguousPartyStackStillAllowsEmergencyEscapeAndClearsOnTheNextFrame()
+    {
+        var sink = new EncounterMechanicSink();
+        sink.BeginFrame(Now);
+        var stack = PartyStackHint(Ally, Now, Now + 5f);
+        sink.SubmitGoal(in stack);
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.PersonalDamage,
+            TargetEntityId = 3UL,
+            TargetPartyMask = PartyBitMask.All8,
+            TriggerAtSec = Now + 4f
+        });
+        var objective = GoalObjective(sink);
+        var rescue = Evaluate(objective, sink: sink, walkTarget: Ally, earliestThreatSec: Now + 0.7f, slack: -3f,
+            hazards: [HazardPrimitive.CreateCircle(Player, 2f, Now, Now + 1f)]);
+        Assert.Equal(AllyId, rescue.RecommendedTeleportAllyObjectId);
+        Reject(Evaluate(objective, sink: sink, hazards: [], walkTarget: Ally));
+
+        sink.BeginFrame(Now + 0.1f);
+        sink.SubmitGoal(stack with { IsPartyStack = false });
+        var ordinary = Evaluate(GoalObjective(sink), sink: sink, hazards: [], walkTarget: Ally, nowSec: Now + 0.1f);
+        Assert.True(ordinary.IsTeleportLandingSafe);
+        Assert.Equal(AllyId, ordinary.RecommendedTeleportAllyObjectId);
+    }
+
+    [Fact]
+    public void LateStackAloneCannotBypassArrivalChecksButHazardEscapeStillWorks()
+    {
+        var objective = PartyStack(Ally, out var sink, end: Now + 0.7f);
+        MechanicsSolverHintsContext Late(HazardPrimitive[] hazards) =>
+            Evaluate(objective, sink: sink, hazards: hazards, walkTarget: Ally,
+                earliestThreatSec: objective.GoalDeadlineSec, slack: -3f);
+
+        Reject(Late([]));
+        var rescue = Late([HazardPrimitive.CreateCircle(Player, 2f, Now, Now + 1f)]);
+        Assert.True(rescue.IsTeleportLandingSafe);
+        Assert.Equal(AllyId, rescue.RecommendedTeleportAllyObjectId);
+    }
+
+    [Fact]
+    public void PartyStackPreservesLeyLinesAndAttackRangeWhenWalkingWouldKeepBoth()
+    {
+        var player = new Vector2(263.3f, 12f);
+        var walk = new Vector2(268.6f, 12f);
+        var marked = new Vector2(272f, 12f);
+        var objective = PartyStack(marked, out var sink);
+        MechanicsSolverHintsContext Check(in CombatValueField value) =>
+            Evaluate(objective with { EffectiveCombatValue = value }, sink: sink, hazards: [],
+                player: player, walkTarget: walk, ally: marked);
+
+        Assert.True(Check(objective.EffectiveCombatValue).IsTeleportLandingSafe);
+        var zone = SpatialValueZone.CreateCircle(1, new(266f, 12f), 2.85f, 50f,
+            ZonePriorityLayer.SelfAnchor, ZoneFlags.IsPrimarySelfAnchor);
+        Reject(Check(objective.EffectiveCombatValue.WithValueZone(zone)));
+        Reject(Check(CombatValueField.CreateCaster(new(254f, 12f), 1f, false, 0f, 0f, maxRangeYalms: 15f)));
+    }
+
     [Fact]
     public void EqualGainPrefersClearanceAtTheActualLandingInEitherSlot()
     {
@@ -586,6 +785,45 @@ public sealed class AllyEscapeTests
         Assert.Equal(AllyId, afterSpread.RecommendedTeleportAllyObjectId);
     }
 
+    private static CombatObjectiveFrameOutput PartyStack(Vector2 center, out EncounterMechanicSink sink,
+        float now = Now, float end = Now + 5f)
+    {
+        sink = new EncounterMechanicSink();
+        var stack = PartyStackHint(center, now - 0.5f, end);
+        sink.BeginFrame(stack.StartSec);
+        sink.SubmitGoal(in stack);
+        sink.BeginFrame(now);
+        sink.SubmitGoal(in stack);
+        return GoalObjective(sink);
+    }
+
+    private static GoalHintSpec PartyStackHint(Vector2 center, float now, float end) => new()
+    {
+        Kind = GoalHintKind.StackOnAlly,
+        IsPartyStack = true,
+        IsMandatory = true,
+        TargetEntityId = AllyId,
+        TargetPartyMask = PartyBitMask.All8,
+        TargetXZ = center,
+        RadiusYalms = 4.8f,
+        StartSec = now,
+        EndSec = end
+    };
+
+    private static CombatObjectiveFrameOutput GoalObjective(EncounterMechanicSink sink)
+    {
+        var goal = sink.Goal;
+        var constraints = default(HardConstraintBuffer);
+        constraints.TryAddGoal(in goal, HardConstraintPriority.Critical, id: 1u);
+        return Objective with
+        {
+            EffectiveGoal = goal,
+            GoalIsMandatory = true,
+            GoalDeadlineSec = sink.GoalDeadlineSec,
+            HardConstraints = constraints
+        };
+    }
+
     private static void Reject(MechanicsSolverHintsContext hints)
     {
         Assert.False(hints.IsTeleportLandingSafe);
@@ -605,7 +843,13 @@ public sealed class AllyEscapeTests
         Vector2? walkTarget = null,
         Vector2? player = null,
         float? nowSec = null,
-        float? earliestThreatSec = null)
+        float? earliestThreatSec = null,
+        Vector2? arenaCenter = null,
+        bool takeoverActive = true,
+        bool movePermitted = true,
+        bool inPostManualTeleportWindow = false,
+        float slack = 0f,
+        bool allowPartyStackTeleport = true)
     {
         var effectiveNow = nowSec ?? Now;
         var effectivePlayer = player ?? Player;
@@ -636,7 +880,7 @@ public sealed class AllyEscapeTests
                 50_000u, 50_000u, 10_000u, 10_000u, InCombat: true),
             Party = party
         };
-        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(Center, 20f, 20f));
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(arenaCenter ?? Center, 20f, 20f));
         var perception = new PerceptionFrameSnapshot { NowSec = effectiveNow, NowMs = effectiveNowMs, PlayerXZ = effectivePlayer, Domain = domain };
         var solve = new TacticalSolveFrameOutput
         {
@@ -645,18 +889,20 @@ public sealed class AllyEscapeTests
             {
                 Tier = SolveTier.L2AnalyticRefined,
                 Regime = CasterMovementRegime.PlannedInstant,
-                NeedsMove = true,
+                NeedsMove = movePermitted,
                 PlanNeedsMove = true,
-                MovePermittedNow = true,
+                MovePermittedNow = movePermitted,
                 TargetPoint = walkTarget ?? WalkTarget,
                 RequiredMoveDistanceYalms = Vector2.Distance(effectivePlayer, walkTarget ?? WalkTarget),
+                SlackToDeadlineSec = slack,
                 EarliestThreatSec = earliestThreatSec ?? 82.858f
             }
         };
         return WorldHintsAndEdgeLogSystem.BuildHintsContext(
             in frame, pipeline, in perception, objective ?? Objective, in solve, sink ?? new EncounterMechanicSink(),
             hazards ?? Circles, raw ?? hazards ?? Circles, future, in gate, SolverConfig.CasterTurret,
-            safetyMarginYalms: 0.25f, takeoverActive: true, isNonHazardApproachOrDrift: false,
-            stationDisplacedDurationMs: 0, knockbackLeadMs: 3000L, raidwideLeadMs: 5000L, tankBusterLeadMs: 5000L);
+            safetyMarginYalms: 0.25f, takeoverActive: takeoverActive, isNonHazardApproachOrDrift: false,
+            stationDisplacedDurationMs: 0, knockbackLeadMs: 3000L, raidwideLeadMs: 5000L, tankBusterLeadMs: 5000L,
+            inPostManualTeleportWindow: inPostManualTeleportWindow, allowPartyStackTeleport: allowPartyStackTeleport);
     }
 }

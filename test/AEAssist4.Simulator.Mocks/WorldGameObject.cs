@@ -69,6 +69,7 @@ public class WorldGameObject(SimulatedCombatWorld world, ulong objectId) : IGame
 public class WorldCharacter(SimulatedCombatWorld world, ulong objectId)
     : WorldGameObject(world, objectId), ICharacter
 {
+    public ulong ContentId => 0;
     public uint CurrentHp => Read().CurrentHp;
     public uint MaxHp => Read().MaxHp;
     public uint CurrentMp => Read().CurrentMp;

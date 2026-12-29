@@ -47,6 +47,23 @@ public sealed partial class MechanicsUnplannedHitTracker
         return count;
     }
 
+    private static int CountSameFramePlayerActionHitsIncludingZeroDamage(ReadOnlySpan<CombatEvent> events, uint actionId, ulong playerId)
+    {
+        var count = 0;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if (e.Kind == CombatEventKind.ActionEffect
+                && e.ActionId == actionId
+                && (e.TargetObjectId == playerId || e.TargetsLocalPlayer))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     private bool HasPriorRecentSpreadHit(uint actionId, ulong sourceEntityId, long nowMs)
     {
         for (var i = 0; i < _recentSpreadHits.Length; i++)
@@ -182,6 +199,44 @@ public sealed partial class MechanicsUnplannedHitTracker
             }
             else
             {
+                foundAuto = true;
+                if (float.IsFinite(sdf) && sdf < bestAutoSdf)
+                    bestAutoSdf = sdf;
+            }
+        }
+
+        // 同帧 ActionEffect 抵达时 AutoHazardSensor 会先清掉刚刚结算的 AutoCast 读条；
+        // 回查上一帧（<= 0.15s 内）已被清除的同 ActionId AutoCast 原语，防止复盘误记为 untracked_has_cast 或仅命中未来波次。
+        var prevAge = context.NowSec - _prevFrameNowSec;
+        if (actionId != 0u
+            && _prevFrameHazardCount > 0
+            && float.IsFinite(prevAge)
+            && prevAge >= 0f
+            && prevAge <= PrevFrameHazardMaxAgeSec)
+        {
+            for (var i = 0; i < _prevFrameHazardCount; i++)
+            {
+                ref readonly var pm = ref _prevFrameHazardMeta[i];
+                if (pm.Source != HazardSourceKind.AutoCast || pm.ActionId != actionId)
+                    continue;
+
+                var prevId = _prevFrameHazards[i].Id;
+                var stillPresent = false;
+                for (var j = 0; j < count; j++)
+                {
+                    if (hazards[j].Id == prevId && j < metaCount && metas[j].ActionId == actionId)
+                    {
+                        stillPresent = true;
+                        break;
+                    }
+                }
+                if (stillPresent)
+                    continue;
+
+                var sdf = _prevFrameHazards[i].SignedDistanceAt(playerXZ, _prevFrameNowSec);
+                if (float.IsFinite(sdf) && sdf < nearestHazardSdf)
+                    nearestHazardSdf = sdf;
+                matchingHazardCount++;
                 foundAuto = true;
                 if (float.IsFinite(sdf) && sdf < bestAutoSdf)
                     bestAutoSdf = sdf;

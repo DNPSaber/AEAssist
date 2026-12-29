@@ -125,9 +125,9 @@
       "id": "lgb_wp_5",
       "kind": "PullAnchor",
       "position": {
-        "x": -1.547,
-        "y": 18.344,
-        "z": -368.46
+        "x": -2.121,
+        "y": 18.566,
+        "z": -369.846
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -138,7 +138,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 2.243,
-        "y": 4.198,
+        "y": 2.192,
         "z": -314.406
       },
       "toleranceYalms": 2.5,
@@ -318,7 +318,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 4.617,
-        "y": -3.803,
+        "y": -3.083,
         "z": 212.136
       },
       "toleranceYalms": 2.5,

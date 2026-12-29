@@ -45,7 +45,8 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
     Configuration? configuration = null,
     IMemApiCombatEventCapture? eventCapture = null,
     NativeDutyHelpers.EntityIdReader? dutyHelperIdReader = null,
-    IMemApiFieldMarkers? fieldMarkers = null) : ICombatFrameSnapshotSource, IDisposable
+    IMemApiFieldMarkers? fieldMarkers = null,
+    IMemApiMovement? movement = null) : ICombatFrameSnapshotSource, IDisposable
 {
     private const ushort DiffEventOrdinal = 3;
     private const long CastFinishRemainingThresholdMs = 500;
@@ -187,7 +188,10 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             return null;
         var cast = NativeBattleCast.Read(player.Address);
         var jobId = ToJobId(player.ClassJob.RowId);
-        var isMoving = combat.IsMoving();
+        var castLockSuppressingMove = movement is { IsCastMovementLockActive: true } && cast is { IsCasting: true };
+        var isMoving = ResolvePlayerMovingState(
+            combat.IsMoving(),
+            !castLockSuppressingMove && movement?.IsManualCastInterruptInputActive() == true);
         var nowMs = clock is not null ? clock.ElapsedMs : 0L;
         var velocity = SamplePlayerVelocity(player.EntityId, player.Position, nowMs, isMoving);
         return new PlayerSnapshot(player.EntityId, jobId, player.Level, player.Position, player.Rotation,
@@ -203,47 +207,67 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         };
     }
 
-    private Vector3? SamplePlayerVelocity(ulong entityId, Vector3 position, long nowMs, bool? isMoving)
-    {
-        if (isMoving != true)
-        {
-            _lastPlayerVelocityId = entityId;
-            _lastPlayerVelocityPos = position;
-            _lastPlayerVelocityMs = nowMs;
-            _lastPlayerVelocity = Vector3.Zero;
-            return Vector3.Zero;
-        }
+    // 融合 AgentMap 标志与实时键鼠/手柄输入：读条禁止移动锁激活时不因被屏蔽的误触误报移动，不可读时保留 null。
+    internal static bool? ResolvePlayerMovingState(bool? nativeMoving, bool liveManualInputActive)
+        => nativeMoving == true || liveManualInputActive ? true : nativeMoving;
 
-        if (_lastPlayerVelocityId == entityId && nowMs >= _lastPlayerVelocityMs)
+    // 无条件按位置差分估算水平速度：即使 AgentMap.IsPlayerMoving 滞后/失效也能观测到真实位移；
+    // 瞬移超 20y/s 钳制为零，静止且无位移时立即归零。
+    internal static Vector3? ComputePlayerVelocitySample(
+        ref ulong lastEntityId,
+        ref Vector3 lastPosition,
+        ref long lastSampleMs,
+        ref Vector3? lastVelocity,
+        ulong entityId,
+        Vector3 position,
+        long nowMs,
+        bool? isMoving)
+    {
+        if (lastEntityId == entityId && nowMs >= lastSampleMs)
         {
-            var dtMs = nowMs - _lastPlayerVelocityMs;
+            var dtMs = nowMs - lastSampleMs;
             if (dtMs is >= 20 and <= 500)
             {
                 var dtSec = dtMs / 1000f;
-                var vel = (position - _lastPlayerVelocityPos) / dtSec;
-                var horizSpeedSq = vel.X * vel.X + vel.Z * vel.Z;
-                _lastPlayerVelocity = float.IsFinite(horizSpeedSq) && horizSpeedSq <= 20f * 20f
+                var vel = (position - lastPosition) / dtSec;
+                var horizSpeedSq = (vel.X * vel.X) + (vel.Z * vel.Z);
+                lastVelocity = float.IsFinite(horizSpeedSq) && horizSpeedSq <= 20f * 20f
                     ? new Vector3(vel.X, 0f, vel.Z)
                     : Vector3.Zero;
-                _lastPlayerVelocityPos = position;
-                _lastPlayerVelocityMs = nowMs;
+                lastPosition = position;
+                lastSampleMs = nowMs;
             }
             else if (dtMs > 500)
             {
-                _lastPlayerVelocityPos = position;
-                _lastPlayerVelocityMs = nowMs;
-                _lastPlayerVelocity = null;
+                lastPosition = position;
+                lastSampleMs = nowMs;
+                lastVelocity = isMoving == false ? Vector3.Zero : null;
+            }
+            else if (isMoving == false && (position - lastPosition).LengthSquared() < 1e-6f)
+            {
+                lastVelocity = Vector3.Zero;
             }
 
-            return _lastPlayerVelocity;
+            return lastVelocity;
         }
 
-        _lastPlayerVelocityId = entityId;
-        _lastPlayerVelocityPos = position;
-        _lastPlayerVelocityMs = nowMs;
-        _lastPlayerVelocity = null;
-        return null;
+        lastEntityId = entityId;
+        lastPosition = position;
+        lastSampleMs = nowMs;
+        lastVelocity = isMoving == false ? Vector3.Zero : null;
+        return lastVelocity;
     }
+
+    private Vector3? SamplePlayerVelocity(ulong entityId, Vector3 position, long nowMs, bool? isMoving)
+        => ComputePlayerVelocitySample(
+            ref _lastPlayerVelocityId,
+            ref _lastPlayerVelocityPos,
+            ref _lastPlayerVelocityMs,
+            ref _lastPlayerVelocity,
+            entityId,
+            position,
+            nowMs,
+            isMoving);
 
     public bool TryReadCurrentTarget(out CurrentTargetSnapshot target)
     {

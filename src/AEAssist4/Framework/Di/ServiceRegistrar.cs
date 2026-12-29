@@ -1,6 +1,7 @@
 using AEAssist4.Config;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using Dalamud.Interface;
@@ -88,6 +89,9 @@ public static partial class ServiceRegistrar
         services.TryAddSingleton<ICombatRoutineService>(sp => sp.GetRequiredService<CombatRoutineService>());
         services.TryAddSingleton<IFaceAwayControl>(sp => sp.GetRequiredService<CombatRoutineService>());
         services.TryAddSingleton<AEAssist4.Movement.ICombatPositioningRangeFeedbackSource>(static sp => sp.GetRequiredService<CombatRoutineService>());
+        services.TryAddSingleton<ICharacterIdentityProvider>(static sp => sp.GetRequiredService<CharacterIdentityService>());
+        services.TryAddSingleton<IContentPackRuntime>(static sp => sp.GetRequiredService<ContentPackRuntimeService>());
+        services.TryAddSingleton<IContentPackInstallService>(static sp => sp.GetRequiredService<ContentPackInstallService>());
 
         // IFrameworkUpdate 的多接口注册由 ServiceRegistrationGenerator 自动补齐，避免手工漏注册导致每帧回调静默缺失。
 

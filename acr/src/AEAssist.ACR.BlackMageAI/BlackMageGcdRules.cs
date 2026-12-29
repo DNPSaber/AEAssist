@@ -359,6 +359,8 @@ internal static class BlackMageGcdRules
             return Hit(prePoly);
         if (!ctx.PrecombatEngaging && level < FlareLevel && level >= FireIILevel && mp >= FireIIMpCost * 2 && ctx.CanCast(FireII))
             return Hit(FireII);
+        if (ctx.HoldForLowLevelAoeTranspose)
+            return ResolverResult.NoDecision;
         if (level >= HighBlizzardIILevel && ctx.CanCast(HighBlizzardII))
             return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(HighBlizzardII);
         if (level < HighBlizzardIILevel && ctx.CanCast(BlizzardII))
@@ -808,6 +810,8 @@ internal static class BlackMageGcdRules
             return Hit(HighFireII);
         if (level < HighFireIILevel && level >= FireIILevel && mp >= FireIIMpCost * 2 && ctx.CanCast(FireII))
             return Hit(FireII);
+        if (level is >= FireIILevel and < BlizzardIIILevel && mp < BlizzardIIMpCost)
+            return mp >= BlizzardMpCost && ctx.CanCast(Blizzard) ? Hit(Blizzard) : ResolverResult.NoDecision;
         if (level >= HighBlizzardIILevel && ctx.CanCast(HighBlizzardII))
             return Hit(HighBlizzardII);
         if (level < HighBlizzardIILevel && ctx.CanCast(BlizzardII))

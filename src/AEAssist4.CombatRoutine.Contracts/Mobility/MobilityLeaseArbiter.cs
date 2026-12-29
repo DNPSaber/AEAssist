@@ -69,7 +69,8 @@ public static class MobilityLeaseArbiter
                 }
 
                 // 带威力技能在未开放提前消费时，仅限非 Routine 场景或满充能防溢出消费。
-                var isCappedCharges = maxCharges > 0 && availableCharges >= maxCharges;
+                // 仅多充能技能（maxCharges > 1）存在满层溢出问题；单层冷却爆发技能不得在 Routine 场景被视作防溢出提前消耗。
+                var isCappedCharges = maxCharges > 1 && availableCharges >= maxCharges;
                 if (tier == MobilityTier.Tier2Damaging
                     && urgency == MobilityUrgency.Routine
                     && !lease.AllowEarlyDamagingConsumption

@@ -79,9 +79,9 @@
       "id": "wp_2_maprange",
       "kind": "PullAnchor",
       "position": {
-        "x": -39.071,
-        "y": 49.226,
-        "z": -130.325
+        "x": -50.662,
+        "y": 50.206,
+        "z": -127.219
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -190,7 +190,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -71.388,
-        "y": 18.969,
+        "y": 17.845,
         "z": 89.33
       },
       "toleranceYalms": 2.5,
@@ -214,15 +214,15 @@
       "kind": "PullAnchor",
       "position": {
         "x": -160.375,
-        "y": 14.259,
+        "y": 12.346,
         "z": -6.084
       },
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": -130,
-          "y": 14.5,
-          "z": 4
+          "x": -130.574,
+          "y": 12.365,
+          "z": 2.614
         }
       ],
       "clearRadiusYalms": 18,

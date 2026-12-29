@@ -217,4 +217,64 @@ public sealed class MobilityLeaseArbiterTests
         Assert.False(disabled.IsAllowed);
         Assert.Equal(MobilityAuthorizationReason.DeniedDisabled, disabled.Reason);
     }
+
+    [Fact]
+    public void SingleChargeTier2_ConservativeLease_DeniedOnRoutine_AllowedOnMechanicAvoidanceAndMandatoryHard()
+    {
+        var conservativeLease = MobilityLease.Grant(
+            actionId: 96u,
+            allowedUsage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade,
+            validWindowMs: 5_000,
+            issuedAtMs: 1_000L,
+            maxChargesToConsume: 1,
+            allowEarlyDamagingConsumption: false);
+
+        // 单充能（1/1）爆发技能不得在 Routine 场景被视作多充能满层防溢出提前消耗。
+        var routine = MobilityLeaseArbiter.Evaluate(
+            actionId: 96u,
+            tier: MobilityTier.Tier2Damaging,
+            actionSupportedUsage: MobilityUsageFlags.ReEngage,
+            requestedUsage: MobilityUsageFlags.ReEngage,
+            policy: MobilityExecutionPolicy.Conservative,
+            urgency: MobilityUrgency.Routine,
+            availableCharges: 1,
+            maxCharges: 1,
+            isUnlockedAndReady: true,
+            preconditionsMet: true,
+            lease: in conservativeLease,
+            nowMs: 2_000L);
+        Assert.False(routine.IsAllowed);
+        Assert.Equal(MobilityAuthorizationReason.DeniedTier2RequiresLeaseOrEmergency, routine.Reason);
+
+        var mechanicAvoid = MobilityLeaseArbiter.Evaluate(
+            actionId: 96u,
+            tier: MobilityTier.Tier2Damaging,
+            actionSupportedUsage: MobilityUsageFlags.ReEngage,
+            requestedUsage: MobilityUsageFlags.ReEngage,
+            policy: MobilityExecutionPolicy.Conservative,
+            urgency: MobilityUrgency.MechanicAvoidance,
+            availableCharges: 1,
+            maxCharges: 1,
+            isUnlockedAndReady: true,
+            preconditionsMet: true,
+            lease: in conservativeLease,
+            nowMs: 2_000L);
+        Assert.True(mechanicAvoid.IsAllowed);
+        Assert.Equal(MobilityAuthorizationReason.AllowedByLease, mechanicAvoid.Reason);
+
+        var mandatoryHard = MobilityLeaseArbiter.Evaluate(
+            actionId: 96u,
+            tier: MobilityTier.Tier2Damaging,
+            actionSupportedUsage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade,
+            requestedUsage: MobilityUsageFlags.Evade,
+            policy: MobilityExecutionPolicy.Conservative,
+            urgency: MobilityUrgency.MandatoryHard,
+            availableCharges: 1,
+            maxCharges: 1,
+            isUnlockedAndReady: true,
+            preconditionsMet: true,
+            lease: in conservativeLease,
+            nowMs: 2_000L);
+        Assert.True(mandatoryHard.IsAllowed);
+    }
 }

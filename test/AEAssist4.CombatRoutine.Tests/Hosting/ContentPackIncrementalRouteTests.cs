@@ -22,27 +22,28 @@ public sealed class ContentPackIncrementalRouteTests
         var alphaSource = CreateStrategyPackSource(temp, "src-alpha", "alpha", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"alpha\"}]}");
         var betaSource = CreateStrategyPackSource(temp, "src-beta", "beta", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"beta\"}]}");
 
+        const ulong charId = 0x1111222233334444UL;
         using (var service = new ContentPackLifecycleService(packsRoot))
         {
             Assert.True(service.InstallPack(alphaSource).Succeeded);
             Assert.True(service.InstallPack(betaSource).Succeeded);
-            Assert.NotNull(service.AuthorizePack("alpha", [ContentPackRoles.Strategy]));
+            Assert.NotNull(service.AuthorizePack("alpha", [ContentPackRoles.Strategy], charId));
             // 只授权 alpha 的 strategy 角色；beta 尚未授权。
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var alphaResolved));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", charId, out var alphaResolved));
             Assert.Equal("alpha", alphaResolved.PackId);
             Assert.Contains("\"alpha\"", File.ReadAllText(alphaResolved.AbsolutePath!));
 
             // 撤权 alpha → 立即失效；不得回退到同键 beta（未授权），也不得返回 alpha 的陈旧路径。
-            Assert.True(service.RevokePack("alpha"));
-            Assert.False(service.IsRoleAuthorized("alpha", ContentPackRoles.Strategy));
-            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var afterRevocation));
+            Assert.True(service.RevokePack("alpha", charId));
+            Assert.False(service.IsRoleAuthorized("alpha", ContentPackRoles.Strategy, charId));
+            Assert.False(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", charId, out var afterRevocation));
             Assert.False(afterRevocation.Resolved);
             Assert.Null(afterRevocation.AbsolutePath);
             Assert.Equal("unauthorized", afterRevocation.Reason);
 
             // beta 独立授权后只解析 beta；alpha 的旧授权不延续。
-            Assert.NotNull(service.AuthorizePack("beta", [ContentPackRoles.Strategy]));
-            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var betaResolved));
+            Assert.NotNull(service.AuthorizePack("beta", [ContentPackRoles.Strategy], charId));
+            Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", charId, out var betaResolved));
             Assert.Equal("beta", betaResolved.PackId);
             Assert.Contains("\"beta\"", File.ReadAllText(betaResolved.AbsolutePath!));
             Assert.DoesNotContain("alpha", File.ReadAllText(betaResolved.AbsolutePath!));
@@ -51,9 +52,9 @@ public sealed class ContentPackIncrementalRouteTests
         // 重启：alpha 撤权保持、beta 解析的仍是自己的内容（不混编）；alpha 的包目录仍在磁盘（卸载才移除文件）。
         using (var restarted = new ContentPackLifecycleService(packsRoot))
         {
-            Assert.False(restarted.IsRoleAuthorized("alpha", ContentPackRoles.Strategy));
-            Assert.Null(restarted.GetAuthorization("alpha"));
-            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", out var resolved));
+            Assert.False(restarted.IsRoleAuthorized("alpha", ContentPackRoles.Strategy, charId));
+            Assert.Null(restarted.GetAuthorization("alpha", charId));
+            Assert.True(restarted.TryResolveAuthorized("m10s", ContentPackRoles.Strategy, "default", charId, out var resolved));
             Assert.Equal("beta", resolved.PackId);
             Assert.Contains("\"beta\"", File.ReadAllText(resolved.AbsolutePath!));
             Assert.True(File.Exists(Path.Combine(packsRoot, "alpha", "duties", relative.Replace('/', Path.DirectorySeparatorChar))));

@@ -106,8 +106,6 @@ internal sealed class MainWindow : Window
             mechanics.SelectTab(mechanicsTab);
         else if (_moduleManager.SelectedModule is DutyFlow.DutyFlowModule duty && subTab is { } dutyTab)
             duty.SelectTab(dutyTab);
-        else if (_moduleManager.SelectedModule is Integrations.IntegrationsModule integrations && subTab is { } integrationsTab)
-            integrations.SelectTab(integrationsTab);
     }
 
     internal void NavigateToResult(SettingSearchEntry entry)

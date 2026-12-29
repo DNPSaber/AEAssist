@@ -24,7 +24,7 @@ $EffectiveSourceDir = if ([string]::IsNullOrWhiteSpace($SourceDir)) {
     [System.IO.Path]::GetFullPath($SourceDir)
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "pack.json"))) {
+if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "pack.json") -PathType Leaf)) {
     throw "Official content-pack index not found: $EffectiveSourceDir\pack.json. Run DutyDataGen index --pack data/packs/_official first."
 }
 
@@ -37,22 +37,124 @@ $EffectiveConfigurationRoot = if ([string]::IsNullOrWhiteSpace($DestinationRoot)
 if ((Split-Path -Leaf $EffectiveConfigurationRoot).TrimEnd('\', '/') -ieq "Timelines") {
     $EffectiveConfigurationRoot = Split-Path -Parent $EffectiveConfigurationRoot
 }
+
+function Get-PackLinkTarget([System.IO.FileSystemInfo]$Item) {
+    $attributes = $Item.Attributes
+    if ([int]$attributes -eq -1 -or -not ($attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        return
+    }
+    if ($Item.PSObject.Methods['ResolveLinkTarget']) {
+        $target = $Item.ResolveLinkTarget($true)
+        if ($null -ne $target) { return $target.FullName }
+        return
+    }
+
+    # Windows PowerShell returns an empty collection for cloud placeholders and null on lookup failure.
+    $targets = $Item.Target
+    if ($null -eq $targets) { throw "Cannot inspect content-pack path: $($Item.FullName)" }
+    if (@($targets).Count -gt 0) { return [string]@($targets)[0] }
+}
+
+function Resolve-PackDirectory([System.IO.DirectoryInfo]$Directory, [int]$LinkDepth = 0) {
+    if ($null -eq $Directory.Parent) { return $Directory.FullName }
+
+    # Resolve parents first, including when the final output directory does not exist yet.
+    $parent = Resolve-PackDirectory $Directory.Parent $LinkDepth
+    $current = [System.IO.DirectoryInfo]::new([System.IO.Path]::Combine($parent, $Directory.Name))
+    $target = Get-PackLinkTarget $current
+    if (-not $target) { return $current.FullName }
+    if ($LinkDepth -ge 32) { throw "Too many directory links: $($current.FullName)" }
+    return Resolve-PackDirectory ([System.IO.Path]::Combine($parent, $target)) ($LinkDepth + 1)
+}
+
+$EffectiveSourceDir = Resolve-PackDirectory $EffectiveSourceDir
+$EffectiveConfigurationRoot = Resolve-PackDirectory $EffectiveConfigurationRoot
 $PacksRoot = Join-Path $EffectiveConfigurationRoot "Packs"
 $PackDestination = Join-Path $PacksRoot "_official"
+$LegacyDuties = Join-Path $EffectiveConfigurationRoot "Duties"
+$LegacyTimelines = Join-Path $EffectiveConfigurationRoot "Timelines"
+$LegacyBaseline = Join-Path $LegacyTimelines "_baseline"
 
-function Invoke-RobocopyMirror {
-    param(
-        [Parameter(Mandatory)][string]$From,
-        [Parameter(Mandatory)][string]$To
-    )
-    New-Item -ItemType Directory -Force -Path $To | Out-Null
-    & robocopy $From $To /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) {
-        throw "robocopy failed ($LASTEXITCODE): $From -> $To"
+# Only the official pack and the two legacy build directories are owned by staging.
+$Separator = [System.IO.Path]::DirectorySeparatorChar
+$SourcePrefix = $EffectiveSourceDir.TrimEnd($Separator) + $Separator
+foreach ($root in @($PackDestination, $LegacyDuties, $LegacyBaseline)) {
+    $prefix = $root + $Separator
+    if ($prefix.StartsWith($SourcePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        $SourcePrefix.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Content-pack source and staging paths overlap: $EffectiveSourceDir and $root"
+    }
+}
+foreach ($root in @($PacksRoot, $PackDestination, $LegacyDuties, $LegacyTimelines, $LegacyBaseline)) {
+    if (Get-PackLinkTarget ([System.IO.DirectoryInfo]::new($root))) {
+        throw "Content-pack staging cannot use a linked output directory: $root"
     }
 }
 
-Invoke-RobocopyMirror -From $EffectiveSourceDir -To $PackDestination
+function Get-PackTreeEntries {
+    param([System.IO.DirectoryInfo]$Directory, [switch]$FilterSource)
+    foreach ($entry in $Directory.EnumerateFileSystemInfos()) {
+        $isDirectory = $entry -is [System.IO.DirectoryInfo]
+        if ($FilterSource -and (($isDirectory -and $entry.Name -eq ".cache") -or
+            (-not $isDirectory -and $entry.Name -like "*.tmp-*"))) {
+            continue
+        }
+        if (($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and (Get-PackLinkTarget $entry)) {
+            throw "Content-pack staging cannot follow a link: $($entry.FullName)"
+        }
+        $entry
+        if ($isDirectory) {
+            Get-PackTreeEntries -Directory $entry -FilterSource:$FilterSource
+        }
+    }
+}
+
+function Invoke-PortablePackMirror {
+    # Copy beside the current pack so copy failures leave it intact and stale files cannot survive.
+    $next = "$PackDestination.stage-$([guid]::NewGuid().ToString('N'))"
+    $previous = "$next.old"
+    try {
+        [void][System.IO.Directory]::CreateDirectory($next)
+        foreach ($entry in (Get-PackTreeEntries -Directory $EffectiveSourceDir -FilterSource)) {
+            $target = [System.IO.Path]::Combine($next, $entry.FullName.Substring($SourcePrefix.Length))
+            if ($entry -is [System.IO.DirectoryInfo]) {
+                [void][System.IO.Directory]::CreateDirectory($target)
+            } else {
+                [System.IO.File]::Copy($entry.FullName, $target)
+            }
+        }
+        if ([System.IO.Directory]::Exists($PackDestination)) {
+            $null = Get-PackTreeEntries -Directory $PackDestination
+            [System.IO.Directory]::Move($PackDestination, $previous)
+        }
+        try {
+            [System.IO.Directory]::Move($next, $PackDestination)
+        } catch {
+            if ([System.IO.Directory]::Exists($previous)) {
+                [System.IO.Directory]::Move($previous, $PackDestination)
+            }
+            throw
+        }
+        if ([System.IO.Directory]::Exists($previous)) {
+            Remove-Item -LiteralPath $previous -Recurse -Force
+        }
+    } finally {
+        if ([System.IO.Directory]::Exists($next)) {
+            Remove-Item -LiteralPath $next -Recurse -Force
+        }
+    }
+}
+
+$Robocopy = Get-Command robocopy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($Robocopy) {
+    [void][System.IO.Directory]::CreateDirectory($PackDestination)
+    & $Robocopy.Source $EffectiveSourceDir $PackDestination /MIR /XJ /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "robocopy failed ($LASTEXITCODE): $EffectiveSourceDir -> $PackDestination"
+    }
+} else {
+    Invoke-PortablePackMirror
+}
 
 $PackIndexPath = Join-Path $PackDestination "pack.json"
 if (-not (Test-Path -LiteralPath $PackIndexPath)) {
@@ -164,15 +266,12 @@ foreach ($packRoot in @("duties", "global", "index")) {
 }
 
 # 清理旧布局在开发输出中留下的 build-owned 目录，确保运行时只从 Packs/_official 读取。
-$LegacyDuties = Join-Path $EffectiveConfigurationRoot "Duties"
-if (Test-Path -LiteralPath $LegacyDuties) {
-    Remove-Item -LiteralPath $LegacyDuties -Recurse -Force
+foreach ($root in @($LegacyDuties, $LegacyBaseline)) {
+    if ([System.IO.Directory]::Exists($root)) {
+        $null = Get-PackTreeEntries -Directory $root
+        Remove-Item -LiteralPath $root -Recurse -Force
+    }
 }
-$LegacyBaseline = Join-Path (Join-Path $EffectiveConfigurationRoot "Timelines") "_baseline"
-if (Test-Path -LiteralPath $LegacyBaseline) {
-    Remove-Item -LiteralPath $LegacyBaseline -Recurse -Force
-}
-$LegacyTimelines = Join-Path $EffectiveConfigurationRoot "Timelines"
 if ((Test-Path -LiteralPath $LegacyTimelines) -and -not (Get-ChildItem -LiteralPath $LegacyTimelines -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
     Remove-Item -LiteralPath $LegacyTimelines -Force
 }

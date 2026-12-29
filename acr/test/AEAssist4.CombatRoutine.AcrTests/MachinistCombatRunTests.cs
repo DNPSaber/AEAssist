@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.Bard;
 using AEAssist4.Jobs.Machinist;
@@ -189,9 +190,9 @@ public sealed partial class MachinistCombatRunTests
         Assert.Equal(AirAnchor, Assert.Single(trace, x => x.Kind == SimulatedActionKind.Gcd).Id);
     }
 
-    // BossModReborn 热病停手期间零提交，热病结束后立即恢复首拍且不丢循环状态。
+    // 热病停手期间零提交，热病结束后立即恢复首拍且不丢循环状态。
     [Fact]
-    public void BossModRebornPyreticSuppressesRotationAndResumesCleanly()
+    public void WorldHintsPyreticSuppressesRotationAndResumesCleanly()
     {
         var specialModeType = 0;
         var specialModeIn = float.MaxValue;
@@ -210,7 +211,7 @@ public sealed partial class MachinistCombatRunTests
                 specialModeType = 0;
                 specialModeIn = float.MaxValue;
             }
-        }, bmrHooks: new BmrHooks(() => specialModeType, () => specialModeIn, () => float.MaxValue));
+        }, worldHintsHooks: new WorldHintsHooks(() => specialModeType, () => specialModeIn, () => float.MaxValue));
 
         Assert.Contains(trace, x => x.Ms < 4_000 && x.Kind == SimulatedActionKind.Gcd);
         Assert.DoesNotContain(trace, x => x.Ms is >= 4_100 and < 7_000);
@@ -264,7 +265,7 @@ public sealed partial class MachinistCombatRunTests
     [InlineData(1_250, 3_750, true, 16)]
     [InlineData(1_250, 3_750, true, 33)]
     [InlineData(1_250, 3_750, true, 100)]
-    public void BossModRebornAutoAntiKnockbackWeavesAroundWildfireWithoutStalling(
+    public void WorldHintsAutoAntiKnockbackWeavesAroundWildfireWithoutStalling(
         int hintMs, int knockbackMs, bool betweenActions, int stepMs)
     {
         var kbIn = float.MaxValue;
@@ -274,7 +275,7 @@ public sealed partial class MachinistCombatRunTests
             {
                 kbIn = elapsed >= hintMs && elapsed < knockbackMs ? (knockbackMs - elapsed) / 1000f : float.MaxValue;
             },
-            bmrHooks: new BmrHooks(() => 0, () => float.MaxValue, () => kbIn));
+            worldHintsHooks: new WorldHintsHooks(() => 0, () => float.MaxValue, () => kbIn));
 
         var hits = AssertSixWildfireHitsWithAntiKb(trace, stepMs, out var armsLength, out var wildfire, out var hypercharge);
         Assert.InRange(armsLength.Ms, (long)hintMs, knockbackMs - 1L);
@@ -655,6 +656,57 @@ public sealed partial class MachinistCombatRunTests
         });
         Assert.DoesNotContain(trace, x => x.Ms < 15_000);
         Assert.InRange(trace.First(x => x.Kind == SimulatedActionKind.Gcd).Ms, 15_000, 15_100);
+    }
+
+    [Theory]
+    [InlineData(DutyState.InProgress, true)]
+    [InlineData(DutyState.None, false)]
+    public void CountdownWithoutTargetPreparesReassembleOnlyInsideAnActiveDuty(DutyState dutyState, bool expectReassemble)
+    {
+        const int countdownMs = 15_000;
+        var trace = Run(20_000, enableBurst: true, stepMs: 100, prepare: world =>
+        {
+            PrepareCountdown(world, countdownMs);
+            world.SetEncounter(world.Encounter with { DutyState = dutyState });
+            world.SetCurrentTarget(null);
+            world.SetEntities([PlayerEntity()]);
+        }, onFrame: (world, elapsed) =>
+        {
+            if (elapsed == countdownMs - 1_000)
+            {
+                world.SetEntities([PlayerEntity(), EnemyEntity(DummyId, new Vector3(0, 0, 3))]);
+                world.SetCurrentTarget(DummyId);
+            }
+            if (elapsed == countdownMs)
+                world.SetEncounter(world.Encounter with { InCombat = true, CountdownRemainingMs = null, CombatElapsedMs = 0 });
+        });
+
+        Assert.Equal(expectReassemble, trace.Any(x => x.Ms < countdownMs && x.Id == Reassemble));
+        if (expectReassemble)
+            Assert.InRange(countdownMs - trace.First(x => x.Id == Reassemble).Ms, 4_000, 4_500);
+        Assert.InRange(trace.First(x => x.Kind == SimulatedActionKind.Gcd).Ms, countdownMs, countdownMs + 100);
+    }
+
+    [Fact]
+    public void CountdownWaitsForTransientReassembleLockThenPrepares()
+    {
+        const int countdownMs = 15_000;
+        const int lockEndMs = 11_000;
+        var trace = Run(20_000, enableBurst: true, stepMs: 100, prepare: world =>
+        {
+            PrepareCountdown(world, countdownMs);
+            world.SetEncounter(world.Encounter with { DutyState = DutyState.InProgress });
+        }, onFrame: (world, elapsed) =>
+        {
+            if (elapsed == 10_400)
+                Assert.True(world.TryUseAction(Tactician, MemActionKind.Action, ResolvedActionTarget.ForObjectId(world.Player.ObjectId)).Succeeded);
+            if (elapsed == countdownMs)
+                world.SetEncounter(world.Encounter with { InCombat = true, CountdownRemainingMs = null, CombatElapsedMs = 0 });
+        });
+
+        var prep = Assert.Single(trace, x => x.Ms < countdownMs && x.Id == Reassemble);
+        Assert.InRange(prep.Ms, lockEndMs, countdownMs - 1);
+        Assert.InRange(trace.First(x => x.Kind == SimulatedActionKind.Gcd).Ms, countdownMs, countdownMs + 100);
     }
 
     [Fact]
@@ -2103,6 +2155,55 @@ public sealed partial class MachinistCombatRunTests
         });
         Assert.Equal(useCrossbow, trace.Any(action => action.Id == AutoCrossbow));
         Assert.Contains(trace, action => action.Id == (useCrossbow ? AutoCrossbow : BlazingShot));
+    }
+
+    [Fact]
+    public void OverheatUsesBestReachableClusterInsteadOfAutoCrossbowOnIsolatedTarget()
+    {
+        const ulong bossId = DummyId;
+        const ulong coreId = DummyId + 1;
+        const ulong tailId = DummyId + 2;
+        var playerPos = new Vector3(13.428f, 0, -7.462f);
+        var bossPos = new Vector3(29.99f, 0, 0);
+        var corePos = new Vector3(36.99f, 0, 0.001f);
+        var tailPos = new Vector3(0, 0, 10f);
+
+        static SimEntity MakeEnemy(ulong id, Vector3 pos, float hitbox, bool isBoss = false) => new(
+            new EntitySnapshot(id, (uint)id, CombatEntityCategory.Hostile, pos, hitbox, 0,
+                false, false, null, null, true, true, false, true, 1_000_000, 1_000_000, 0, 0, null)
+            { IsBoss = isBoss },
+            $"Enemy-{id}");
+
+        var trace = Run(8_000, enableBurst: true, prepare: world =>
+        {
+            world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress });
+            world.SetEntities([
+                new(new EntitySnapshot(SimulatedPlayer.Default.ObjectId, 0, CombatEntityCategory.Friendly,
+                    playerPos, 0.5f, 0, false, false, null, null, true, false, false, null, 100, 100, 10_000, 10_000, null), "SimPlayer"),
+                MakeEnemy(bossId, bossPos, 22f, isBoss: true),
+                MakeEnemy(coreId, corePos, 15f),
+                MakeEnemy(tailId, tailPos, 17.94f),
+            ]);
+            world.SetCurrentTarget(bossId);
+            world.SetEnemyList([bossId, coreId, tailId]);
+            world.SetStatuses([
+                new StatusSnapshot(SimulatedPlayer.Default.ObjectId, OverheatedStatus, SimulatedPlayer.Default.ObjectId, 10_000, OverheatStacks),
+                new StatusSnapshot(bossId, WildfireStatus, SimulatedPlayer.Default.ObjectId, 9_000, 1),
+            ]);
+            world.SetGauge(new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
+            {
+                Machinist = new MachinistGauge { IsOverheated = true, OverheatRemainingMs = 10_000 }
+            });
+            world.PutOnRecast(AirAnchor, 30_000);
+            world.PutOnRecast(Drill, 15_000);
+            world.PutOnRecast(ChainSaw, 50_000);
+            world.PutOnRecast(Wildfire, 110_000);
+            world.PutOnRecast(BarrelStabilizer, 110_000);
+            world.PutOnRecast(Reassemble, 50_000);
+        });
+
+        Assert.DoesNotContain(trace, x => x.Id == AutoCrossbow);
+        Assert.Contains(trace, x => x.Id == BlazingShot);
     }
 
     [Theory]
@@ -4883,7 +4984,7 @@ public sealed partial class MachinistCombatRunTests
         int? secondWindHp = null, bool schedulerEnabled = true,
         TimelineSchedule? timeline = null, PartyMemberSnapshot[]? party = null,
         bool potion = false, bool proactiveAttack = false,
-        BmrHooks? bmrHooks = null, bool autoAntiKnockback = false, bool noSplash = false)
+        WorldHintsHooks? worldHintsHooks = null, bool autoAntiKnockback = false, bool noSplash = false)
     {
         var world = new SimulatedCombatWorld();
         Seed(world, level, hasGauge);
@@ -4897,8 +4998,8 @@ public sealed partial class MachinistCombatRunTests
         using var core = CoreEntry.Initialize(services, overrides =>
         {
             SimulatorEnvironment.Apply(overrides, world);
-            if (bmrHooks is not null)
-                overrides.AddSingleton<IDalamudPluginInterface>(CreateBmrPluginInterface(host.PluginInterface, bmrHooks));
+            if (worldHintsHooks is not null)
+                overrides.AddSingleton<IWorldHintsProvider>(new DelegateWorldHintsProvider(worldHintsHooks));
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
             if (outline is not null)
                 overrides.AddSingleton(outline);
@@ -5111,62 +5212,39 @@ public sealed partial class MachinistCombatRunTests
             : default;
     }
 
-    private sealed record BmrHooks(Func<int> SpecialModeType, Func<float> SpecialModeIn, Func<float> PredictedKnockbackIn);
+    private sealed record WorldHintsHooks(Func<int> SpecialModeType, Func<float> SpecialModeIn, Func<float> PredictedKnockbackIn);
 
-    private static IDalamudPluginInterface CreateBmrPluginInterface(IDalamudPluginInterface inner, BmrHooks hooks)
+    private sealed class DelegateWorldHintsProvider(WorldHintsHooks hooks) : IWorldHintsProvider
     {
-        var plugin = ProxyStub<IExposedPlugin>((method, _) => method.Name switch
-        {
-            "get_InternalName" => "BossModReborn",
-            "get_IsLoaded" => true,
-            _ => DefaultValue(method.ReturnType)
-        });
-        var movementGate = Gate(() => false);
-        var maxCastGate = Gate(() => float.MaxValue);
-        var maxFloatGate = Gate(() => float.MaxValue);
-        var falseGate = Gate(() => false);
-        var modeTypeGate = Gate(hooks.SpecialModeType);
-        var modeInGate = Gate(hooks.SpecialModeIn);
-        var kbGate = Gate(hooks.PredictedKnockbackIn);
+        public bool IsActiveFor(in CombatFrame frame)
+            => frame.Encounter is { DutyState: DutyState.InProgress, IsPvp: false };
 
-        return ProxyStub<IDalamudPluginInterface>((method, args) => method.Name switch
+        public WorldHintsFrameOutput Evaluate(in CombatFrame frame, in WorldHintsReadOptions options)
         {
-            "get_InstalledPlugins" => new[] { plugin },
-            "GetIpcSubscriber" => args?[0] switch
-            {
-                "BossMod.Movement.IsMoving" => movementGate,
-                "BossMod.Hints.MaxCastTime" => maxCastGate,
-                "BossMod.Timeline.NextRaidwideIn" => maxFloatGate,
-                "BossMod.Hints.NextRaidwideDamageIn" => maxFloatGate,
-                "BossMod.Timeline.NextTankbusterIn" => maxFloatGate,
-                "BossMod.Hints.NextTankbusterDamageIn" => maxFloatGate,
-                "BossMod.Hints.ForceCancelCastMechanic" => falseGate,
-                "BossMod.Hints.ForceCancelCastMechanicAI" => falseGate,
-                "BossMod.Hints.SpecialModeType" => modeTypeGate,
-                "BossMod.Hints.SpecialModeIn" => modeInGate,
-                "BossMod.Timeline.NextKnockbackIn" => maxFloatGate,
-                "BossMod.Hints.NextKnockbackIn" => kbGate,
-                _ => method.Invoke(inner, args)
-            },
-            _ => method.Invoke(inner, args)
-        });
-
-        static ICallGateSubscriber<T> Gate<T>(Func<T> read) => ProxyStub<ICallGateSubscriber<T>>((method, _) => method.Name switch
-        {
-            "InvokeFunc" => read(),
-            "get_HasFunction" => true,
-            _ => DefaultValue(method.ReturnType)
-        });
+            var modeType = hooks.SpecialModeType();
+            var modeIn = hooks.SpecialModeIn();
+            var suppress = modeType is 1 or 3 && float.IsFinite(modeIn) && modeIn <= 1.0f;
+            var kbIn = hooks.PredictedKnockbackIn();
+            long? kbAtMs = float.IsFinite(kbIn) && kbIn >= 0f && kbIn < 30f
+                ? frame.Header.SampledAtMs + (long)Math.Round(kbIn * 1000f)
+                : null;
+            return new WorldHintsFrameOutput(
+                WorldHints: new WorldHints
+                {
+                    IsAvailable = suppress || kbAtMs.HasValue,
+                    ImminentSpecialMode = modeType switch
+                    {
+                        1 => WorldSpecialMode.Pyretic,
+                        2 => WorldSpecialMode.NoMovement,
+                        3 => WorldSpecialMode.Freezing,
+                        _ => WorldSpecialMode.None,
+                    },
+                },
+                SuppressActions: suppress,
+                ForceCancelCast: suppress,
+                KnockbackAtMs: kbAtMs);
+        }
     }
-
-    private static T ProxyStub<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
-    {
-        var proxy = DispatchProxy.Create<T, FuncDispatchProxy>();
-        ((FuncDispatchProxy)(object)proxy).Handler = handler;
-        return proxy;
-    }
-
-    private static object? DefaultValue(Type type) => type.IsValueType && type != typeof(void) ? Activator.CreateInstance(type) : null;
 
     private class FuncDispatchProxy : DispatchProxy
     {

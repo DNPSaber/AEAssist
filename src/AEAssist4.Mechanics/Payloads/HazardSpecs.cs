@@ -804,6 +804,9 @@ public readonly struct GoalHintSpec
     /// <summary>关联实体 ID（如分摊队友或亲信 NPC）。</summary>
     public ulong TargetEntityId { get; init; }
 
+    /// <summary>Single unrestricted circular stack on another party member.</summary>
+    public bool IsPartyStack { get; init; }
+
     /// <summary>受影响小队成员位掩码（默认全员 <see cref="PartyBitMask.All8"/>）。</summary>
     public PartyBitMask TargetPartyMask { get; init; }
 

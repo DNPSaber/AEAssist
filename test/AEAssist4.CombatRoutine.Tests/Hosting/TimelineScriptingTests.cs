@@ -216,26 +216,48 @@ public sealed class TimelineScriptingTests
     }
 
     [Theory]
-    [InlineData("using System.IO; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = File.Exists(\"a\"); } }")]
-    [InlineData("public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static unsafe void H(in CombatFrame f, ITimelineJobContext c) { int x = 0; int* ptr = &x; *ptr = 1; } }")]
-    [InlineData("using System.Threading.Tasks; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = Task.CompletedTask; } }")]
-    [InlineData("using System.Reflection; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = typeof(Good).GetMethods(); } }")]
-    [InlineData("using System.Runtime.InteropServices; public sealed class Good : ITimelineJobScript { [DllImport(\"sample_native.dll\")] private static extern int SampleNativeCall(); public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }")]
-    [InlineData("using System.Runtime.CompilerServices; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { int x = 1; _ = Unsafe.As<int, float>(ref x); } }")]
-    [InlineData("using System.Runtime.CompilerServices; public sealed class Good : ITimelineJobScript { [ModuleInitializer] internal static void Init() {} public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }")]
-    [InlineData("using System.Runtime.CompilerServices; public sealed class Good : ITimelineJobScript { [UnsafeAccessor(UnsafeAccessorKind.Method, Name = \"ToString\")] private static extern string CallToString(object o); public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }")]
+    [InlineData("using System.IO; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = File.Exists(\"a\"); } }", "SSEC003")]
+    [InlineData("public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static unsafe void H(in CombatFrame f, ITimelineJobContext c) { int x = 0; int* ptr = &x; *ptr = 1; } }", "SSEC001")]
+    [InlineData("using System.Threading.Tasks; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = Task.CompletedTask; } }", "SSEC003")]
+    [InlineData("using System.Reflection; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = typeof(Bad).GetMethods(); } }", "SSEC003")]
+    [InlineData("using System.Runtime.InteropServices; public sealed class Bad : ITimelineJobScript { [DllImport(\"sample_native.dll\")] private static extern int SampleNativeCall(); public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "SSEC005")]
+    [InlineData("using System.Runtime.CompilerServices; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { int x = 1; _ = Unsafe.As<int, float>(ref x); } }", "SSEC003")]
+    [InlineData("using System.Runtime.CompilerServices; public sealed class Bad : ITimelineJobScript { [ModuleInitializer] internal static void Init() {} public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "SSEC003")]
+    [InlineData("using System.Runtime.CompilerServices; public sealed class Bad : ITimelineJobScript { [UnsafeAccessor(UnsafeAccessorKind.Method, Name = \"ToString\")] private static extern string CallToString(object o); public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "SSEC005")]
+    [InlineData("using System; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = AppContext.BaseDirectory; } }", "SSEC003")]
+    [InlineData("using System.Diagnostics; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { Debug.WriteLine(\"hi\"); } }", "SSEC003")]
+    [InlineData("using System.Runtime.ExceptionServices; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = ExceptionDispatchInfo.Capture(new System.Exception()); } }", "SSEC003")]
+    [InlineData("public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } private async void H() { await System.Threading.Tasks.Task.Yield(); } }", "SSEC003")]
+    [InlineData("public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { dynamic d = 1; _ = d; } }", "SSEC004")]
+    [InlineData("using System.Net.Http; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = typeof(HttpClient); } }", "SSEC003")]
+    [InlineData("using AEAssist4.Framework.Log; public class BadCoreAccess : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { CoreLogger.Info(\"ok\"); } }", "CS0234")]
+    [InlineData("using AEAssist4.Modules.CombatRoutine; public class BadModulesAccess : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "CS0234")]
+    [InlineData("using Dalamud.Plugin; public class BadDalamudAccess : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "CS0246")]
+    [InlineData("using FFXIVClientStructs.FFXIV.Client.Game; public class BadClientStructsAccess : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "CS0246")]
+    [InlineData("using System; public sealed class Bad : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = Environment.GetEnvironmentVariable(\"PATH\"); } }", "SSEC003")]
+    public void CompilerRejectsDangerousApisAndHostAssemblies(string body, string expectedCode)
+    {
+        using var temp = new TemporaryDirectory();
+        var cacheDir = Path.Combine(temp.Path, ".cache");
+        var code = "using AEAssist4.CombatRoutine.Contracts;\n" + body;
+        var source = new TimelineScriptSource("Bad.cs", Path.Combine(temp.Path, "Bad.cs"), code);
+
+        var result = TimelineScriptCompiler.CompileOrLoadFromCache([source], cacheDir, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Compiled);
+        Assert.Contains(result.Diagnostics, d => d.Severity == TimelineScriptDiagnosticSeverity.Error && d.Code == expectedCode);
+        Assert.False(Directory.Exists(cacheDir) && Directory.EnumerateFiles(cacheDir, "*.dll").Any());
+    }
+
+    [Theory]
     [InlineData("using AEAssist4.Jobs; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = JobCatalog.Has(JobId.Bard); } }")]
-    [InlineData("using System; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = AppContext.BaseDirectory; } }")]
-    [InlineData("using System.Diagnostics; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { Debug.WriteLine(\"hi\"); } }")]
-    [InlineData("using System.Runtime.ExceptionServices; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = ExceptionDispatchInfo.Capture(new System.Exception()); } }")]
-    [InlineData("public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } private async void H() { await System.Threading.Tasks.Task.Yield(); } }")]
     [InlineData("public sealed class Good : ITimelineJobScript { ~Good() {} public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }")]
     [InlineData("using System; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = Array.CreateInstanceFromArrayType(typeof(int[]), 10); } }")]
     [InlineData("using System; public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = string.Create(4, 0, static (s, _) => s.Clear()); } }")]
     [InlineData("public sealed class Good : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { _ = new int[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]; } }")]
     [InlineData("public class GoodNonSealed : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }")]
-    [InlineData("using AEAssist4.Framework.Log; public class GoodCoreAccess : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Run(H); } private static void H(in CombatFrame f, ITimelineJobContext c) { CoreLogger.Info(\"ok\"); } }")]
-    public void CompilerAllowsPreviouslyRestrictedApisAndLanguageFeatures(string body)
+    public void CompilerAllowsSafeLanguageFeaturesAndJobCatalog(string body)
     {
         using var temp = new TemporaryDirectory();
         var code = "using AEAssist4.CombatRoutine.Contracts;\n" + body;
@@ -246,6 +268,49 @@ public sealed class TimelineScriptingTests
         Assert.True(result.Success, string.Join(" | ", result.Diagnostics));
         Assert.NotNull(result.Compiled);
         result.Compiled!.Dispose();
+    }
+
+    [Fact]
+    public void OfficialTimelineScriptsCompileUnderTimelinePolicy()
+    {
+        var repoRoot = FindRepoRoot();
+        var officialDutiesDir = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
+        Assert.True(Directory.Exists(officialDutiesDir), $"Official duties directory missing: {officialDutiesDir}");
+
+        var allScripts = Directory.EnumerateFiles(officialDutiesDir, "*.cs", SearchOption.AllDirectories)
+            .Where(p =>
+            {
+                var rel = Path.GetRelativePath(officialDutiesDir, p).Replace('\\', '/');
+                return rel.Contains("/timeline/jobs/", StringComparison.OrdinalIgnoreCase);
+            })
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToArray();
+        Assert.NotEmpty(allScripts);
+
+        // Compile a representative sample across job directories through full TimelineScriptCompiler pipeline.
+        using var temp = new TemporaryDirectory();
+        var cacheDir = Path.Combine(temp.Path, ".cache");
+        var sampled = allScripts.Where((_, i) => i % Math.Max(1, allScripts.Length / 10) == 0).Take(10).ToArray();
+        foreach (var path in sampled)
+        {
+            var rel = Path.GetRelativePath(officialDutiesDir, path).Replace('\\', '/');
+            var src = new TimelineScriptSource(rel, path, File.ReadAllText(path));
+            var result = TimelineScriptCompiler.CompileOrLoadFromCache([src], cacheDir, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.Success, $"Official script failed under sandbox '{rel}': {string.Join(" | ", result.Diagnostics)}");
+            result.Compiled!.Dispose();
+        }
+    }
+
+    private static string FindRepoRoot()
+    {
+        var cursor = new DirectoryInfo(AppContext.BaseDirectory);
+        while (cursor is not null)
+        {
+            if (File.Exists(Path.Combine(cursor.FullName, "AEAssist4.sln")))
+                return cursor.FullName;
+            cursor = cursor.Parent;
+        }
+        throw new DirectoryNotFoundException("Repository root containing AEAssist4.sln not found.");
     }
 
     [Theory]

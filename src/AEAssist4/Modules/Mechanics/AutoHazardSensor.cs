@@ -41,6 +41,8 @@ public sealed partial class AutoHazardSensor
     private const int MaxAutoGazeHazards = 8;
     private const float CastRemainingZeroFallbackSec = 0.25f;
     private const float TrailingArmMaxRemainingSec = 0.65f;
+    private const float TrailingMaxNpcFinishDelaySec = 0.35f;
+    private const int MaxResolvedCastsPerFrame = 16;
     private const int MaxSourceTracks = 8;
 
     private struct SourceSeqEntry
@@ -56,7 +58,14 @@ public sealed partial class AutoHazardSensor
         public uint ActionId;
         public HazardPrimitive Hazard;
         public float LastRemainingSec;
+        public bool HadPositiveRemainingMs;
         public bool SeenThisFrame;
+    }
+
+    private struct ResolvedCastKey
+    {
+        public ulong CasterId;
+        public uint ActionId;
     }
 
     private struct TrailingCastHazard
@@ -86,11 +95,13 @@ public sealed partial class AutoHazardSensor
     private readonly UniversalStackCarrier[] _stackCarriers = new UniversalStackCarrier[MaxTrackedStackCarriers];
     private readonly ForbiddenFacingArc[] _autoGazeArcs = new ForbiddenFacingArc[MaxAutoGazeHazards];
     private readonly KinematicsSpec[] _autoGazeSpecs = new KinematicsSpec[MaxAutoGazeHazards];
+    private readonly ResolvedCastKey[] _resolvedCastsThisFrame = new ResolvedCastKey[MaxResolvedCastsPerFrame];
     private int _activeEventHazardCount;
     private int _liveCastCount;
     private int _trailingCastCount;
     private int _stackCarrierCount;
     private int _autoGazeCount;
+    private int _resolvedCastCountThisFrame;
 
     /// <summary>Constructs the automatic hazard sensor.</summary>
     public AutoHazardSensor(IMemApiData data, IMemApiCombatEventCapture? eventCapture = null)
@@ -186,6 +197,7 @@ public sealed partial class AutoHazardSensor
             && engineOwnedHeadmarkerIds.IsEmpty
             && engineOwnedTetherIds.IsEmpty;
         var allowGenericEventHazards = frame.Player.InCombat != false;
+        _resolvedCastCountThisFrame = 0;
         if (!suppressAllGeneric)
         {
             IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards);
@@ -267,7 +279,9 @@ public sealed partial class AutoHazardSensor
                 if (cullFarCasters && hasPlayerPos && IsFarUnboundedHazard(in hazard, playerXZ))
                     continue;
 
-                UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec);
+                // 同帧已收到 ActionEffect/CastCancelled 时不再重新写入 _liveCasts，防止下帧误抬入穿尾缓冲。
+                if (!WasCastResolvedThisFrame(entity.ObjectId, actionId))
+                    UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec, hadPositiveRemainingMs: entity.CastRemainingMs is > 0L);
                 RemoveTrailingCast(entity.ObjectId, actionId);
                 if (written < metadataDestination.Length)
                     metadataDestination[written] = new HazardMetadata(actionId, 0u, HazardSourceKind.AutoCast);
@@ -393,6 +407,7 @@ public sealed partial class AutoHazardSensor
 
             if (ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastCancelled && ev.ActionId != 0u)
             {
+                RecordResolvedCastThisFrame(ev.ActorObjectId, ev.ActionId);
                 RemoveLiveCast(ev.ActorObjectId, ev.ActionId);
                 RemoveTrailingCast(ev.ActorObjectId, ev.ActionId);
                 if (ev.Kind == CombatEventKind.ActionEffect
@@ -515,7 +530,30 @@ public sealed partial class AutoHazardSensor
         }
     }
 
-    private void UpsertLiveCast(ulong casterId, uint actionId, in HazardPrimitive hazard, float remainingSec)
+    private void RecordResolvedCastThisFrame(ulong casterId, uint actionId)
+    {
+        if (casterId == 0UL || actionId == 0u)
+            return;
+        for (var i = 0; i < _resolvedCastCountThisFrame; i++)
+        {
+            if (_resolvedCastsThisFrame[i].CasterId == casterId && _resolvedCastsThisFrame[i].ActionId == actionId)
+                return;
+        }
+        if (_resolvedCastCountThisFrame < _resolvedCastsThisFrame.Length)
+            _resolvedCastsThisFrame[_resolvedCastCountThisFrame++] = new ResolvedCastKey { CasterId = casterId, ActionId = actionId };
+    }
+
+    private bool WasCastResolvedThisFrame(ulong casterId, uint actionId)
+    {
+        for (var i = 0; i < _resolvedCastCountThisFrame; i++)
+        {
+            if (_resolvedCastsThisFrame[i].CasterId == casterId && _resolvedCastsThisFrame[i].ActionId == actionId)
+                return true;
+        }
+        return false;
+    }
+
+    private void UpsertLiveCast(ulong casterId, uint actionId, in HazardPrimitive hazard, float remainingSec, bool hadPositiveRemainingMs)
     {
         for (var i = 0; i < _liveCastCount; i++)
         {
@@ -523,6 +561,7 @@ public sealed partial class AutoHazardSensor
             {
                 _liveCasts[i].Hazard = hazard;
                 _liveCasts[i].LastRemainingSec = remainingSec;
+                _liveCasts[i].HadPositiveRemainingMs = hadPositiveRemainingMs;
                 _liveCasts[i].SeenThisFrame = true;
                 return;
             }
@@ -536,6 +575,7 @@ public sealed partial class AutoHazardSensor
                 ActionId = actionId,
                 Hazard = hazard,
                 LastRemainingSec = remainingSec,
+                HadPositiveRemainingMs = hadPositiveRemainingMs,
                 SeenThisFrame = true
             };
         }
@@ -591,7 +631,11 @@ public sealed partial class AutoHazardSensor
                 continue;
             }
 
-            var expireAt = nowSec + trailingMarginSec;
+            // 若读条结束前仍持有正向 CastRemainingMs（含服务端 ~0.30s 读条结算延迟），
+            // 在未收到 ActionEffect/CastCancelled 前保留至原 EndSec（封顶 +0.35s），避免在服务端判定前提前撤圈。
+            var expireAt = finished.HadPositiveRemainingMs && float.IsFinite(finished.Hazard.EndSec)
+                ? MathF.Max(nowSec + trailingMarginSec, MathF.Min(finished.Hazard.EndSec, nowSec + TrailingMaxNpcFinishDelaySec))
+                : nowSec + trailingMarginSec;
             var updated = false;
             for (var j = 0; j < _trailingCastCount; j++)
             {

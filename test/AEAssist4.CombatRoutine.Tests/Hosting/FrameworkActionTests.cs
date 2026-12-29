@@ -5,6 +5,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
@@ -596,6 +597,7 @@ public sealed class FrameworkActionTests
         services.AddSingleton(TimelinePackTestFixture.CreateLayout(tempRoot));
 
         using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<AEAssist4.Framework.Services.FrameworkDispatcher>().MarkFrameworkThread();
         var routine = provider.GetRequiredService<CombatRoutineService>();
         var hotkeys = provider.GetRequiredService<CombatRoutineHotkeys>();
         var timeline = provider.GetRequiredService<TimelineInterpreter>();
@@ -877,7 +879,7 @@ public sealed class FrameworkActionTests
     }
 
     [Fact]
-    public void AutoCleansePrioritizesBmrShouldCleanseMaskMemberOverSelfAndOtherPartyMembers()
+    public void AutoCleansePrioritizesShouldCleanseMaskMemberOverSelfAndOtherPartyMembers()
     {
         var world = new SimulatedCombatWorld();
         world.SetPlayer(world.Player with { Job = JobId.WhiteMage, Role = JobRole.Healer, Level = 100, CurrentHp = 100, MaxHp = 100, CurrentMp = 10_000, MaxMp = 10_000 });
@@ -903,9 +905,9 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(Esuna, rangeYalms: 30, castMs: 0) with { Level = 10, ResourceCost = 400 }]);
 
-        // BMR 标记 3 号位（bit 2 = 0b100）：应优先驱散 3 号位而非自己或 2 号位。
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, shouldCleanseMask: 0b100UL);
-        var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
+        // 标记 3 号位（bit 2 = 0b100）：应优先驱散 3 号位而非自己或 2 号位。
+        var hints = new StubWorldHintsProvider(shouldCleanseMask: 0b100UL);
+        var attempt = Assert.Single(RunWithHints(world, new() { IsEnabled = true, AutoCleanse = true }, hints));
         Assert.Equal(Esuna, attempt.ActualId);
         Assert.Equal(allySlot3.ObjectId, attempt.TargetObjectId);
     }
@@ -935,9 +937,9 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(Esuna, rangeYalms: 30, castMs: 0) with { Level = 10, ResourceCost = 400 }]);
 
-        // BMR bit 0 代表本地玩家（重映射后为 Slot 2 -> bit 1），应优先驱散本地玩家自身而非 Slot 1 队友。
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, shouldCleanseMask: 0b0001UL);
-        var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
+        // ShouldCleanseMask 直接使用 frame.Party 的 member.Slot - 1 坐标系：Slot 2 本地玩家对应 bit 1 (0b0010UL)。
+        var hints = new StubWorldHintsProvider(shouldCleanseMask: 0b0010UL);
+        var attempt = Assert.Single(RunWithHints(world, new() { IsEnabled = true, AutoCleanse = true }, hints));
         Assert.Equal(Esuna, attempt.ActualId);
         Assert.Equal(world.Player.ObjectId, attempt.TargetObjectId);
     }
@@ -1013,11 +1015,11 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
-    [InlineData(JobId.WhiteMage, 0b1010UL, 20UL)] // BMR 标记 2 与 4 号位：H1 选 2 号位
-    [InlineData(JobId.Scholar, 0b1010UL, 22UL)]   // BMR 标记 2 与 4 号位：H2 选 4 号位
-    [InlineData(JobId.WhiteMage, 0b0101UL, 1UL)]  // BMR 标记 1（自己）与 3 号位：H1 选自己
-    [InlineData(JobId.Scholar, 0b0101UL, 21UL)]   // BMR 标记 1（自己）与 3 号位：H2 选 3 号位
-    public void AutoCleanseBmrMaskRespectsPartyPositionOrder(JobId job, ulong mask, ulong expectedTargetId)
+    [InlineData(JobId.WhiteMage, 0b1010UL, 20UL)] // 标记 2 与 4 号位：H1 选 2 号位
+    [InlineData(JobId.Scholar, 0b1010UL, 22UL)]   // 标记 2 与 4 号位：H2 选 4 号位
+    [InlineData(JobId.WhiteMage, 0b0101UL, 1UL)]  // 标记 1（自己）与 3 号位：H1 选自己
+    [InlineData(JobId.Scholar, 0b0101UL, 21UL)]   // 标记 1（自己）与 3 号位：H2 选 3 号位
+    public void AutoCleanseShouldCleanseMaskRespectsPartyPositionOrder(JobId job, ulong mask, ulong expectedTargetId)
     {
         var world = CleanseOrderWorld(job, includeSelfInParty: true, out var selfId, out var slot2Id, out var slot3Id, out var slot4Id);
         world.SetStatuses([
@@ -1027,8 +1029,8 @@ public sealed class FrameworkActionTests
             new(slot4Id, 9993, 99, 10_000, 1) { CanDispel = true }
         ]);
 
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, shouldCleanseMask: mask);
-        var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
+        var hints = new StubWorldHintsProvider(shouldCleanseMask: mask);
+        var attempt = Assert.Single(RunWithHints(world, new() { IsEnabled = true, AutoCleanse = true }, hints));
         Assert.Equal(Esuna, attempt.ActualId);
         Assert.Equal(expectedTargetId, attempt.TargetObjectId);
     }
@@ -1071,63 +1073,6 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, true, true)]
-    public void ManualDashSafetyBlocksUnsafeQueuedDashUnlessDisabledOrSkipped(
-        bool manualDashSafety, bool skipAction, bool expectedSubmitted)
-    {
-        const uint forkedRaiju = 25777u;
-        var world = new SimulatedCombatWorld();
-        world.SetPlayer(world.Player with
-        {
-            Job = JobId.Ninja,
-            Role = JobRole.MeleeDps,
-            Level = 100,
-            PositionYalms = Vector3.Zero
-        });
-        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10), 1f, 0f,
-            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
-        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
-        world.SetEntities([new(player, "Player"), enemy]);
-        world.SetCurrentTarget(50UL);
-        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
-        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
-
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => false);
-        var settings = new CombatRoutineSettings
-        {
-            IsEnabled = true,
-            QueueManualActions = true,
-            BossModManualDashSafety = manualDashSafety
-        };
-        if (skipAction)
-            settings.SetDashSafetySkipped(forkedRaiju, true);
-
-        var manualCapture = new StubManualActionCapture();
-        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 4, beforeFrame: (service, frame) =>
-        {
-            if (frame == 0)
-            {
-                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: false);
-            }
-            else if (frame == 1)
-            {
-                Assert.NotNull(manualCapture.Capture);
-                var lastFrame = service.Snapshot.LastFrame;
-                Assert.True(manualCapture.Capture!(new ManualActionPress(
-                    forkedRaiju, forkedRaiju, true,
-                    ResolvedActionTarget.ForObjectId(50UL) with { FrozenDataId = 500u },
-                    world.Player.ObjectId, lastFrame.Header.TerritoryId, JobId.Ninja, world.MonotonicTimeMs)));
-            }
-        }, manualActionsOverride: manualCapture);
-
-        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
-        if (expectedSubmitted)
-            Assert.Equal(forkedRaiju, attempts[0].ActualId);
-    }
-
-    [Theory]
     [InlineData(10f, null, 0)]
     [InlineData(10f, 0f, 1)]
     [InlineData(10f, 12f, 1)]
@@ -1154,10 +1099,10 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
 
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var hints = new StubWorldHintsProvider(isDashSafe: true);
         var settings = new CombatRoutineSettings { IsEnabled = true, DamageDashMaxRangeYalms = configuredRange };
 
-        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
+        var attempts = RunWithHints(world, settings, hints, frameCount: 3, beforeFrame: (service, frame) =>
         {
             if (frame == 0)
                 InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: true);
@@ -1191,12 +1136,12 @@ public sealed class FrameworkActionTests
             return world;
         }
 
-        // 近战：帧内下发 3 码上限；WorldHints.IsDashSafe 保持 BMR 的安全判定，不被距离限制污染。
+        // 近战：帧内下发 5 码上限；WorldHints.IsDashSafe 保持安全判定，不被距离限制污染。
         var meleeWorld = BuildWorld(JobId.Ninja, JobRole.MeleeDps, 10f);
-        var meleePlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var meleeHints = new StubWorldHintsProvider(isDashSafe: true);
         float? meleeLimit = null;
         bool? meleeDashSafe = null;
-        RunWithPlugins(meleeWorld, new CombatRoutineSettings { IsEnabled = true }, meleePlugins, frameCount: 2,
+        RunWithHints(meleeWorld, new CombatRoutineSettings { IsEnabled = true }, meleeHints, frameCount: 2,
             beforeFrame: (service, frame) =>
             {
                 if (frame == 1)
@@ -1211,10 +1156,10 @@ public sealed class FrameworkActionTests
 
         // 法系：默认按职业攻击射程 25 码。
         var casterWorld = BuildWorld(JobId.RedMage, JobRole.MagicDps, 10f);
-        var casterPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var casterHints = new StubWorldHintsProvider(isDashSafe: true);
         float? casterLimit = null;
         bool? casterDashSafe = null;
-        RunWithPlugins(casterWorld, new CombatRoutineSettings { IsEnabled = true }, casterPlugins, frameCount: 2,
+        RunWithHints(casterWorld, new CombatRoutineSettings { IsEnabled = true }, casterHints, frameCount: 2,
             beforeFrame: (service, frame) =>
             {
                 if (frame == 1)
@@ -1248,8 +1193,8 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(thunderclap, rangeYalms: 20) with { Level = 90 }]);
 
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
-        var attempts = RunWithPlugins(world, new CombatRoutineSettings { IsEnabled = true }, bmrPlugins, frameCount: 3,
+        var hints = new StubWorldHintsProvider(isDashSafe: true);
+        var attempts = RunWithHints(world, new CombatRoutineSettings { IsEnabled = true }, hints, frameCount: 3,
             beforeFrame: (service, frame) =>
             {
                 if (frame == 0)
@@ -1280,14 +1225,14 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
 
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var hints = new StubWorldHintsProvider(isDashSafe: true);
         var settings = new CombatRoutineSettings
         {
             IsEnabled = true,
             QueueManualActions = true
         };
         var manualCapture = new StubManualActionCapture();
-        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 4, beforeFrame: (service, frame) =>
+        var attempts = RunWithHints(world, settings, hints, frameCount: 4, beforeFrame: (service, frame) =>
         {
             if (frame == 0)
             {
@@ -1325,48 +1270,8 @@ public sealed class FrameworkActionTests
         Assert.True(corps is { Kind: MovementActionKind.TargetDash, DealsDamage: true });
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void AutoDashSafetyBlocksUnsafeRotationDashUnlessSkipped(bool skipAction, bool expectedSubmitted)
-    {
-        const uint forkedRaiju = 25777u;
-        var world = new SimulatedCombatWorld();
-        world.SetPlayer(world.Player with
-        {
-            Job = JobId.Ninja,
-            Role = JobRole.MeleeDps,
-            Level = 100,
-            PositionYalms = Vector3.Zero
-        });
-        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 2), 1f, 0f,
-            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
-        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
-        world.SetEntities([new(player, "Player"), enemy]);
-        world.SetCurrentTarget(50UL);
-        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
-        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
-
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => false);
-        var settings = new CombatRoutineSettings { IsEnabled = true };
-        if (skipAction)
-            settings.SetDashSafetySkipped(forkedRaiju, true);
-
-        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
-        {
-            if (frame == 0)
-                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: true);
-        });
-
-        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
-        if (expectedSubmitted)
-            Assert.Equal(forkedRaiju, attempts[0].ActualId);
-    }
-
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void BossModIntegrationDisabledAndSuppressTargetFacingActionsWork(bool bmrEnabled, bool expectedSubmitted)
+    [Fact]
+    public void SuppressTargetFacingActionsBlocksHostileTargetFacingSkill()
     {
         const uint spinningEdge = 2240u;
         var world = new SimulatedCombatWorld();
@@ -1385,23 +1290,17 @@ public sealed class FrameworkActionTests
         world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
         world.DeclareRange([SimulatedActionSpec.Gcd(spinningEdge, rangeYalms: 3) with { Level = 1 }]);
 
-        // 非位移面向目标技能：凝视将于 0.5s 后判定时开启联动应拦截，关闭联动总开关时正常释放。
-        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true, forbiddenDirectionsCount: 1, forbiddenDirectionsNextIn: 0.5f);
-        var settings = new CombatRoutineSettings
-        {
-            IsEnabled = true,
-            BossModIntegrationEnabled = bmrEnabled
-        };
+        // 非位移面向目标技能：凝视将于 0.5s 后判定时应拦截。
+        var hints = new StubWorldHintsProvider(isDashSafe: true, suppressTargetFacing: true, forbiddenDirectionsNextInMs: 500);
+        var settings = new CombatRoutineSettings { IsEnabled = true };
 
-        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
+        var attempts = RunWithHints(world, settings, hints, frameCount: 3, beforeFrame: (service, frame) =>
         {
             if (frame == 0)
                 InstallTestDashRotation(service, JobId.Ninja, spinningEdge, emitDash: true);
         });
 
-        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
-        if (expectedSubmitted)
-            Assert.Equal(spinningEdge, attempts[0].ActualId);
+        Assert.Empty(attempts);
     }
 
     [Fact]
@@ -1430,7 +1329,7 @@ public sealed class FrameworkActionTests
     private static void InstallTestDashRotation(CombatRoutineService service, JobId job, uint actionId, bool emitDash)
     {
         var key = new ActionCatalogKey("test.dash");
-        var sessionKey = PackageSessionKey.Create("bmr-dash-test");
+        var sessionKey = PackageSessionKey.Create("dash-test");
         var registry = new PackageInvocationRegistry();
         registry.RegisterSession(sessionKey, () => { });
         var catalog = new ActionCatalog([
@@ -1443,8 +1342,8 @@ public sealed class FrameworkActionTests
             .Resolver(ResolverLane.Gcd, "dash", resolve)
             .Freeze();
         var metadata = new RotationMetadata(
-            new RotationIdentity(new PackageId("bmr.dash.test"), new RotationId("bmr.dash.test.rot")),
-            "bmr-dash-test",
+            new RotationIdentity(new PackageId("dash.test"), new RotationId("dash.test.rot")),
+            "dash-test",
             "test",
             [job],
             1,
@@ -1467,7 +1366,7 @@ public sealed class FrameworkActionTests
             $"get_{nameof(IRotationUiSession.ContractSettings)}" => emptySettings,
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-        ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("bmr-dash-test", "bmr-dash-test.dll", proxy, ui, metadata.Identity, sessionKey));
+        ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("dash-test", "dash-test.dll", proxy, ui, metadata.Identity, sessionKey));
     }
 
     [Theory]
@@ -1515,9 +1414,19 @@ public sealed class FrameworkActionTests
 
         var suppressAutoCalls = new List<ulong>();
         var suppressCombatCalls = new List<ulong>();
-        var bmrPlugins = CreateSpecialModeBmrPlugins(specialModeType, 0.5f);
+        var specialMode = specialModeType switch
+        {
+            1 => WorldSpecialMode.Pyretic,
+            2 => WorldSpecialMode.NoMovement,
+            3 => WorldSpecialMode.Freezing,
+            _ => WorldSpecialMode.None,
+        };
+        var hints = new StubWorldHintsProvider(
+            specialMode: specialMode,
+            suppressActions: specialMode == WorldSpecialMode.Pyretic,
+            forceCancelCast: specialMode == WorldSpecialMode.Pyretic);
         RunWithActionSpy(world, new() { IsEnabled = true, AutoAutos = autoAutos },
-            suppressAutoCalls, suppressCombatCalls, frameCount: 2, pluginsOverride: bmrPlugins);
+            suppressAutoCalls, suppressCombatCalls, frameCount: 2, hintsOverride: hints);
 
         Assert.Equal(expectedCombatSuppressCalls, suppressCombatCalls.Count);
         Assert.Equal(expectedAutoAttackSuppressCalls, suppressAutoCalls.Count);
@@ -1550,7 +1459,7 @@ public sealed class FrameworkActionTests
         List<ulong> suppressAutoCalls,
         List<ulong> suppressCombatCalls,
         int frameCount,
-        IDalamudPluginInterface? pluginsOverride = null)
+        IWorldHintsProvider? hintsOverride = null)
     {
         IMemApiAction api = world;
         var spyActions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
@@ -1595,14 +1504,15 @@ public sealed class FrameworkActionTests
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(spyActions);
-        if (pluginsOverride is not null)
-            services.AddSingleton(pluginsOverride);
+        if (hintsOverride is not null)
+            services.AddSingleton<IWorldHintsProvider>(hintsOverride);
         services.AddSingleton(new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
             CombatRoutine = settings,
         });
         using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<AEAssist4.Framework.Services.FrameworkDispatcher>().MarkFrameworkThread();
         var routine = provider.GetRequiredService<CombatRoutineService>();
         var hotkeys = provider.GetRequiredService<CombatRoutineHotkeys>();
         var timeline = provider.GetRequiredService<TimelineInterpreter>();
@@ -1616,75 +1526,39 @@ public sealed class FrameworkActionTests
         static object? Void(Action action) { action(); return null; }
     }
 
-    private static IDalamudPluginInterface CreateSpecialModeBmrPlugins(
-        int specialModeType,
-        float specialModeIn,
+    private sealed class StubWorldHintsProvider(
+        WorldSpecialMode specialMode = WorldSpecialMode.None,
+        bool suppressActions = false,
+        bool forceCancelCast = false,
         ulong shouldCleanseMask = 0UL,
-        Func<Vector3, Vector3, bool>? isDashSafe = null,
-        int forbiddenDirectionsCount = 0,
-        float forbiddenDirectionsNextIn = float.MaxValue)
+        bool? isDashSafe = null,
+        bool suppressTargetFacing = false,
+        long? forbiddenDirectionsNextInMs = null) : IWorldHintsProvider
     {
-        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
-        {
-            "get_InternalName" => "BossModReborn",
-            "get_IsLoaded" => true,
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var boolFalse = Gate(() => false);
-        var floatMax = Gate(() => float.MaxValue);
-        var modeTypeGate = Gate(() => specialModeType);
-        var modeInGate = Gate(() => specialModeIn);
-        var cleanseGate = Gate(() => shouldCleanseMask);
-        var forbiddenCountGate = Gate(() => forbiddenDirectionsCount);
-        var forbiddenNextGate = Gate(() => forbiddenDirectionsNextIn);
-        var dashGate = isDashSafe is null
-            ? null
-            : DispatchProxyStub.Create<ICallGateSubscriber<Vector3, Vector3, bool>>((method, args) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => isDashSafe((Vector3)args![0]!, (Vector3)args[1]!),
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
-        return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
-        {
-            "GetPluginConfigDirectory" => Path.GetTempPath(),
-            "get_InstalledPlugins" => new[] { plugin },
-            "GetIpcSubscriber" => args?[0] switch
-            {
-                "BossMod.Movement.IsMoving" => boolFalse,
-                "BossMod.Hints.MaxCastTime" => floatMax,
-                "BossMod.Timeline.NextRaidwideIn" => floatMax,
-                "BossMod.Hints.NextRaidwideDamageIn" => floatMax,
-                "BossMod.Timeline.NextTankbusterIn" => floatMax,
-                "BossMod.Hints.NextTankbusterDamageIn" => floatMax,
-                "BossMod.Hints.ForceCancelCastMechanic" => boolFalse,
-                "BossMod.Hints.ForceCancelCastMechanicAI" => boolFalse,
-                "BossMod.Hints.SpecialModeType" => modeTypeGate,
-                "BossMod.Hints.SpecialModeIn" => modeInGate,
-                "BossMod.Timeline.NextKnockbackIn" => floatMax,
-                "BossMod.Hints.NextKnockbackIn" => floatMax,
-                "BossMod.Hints.ShouldCleansePlayers" => cleanseGate,
-                "BossMod.Hints.ForbiddenDirectionsCount" => forbiddenCountGate,
-                "BossMod.Hints.ForbiddenDirectionsNextActivation" => forbiddenNextGate,
-                "BossMod.Hints.IsDashSafe" => dashGate ?? throw new InvalidOperationException("Unexpected IPC."),
-                _ => throw new InvalidOperationException("Unexpected IPC.")
-            },
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
+        public bool IsActiveFor(in CombatFrame frame)
+            => frame.Encounter is { DutyState: DutyState.InProgress, IsPvp: false };
 
-        static ICallGateSubscriber<T> Gate<T>(Func<T> invoke) =>
-            DispatchProxyStub.Create<ICallGateSubscriber<T>>((method, _) => method.Name switch
-            {
-                "get_HasFunction" => true,
-                "InvokeFunc" => invoke(),
-                _ => DispatchProxyStub.Default(method.ReturnType)
-            });
+        public WorldHintsFrameOutput Evaluate(in CombatFrame frame, in WorldHintsReadOptions options)
+            => new(
+                WorldHints: new WorldHints
+                {
+                    IsAvailable = true,
+                    ImminentSpecialMode = specialMode,
+                    ShouldCleansePlayers = shouldCleanseMask != 0UL,
+                    IsDashSafe = isDashSafe,
+                    ForbiddenDirectionsActive = suppressTargetFacing,
+                },
+                ForceCancelCast: forceCancelCast,
+                SuppressActions: suppressActions,
+                SuppressTargetFacingActions: suppressTargetFacing,
+                ShouldCleanseMask: shouldCleanseMask,
+                ForbiddenDirectionsNextInMs: forbiddenDirectionsNextInMs);
     }
 
-    private static ActionAttempt[] RunWithPlugins(
+    private static ActionAttempt[] RunWithHints(
         SimulatedCombatWorld world,
         CombatRoutineSettings settings,
-        IDalamudPluginInterface pluginsOverride,
+        IWorldHintsProvider hintsOverride,
         int frameCount = 10,
         Action<CombatRoutineService, int>? beforeFrame = null,
         IMemApiManualActions? manualActionsOverride = null)
@@ -1694,7 +1568,7 @@ public sealed class FrameworkActionTests
         services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
-        services.AddSingleton(pluginsOverride);
+        services.AddSingleton<IWorldHintsProvider>(hintsOverride);
         if (manualActionsOverride is not null)
             services.AddSingleton(manualActionsOverride);
         services.AddSingleton(new Configuration
@@ -1703,6 +1577,7 @@ public sealed class FrameworkActionTests
             CombatRoutine = settings,
         });
         using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<AEAssist4.Framework.Services.FrameworkDispatcher>().MarkFrameworkThread();
         var routine = provider.GetRequiredService<CombatRoutineService>();
         var hotkeys = provider.GetRequiredService<CombatRoutineHotkeys>();
         var timeline = provider.GetRequiredService<TimelineInterpreter>();
@@ -1809,6 +1684,7 @@ public sealed class FrameworkActionTests
             CombatRoutine = settings,
         });
         using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<AEAssist4.Framework.Services.FrameworkDispatcher>().MarkFrameworkThread();
         var routine = provider.GetRequiredService<CombatRoutineService>();
         routine.IsPaused = paused;
         var hotkeys = provider.GetRequiredService<CombatRoutineHotkeys>();

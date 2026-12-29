@@ -189,7 +189,7 @@ public sealed class SafeAllyLandingTests
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras),
-            worldHintsProvider: new CompositeWorldHintsProvider(channel, fallbackProvider: null), frameConsumers: [coordinator]);
+            worldHintsProvider: new CompositeWorldHintsProvider(channel), frameConsumers: [coordinator]);
         service.IsEnabled = true;
         var bindings = new RecordingDispatcher();
         var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), bindings, new RecordingInput(), new HotkeyCapture());

@@ -8,6 +8,119 @@ namespace AEAssist4.Mechanics.Tests;
 [Collection(AllocationMeasurementCollection.Name)]
 public sealed class MobilityEdgePlannerTests
 {
+    private static GoalSpec PartyStack(float x = 15f, float radius = 4f, float deadline = 4f) =>
+        GoalSpec.CreateStackDisk(new(x, 0f), radius, targetEntityId: 2UL) with { IsPartyStack = true, DeadlineSec = deadline };
+
+    private static MobilityEdgeOption StackDash(float x = 15f, ulong allyId = 2UL) => new()
+    {
+        ActionId = 34646u, TargetEntityId = allyId, StackTargetId = 2UL, FixedTargetPosXZ = new(x, 0f),
+        TargetHitboxRadiusYalms = 0.5f, MaxRangeYalms = 20f, AnimationLockSec = 0.8f,
+        TargetMode = MobilityEdgeTargetMode.TargetAlly, KinematicsKind = MobilityEdgeKinematics.SlideDash,
+        UsageCostPenaltyYalms = 0.8f, UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.AllySnap
+    };
+
+    private static SolverResult SolveStack(GoalSpec goal, MobilityEdgeOption option, CombatValueField combat = default,
+        ReadOnlySpan<HazardPrimitive> hazards = default, GoalSpec additional = default)
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 25f));
+        var constraints = HardConstraintBuffer.FromGoal(goal, HardConstraintPriority.Critical);
+        if (additional.Kind != GoalKind.None)
+            constraints.TryAddGoal(additional, HardConstraintPriority.High);
+        var options = MobilityOptionBuffer.Empty;
+        if (option.IsValid)
+            options.TryAdd(option);
+        return new HybridAvoidanceSolver().Solve(new SolverWorkspace(), domain, hazards, constraints, combat,
+            SolverPlayerState.Standing(Vector2.Zero), 0f, SolverConfig.Default, [], options);
+    }
+
+    [Theory]
+    [InlineData(2UL, 15f)]
+    [InlineData(3UL, 14f)]
+    public void PartyStackPlansOptionalAllyDashWithoutGroundHazardsAndRetainsSprint(ulong allyId, float x)
+    {
+        var goal = PartyStack(deadline: 2.45f);
+        var walk = SolveStack(goal, default);
+        var result = SolveStack(goal, StackDash(x, allyId));
+        var dash = result.PlannedMobility;
+        Assert.True(dash.HasAction);
+        Assert.False(dash.IsSurvivalMandatory);
+        Assert.Equal(PlannedMobilityEdgeKind.Evade, dash.EdgeKind);
+        Assert.Equal(2UL, dash.StackTargetId);
+        Assert.Equal(allyId, dash.TargetEntityId);
+        Assert.True(goal.IsSatisfiedAt(dash.LandingPosXZ));
+        Assert.True(walk.WantSprint);
+        Assert.True(result.WantSprint);
+        Assert.Equal(walk.NextWaypoint, result.NextWaypoint);
+        Assert.Equal(walk.TargetPoint, result.TargetPoint);
+    }
+
+    [Fact]
+    public void PartyStackDashRequiresASignificantWalkAndTheSameActiveCarrier()
+    {
+        var goal = PartyStack();
+        var dash = StackDash();
+        Assert.True(SolveStack(goal, dash).PlannedMobility.HasAction);
+        Assert.False(SolveStack(goal with { IsPartyStack = false }, dash).PlannedMobility.HasAction);
+        Assert.False(SolveStack(goal with { TargetEntityId = 3UL }, dash).PlannedMobility.HasAction);
+        Assert.False(SolveStack(goal with { DeadlineSec = 0f }, dash).PlannedMobility.HasAction);
+        Assert.False(SolveStack(goal, dash with { UsageCostPenaltyYalms = 30f }).PlannedMobility.HasAction);
+        Assert.False(SolveStack(PartyStack(3f), StackDash(3f)).PlannedMobility.HasAction);
+        Assert.False(SolveStack(PartyStack(8f), StackDash(8f)).PlannedMobility.HasAction);
+    }
+
+    [Fact]
+    public void PartyStackDashRejectsUnsafePathsAndLandingsOutsideRequiredAreas()
+    {
+        var goal = PartyStack();
+        var dash = StackDash();
+        var fire = HazardPrimitive.CreateCircle(new(7f, 0f), 1f, 0f, 6f);
+        Assert.False(SolveStack(goal, dash, hazards: [fire]).PlannedMobility.HasAction);
+        Assert.False(SolveStack(goal, StackDash(11f, 3UL)).PlannedMobility.HasAction);
+        var other = GoalSpec.CreatePointAnchor(new(12f, 0f), 0.5f);
+        Assert.False(SolveStack(goal, dash, additional: other).PlannedMobility.HasAction);
+    }
+
+    [Fact]
+    public void PartyStackDashPreservesReachWhenWalkingCanKeepAttacking()
+    {
+        var near = CombatValueField.CreateMelee(new(9f, 0f), 2f);
+        var walk = SolveStack(PartyStack(), StackDash(), near);
+        Assert.True(near.IsWithinAttackRange(walk.TargetPoint));
+        Assert.False(walk.PlannedMobility.HasAction);
+
+        var far = CombatValueField.CreateMelee(Vector2.Zero, 2f);
+        var dash = SolveStack(PartyStack(18f, 3f), StackDash(18f), far).PlannedMobility;
+        Assert.True(dash.HasAction);
+        Assert.False(dash.IsSurvivalMandatory);
+        Assert.False(far.IsWithinAttackRange(dash.LandingPosXZ));
+        Assert.Equal(0f, dash.NetSavedGcds);
+    }
+
+    [Fact]
+    public void StackCandidateCanStillRescueAnUnavoidableWalkButCannotArriveLate()
+    {
+        var goal = PartyStack(deadline: 1f);
+        var dash = SolveStack(goal, StackDash()).PlannedMobility;
+        Assert.True(dash.IsSurvivalMandatory);
+        Assert.Equal(0UL, dash.StackTargetId);
+        Assert.False(SolveStack(goal, StackDash() with { ActivationDelaySec = 0.8f }).PlannedMobility.HasAction);
+    }
+
+    [Fact]
+    public void StackCarrierChangesInvalidateAnAllyPlanEvenAtTheSameLocation()
+    {
+        var input = new TacticalInputSlot { Goal = PartyStack() };
+        input.MobilityOptions.TryAdd(StackDash(14f, 3UL));
+        var initial = input.ComputePreemptionEdgeHash();
+        input.MobilityOptions.TryAdd(StackDash(14.2f, 3UL));
+        Assert.Equal(initial, input.ComputePreemptionEdgeHash());
+        input.MobilityOptions.TryAdd(StackDash(14.2f, 3UL) with { StackTargetId = 4UL });
+        Assert.NotEqual(initial, input.ComputePreemptionEdgeHash());
+        input.MobilityOptions.TryAdd(StackDash(14.2f, 3UL));
+        input.Goal = input.Goal with { IsPartyStack = false };
+        Assert.NotEqual(initial, input.ComputePreemptionEdgeHash());
+    }
+
     [Fact]
     public void ShortEscapeCanUseAnAllyWhenWalkingWouldLoseMeleeReach()
     {

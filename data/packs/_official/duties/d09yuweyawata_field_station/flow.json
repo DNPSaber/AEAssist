@@ -165,7 +165,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 79.108,
-        "y": 11.382,
+        "y": 5.682,
         "z": 216.385
       },
       "toleranceYalms": 2.5,
@@ -346,8 +346,8 @@
       "label": "area_transition",
       "position": {
         "x": 92.299,
-        "y": -22.7,
-        "z": -478.895
+        "y": -22.753,
+        "z": -477.395
       },
       "toleranceYalms": 1.5,
       "expectedDestination": {
@@ -360,7 +360,7 @@
       "waypoints": [
         {
           "x": 96.6,
-          "y": -14,
+          "y": -16.685,
           "z": -440
         },
         {

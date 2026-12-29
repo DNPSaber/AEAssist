@@ -58,7 +58,7 @@ internal static class ContentAuditFixtures
 
         return Directory
             .GetFiles(dir, pattern, recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-            .Where(p => !p.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.StartsWith('.') || string.Equals(s, "__pycache__", StringComparison.OrdinalIgnoreCase)))
+            .Where(p => !Path.GetRelativePath(dir, p).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.StartsWith('.') || string.Equals(s, "__pycache__", StringComparison.OrdinalIgnoreCase)))
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToArray();
     }

@@ -315,6 +315,9 @@ public readonly struct DutyFlowContext
 
     /// <summary>上一帧宏观寻路是否实际驱动了角色移动。</summary>
     public bool WasMacroMovingLastFrame { get; init; }
+
+    /// <summary>上一帧是否由宏观 SetPos 实际执行了坐标传送（用于抑制提前转场单帧跳变误判）。</summary>
+    public bool WasMacroTeleportedLastFrame { get; init; }
 }
 
 /// <summary>战斗保持或首领场地阶段的战斗站位锚点快照（纯值类型）。</summary>

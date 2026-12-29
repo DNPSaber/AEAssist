@@ -83,9 +83,10 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            // CollectiveAgony (36474 marker -> 36473 50x8 line stack)
+            // CollectiveAgony: 36474 is an instant ActionEffect marker; 36473 is the real CastStarted & resolve (keep alive past CastCancelled quirk).
             ActivatePersistentComponent(new LineStackComponent(
-                this, iconId: 0u, resolveActionId: 36473u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5.6f, castActionId: 36474u));
+                this, iconId: 0u, resolveActionId: 36473u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 6.0f, castActionId: 36473u));
+            ActivatePersistentComponent(new OwnedIdsSuppressionComponent(this, [36474u]));
 
             // PoisonHeartSpread (37921, R5, suppress headmarker 345) & Voidzone (0x1E9E3C, R2, drop 36460)
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 37921u, 5f, suppressHeadmarkerId: 345u, defaultDurationSec: 8f));
@@ -231,12 +232,16 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
         private sealed class WrithingRiotComponent : EncounterComponent
         {
+            private const uint AidMasterCast = 36463u;
             private const uint AidRightTelegraph = 36465u;
             private const uint AidLeftTelegraph = 36466u;
             private const uint AidRearTelegraph = 36467u;
             private const uint AidRightSweep = 36469u;
             private const uint AidLeftSweep = 36470u;
             private const uint AidRearSweep = 36471u;
+            private const float SweepIntervalSec = 2.1f;
+            private const float FirstSweepAfterMasterSec = 0.5f;
+            private const float EventCastPopDedupWindowSec = 0.25f;
             private const int MaxQueue = 6;
 
             private struct SweepEntry
@@ -253,6 +258,8 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             private readonly SweepEntry[] _queue = new SweepEntry[MaxQueue];
             private int _count;
             private uint _seq = 1u;
+            private float _masterCastEndSec;
+            private float _lastPopSec = float.NegativeInfinity;
 
             public WrithingRiotComponent(EncounterModule module) : base(module) { }
 
@@ -261,10 +268,13 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 Array.Clear(_queue, 0, _count);
                 _count = 0;
                 _seq = 1u;
+                _masterCastEndSec = 0f;
+                _lastPopSec = float.NegativeInfinity;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
+                sink.RegisterOwnedActionId(AidMasterCast);
                 sink.RegisterOwnedActionId(AidRightTelegraph);
                 sink.RegisterOwnedActionId(AidLeftTelegraph);
                 sink.RegisterOwnedActionId(AidRearTelegraph);
@@ -275,6 +285,17 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
+                if (cast.ActionId == AidMasterCast)
+                {
+                    _masterCastEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8.7f;
+                    for (var i = 0; i < _count; i++)
+                    {
+                        _queue[i].EndSec = _masterCastEndSec + FirstSweepAfterMasterSec + (i * SweepIntervalSec);
+                        _queue[i].StartSec = MathF.Max(nowSec, _queue[i].EndSec - 0.35f);
+                    }
+                    return;
+                }
+
                 float halfAngle;
                 uint sweepActionId;
                 switch (cast.ActionId)
@@ -298,8 +319,9 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 if (_count >= MaxQueue)
                     return;
 
-                var delay = MathF.Max(2.0f, 7.3f - _count * 1.0f);
-                var endSec = nowSec + delay;
+                var endSec = _masterCastEndSec > nowSec
+                    ? _masterCastEndSec + FirstSweepAfterMasterSec + (_count * SweepIntervalSec)
+                    : nowSec + MathF.Max(2.0f, 9.2f - (_count * 1.0f));
                 _queue[_count++] = new SweepEntry
                 {
                     HazardId = 0x051500u + _seq++,
@@ -312,12 +334,33 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 };
             }
 
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidMasterCast || _count == 0)
+                    return;
+
+                _masterCastEndSec = 0f;
+                for (var i = 0; i < _count; i++)
+                {
+                    var minEnd = nowSec + FirstSweepAfterMasterSec + (i * SweepIntervalSec);
+                    if (_queue[i].EndSec < minEnd)
+                    {
+                        _queue[i].EndSec = minEnd;
+                        _queue[i].StartSec = MathF.Max(nowSec, minEnd - 0.35f);
+                    }
+                }
+            }
+
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (_count == 0)
                     return;
-                if (cast.ActionId is AidRightSweep or AidLeftSweep or AidRearSweep)
-                    RemoveFirst();
+                if (cast.ActionId is not (AidRightSweep or AidLeftSweep or AidRearSweep))
+                    return;
+                if (nowSec - _lastPopSec < EventCastPopDedupWindowSec)
+                    return;
+                _lastPopSec = nowSec;
+                RemoveFirst();
             }
 
             public override void Update(in EncounterWorldView world)
@@ -430,6 +473,9 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 38320u, 5f, suppressHeadmarkerId: 345u, defaultDurationSec: 8f));
             ActivatePersistentComponent(surgeKb);
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4172u, 0x4171u], priority: 10));
+            // Suppress fake/illusion sentinels (36373, dataId 16754, status 2056 ep=683),
+            // fake turret telegraph/laser (36426/38807, MapEffect 0x800040), and Surge helper rect (39736).
+            ActivatePersistentComponent(new OwnedIdsSuppressionComponent(this, [36373u, 36426u, 38807u, 39736u]));
         }
 
         private sealed class DeceiverArenaComponent : EncounterComponent
@@ -569,12 +615,13 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AmbroseArenaComponent(this));
-            ActivatePersistentComponent(new KnockbackComponent(this, 36433u, 20f, isRadial: false));
-            ActivatePersistentComponent(new KnockbackComponent(this, 36434u, 20f, isRadial: false));
+            // ExtrasensoryExpulsion: localized 4-quadrant directional KB boxes (36433: 20x15 N/S, 36434: 15x20 E/W); no stopAtWall (wall applies Electrocution 3073->3074).
+            ActivatePersistentComponent(new KnockbackComponent(this, 36433u, 20f, isRadial: false, scopeRectLengthYalms: 20f, scopeRectHalfWidthYalms: 7.5f));
+            ActivatePersistentComponent(new KnockbackComponent(this, 36434u, 20f, isRadial: false, scopeRectLengthYalms: 15f, scopeRectHalfWidthYalms: 10f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 36438u, 5f, suppressHeadmarkerId: 376u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 38953u, HazardShape.Rect, 33f, 5f, originSource: AoeOriginSource.SourceActor,
-                isChargeRect: true, defaultDurationSec: 2.5f, delayAfterCastSec: 6.8f, clearOnEventCastActionId: 38954u));
+                isChargeRect: true, defaultDurationSec: 2.5f, delayAfterCastSec: 5.3f, clearOnEventCastActionId: 38954u));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x417Fu, 0x417Eu], priority: 10));
         }
 
@@ -597,6 +644,23 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                     _script.SetShrunkArena(in bounds);
                 }
             }
+        }
+    }
+
+    /// <summary>Registers non-damaging fake/helper action IDs so AutoHazardSensor does not emit false hazards.</summary>
+    private sealed class OwnedIdsSuppressionComponent : EncounterComponent
+    {
+        private readonly uint[] _actionIds;
+
+        public OwnedIdsSuppressionComponent(EncounterModule module, uint[] actionIds) : base(module)
+        {
+            _actionIds = actionIds;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            for (var i = 0; i < _actionIds.Length; i++)
+                sink.RegisterOwnedActionId(_actionIds[i]);
         }
     }
 }

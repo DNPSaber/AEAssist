@@ -267,12 +267,53 @@ public sealed class DutyMetadataEntry
     }
 }
 
+/// <summary>野外遭遇分类（由 <see cref="OverworldEntry.EntryKey"/> 前缀解析，零分配 O(1) 判定）。</summary>
+public enum OverworldCategory : byte
+{
+    /// <summary>未知分类。</summary>
+    Unknown = 0,
+    /// <summary>FATE 首领（<c>fate_*</c>）。</summary>
+    Fate = 1,
+    /// <summary>恶名精英狩猎（<c>hunt_*</c>）。</summary>
+    Hunt = 2,
+    /// <summary>任务单人战（<c>quest_*</c>）。</summary>
+    Quest = 3,
+    /// <summary>金碟游乐场 GATE（<c>goldsaucer_*</c>）。</summary>
+    GoldSaucer = 4,
+    /// <summary>已移除历史条目（<c>removed_*</c>，永不激活）。</summary>
+    Removed = 5
+}
+
+/// <summary>野外脚本成熟度等级（由 <see cref="OverworldEntry.Maturity"/> 解析，零分配 O(1) 判定）。</summary>
+public enum OverworldMaturity : byte
+{
+    /// <summary>未知或缺失成熟度。</summary>
+    Unknown = 0,
+    /// <summary>已验证（Verified）。</summary>
+    Verified = 1,
+    /// <summary>社区贡献（Contributed）。</summary>
+    Contributed = 2,
+    /// <summary>开发中（WIP）。</summary>
+    Wip = 3
+}
+
 /// <summary>野外/开放区域 OID 索引条目（<c>global/overworld/overworld.json</c>）。</summary>
 public sealed class OverworldEntry
 {
+    private string _entryKey = string.Empty;
+    private string? _maturity;
+
     /// <summary>稳定野外机制键。</summary>
     [JsonPropertyName("entryKey")]
-    public string EntryKey { get; set; } = string.Empty;
+    public string EntryKey
+    {
+        get => _entryKey;
+        set
+        {
+            _entryKey = value ?? string.Empty;
+            Category = ParseCategory(_entryKey);
+        }
+    }
 
     /// <summary>关联敌对目标 DataId/OID。</summary>
     [JsonPropertyName("dataId")]
@@ -294,11 +335,54 @@ public sealed class OverworldEntry
     /// <summary>可选成熟度标识。</summary>
     [JsonPropertyName("maturity")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Maturity { get; set; }
+    public string? Maturity
+    {
+        get => _maturity;
+        set
+        {
+            _maturity = value;
+            MaturityLevel = ParseMaturity(value);
+        }
+    }
 
     /// <summary>是否启用自定义 C# 脚本。</summary>
     [JsonPropertyName("hasCustomScript")]
     public bool HasCustomScript { get; set; }
+
+    /// <summary>已解析的野外分类（热路径零分配）。</summary>
+    [JsonIgnore]
+    public OverworldCategory Category { get; private set; }
+
+    /// <summary>已解析的成熟度枚举（热路径零分配）。</summary>
+    [JsonIgnore]
+    public OverworldMaturity MaturityLevel { get; private set; }
+
+    /// <summary>从 entryKey 前缀解析野外分类。</summary>
+    public static OverworldCategory ParseCategory(string? entryKey)
+    {
+        if (string.IsNullOrWhiteSpace(entryKey))
+            return OverworldCategory.Unknown;
+        if (entryKey.StartsWith("fate_", StringComparison.OrdinalIgnoreCase))
+            return OverworldCategory.Fate;
+        if (entryKey.StartsWith("hunt_", StringComparison.OrdinalIgnoreCase))
+            return OverworldCategory.Hunt;
+        if (entryKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase))
+            return OverworldCategory.Quest;
+        if (entryKey.StartsWith("goldsaucer_", StringComparison.OrdinalIgnoreCase))
+            return OverworldCategory.GoldSaucer;
+        if (entryKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase))
+            return OverworldCategory.Removed;
+        return OverworldCategory.Unknown;
+    }
+
+    /// <summary>从 maturity 字符串解析成熟度等级。</summary>
+    public static OverworldMaturity ParseMaturity(string? maturity) => maturity switch
+    {
+        "Verified" => OverworldMaturity.Verified,
+        "Contributed" => OverworldMaturity.Contributed,
+        "WIP" => OverworldMaturity.Wip,
+        _ => OverworldMaturity.Unknown
+    };
 }
 
 /// <summary>野外/开放区域 OID 索引表文件（<c>global/overworld/overworld.json</c>）。</summary>

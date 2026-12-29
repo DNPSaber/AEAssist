@@ -908,7 +908,9 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var t = ref _towers[i];
-                    sink.SubmitHazard(HazardSpec.Circle(t.PosXZ, 6f, world.NowSec, t.EndSec, id: 0x1195C0u + (uint)i, dangerWeight: 5f, actionId: AidTower));
+                    var endSec = MathF.Max(t.EndSec, world.NowSec + 0.15f);
+                    var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(t.PosXZ, 6f, startSec, endSec, id: 0x1195C0u + (uint)i, dangerWeight: 5f, actionId: AidTower));
                 }
                 return;
             }

@@ -91,6 +91,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<EntitySnapshot, MachinistConeCoverage> _coneMemo;
     private FrameSliceMemo<EntitySnapshot, int> _circleHitsMemo;
+    private FrameSliceMemo<EntitySnapshot, int> _maxCircleHitsMemo;
     private FrameSliceMemo<PartyMemberSnapshot, bool> _partyBufferMemo;
     private GcdForecastMemo _gcdForecastMemo;
     private readonly MachinistNoSplashFrame _noSplash = new();
@@ -320,12 +321,16 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             out matchedRuleId);
     }
 
-    /// <summary>判断倒计时预拉阶段是否具备整备前置条件。</summary>
-    public bool CanPreparePull(ICombatFrame frame) =>
+    /// <summary>判断倒计时预拉阶段的自身状态前置条件（不要求当前目标已选中或进入射程）。</summary>
+    public bool CanPreparePullState(ICombatFrame frame) =>
         TryReadLevel(frame, out _)
-        && TargetQuery.TryAttackTarget(frame, out _, out _, MachinistJobFacts.WeaponRangeYalms)
         && frame.JobGauge?.Machinist is not { IsOverheated: true }
         && !HasSelfStatus(frame, MachinistJobFacts.FullMetalMachinist);
+
+    /// <summary>判断倒计时预拉阶段是否具备整备前置条件。</summary>
+    public bool CanPreparePull(ICombatFrame frame) =>
+        CanPreparePullState(frame)
+        && TargetQuery.TryAttackTarget(frame, out _, out _, MachinistJobFacts.WeaponRangeYalms);
 
     /// <summary>记录倒计时归零首发时间戳以保护初始两拍不误插整备。</summary>
     public void BeginCountdownPull(ICombatFrame frame) =>
@@ -423,6 +428,45 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         return _circleHitsMemo.Store(frame.Header, frame.Entities, hits, target.ObjectId);
     }
 
+    internal int CountMaxCircleHits(ICombatFrame frame, in EntitySnapshot target, bool isPreview)
+    {
+        var maxHits = CountCircleHits(frame, in target, isPreview);
+        int bestOverall;
+        if (!isPreview && _maxCircleHitsMemo.TryGet(frame.Header, frame.Entities, 0, out var cached))
+        {
+            bestOverall = cached;
+        }
+        else
+        {
+            bestOverall = ComputeMaxCircleHits(frame);
+            if (!isPreview)
+                _maxCircleHitsMemo.Store(frame.Header, frame.Entities, bestOverall, 0);
+        }
+
+        return Math.Max(maxHits, bestOverall);
+    }
+
+    private static int ComputeMaxCircleHits(ICombatFrame frame)
+    {
+        var enemies = frame.Entities.Span;
+        var maxHits = 0;
+        foreach (ref readonly var entity in enemies)
+        {
+            if (!TargetQuery.CanBeHitByAoe(in entity) || entity.PositionYalms is not { } pos)
+                continue;
+            // 双将／将死可在 25m 射程内独立选优，评估过热战技收益时取可达且准入敌群的最佳溅射圆心。
+            if (!TargetQuery.CanReach(frame, MachinistActions.Ricochet.Key, in entity, MachinistJobFacts.WeaponRangeYalms)
+                || TargetSelection.Admit(frame, entity.ObjectId) != TargetAdmission.Admitted)
+                continue;
+
+            var hits = TargetQuery.CountHostileInCircle(enemies, pos, MachinistJobFacts.AbilityAoeRadiusYalms);
+            if (hits > maxHits)
+                maxHits = hits;
+        }
+
+        return maxHits;
+    }
+
     internal static ActionCatalogEntry? PickOverheatGcd(in MachinistContext ctx, long? forecastMs)
     {
         var frame = ctx.Frame;
@@ -444,7 +488,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             if (!heatReady)
                 return MachinistActions.Crossbow;
 
-            var circleHits = ctx.Policy.CountCircleHits(frame, in target, ctx.IsPreview);
+            var circleHits = ctx.Policy.CountMaxCircleHits(frame, in target, ctx.IsPreview);
             if (MachinistAoe.PreferCrossbow(frame, attack.Level, coverage.Hits, circleHits, nativeTarget))
                 return MachinistActions.Crossbow;
         }
@@ -962,6 +1006,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         _raidMemo.Reset();
         _coneMemo.Reset();
         _circleHitsMemo.Reset();
+        _maxCircleHitsMemo.Reset();
         _partyBufferMemo.Reset();
         _gcdForecastMemo.Reset();
     }

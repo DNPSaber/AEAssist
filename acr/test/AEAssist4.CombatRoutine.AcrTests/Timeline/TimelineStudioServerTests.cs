@@ -106,6 +106,7 @@ public sealed class TimelineStudioServerTests
         try
         {
             var packsDir = Path.Combine(tempDir, "Packs");
+            var workspaceDir = Path.Combine(tempDir, "StudioWorkspace");
             var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
             var fixtureEncJson = File.ReadAllText(fixtureEncPath);
 
@@ -116,7 +117,7 @@ public sealed class TimelineStudioServerTests
                 new JobGenerationOptions { EncounterId = "lindwurm" },
                 fixtureEncPath);
 
-            var encDestDir = Path.Combine(packsDir, "local", "duties", "lindwurm", "timeline");
+            var encDestDir = Path.Combine(workspaceDir, "duties", "lindwurm", "timeline");
             var jobDestDir = Path.Combine(encDestDir, "jobs", profile.AcrId);
             Directory.CreateDirectory(encDestDir);
             Directory.CreateDirectory(jobDestDir);
@@ -134,6 +135,7 @@ public sealed class TimelineStudioServerTests
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
                 PacksDir = packsDir,
+                WorkspaceDir = workspaceDir,
                 Port = 0,
                 OpenBrowser = false,
             });
@@ -379,18 +381,21 @@ public sealed class TimelineStudioServerTests
                     f => string.Equals(f.GetProperty("code").GetString(), "L3-UNKNOWN-COMMAND", StringComparison.Ordinal));
             }
 
-            // 4. System.IO.File 在 L4 通过；缺少契约入口类触发 L4-SCRIPT-ENTRY。
-            var l4OkResp = await http.PostAsJsonAsync("/api/validate", new
+            // 4. B6 安全策略（ScriptSafetyPolicy.CreateTimelinePolicy）拦截 System.IO.File；缺少契约入口类触发 L4-SCRIPT-ENTRY。
+            var l4IoBlockedResp = await http.PostAsJsonAsync("/api/validate", new
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
                 scripts = new[] { new { relativePath = "StudioRichHook.cs", content = IoApiScriptSource } },
                 levels = "L4",
             }, ct);
-            Assert.Equal(HttpStatusCode.OK, l4OkResp.StatusCode);
-            using (var doc = JsonDocument.Parse(await l4OkResp.Content.ReadAsStringAsync(ct)))
+            Assert.Equal(HttpStatusCode.OK, l4IoBlockedResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await l4IoBlockedResp.Content.ReadAsStringAsync(ct)))
             {
-                Assert.True(doc.RootElement.GetProperty("passed").GetBoolean());
+                Assert.False(doc.RootElement.GetProperty("passed").GetBoolean());
+                Assert.Contains(
+                    doc.RootElement.GetProperty("findings").EnumerateArray(),
+                    f => f.GetProperty("message").GetString()?.Contains("System.IO", StringComparison.Ordinal) == true);
             }
 
             var l4Resp = await http.PostAsJsonAsync("/api/validate", new
@@ -425,7 +430,7 @@ public sealed class TimelineStudioServerTests
         {
             var workDir = Path.Combine(tempDir, "work");
             var packsDir = Path.Combine(tempDir, "Packs");
-            var localDutiesDir = Path.Combine(packsDir, "local", "duties");
+            var workspaceDir = Path.Combine(tempDir, "StudioWorkspace");
             Directory.CreateDirectory(workDir);
 
             var (encJson, jobDoc, _) = CreateRichEncounterAndJob("bard");
@@ -444,6 +449,7 @@ public sealed class TimelineStudioServerTests
                 EncounterPath = encPath,
                 JobPath = jobPath,
                 PacksDir = packsDir,
+                WorkspaceDir = workspaceDir,
                 Port = 0,
                 OpenBrowser = false,
             });
@@ -502,8 +508,8 @@ public sealed class TimelineStudioServerTests
             Assert.Contains("leadMs: 3500", File.ReadAllText(scriptPath));
             Assert.NotEmpty(Directory.GetFiles(workDir, "studio-test.job.json.bak.*"));
 
-            // 3. deploy 模式首次部署（Pack v2 duties/<dutyKey>/timeline/...）并二次覆盖生成备份。
-            var deployResp1 = await http.PostAsJsonAsync("/api/save", new
+            // 3. deploy 模式拒绝保留名 'local'，显式导出 Pack v2 受管包并支持二次覆盖导出。
+            var localBlockedResp = await http.PostAsJsonAsync("/api/save", new
             {
                 mode = "deploy",
                 encounterJson = encJson,
@@ -512,11 +518,27 @@ public sealed class TimelineStudioServerTests
                 backup = true,
                 packId = "local",
             }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, localBlockedResp.StatusCode);
+
+            var deployResp1 = await http.PostAsJsonAsync("/api/save", new
+            {
+                mode = "deploy",
+                encounterJson = encJson,
+                jobJson = updatedJobJson,
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = updatedScript } },
+                backup = true,
+                packId = "studio-pack",
+            }, ct);
             Assert.Equal(HttpStatusCode.OK, deployResp1.StatusCode);
 
-            var deployedEnc = Path.Combine(localDutiesDir, "studio-test", "timeline", "encounter.json");
-            var deployedJob = Path.Combine(localDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "studio-test.job.json");
-            var deployedScript = Path.Combine(localDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "StudioRichHook.cs");
+            var deployedPackDir = Path.Combine(packsDir, "studio-pack");
+            var deployedDutiesDir = Path.Combine(deployedPackDir, "duties");
+            var deployedEnc = Path.Combine(deployedDutiesDir, "studio-test", "timeline", "encounter.json");
+            var deployedJob = Path.Combine(deployedDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "studio-test.job.json");
+            var deployedScript = Path.Combine(deployedDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "StudioRichHook.cs");
+            Assert.True(File.Exists(Path.Combine(deployedPackDir, "pack.json")));
+            Assert.True(File.Exists(Path.Combine(deployedPackDir, "index", "duties", "studio-test.index.json")));
+            Assert.True(File.Exists(Path.Combine(deployedPackDir, "index", "timeline", "studio-test", "ai.bard.shard.json")));
             Assert.True(File.Exists(deployedEnc));
             Assert.True(File.Exists(deployedJob));
             Assert.True(File.Exists(deployedScript));
@@ -528,15 +550,14 @@ public sealed class TimelineStudioServerTests
                 jobJson = updatedJobJson,
                 scripts = new[] { new { relativePath = "StudioRichHook.cs", content = updatedScript } },
                 backup = true,
-                packId = "local",
+                packId = "studio-pack",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, deployResp2.StatusCode);
             using (var doc2 = JsonDocument.Parse(await deployResp2.Content.ReadAsStringAsync(ct)))
             {
                 Assert.True(doc2.RootElement.GetProperty("ok").GetBoolean());
-                Assert.NotEmpty(doc2.RootElement.GetProperty("backupPaths").EnumerateArray());
             }
-            Assert.NotEmpty(Directory.GetFiles(Path.GetDirectoryName(deployedJob)!, "studio-test.job.json.bak.*"));
+            Assert.True(File.Exists(Path.Combine(deployedPackDir, "pack.json")));
         }
         finally
         {
@@ -553,6 +574,7 @@ public sealed class TimelineStudioServerTests
         {
             var workDir = Path.Combine(tempDir, "work");
             var packsDir = Path.Combine(tempDir, "Packs");
+            var workspaceDir = Path.Combine(tempDir, "StudioWorkspace");
             Directory.CreateDirectory(workDir);
 
             var (encJson, _, encResult) = CreateRichEncounterAndJob("bard");
@@ -567,6 +589,7 @@ public sealed class TimelineStudioServerTests
                 EncounterPath = encPath,
                 JobPath = jobPath,
                 PacksDir = packsDir,
+                WorkspaceDir = workspaceDir,
                 Port = 0,
                 OpenBrowser = false,
             });
@@ -612,17 +635,27 @@ public sealed class TimelineStudioServerTests
             Assert.Contains("Opening AoE Edited", File.ReadAllText(encPath));
             Assert.NotEmpty(Directory.GetFiles(workDir, "studio-test.encounter.json.bak.*"));
 
-            var deployEncResp = await http.PostAsJsonAsync("/api/save", new
+            var deployLocalBlocked = await http.PostAsJsonAsync("/api/save", new
             {
                 mode = "deploy",
                 encounterJson = modifiedEncJson,
                 backup = true,
                 packId = "local",
             }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, deployLocalBlocked.StatusCode);
+
+            var deployEncResp = await http.PostAsJsonAsync("/api/save", new
+            {
+                mode = "deploy",
+                encounterJson = modifiedEncJson,
+                backup = true,
+                packId = "enc-only-pack",
+            }, ct);
             Assert.Equal(HttpStatusCode.OK, deployEncResp.StatusCode);
 
-            var deployedEnc = Path.Combine(packsDir, "local", "duties", "studio-test", "timeline", "encounter.json");
+            var deployedEnc = Path.Combine(packsDir, "enc-only-pack", "duties", "studio-test", "timeline", "encounter.json");
             Assert.True(File.Exists(deployedEnc));
+            Assert.True(File.Exists(Path.Combine(packsDir, "enc-only-pack", "pack.json")));
             Assert.Contains("Opening AoE Edited", File.ReadAllText(deployedEnc));
         }
         finally
@@ -639,8 +672,9 @@ public sealed class TimelineStudioServerTests
         try
         {
             var packsDir = Path.Combine(tempDir, "Packs");
-            var encDirA = Path.Combine(packsDir, "local", "duties", "enc-alpha", "timeline");
-            var encDirB = Path.Combine(packsDir, "local", "duties", "enc-beta", "timeline");
+            var workspaceDir = Path.Combine(tempDir, "StudioWorkspace");
+            var encDirA = Path.Combine(workspaceDir, "duties", "enc-alpha", "timeline");
+            var encDirB = Path.Combine(workspaceDir, "duties", "enc-beta", "timeline");
             var jobDirA = Path.Combine(encDirA, "jobs", "ai.bard");
             var jobDirB = Path.Combine(encDirB, "jobs", "ai.bard");
             Directory.CreateDirectory(encDirA);
@@ -664,6 +698,7 @@ public sealed class TimelineStudioServerTests
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
                 PacksDir = packsDir,
+                WorkspaceDir = workspaceDir,
                 Port = 0,
                 OpenBrowser = false,
             });
@@ -794,6 +829,9 @@ public sealed class TimelineStudioServerTests
             var bundledEncPath = Path.Combine(encDir, "encounter.json");
             var encJson = File.ReadAllText(fixtureEncPath);
             File.WriteAllText(bundledEncPath, encJson);
+            File.WriteAllText(
+                Path.Combine(bundledPacks, "_official", "pack.json"),
+                """{"schema":"aeassist4-content-pack-v2","schemaVersion":2,"packId":"_official","origin":"official","sourceId":"_official","version":"1.0.0","priority":0,"static":[],"dutyIndexes":[],"dutyBuckets":[]}""");
 
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
@@ -887,21 +925,25 @@ public sealed class TimelineStudioServerTests
         try
         {
             var userPacks = Path.Combine(tempDir, "Packs");
-            var officialEncDir = Path.Combine(userPacks, "_official", "duties", "lindwurm", "timeline");
-            var localEncDir = Path.Combine(userPacks, "local", "duties", "lindwurm", "timeline");
+            var workspaceDir = Path.Combine(tempDir, "StudioWorkspace");
+            var officialPackDir = Path.Combine(userPacks, "_official");
+            var officialEncDir = Path.Combine(officialPackDir, "duties", "lindwurm", "timeline");
+            var workspaceEncDir = Path.Combine(workspaceDir, "duties", "lindwurm", "timeline");
             Directory.CreateDirectory(officialEncDir);
-            Directory.CreateDirectory(localEncDir);
+            Directory.CreateDirectory(workspaceEncDir);
 
             var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
             var officialEncPath = Path.Combine(officialEncDir, "encounter.json");
-            var localEncPath = Path.Combine(localEncDir, "encounter.json");
+            var workspaceEncPath = Path.Combine(workspaceEncDir, "encounter.json");
             var encJson = File.ReadAllText(fixtureEncPath);
             File.WriteAllText(officialEncPath, encJson);
-            File.WriteAllText(localEncPath, encJson);
+            File.WriteAllText(officialPackDir + Path.DirectorySeparatorChar + "pack.json", """{"schema":"aeassist4-content-pack-v2","schemaVersion":2,"packId":"_official","origin":"official","sourceId":"_official","version":"1.0.0","priority":0,"static":[],"dutyIndexes":[],"dutyBuckets":[]}""");
+            File.WriteAllText(workspaceEncPath, encJson);
 
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
                 PacksDir = userPacks,
+                WorkspaceDir = workspaceDir,
                 EncounterPath = officialEncPath,
                 OpenBrowser = false,
             });
@@ -910,7 +952,7 @@ public sealed class TimelineStudioServerTests
             using var http = new HttpClient { BaseAddress = server.BaseUri };
             http.DefaultRequestHeaders.Add("X-Studio-Token", server.AuthToken);
 
-            // 发现列表区分官方只读包与用户可写包。
+            // 发现列表区分官方只读包与可写工作区文件。
             var stateJson = await http.GetStringAsync("/api/state", ct);
             using var stateDoc = JsonDocument.Parse(stateJson);
             var discovered = stateDoc.RootElement.GetProperty("discoveredEncounters");
@@ -918,10 +960,10 @@ public sealed class TimelineStudioServerTests
                 string.Equals(e.GetProperty("path").GetString(), Path.GetFullPath(officialEncPath), StringComparison.OrdinalIgnoreCase));
             Assert.True(officialItem.GetProperty("readOnly").GetBoolean());
             Assert.Equal("_official", officialItem.GetProperty("packId").GetString());
-            var localItem = discovered.EnumerateArray().Single(e =>
-                string.Equals(e.GetProperty("path").GetString(), Path.GetFullPath(localEncPath), StringComparison.OrdinalIgnoreCase));
-            Assert.False(localItem.GetProperty("readOnly").GetBoolean());
-            Assert.Equal("local", localItem.GetProperty("packId").GetString());
+            var workspaceItem = discovered.EnumerateArray().Single(e =>
+                string.Equals(e.GetProperty("path").GetString(), Path.GetFullPath(workspaceEncPath), StringComparison.OrdinalIgnoreCase));
+            Assert.False(workspaceItem.GetProperty("readOnly").GetBoolean());
+            Assert.True(!workspaceItem.TryGetProperty("packId", out var pidProp) || pidProp.ValueKind == JsonValueKind.Null);
 
             // 官方 _official 包原位保存返回 403 STUDIO-READONLY-PACK。
             using var blockedResp = await http.PostAsJsonAsync("/api/save", new
@@ -935,11 +977,11 @@ public sealed class TimelineStudioServerTests
             var errBody = await blockedResp.Content.ReadAsStringAsync(ct);
             Assert.Contains("STUDIO-READONLY-PACK", errBody, StringComparison.Ordinal);
 
-            // 用户包 local 可直接原位保存，无需任何旧仓库确认字段。
+            // StudioWorkspace 工作区文件可直接原位保存。
             using var allowedResp = await http.PostAsJsonAsync("/api/save", new
             {
                 mode = "inplace",
-                encounterPath = localEncPath,
+                encounterPath = workspaceEncPath,
                 encounterJson = encJson,
                 backup = false,
             }, ct);

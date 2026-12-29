@@ -33,11 +33,19 @@ public sealed class MobilityLeaseAcrTests
         }
     }
 
-    private sealed class StubCallbackContext(IMobilityLeaseSink sink) : ILifecycleContext
+    private sealed class StubCallbackContext(
+        IMobilityLeaseSink sink,
+        IReadOnlyDictionary<string, SettingValue>? settings = null) : ILifecycleContext
     {
         public long ExecutionEpoch => 1L;
         public InvocationIdentity Invocation => new(new RotationIdentity(new("test.acr"), new("rot")), InvocationKind.Update, "update");
-        public bool TryGetSetting(string key, out SettingValue value) { value = default; return false; }
+        public bool TryGetSetting(string key, out SettingValue value)
+        {
+            if (settings is not null && settings.TryGetValue(key, out value))
+                return true;
+            value = default;
+            return false;
+        }
         public void PublishMobilityLease(in MobilityLease lease) => sink.PublishMobilityLease(in lease);
         public void ClearMobilityLease() => sink.ClearMobilityLease();
     }
@@ -144,6 +152,131 @@ public sealed class MobilityLeaseAcrTests
         sam.Update!(samHighKenki, ctx);
         Assert.True(sink.LastLease.IsActive);
         Assert.True(sink.LastLease.MatchesUsage(MobilityUsageFlags.Backstep));
+
+        // 关闭自动突进时，即便剑气充足也应撤销。
+        var dashDisabledCtx = new StubCallbackContext(sink, new Dictionary<string, SettingValue>
+        {
+            [MobilitySettingKeys.AutoDamageDash] = SettingValue.FromBool(false),
+        });
+        sam.Update!(samHighKenki, dashDisabledCtx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(0u, sink.LastLease.ActionId);
+
+        // NinjaAI (25777u): 关闭自动突进时撤销月影雷兽牙。
+        var nin = LoadFrozenRotation("NinjaAI", "NinjaAI.dll");
+        Assert.NotNull(nin.Update);
+        var ninFrame = MakeFrame(JobId.Ninja, JobRole.MeleeDps, inCombat: true, sampledAtMs: 10_000L);
+        nin.Update!(ninFrame, dashDisabledCtx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(25777u, sink.LastLease.ActionId);
+    }
+
+    [Fact]
+    public void RealAcr_DragoonAI_RevokesOnDungeonTrashDisabledDashAndOutsideBurst_GrantsInBossBurst()
+    {
+        var sink = new RecordingSink();
+        var ctx = new StubCallbackContext(sink);
+        var dashDisabledCtx = new StubCallbackContext(sink, new Dictionary<string, SettingValue>
+        {
+            [MobilitySettingKeys.AutoDamageDash] = SettingValue.FromBool(false),
+        });
+        var drg = LoadFrozenRotation("DragoonAI", "DragoonAI.dll");
+        Assert.NotNull(drg.Update);
+
+        var powerSurge = new StatusSnapshot(PlayerId, 2720u, PlayerId, 20_000L, 0);
+        var lanceCharge = new StatusSnapshot(PlayerId, 1864u, PlayerId, 15_000L, 0);
+        var stardiverKey = new ActionCatalogKey("stardiver");
+        var stardiverReady = new ActionStateSnapshot(
+            ActionKey: stardiverKey,
+            Availability: Availability.Available,
+            CanonicalId: 16480u,
+            ResolvedId: 16480u,
+            IsUnlocked: true,
+            IsUsable: true,
+            CooldownDurationMs: 30_000L,
+            CooldownRemainingMs: 0L,
+            CurrentCharges: 1,
+            MaximumCharges: 1,
+            NextChargeRemainingMs: 0L,
+            CastTimeMs: 0L,
+            AnimationLockMs: 800L,
+            RecastGroup: null,
+            RangeYalms: 20f,
+            TargetCompatibility: null,
+            IsOffCooldown: true);
+
+        var baseFrame = MakeFrame(JobId.Dragoon, JobRole.MeleeDps, inCombat: true, sampledAtMs: 10_000L);
+        var bossInBurst = baseFrame with
+        {
+            Encounter = baseFrame.Encounter with { IsDungeon = true, InBossBattle = true },
+            Statuses = new[] { powerSurge, lanceCharge },
+            JobGauge = new JobGaugePayload { Kind = JobGaugeKind.Dragoon, SchemaVersion = 1, Dragoon = new DragoonGauge(0, 0, false, 0) },
+        };
+
+        // 1. 四人本小怪（目标 IsBoss=false，即使有猛枪与龙枪）-> Revoke(96u)。
+        var trashTarget = bossInBurst.Entities.Span[0] with { IsBoss = false };
+        var trashFrame = bossInBurst with
+        {
+            Encounter = bossInBurst.Encounter with { IsDungeon = true, InBossBattle = false },
+            Entities = new[] { trashTarget },
+        };
+        drg.Update!(trashFrame, ctx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 2. Boss 战关闭 auto-damage-dash -> Revoke(96u)。
+        drg.Update!(bossInBurst, dashDisabledCtx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 3. Boss 战爆发外 -> Revoke(96u)。
+        var outsideBurst = bossInBurst with { Statuses = new[] { powerSurge } };
+        drg.Update!(outsideBurst, ctx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 4. Boss 战缺龙枪（即使开着猛枪）-> Revoke(96u)。
+        var missingPowerSurge = bossInBurst with { Statuses = new[] { lanceCharge } };
+        drg.Update!(missingPowerSurge, ctx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 5. Boss 战猛枪 + 龙枪 + 开启自动突进 -> Grant(96u)。
+        drg.Update!(bossInBurst, ctx);
+        Assert.True(sink.LastLease.IsActive);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 6. Lv.100 红龙血 + 坠星冲就绪 -> Grant(16480u)。
+        var lifeWithStardiver = bossInBurst with
+        {
+            JobGauge = new JobGaugePayload { Kind = JobGaugeKind.Dragoon, SchemaVersion = 1, Dragoon = new DragoonGauge(0, 0, true, 15_000L) },
+            ActionStates = new[] { stardiverReady },
+        };
+        drg.Update!(lifeWithStardiver, ctx);
+        Assert.True(sink.LastLease.IsActive);
+        Assert.Equal(16480u, sink.LastLease.ActionId);
+
+        // 7. Lv.75 红龙血（未习得坠星冲）-> 保护目标回退 96u。
+        var lv75Life = lifeWithStardiver with
+        {
+            Player = lifeWithStardiver.Player with { Level = 75 },
+            ActionStates = Array.Empty<ActionStateSnapshot>(),
+        };
+        drg.Update!(lv75Life, ctx);
+        Assert.True(sink.LastLease.IsActive);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+        drg.Update!(lv75Life with { BurstDisabled = true }, ctx);
+        Assert.True(sink.LastLease.IsRevoked);
+        Assert.Equal(96u, sink.LastLease.ActionId);
+
+        // 8. 等级同步至 Lv.76（Player.Level 仍为 100 且带 stardiverReady）-> 应按同步等级回退 96u。
+        var syncedLv76Life = lifeWithStardiver with
+        {
+            Encounter = lifeWithStardiver.Encounter with { IsLevelSynced = true, SyncedLevel = 76 },
+        };
+        drg.Update!(syncedLv76Life, ctx);
+        Assert.True(sink.LastLease.IsActive);
+        Assert.Equal(96u, sink.LastLease.ActionId);
     }
 
     [Fact]

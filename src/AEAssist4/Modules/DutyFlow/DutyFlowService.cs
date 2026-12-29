@@ -5,6 +5,7 @@ using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
+using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
@@ -65,6 +66,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private readonly IObjectTable? _objectTable;
     private readonly DutyFlowScriptHost? _scriptHost;
     private readonly EncounterHost? _encounterHost;
+    private readonly DutyFlowRepositoryService? _repositoryService;
+    private readonly IContentPackRuntime? _contentPackRuntime;
 
     private readonly DutyFlowActor[] _nearbyBuffer = new DutyFlowActor[MaxNearbyBuffer];
     private readonly WorldInteractableSnapshot[] _interactScratch = new WorldInteractableSnapshot[MaxInteractables];
@@ -84,6 +87,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private DutyFlowWorldState _lastWorldState;
     private bool _hasWorldState;
     private bool _sawBetweenAreasSinceLastTick;
+    private bool _sawMacroTeleportSinceLastTick;
     private int _missedFrameCount;
     private uint _sessionTerritoryId;
     private string _lastNodeId = string.Empty;
@@ -100,11 +104,14 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private uint _lastMissedRuntimeTerritoryId;
     private bool _catalogFullLoaded;
     private bool _pendingAutoLevelFullLoad;
+    private bool _pendingRepoReloadAfterDuty;
     private bool _previewCatalogFullLoaded;
     private string? _previewLoadedCustomFlowsDir;
     private string? _previewLoadedCustomDutiesDir;
     private string? _previewLoadedBundledDir;
     private string? _previewLoadedUserDir;
+    private long _previewLoadedRepoRevision = -1;
+    private long _previewLoadedPackGeneration = -1;
 
     /// <summary>构造副本流程宿主服务。</summary>
     public DutyFlowService(
@@ -132,7 +139,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         IMemApiAction? actions = null,
         IObjectTable? objectTable = null,
         DutyFlowScriptHost? scriptHost = null,
-        EncounterHost? encounterHost = null)
+        EncounterHost? encounterHost = null,
+        DutyFlowRepositoryService? repositoryService = null,
+        IContentPackRuntime? contentPackRuntime = null)
     {
         _configuration = configuration;
         _catalog = catalog;
@@ -159,6 +168,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _objectTable = objectTable;
         _scriptHost = scriptHost;
         _encounterHost = encounterHost;
+        _repositoryService = repositoryService;
+        _contentPackRuntime = contentPackRuntime;
+
+        if (_repositoryService is not null)
+            _repositoryService.RepositoriesChanged += NotifyRepositoriesChanged;
+        if (_contentPackRuntime is not null)
+            _contentPackRuntime.SnapshotChanged += OnContentPackSnapshotChanged;
 
         // 自动排本只能由用户当次开启：上次退出时仍在运行的状态不跨重启恢复。
         _configuration.DutyFlow.Enabled = false;
@@ -273,8 +289,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     public string? ResolveDutiesDirectoryPath() =>
         ResolveDutiesDirectories().UserDir;
 
-    /// <summary>解析当前流程 JSON 目录（自定义目录优先，否则为 Pack v2 用户可写 duties 根 <c>Packs/local/duties</c>）。</summary>
-    public string? ResolveFlowsDirectoryPath() => ResolveFlowsDirectories().UserFlowsDir;
+    /// <summary>解析当前流程 JSON 目录（有自定义覆写时返回覆写目录，否则返回默认录制工作区目录）。</summary>
+    public string? ResolveFlowsDirectoryPath() => ResolveFlowsDirectories().UserFlowsDir ?? ResolveRecordingFlowsDirectory();
 
     /// <summary>UI 预览目录当前有效内容版本号（每次有效集合变化时单调递增）。</summary>
     public int PreviewCatalogVersion => _previewCatalog.Version;
@@ -300,10 +316,42 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             completed.CustomDutiesDir,
             completed.BundledFlowsDir,
             completed.UserFlowsDir,
+            completed.RepoRevision,
+            completed.PackGeneration,
             fullLoaded: true);
         if (completed.ResetVisualPreview)
             _visualPreviewScannedTerritoryId = 0u;
         return true;
+    }
+
+    /// <summary>第三方配置仓库变更（安装/更新/卸载/启停）后在框架线程刷新预览目录；副本外立即清理运行目录与脚本缓存，副本进行中延迟至出本后生效。</summary>
+    public void NotifyRepositoriesChanged()
+    {
+        if (_disposed)
+            return;
+
+        ContentPackLocator.InvalidateCache();
+        _previewLoader.InvalidateInFlight();
+        _previewCatalogFullLoaded = false;
+        _visualPreviewScannedTerritoryId = 0u;
+        _lastMissedRuntimeTerritoryId = 0u;
+
+        var inActiveDuty = _running && (_duty.IsBoundByDuty() || _duty.IsOver());
+        if (!inActiveDuty)
+        {
+            _pendingRepoReloadAfterDuty = false;
+            _scriptHost?.ClearNegativeCache();
+            _scriptHost?.UnloadAll();
+            _catalog.Clear();
+            _catalogFullLoaded = false;
+        }
+        else
+        {
+            _pendingRepoReloadAfterDuty = true;
+        }
+
+        RequestAvailableFlowsRefresh(forceReload: true);
+        PushTrace(DutyFlowTraceEventKind.Reload, inActiveDuty ? "Trust repositories updated (deferred until duty exit)" : "Trust repositories updated");
     }
 
     /// <summary>非阻塞地请求刷新 UI 预览流程目录：首次或源路径变化时投递后台线程加载，不阻塞主线程。</summary>
@@ -314,13 +362,16 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var customFlowsDir = _configuration.DutyFlow.CustomFlowsDirectory?.Trim() ?? string.Empty;
         var customDutiesDir = _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
         var officialPackDir = ResolveOfficialPackDirectory(bundledFlowsDir);
-        if (!forceReload && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir))
+        var repoRevision = _repositoryService?.ContentRevision ?? 0L;
+        var packGeneration = _contentPackRuntime?.Current.Generation ?? 0L;
+        if (!forceReload && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration))
             return;
 
         if (forceReload)
             ContentPackLocator.InvalidateCache();
 
-        _previewLoader.StartIfNeeded(customFlowsDir, customDutiesDir, officialPackDir, bundledFlowsDir, userFlowsDir, forceReload);
+        var overlayEntries = BuildOverlayFlowLayerEntries(_repositoryService, _contentPackRuntime);
+        _previewLoader.StartIfNeeded(customFlowsDir, customDutiesDir, officialPackDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, overlayEntries, forceReload);
     }
 
     /// <summary>等待当前后台预览加载任务完成并立即收割结果（仅供测试使用）。</summary>
@@ -338,7 +389,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var (bundledFlowsDir, userFlowsDir) = ResolveFlowsDirectories();
         var customFlowsDir = _configuration.DutyFlow.CustomFlowsDirectory?.Trim() ?? string.Empty;
         var customDutiesDir = _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
-        if (!forceReload && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir))
+        var repoRevision = _repositoryService?.ContentRevision ?? 0L;
+        var packGeneration = _contentPackRuntime?.Current.Generation ?? 0L;
+        if (!forceReload && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration))
             return _previewCatalog.Documents;
 
         if (forceReload)
@@ -346,7 +399,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         _previewLoader.InvalidateInFlight();
         SyncFlowsCatalog(_previewCatalog, bundledFlowsDir, userFlowsDir, keepLastValidOnError: false, out _);
-        UpdatePreviewCatalogCacheKeys(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, fullLoaded: true);
+        UpdatePreviewCatalogCacheKeys(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, fullLoaded: true);
         if (forceReload)
             _visualPreviewScannedTerritoryId = 0u;
         return _previewCatalog.Documents;
@@ -444,6 +497,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _configuration.DutyFlow.Enabled = true;
         _lastMissedRuntimeTerritoryId = 0u;
         _pendingAutoLevelFullLoad = false;
+        _pendingRepoReloadAfterDuty = false;
         var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
         PrepareCatalogForCycleStart(runPlan);
         _skipCutscenes = runPlan.AutoSkipCutscene;
@@ -455,6 +509,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastSprintAttemptSec = float.NegativeInfinity;
         _lastObservedNavNode = -1;
         _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
+        _sawMacroTeleportSinceLastTick = false;
         _missedFrameCount = 0;
         _cycle.Start(BuildCyclePlan(runPlan), _clock.ElapsedMs / 1000f);
         if (runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId != 0u)
@@ -474,6 +529,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         LatestMacroRequest = MacroMovementRequest.None;
         LatestCombatAnchor = DutyFlowCombatAnchor.None;
         LatestRequestSprint = false;
+        _sawMacroTeleportSinceLastTick = false;
         ReleaseMacroMovement();
         _cycle.Pause(_clock.ElapsedMs / 1000f);
         ReleaseExternalCombatControls();
@@ -523,6 +579,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _scriptHost?.UnloadAll();
         _hasWorldState = false;
         _sawBetweenAreasSinceLastTick = false;
+        _sawMacroTeleportSinceLastTick = false;
         _missedFrameCount = 0;
         _lastObservedCycleState = _cycle.State;
         _nextNavFailLogSec = float.NegativeInfinity;
@@ -533,6 +590,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastMissedRuntimeTerritoryId = 0u;
         _catalogFullLoaded = false;
         _pendingAutoLevelFullLoad = false;
+        _pendingRepoReloadAfterDuty = false;
         _dutyControl.RestoreQueueOptions();
         _catalog.Clear();
         PushTrace(DutyFlowTraceEventKind.Abort, traceMessage);
@@ -577,6 +635,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         LatestMacroRequest = MacroMovementRequest.None;
         LatestCombatAnchor = DutyFlowCombatAnchor.None;
         LatestRequestSprint = false;
+        _sawMacroTeleportSinceLastTick = false;
         ReleaseMacroMovement();
         SyncTrackedPrimaryBossDataId();
 
@@ -598,8 +657,10 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     public bool ReloadAndResume(DutyFlowResumeMode mode, int manualNodeIndex, out string feedback)
     {
         ContentPackLocator.InvalidateCache();
+        _scriptHost?.UnloadAll();
         _lastMissedRuntimeTerritoryId = 0u;
         _pendingAutoLevelFullLoad = false;
+        _pendingRepoReloadAfterDuty = false;
         var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
         _skipCutscenes = runPlan.AutoSkipCutscene;
         _watchdog.Config = StuckWatchdogConfig.Default with { AbortAfterSec = runPlan.StuckAbortTimeoutSec };
@@ -614,7 +675,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             && File.Exists(Path.Combine(officialPackDir, "pack.json"));
         var hasBundled = !string.IsNullOrWhiteSpace(bundledFlowsDir) && Directory.Exists(bundledFlowsDir);
         var hasUser = !string.IsNullOrWhiteSpace(userFlowsDir) && Directory.Exists(userFlowsDir);
-        if (!hasPack && !hasBundled && !hasUser)
+        var hasRepo = !hasCustomOverride && _repositoryService is not null && _repositoryService.GetEnabledInstalledPackages().Count > 0;
+        var hasAuthorizedPackFlow = !hasCustomOverride && _contentPackRuntime is not null && _contentPackRuntime.Current.FlowEntries.Count > 0;
+        if (!hasPack && !hasBundled && !hasUser && !hasRepo && !hasAuthorizedPackFlow)
         {
             feedback = $"DutyFlow directory not found: {userFlowsDir ?? bundledFlowsDir}";
             _lastReloadFeedback = feedback;
@@ -639,7 +702,14 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 SyncFlowsCatalog(_previewCatalog, bundledFlowsDir, userFlowsDir, keepLastValidOnError: true, out _);
                 var customFlowsDir = _configuration.DutyFlow.CustomFlowsDirectory?.Trim() ?? string.Empty;
                 var customDutiesDir = _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
-                UpdatePreviewCatalogCacheKeys(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, fullLoaded: true);
+                UpdatePreviewCatalogCacheKeys(
+                    customFlowsDir,
+                    customDutiesDir,
+                    bundledFlowsDir,
+                    userFlowsDir,
+                    _repositoryService?.ContentRevision ?? 0L,
+                    _contentPackRuntime?.Current.Generation ?? 0L,
+                    fullLoaded: true);
 
                 feedback = reloadResult.ErrorCount == 0
                     ? $"Reloaded {reloadResult.LoadedCount} flows (not in duty)."
@@ -659,7 +729,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     var prevVer = _catalog.Version;
                     var ok = _catalog.TryUpsertFile(
                         targetSource.FilePath,
-                        targetSource.IsUser,
+                        targetSource.Priority,
                         out _,
                         out targetErr,
                         keepLastValidOnError: true,
@@ -673,7 +743,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     if (targetErr is not null)
                         CoreLogger.Warning($"DutyFlow reload issue: {targetErr.FilePath}: {targetErr.Message}");
                     if (ok)
-                        _previewCatalog.TryUpsertFile(targetSource.FilePath, targetSource.IsUser, out _, out _, keepLastValidOnError: true, replaceDifferentPath: true);
+                        _previewCatalog.TryUpsertFile(targetSource.FilePath, targetSource.Priority, out _, out _, keepLastValidOnError: true, replaceDifferentPath: true);
                 }
                 else
                 {
@@ -715,7 +785,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 var prevVer = _catalog.Version;
                 var upserted = _catalog.TryUpsertFile(
                     singleSource.FilePath,
-                    singleSource.IsUser,
+                    singleSource.Priority,
                     out _,
                     out activeFileError,
                     keepLastValidOnError: true,
@@ -735,7 +805,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     _previewLoader.InvalidateInFlight();
                     _previewCatalog.TryUpsertFile(
                         singleSource.FilePath,
-                        singleSource.IsUser,
+                        singleSource.Priority,
                         out _,
                         out _,
                         keepLastValidOnError: true,
@@ -883,6 +953,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         LatestMacroRequest = MacroMovementRequest.None;
         LatestCombatAnchor = DutyFlowCombatAnchor.None;
         LatestRequestSprint = false;
+        _sawMacroTeleportSinceLastTick = false;
         ReleaseMacroMovement();
         SyncTrackedPrimaryBossDataId();
         _lastObservedCycleState = _cycle.State;
@@ -933,13 +1004,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         PushTrace(DutyFlowTraceEventKind.State, "Recording stopped");
     }
 
-    /// <summary>校验并原子保存录制草稿（Pack v2 默认落盘 <c>Packs/local/duties/&lt;dutyKey&gt;/flow.json</c>），随后仅对该单文件增量热重载。</summary>
+    /// <summary>校验并原子保存录制草稿；显式配置自定义目录时触发增量热重载，默认写入 StudioWorkspace 且不自动激活。</summary>
     public DutyFlowRecordSaveResult SaveRecording()
     {
         if (_recorder is null)
             return new DutyFlowRecordSaveResult(false, string.Empty, "Recorder unavailable.", []);
 
-        var flowsDir = ResolveFlowsDirectory();
+        var flowsDir = ResolveRecordingFlowsDirectory();
         if (string.IsNullOrWhiteSpace(flowsDir))
             return new DutyFlowRecordSaveResult(false, string.Empty, "Flows directory unresolved.", []);
 
@@ -959,30 +1030,37 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         if (saveResult.Succeeded)
         {
-            _lastMissedRuntimeTerritoryId = 0u;
-            var prevVer = _catalog.Version;
-            _catalog.TryUpsertFile(
-                saveResult.FilePath,
-                isUser: true,
-                out _,
-                out var upsertErr,
-                keepLastValidOnError: true,
-                replaceDifferentPath: true);
-            _lastReloadResult = new DutyFlowReloadResult(
-                _catalog.Version != prevVer,
-                _catalog.Documents.Count,
-                upsertErr is null ? 0 : 1,
-                upsertErr is null ? [] : [upsertErr]);
+            if (HasExplicitCustomFlowOrDutyDirectory())
+            {
+                _lastMissedRuntimeTerritoryId = 0u;
+                var prevVer = _catalog.Version;
+                _catalog.TryUpsertFile(
+                    saveResult.FilePath,
+                    isUser: true,
+                    out _,
+                    out var upsertErr,
+                    keepLastValidOnError: true,
+                    replaceDifferentPath: true);
+                _lastReloadResult = new DutyFlowReloadResult(
+                    _catalog.Version != prevVer,
+                    _catalog.Documents.Count,
+                    upsertErr is null ? 0 : 1,
+                    upsertErr is null ? [] : [upsertErr]);
 
-            _previewLoader.InvalidateInFlight();
-            _previewCatalog.TryUpsertFile(
-                saveResult.FilePath,
-                isUser: true,
-                out _,
-                out _,
-                keepLastValidOnError: true,
-                replaceDifferentPath: true);
-            PushTrace(DutyFlowTraceEventKind.Reload, $"Recorded flow saved: {saveResult.FilePath}");
+                _previewLoader.InvalidateInFlight();
+                _previewCatalog.TryUpsertFile(
+                    saveResult.FilePath,
+                    isUser: true,
+                    out _,
+                    out _,
+                    keepLastValidOnError: true,
+                    replaceDifferentPath: true);
+                PushTrace(DutyFlowTraceEventKind.Reload, $"Recorded flow saved: {saveResult.FilePath}");
+            }
+            else
+            {
+                PushTrace(DutyFlowTraceEventKind.State, $"Recorded flow saved to workspace (not auto-activated): {saveResult.FilePath}");
+            }
         }
         else
         {
@@ -992,13 +1070,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         return saveResult;
     }
 
-    /// <summary>原子保存原始录制数据，供离线工具重新生成流程。</summary>
+    /// <summary>原子保存原始录制数据到录制工作区（或显式自定义目录），供离线工具重新生成流程。</summary>
     public DutyFlowRecordSaveResult SaveRecordingRaw()
     {
         if (_recorder is null)
             return new DutyFlowRecordSaveResult(false, string.Empty, "Recorder unavailable.", []);
 
-        var flowsDir = ResolveFlowsDirectory();
+        var flowsDir = ResolveRecordingFlowsDirectory();
         if (string.IsNullOrWhiteSpace(flowsDir))
             return new DutyFlowRecordSaveResult(false, string.Empty, "Flows directory unresolved.", []);
 
@@ -1066,6 +1144,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 UpdateSessionTracking(_duty.IsBoundByDuty() || _duty.IsOver(), _duty.GetCurrentTerritoryId());
             ClearPublishedOutputs();
             _hasWorldState = false;
+            _sawMacroTeleportSinceLastTick = false;
             _missedFrameCount = 0;
             if (_running)
                 StopCycle();
@@ -1081,6 +1160,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             _sawBetweenAreasSinceLastTick = true;
             ClearPublishedOutputs();
         }
+
+        if (_movementArbiter?.WasMacroTeleportedLastFrame == true)
+            _sawMacroTeleportSinceLastTick = true;
 
         if (enabled && !_cycle.IsPaused && inCutscene && _skipCutscenes && nowSec >= _nextCutsceneSkipSec)
         {
@@ -1143,6 +1225,18 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             return;
         }
 
+        // 副本内延迟的第三方仓库变更：退出副本后首帧统一清理旧流程与脚本缓存，保证多轮刷本下一局生效。
+        if (_pendingRepoReloadAfterDuty && !world.InDuty)
+        {
+            _pendingRepoReloadAfterDuty = false;
+            _scriptHost?.ClearNegativeCache();
+            _scriptHost?.UnloadAll();
+            _catalog.Clear();
+            _catalogFullLoaded = false;
+            _pendingAutoLevelFullLoad = false;
+            _lastMissedRuntimeTerritoryId = 0u;
+        }
+
         // 运行期按需单区补载：进本或切入新副本时仅加载该 TerritoryId 的单份流程（单区缺失锁存避免每帧重复读盘）。
         if (world.InDuty && !betweenAreas && world.TerritoryId != 0u)
         {
@@ -1194,6 +1288,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         var flowCtx = BuildFlowContext(nowSec, inCutscene, includeActors: true);
         _sawBetweenAreasSinceLastTick = false;
+        _sawMacroTeleportSinceLastTick = false;
         var step = _cycle.Tick(new DutyCycleContext
         {
             PlayerLevel = world.PlayerLevel,
@@ -1253,10 +1348,20 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
 
         LatestCombatAnchor = step.FlowResult.CombatAnchor;
-        LatestRequestSprint = step.MoveRequest.IsActive && step.MoveRequest.RequestSprint;
-        LatestMacroRequest = ToMacroRequest(step.MoveRequest);
-        TryTriggerMacroSprint(in world, nowSec, inCutscene, betweenAreas);
-        ObserveNavexFailure(in world, nowSec);
+        var useSetPosMode = _configuration.DutyFlow.MovementMode == DutyFlowMovementMode.SetPos;
+        LatestMacroRequest = ToMacroRequest(
+            step.MoveRequest,
+            useSetPosMode,
+            world.InDuty,
+            _configuration.DutyFlow.SetPosCooldownSec);
+        LatestRequestSprint = step.MoveRequest.IsActive
+            && step.MoveRequest.RequestSprint
+            && !LatestMacroRequest.UseSetPos;
+        if (!LatestMacroRequest.UseSetPos)
+        {
+            TryTriggerMacroSprint(in world, nowSec, inCutscene, betweenAreas);
+            ObserveNavexFailure(in world, nowSec);
+        }
     }
 
     private void TryPrewarmEncounter(uint territoryId)
@@ -1390,10 +1495,38 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             return;
 
         _disposed = true;
+        if (_repositoryService is not null)
+            _repositoryService.RepositoriesChanged -= NotifyRepositoriesChanged;
+        if (_contentPackRuntime is not null)
+            _contentPackRuntime.SnapshotChanged -= OnContentPackSnapshotChanged;
         _previewLoader.Dispose();
         if (_running)
             StopCycle();
         _scriptHost?.UnloadAll();
+    }
+
+    private void OnContentPackSnapshotChanged(ContentPackRuntimeSnapshot snapshot, ContentPackChangeReason reason)
+    {
+        if (_disposed)
+            return;
+
+        // B6 撤权/换角安全门禁：快照变更时立即卸载已加载的旧代流程脚本 ALC。
+        _scriptHost?.UnloadAll();
+        _previewLoader.InvalidateInFlight();
+        _previewCatalogFullLoaded = false;
+        _visualPreviewScannedTerritoryId = 0u;
+        _lastMissedRuntimeTerritoryId = 0u;
+
+        var inActiveDuty = _running && (_duty.IsBoundByDuty() || _duty.IsOver());
+        if (!inActiveDuty)
+        {
+            _catalog.Clear();
+            _catalogFullLoaded = false;
+        }
+        else
+        {
+            _pendingRepoReloadAfterDuty = true;
+        }
     }
 
     private void CloseRepairWindowAfterStop()
@@ -1426,6 +1559,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _wasRepairWindowInUse = false;
         _hasWorldState = false;
         _sawBetweenAreasSinceLastTick = false;
+        _sawMacroTeleportSinceLastTick = false;
         _missedFrameCount = 0;
         _flowEngine.Stop();
         ReleaseExternalCombatControls();
@@ -1433,6 +1567,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastMissedRuntimeTerritoryId = 0u;
         _catalogFullLoaded = false;
         _pendingAutoLevelFullLoad = false;
+        _pendingRepoReloadAfterDuty = false;
         _dutyControl.RestoreQueueOptions();
         _catalog.Clear();
         if (step.State == DutyCycleState.Error)
@@ -1551,12 +1686,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             IsMacroNavArrivedShort = macroFeedback.IsArrivedShort,
             MacroNavConsecutiveFailures = macroFeedback.ConsecutiveFailures,
             WasMacroMovingLastFrame = macroFeedback.WasMovingLastFrame,
+            WasMacroTeleportedLastFrame = macroFeedback.WasTeleportedLastFrame || _sawMacroTeleportSinceLastTick,
             PartyActors = includeActors ? _world.Party : ReadOnlyMemory<DutyFlowActor>.Empty,
             NearbyActors = includeActors ? _nearbyBuffer.AsMemory(0, CollectNearbyActors()) : ReadOnlyMemory<DutyFlowActor>.Empty
         };
     }
 
-    private (MacroNavigationBlockKind BlockKind, bool IsArrivedShort, int ConsecutiveFailures, bool WasMovingLastFrame) ReadMacroFeedback()
+    private (MacroNavigationBlockKind BlockKind, bool IsArrivedShort, int ConsecutiveFailures, bool WasMovingLastFrame, bool WasTeleportedLastFrame) ReadMacroFeedback()
     {
         if (_movementArbiter is not null)
         {
@@ -1569,11 +1705,11 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 MovementMacroBlockKind.NavexPartialArrived => MacroNavigationBlockKind.NavexPartialArrived,
                 _ => MacroNavigationBlockKind.None
             };
-            return (blockKind, fb.IsMacroArrivedShort, fb.MacroConsecutiveFailures, fb.WasMacroDrivingMovement);
+            return (blockKind, fb.IsMacroArrivedShort, fb.MacroConsecutiveFailures, fb.WasMacroDrivingMovement, fb.WasMacroTeleported);
         }
 
         if (_navex is null)
-            return (MacroNavigationBlockKind.None, false, 0, false);
+            return (MacroNavigationBlockKind.None, false, 0, false, false);
 
         var fallbackKind = _navex.Status switch
         {
@@ -1582,7 +1718,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             MacroNavigationStatus.PartialArrived => MacroNavigationBlockKind.NavexPartialArrived,
             _ => MacroNavigationBlockKind.None
         };
-        return (fallbackKind, _navex.IsArrivedShort, _navex.ConsecutiveFailures, false);
+        return (fallbackKind, _navex.IsArrivedShort, _navex.ConsecutiveFailures, false, false);
     }
 
     private void ReleaseMacroMovement()
@@ -1731,7 +1867,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         return bestIdx;
     }
 
-    private readonly record struct ResolvedFlowSource(string FilePath, bool IsUser);
+    private readonly record struct ResolvedFlowSource(string FilePath, int Priority);
 
     private bool HasCustomFlowsOrDutiesOverride() =>
         !string.IsNullOrWhiteSpace(_configuration.DutyFlow.CustomFlowsDirectory)
@@ -1878,8 +2014,10 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var (bundledFlowsDir, userFlowsDir) = ResolveFlowsDirectories();
         var customFlowsDir = _configuration.DutyFlow.CustomFlowsDirectory?.Trim() ?? string.Empty;
         var customDutiesDir = _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
+        var repoRevision = _repositoryService?.ContentRevision ?? 0L;
+        var packGeneration = _contentPackRuntime?.Current.Generation ?? 0L;
 
-        if (_previewCatalogFullLoaded && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir))
+        if (_previewCatalogFullLoaded && !IsPreviewSourcesChanged(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration))
         {
             _catalog.AdoptFrom(_previewCatalog);
             _catalogFullLoaded = true;
@@ -1965,7 +2103,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             out error,
             replaceDifferentPath);
 
-    private bool TryLoadSingleFlowForTarget(
+    internal bool TryLoadSingleFlowForTarget(
         DutyFlowCatalog targetCatalog,
         uint territoryId,
         string? dutyKey,
@@ -1985,7 +2123,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         return targetCatalog.TryUpsertFile(
             source.FilePath,
-            source.IsUser,
+            source.Priority,
             out document,
             out error,
             keepLastValidOnError,
@@ -2011,6 +2149,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             officialPackDir,
             bundledFlowsDir,
             userFlowsDir,
+            _repositoryService,
+            _contentPackRuntime,
             out source);
     }
 
@@ -2023,12 +2163,14 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         string? officialPackDir,
         string? bundledDutiesDir,
         string? userFlowsDir,
+        DutyFlowRepositoryService? repositoryService,
+        IContentPackRuntime? contentPackRuntime,
         out ResolvedFlowSource source)
     {
         source = default;
         var validDutyKey = IsValidDutyKeySegment(dutyKey) ? dutyKey!.Trim() : null;
 
-        // 1) 自定义覆盖目录（CustomFlowsDirectory / CustomDutiesDirectory）完全替代官方包，不查包索引。
+        // 1) 自定义覆盖目录（CustomFlowsDirectory / CustomDutiesDirectory）完全替代官方包与第三方仓库，不查包索引。
         if (!string.IsNullOrWhiteSpace(customFlowsDirectory) || !string.IsNullOrWhiteSpace(customDutiesDirectory))
         {
             var customRoot = !string.IsNullOrWhiteSpace(customFlowsDirectory)
@@ -2039,32 +2181,22 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
             if (TryProbeDirectFlowFile(customRoot, territoryId, validDutyKey, includeDutiesSubdir: true, out var directCustom))
             {
-                source = new ResolvedFlowSource(directCustom, IsUser: true);
+                source = new ResolvedFlowSource(directCustom, DutyFlowCatalog.UserPriority);
                 return true;
             }
 
             if (TryFindMatchingFlowInDirectory(customRoot, territoryId, validDutyKey, conditionId, out var scannedCustom))
             {
-                source = new ResolvedFlowSource(scannedCustom, IsUser: true);
+                source = new ResolvedFlowSource(scannedCustom, DutyFlowCatalog.UserPriority);
                 return true;
             }
 
             return false;
         }
 
-        // 2) Pack v2 默认模式：优先命中已知 dutyKey 的本地覆盖（Packs/local/duties/<dutyKey>/flow.json），不创建目录。
-        var hasUserDir = !string.IsNullOrWhiteSpace(userFlowsDir) && Directory.Exists(userFlowsDir);
-        if (hasUserDir && validDutyKey is not null)
-        {
-            var localByKey = Path.Combine(userFlowsDir!, validDutyKey, DutyFlowCatalog.CanonicalFileName);
-            if (File.Exists(localByKey))
-            {
-                source = new ResolvedFlowSource(localByKey, IsUser: true);
-                return true;
-            }
-        }
-
-        // 3) 经 Pack v2 内容包 L0→L1 精准解析单个目标 flow（命中 ≤1 个 L1 索引/桶，非流程区 0 读盘）。
+        // 2) 仅在显式配置 CustomDutiesDirectory / CustomFlowsDirectory 时允许用户目录覆盖（已在上方完全替代），
+        //    默认不再自动叠加未授权的 Packs/local/duties；先探测官方包以补全规范 dutyKey 并按统一四层优先级返回。
+        _ = userFlowsDir;
         ContentPackResolution? packRes = null;
         if (ContentPackLocator.TryCreate(officialPackDir, bundledDutiesDir, out var resolver) && !resolver.IsEmpty)
         {
@@ -2088,28 +2220,43 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             }
         }
 
-        // 4) 若存在用户本地目录（Packs/local/duties），检查同规范 dutyKey 或新录制副本的本地覆盖（本地优先于官方）。
-        if (hasUserDir)
-        {
-            var canonicalKey = packRes is not null && IsValidDutyKeySegment(packRes.DutyKey)
-                ? packRes.DutyKey
-                : validDutyKey;
-            if (TryProbeDirectFlowFile(userFlowsDir!, territoryId, canonicalKey, includeDutiesSubdir: false, out var localDirect))
-            {
-                source = new ResolvedFlowSource(localDirect, IsUser: true);
-                return true;
-            }
+        var canonicalKey = packRes is not null && IsValidDutyKeySegment(packRes.DutyKey)
+            ? packRes.DutyKey
+            : validDutyKey;
 
-            if (TryFindMatchingFlowInDirectory(userFlowsDir!, territoryId, canonicalKey, conditionId, out var localScanned))
+        // 3) 当前角色已授权的内容包叠加层（replay-override / active draft / managed pack）。
+        if (contentPackRuntime is not null)
+        {
+            var overlayFlows = contentPackRuntime.Current.FlowEntries;
+            for (var i = 0; i < overlayFlows.Count; i++)
             {
-                source = new ResolvedFlowSource(localScanned, IsUser: true);
-                return true;
+                var entry = overlayFlows[i];
+                if (entry.IsOfficial || string.IsNullOrWhiteSpace(entry.AbsolutePath) || !File.Exists(entry.AbsolutePath))
+                    continue;
+
+                var matches = (territoryId != 0u && entry.TerritoryId == territoryId)
+                    || (canonicalKey is not null && string.Equals(entry.DutyKey, canonicalKey, StringComparison.OrdinalIgnoreCase))
+                    || (conditionId != 0u && entry.CfcId == conditionId);
+                if (matches)
+                {
+                    source = new ResolvedFlowSource(entry.AbsolutePath, DutyFlowCatalog.UserPriority);
+                    return true;
+                }
             }
         }
 
+        // 4) 已启用的第三方配置仓库包（基于 .trust-source.json 索引 O(1) 定位；优先于官方包，低于已授权内容包叠加层）。
+        if (repositoryService is not null
+            && repositoryService.TryResolveFlowFile(territoryId, canonicalKey, conditionId, out var repoFlowPath))
+        {
+            source = new ResolvedFlowSource(repoFlowPath, DutyFlowCatalog.RepositoryPriority);
+            return true;
+        }
+
+        // 5) 回退官方内容包。
         if (packRes is not null && !string.IsNullOrWhiteSpace(packRes.AbsolutePath))
         {
-            source = new ResolvedFlowSource(packRes.AbsolutePath, IsUser: false);
+            source = new ResolvedFlowSource(packRes.AbsolutePath, DutyFlowCatalog.BundledPriority);
             return true;
         }
 
@@ -2347,8 +2494,12 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         string customFlowsDir,
         string customDutiesDir,
         string? bundledFlowsDir,
-        string? userFlowsDir) =>
+        string? userFlowsDir,
+        long repoRevision,
+        long packGeneration) =>
         !_previewCatalogFullLoaded
+        || _previewLoadedRepoRevision != repoRevision
+        || _previewLoadedPackGeneration != packGeneration
         || !string.Equals(_previewLoadedCustomFlowsDir, customFlowsDir, StringComparison.OrdinalIgnoreCase)
         || !string.Equals(_previewLoadedCustomDutiesDir, customDutiesDir, StringComparison.OrdinalIgnoreCase)
         || !string.Equals(_previewLoadedBundledDir, bundledFlowsDir, StringComparison.OrdinalIgnoreCase)
@@ -2359,6 +2510,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         string customDutiesDir,
         string? bundledFlowsDir,
         string? userFlowsDir,
+        long repoRevision,
+        long packGeneration,
         bool fullLoaded)
     {
         _previewCatalogFullLoaded = fullLoaded;
@@ -2366,6 +2519,55 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _previewLoadedCustomDutiesDir = customDutiesDir;
         _previewLoadedBundledDir = bundledFlowsDir;
         _previewLoadedUserDir = userFlowsDir;
+        _previewLoadedRepoRevision = repoRevision;
+        _previewLoadedPackGeneration = packGeneration;
+    }
+
+    private static IReadOnlyList<(string Path, int Priority)>? BuildOverlayFlowLayerEntries(
+        DutyFlowRepositoryService? repositoryService,
+        IContentPackRuntime? contentPackRuntime)
+    {
+        List<(string Path, int Priority)>? entries = null;
+
+        if (repositoryService is not null)
+        {
+            var packages = repositoryService.GetEnabledInstalledPackages();
+            if (packages.Count > 0)
+            {
+                // 按 PackageId 升序排布（packages[0] 在仓库层内优先级最高，与 TryResolveFlowFile 顺序完全一致）。
+                entries ??= [];
+                var count = packages.Count;
+                for (var i = 0; i < count; i++)
+                {
+                    var pkg = packages[i];
+                    var priority = DutyFlowCatalog.RepositoryPriority + (count - 1 - i);
+                    for (var j = 0; j < pkg.Flows.Count; j++)
+                    {
+                        if (DutyFlowPackageInstaller.TryResolvePackageRelativeFile(pkg.PackageDirectory, pkg.Flows[j].RelativePath, out var fullPath)
+                            && File.Exists(fullPath))
+                        {
+                            entries.Add((fullPath, priority));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (contentPackRuntime is not null)
+        {
+            var overlayFlows = contentPackRuntime.Current.FlowEntries;
+            for (var i = 0; i < overlayFlows.Count; i++)
+            {
+                var flow = overlayFlows[i];
+                if (flow.IsOfficial || string.IsNullOrWhiteSpace(flow.AbsolutePath) || !File.Exists(flow.AbsolutePath))
+                    continue;
+
+                entries ??= [];
+                entries.Add((Path.GetFullPath(flow.AbsolutePath), DutyFlowCatalog.UserPriority));
+            }
+        }
+
+        return entries is { Count: > 0 } ? entries : null;
     }
 
     internal (string? BundledFlowsDir, string? UserFlowsDir) ResolveFlowsDirectories()
@@ -2403,7 +2605,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     /// <summary>
     /// 全量物化流程目录：CustomFlowsDirectory / CustomDutiesDirectory 完全替代官方包；
     /// 否则经 Pack v2 内容包索引解析全部 <c>flow</c> 条目（仅加载声明 flow 角色的 L1 桶、跳过 L2 职业分片，无旧物理目录扫描回退），
-    /// 并以用户本地目录 <c>Packs/local/duties</c> 原子增量覆盖。
+    /// 默认不叠加未授权的 <c>Packs/local/duties</c>。
     /// </summary>
     private int SyncFlowsCatalog(
         DutyFlowCatalog catalog,
@@ -2415,6 +2617,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var customFlowsDir = _configuration.DutyFlow.CustomFlowsDirectory?.Trim() ?? string.Empty;
         var customDutiesDir = _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
         var officialPackDir = ResolveOfficialPackDirectory(bundledFlowsDir);
+        var overlayEntries = BuildOverlayFlowLayerEntries(_repositoryService, _contentPackRuntime);
         var count = LoadFlowsCatalogStatic(
             catalog,
             customFlowsDir,
@@ -2422,6 +2625,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             officialPackDir,
             bundledFlowsDir,
             userFlowsDir,
+            overlayEntries,
             keepLastValidOnError,
             out reloadResult,
             out var warning);
@@ -2437,6 +2641,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         string? officialPackDir,
         string? bundledFlowsDir,
         string? userFlowsDir,
+        IReadOnlyList<(string Path, int Priority)>? repoEntries,
         bool keepLastValidOnError,
         out DutyFlowReloadResult reloadResult,
         out string? warningMessage)
@@ -2447,20 +2652,23 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             var customTarget = !string.IsNullOrWhiteSpace(customFlowsDirectory)
                 ? customFlowsDirectory.Trim()
                 : customDutiesDirectory.Trim();
-            catalog.TrySyncSourcesAtomic(null, bundledDirectoryPath: null, userDirectoryPath: customTarget, out reloadResult, keepLastValidOnError);
+            catalog.TrySyncSourcesAtomic(null, repoFileEntries: null, bundledDirectoryPath: null, userDirectoryPath: customTarget, out reloadResult, keepLastValidOnError);
             return catalog.Documents.Count;
         }
 
+        // 默认不叠加未授权的 Packs/local/duties 目录；显式自定义目录已在上方完全替代。
+        _ = userFlowsDir;
+
         if (!ContentPackLocator.TryCreate(officialPackDir, bundledFlowsDir, out var resolver) || resolver.IsEmpty)
         {
-            catalog.TrySyncSourcesAtomic(null, bundledDirectoryPath: null, userDirectoryPath: userFlowsDir, out reloadResult, keepLastValidOnError);
+            catalog.TrySyncSourcesAtomic(null, repoEntries, bundledDirectoryPath: null, userDirectoryPath: null, out reloadResult, keepLastValidOnError);
             return catalog.Documents.Count;
         }
 
         var flowEntries = resolver.GetEntriesByRole(ContentPackRoles.Flow);
         if (flowEntries.Count == 0)
         {
-            catalog.TrySyncSourcesAtomic(null, bundledDirectoryPath: null, userDirectoryPath: userFlowsDir, out reloadResult, keepLastValidOnError);
+            catalog.TrySyncSourcesAtomic(null, repoEntries, bundledDirectoryPath: null, userDirectoryPath: null, out reloadResult, keepLastValidOnError);
             return catalog.Documents.Count;
         }
 
@@ -2480,13 +2688,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     bundledFiles.Add(fullPath);
             }
 
-            catalog.TrySyncSourcesAtomic(bundledFiles, bundledDirectoryPath: null, userDirectoryPath: userFlowsDir, out reloadResult, keepLastValidOnError);
+            catalog.TrySyncSourcesAtomic(bundledFiles, repoEntries, bundledDirectoryPath: null, userDirectoryPath: null, out reloadResult, keepLastValidOnError);
             return catalog.Documents.Count;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             warningMessage = $"DutyFlow pack path resolution failed: {ex.Message}";
-            catalog.TrySyncSourcesAtomic(null, bundledDirectoryPath: null, userDirectoryPath: userFlowsDir, out reloadResult, keepLastValidOnError);
+            catalog.TrySyncSourcesAtomic(null, repoEntries, bundledDirectoryPath: null, userDirectoryPath: null, out reloadResult, keepLastValidOnError);
             return catalog.Documents.Count;
         }
     }
@@ -2497,6 +2705,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         string CustomDutiesDir,
         string? BundledFlowsDir,
         string? UserFlowsDir,
+        long RepoRevision,
+        long PackGeneration,
         DutyFlowCatalog Catalog,
         bool ResetVisualPreview,
         string? WarningMessage);
@@ -2518,6 +2728,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         private string? _inFlightOfficialPackDir;
         private string? _inFlightBundledDir;
         private string? _inFlightUserDir;
+        private long _inFlightRepoRevision;
+        private long _inFlightPackGeneration;
         private PendingPreviewLoad? _pending;
         private Task? _activeTask;
 
@@ -2529,6 +2741,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             string? officialPackDir,
             string? bundledFlowsDir,
             string? userFlowsDir,
+            long repoRevision,
+            long packGeneration,
+            IReadOnlyList<(string Path, int Priority)>? repoEntries,
             bool forceReload)
         {
             lock (_lock)
@@ -2538,6 +2753,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
                 if (!forceReload
                     && Volatile.Read(ref _inFlight) != 0
+                    && _inFlightRepoRevision == repoRevision
+                    && _inFlightPackGeneration == packGeneration
                     && string.Equals(_inFlightCustomFlowsDir, customFlowsDir, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(_inFlightCustomDutiesDir, customDutiesDir, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(_inFlightOfficialPackDir, officialPackDir, StringComparison.OrdinalIgnoreCase)
@@ -2553,6 +2770,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 _inFlightOfficialPackDir = officialPackDir;
                 _inFlightBundledDir = bundledFlowsDir;
                 _inFlightUserDir = userFlowsDir;
+                _inFlightRepoRevision = repoRevision;
+                _inFlightPackGeneration = packGeneration;
                 _pending = null;
                 Volatile.Write(ref _hasPending, 0);
                 Volatile.Write(ref _inFlight, 1);
@@ -2570,6 +2789,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                             officialPackDir,
                             bundledFlowsDir,
                             userFlowsDir,
+                            repoEntries,
                             keepLastValidOnError: false,
                             out _,
                             out warning);
@@ -2583,7 +2803,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     {
                         if (_disposed || gen != _generation)
                             return;
-                        _pending = new PendingPreviewLoad(gen, customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, staged, forceReload, warning);
+                        _pending = new PendingPreviewLoad(gen, customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, staged, forceReload, warning);
                         Volatile.Write(ref _hasPending, 1);
                         Volatile.Write(ref _inFlight, 0);
                     }
@@ -2648,7 +2868,26 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
     }
 
-    private string? ResolveFlowsDirectory() => ResolveFlowsDirectories().UserFlowsDir;
+    internal string? ResolveRecordingFlowsDirectory()
+    {
+        var customFlows = _configuration.DutyFlow.CustomFlowsDirectory;
+        if (!string.IsNullOrWhiteSpace(customFlows))
+            return customFlows.Trim();
+
+        var customDuties = _configuration.Mechanics.CustomDutiesDirectory;
+        if (!string.IsNullOrWhiteSpace(customDuties))
+            return Path.Combine(customDuties.Trim(), "flows");
+
+        return _pathLayout is not null
+            ? Path.Combine(_pathLayout.StudioWorkspaceDirectory, "recordings", "duties", "flows")
+            : null;
+    }
+
+    private bool HasExplicitCustomFlowOrDutyDirectory() =>
+        !string.IsNullOrWhiteSpace(_configuration.DutyFlow.CustomFlowsDirectory)
+        || !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory);
+
+    private string? ResolveFlowsDirectory() => ResolveRecordingFlowsDirectory();
 
     /// <summary>合并帧内敌人与附近可交互物件；冷启尚无缓存帧时从对象表补充在场 BattleNpc 防止漏检首领。</summary>
     private int CollectNearbyActors()
@@ -2749,18 +2988,32 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         return count;
     }
 
-    private static MacroMovementRequest ToMacroRequest(in DutyFlowMoveRequest move) =>
-        move.IsActive
-            ? new MacroMovementRequest(
-                IsActive: true,
-                Destination3D: move.TargetPosition,
-                StopDistanceYalms: move.StopDistanceYalms,
-                ForceReplan: move.ShouldReplan,
-                ShouldJump: move.ShouldJump,
-                DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
-                BypassNavmesh: move.BypassNavmesh,
-                DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y))
-            : MacroMovementRequest.None;
+    private static MacroMovementRequest ToMacroRequest(
+        in DutyFlowMoveRequest move,
+        bool useSetPosMode,
+        bool inDuty,
+        float setPosCooldownSec)
+    {
+        if (!move.IsActive)
+            return MacroMovementRequest.None;
+
+        var hasDirectDir = move.DirectMoveDirectionXZ.LengthSquared() > 1e-6f;
+        // SetPos 严格限定在副本内且无显式方向向量时生效；主城修理仍走常规移动，步行穿门/轻推走方向直行。
+        var allowSetPosInDuty = useSetPosMode && inDuty;
+        var useSetPos = allowSetPosInDuty && !hasDirectDir;
+        var bypassNavmesh = move.BypassNavmesh || (allowSetPosInDuty && hasDirectDir);
+        return new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: move.TargetPosition,
+            StopDistanceYalms: move.StopDistanceYalms,
+            ForceReplan: move.ShouldReplan,
+            ShouldJump: move.ShouldJump,
+            DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
+            BypassNavmesh: bypassNavmesh,
+            DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
+            UseSetPos: useSetPos,
+            SetPosCooldownSec: setPosCooldownSec);
+    }
 
     private static DutyCyclePlan BuildCyclePlan(DutyRunPlan runPlan)
     {

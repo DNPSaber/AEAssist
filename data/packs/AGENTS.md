@@ -4,19 +4,19 @@
 
 ## 布局与当前规模（Pack v2）
 
-- **三层 Merkle 索引**（`_official/pack.json` + `_official/index/**`，共 **294** 份生成文件，两次 `index --pack` 字节一致）：
-  - **L0 `pack.json`**（`aeassist4-content-pack-v2` v2，**26,781 B**，SHA `88f9468296c952e2e47a7f2afc1cc6e132a28953cd8460abdea2198d03b1c3fb`）：`static[8]` + `dutyIndexes[13]` + `dutyBuckets[7]`。
+- **三层 Merkle 索引**（`_official/pack.json` + `_official/index/**`，共 **295** 份生成文件，两次 `index --pack` 字节一致）：
+  - **L0 `pack.json`**（`aeassist4-content-pack-v2` v2，**33,356 B**，SHA `e0f200bc23714a48d980b62d7a7f4f93cf602081be362a73bc6fff21cc319246`）：`static[9]` + `dutyIndexes[13]` + `dutyBuckets[8]`。
   - **L1 `index/duties/<dutyKey>.index.json`**（**13** 份高难副本索引，**96,800 B**，7,340–7,684 B/份）：副本直属条目 + 21 个 L2 `jobShards[]`。
-  - **L1 `index/duties/bucket-<exp>.index.json`**（**7** 份大版本桶 `arr/hw/sb/shb/ew/dt/global`，**272,633 B**）：407 常规副本 `encounterScript`/`flow`/`flowScript`（`bucket-arr` 含 `scriptKeys: ["1036_sastasha","1062_snowcloak"]`）。
+  - **L1 `index/duties/bucket-<exp>.index.json`**（**8** 份分桶 `arr/hw/sb/shb/ew/dt/global` + 官方专用 `overworld`，**409,723 B**）：407 常规副本 `encounterScript`/`flow`/`flowScript`（`bucket-arr` 含 `scriptKeys: ["1036_sastasha","1062_snowcloak"]`）+ `bucket-overworld`（**137,090 B**，SHA `de034516bcd45594c3bd003311e61dc6d5631fb5d2a93661c99016b6fd39a77f`，194 条 `overworldScript`）。
   - **L2 `index/timeline/<dutyKey>/<acrId>.shard.json`**（**273** 份 = 13×21，**542,963 B**，1,337–3,460 B/份）：`jobAxis` 折叠 **1,576** 份职业脚本至 `files[{path,sha256,phaseIds}]`。
-  - 合计 **870** 逻辑条目、**9** 角色（`jobScript` 已移除）：`static` 8、`encounterAxis` 13、`encounterScript` 420、`jobAxis` 273、`forecast` 0、`flow` 76、`flowScript` 2、`strategy` 39、`waymark` 39。全部 `root=bundle`；`static` 限 `global/`（禁 `global/overworld/`），其余限 `duties/<dutyKey>/`。
+  - 合计 **1,065** 逻辑条目、**10** 角色（`jobScript` 已移除；`overworldScript` 仅限官方包 `_official`）：`static` 9、`encounterAxis` 13、`encounterScript` 420、`overworldScript` 194、`jobAxis` 273、`forecast` 0、`flow` 76、`flowScript` 2、`strategy` 39、`waymark` 39。全部 `root=bundle`；`static` 限 `global/`（`overworld/registry` 仅官方包），`overworldScript` 限官方包 `global/overworld/scripts/<entryKey>`，其余限 `duties/<dutyKey>/`。
 - **`_official/global/`**（**203** 文件 = 8 份静态表 + 195 份非索引野外资产）：
   - `duties/manifest.json` — **422** 条 `entries`（**420** `hasCustomScript: true` + 2 条深宫末层无专属脚本 PotD F191–200 `T607/C218`、HoH F91–100 `T785/C549`；路径全部相对包根，零 `..`；禁 `facts/` 与 `*.facts.json`）。
   - `duties/metadata.json` — **422** 副本五语元数据（零 `TerritoryId` 碰撞/零死引用；纯 ASCII、0 BOM、0 >1 MB）。
   - `i18n/game-dict.json` — 多语言时间轴游戏词典（`variant="timeline/game-dict"`）。
   - `deepdungeon/*.json` — `trash-casts.json`（90 读条）、`traps.json`（14,176 PalacePal 陷阱 + 8 显形 OID）、`floors.json`（40 floorsets / 3,920 陷阱圈）。
   - `quest-battles/*.json` — `quest-flows.json`（119 流程 / 137 `interactableIds`）、`roleplay-ids.json`（187 `actionIds` / 20 `statusIds`）。
-  - `overworld/overworld.json` + `overworld/scripts/*.cs` — **194** 条野外/任务/移除幻巧记录与 **194** 份野外脚本（共 **195** 文件），**显式排除出索引**：`TryResolve` 恒 `NotFound("overworld-legacy-only")`，激活链路未验证。
+  - `overworld/overworld.json` + `overworld/scripts/*.cs` — **194** 条野外/任务/移除幻巧记录与 **194** 份野外脚本（共 **195** 文件），由官方包专属 `static:overworld/registry` 与 `bucket-overworld`（194 条 `overworldScript`）索引；运行时受 `EnableOverworldEncounters`/`PreferBuiltInHunts`/`OverworldMaturity`（默认 `VerifiedOnly`）门控，`removed_*` 恒返回 `NotFound("overworld-removed")`。
 - **`_official/duties/<dutyKey>/`**（**420** 目录，**2,407** 文件；全包内容 **2,610** 文件；已清 24 组空 BMR 脚手架与 `timeline-repo.json`，绝龙诗统一 `dsw2`）：
   - `scripts/*EncounterScript.cs` — **420** 组机制脚本（**441** `.cs`），经 Roslyn 编译、`ScriptSafetyPolicy` 扫描与实例化。
   - `flow.json` — **76** 份 3D 流程（`DawnContent` 76/76；1,461 节点、214 `BossArena`、188 warp/转场、0 `Unbounded`、0 Error/Warning）。

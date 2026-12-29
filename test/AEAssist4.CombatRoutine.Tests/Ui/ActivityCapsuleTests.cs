@@ -18,15 +18,15 @@ public sealed class ActivityCapsuleTests
         var feed = new CombatActivityFeed();
         Assert.False(feed.ReadSnapshot(1_000).HasActive);
 
-        feed.Record(CombatActivitySource.Host, CombatActivityTone.Warning, CombatActivityKind.HostBmrSuppressActions, null, 1_000, holdMs: 2_000, countdownUntilMs: 2_600);
+        feed.Record(CombatActivitySource.Host, CombatActivityTone.Warning, CombatActivityKind.HostMechanicSuppressActions, null, 1_000, holdMs: 2_000, countdownUntilMs: 2_600);
         var first = feed.ReadSnapshot(1_100);
         Assert.True(first.HasActive);
         Assert.Equal(1, first.ActiveCount);
-        Assert.Equal(CombatActivityKind.HostBmrSuppressActions, first.Primary.Kind);
+        Assert.Equal(CombatActivityKind.HostMechanicSuppressActions, first.Primary.Kind);
         Assert.Equal(2_600, first.Primary.CountdownUntilMs);
 
         // 节流窗口内相同事件只续期不升序号，避免重复重播扫光。
-        feed.Record(CombatActivitySource.Host, CombatActivityTone.Warning, CombatActivityKind.HostBmrSuppressActions, null, 1_400, holdMs: 2_000, countdownUntilMs: 2_900);
+        feed.Record(CombatActivitySource.Host, CombatActivityTone.Warning, CombatActivityKind.HostMechanicSuppressActions, null, 1_400, holdMs: 2_000, countdownUntilMs: 2_900);
         var throttled = feed.ReadSnapshot(1_500);
         Assert.Equal(first.Primary.Sequence, throttled.Primary.Sequence);
         Assert.Equal(2_900, throttled.Primary.CountdownUntilMs);

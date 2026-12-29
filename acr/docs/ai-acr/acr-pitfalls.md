@@ -92,7 +92,7 @@
 - **最小断言**：持续引导时 `Gcd`/`Ogcd` 返回 `StopLane`，`SelectMitigation` 返回 `null`。命运之轮生效后继续出招，已有减伤覆盖伤害落点时不叠交。
 
 #### P-18 位移与突进安全门控（`WorldHints`）
-- **根因与规则**：自动突进、固定距离位移或后跳前校验 `ImminentSpecialMode != WorldSpecialMode.NoMovement` 与对应安全标志（`IsDashSafe` / `IsFixedDashSafe` / `IsBackdashSafe` `!= false`）；来源不可用（`null`）时按安全放行。带伤害的目标突进另受宿主下发的独立距离上限 `DamageDashMaxRangeYalms`（默认坦克/近战 5 码（含 2 码容差），其余 25 码）约束，这类规则须再用 `DamageDashRangeGuard.Allows(frame, distance)` 判断；不要与 `IsDashSafe`（BMR 危险区语义）混用，也不要用它限制无伤害位移（如武僧轻身步法）。
+- **根因与规则**：自动突进、固定距离位移或后跳前校验 `ImminentSpecialMode != WorldSpecialMode.NoMovement` 与对应安全标志（`IsDashSafe` / `IsFixedDashSafe` / `IsBackdashSafe` `!= false`）；来源不可用（`null`）时按安全放行。带伤害的目标突进另受宿主下发的独立距离上限 `DamageDashMaxRangeYalms`（默认坦克/近战 5 码（含 2 码容差），其余 25 码）约束，这类规则须再用 `DamageDashRangeGuard.Allows(frame, distance)` 判断；不要与 `IsDashSafe`（危险区语义）混用，也不要用它限制无伤害位移（如武僧轻身步法）。
 - **公共原语**：`WorldHints`。
 - **最小断言**：`IsDashSafe == false` 或 `ImminentSpecialMode == NoMovement` 时跳过自动突进；`default(WorldHints)` 放行。
 

@@ -18,13 +18,22 @@ public sealed record RuntimePathLayout(
     string? BundledAcrRootDirectory = null,
     string? ToolsDirectory = null,
     string? DataRootDirectory = null,
-    string? BundledPacksDirectory = null)
+    string? BundledPacksDirectory = null,
+    string? DutyFlowReposDirectoryOverride = null)
 {
     /// <summary>当前生效的数据根目录（非空；用于展示、快捷打开及判断覆写目录是否变更）。</summary>
     public string EffectiveDataRootDirectory =>
         !string.IsNullOrWhiteSpace(DataRootDirectory)
             ? DataRootDirectory
             : Path.GetDirectoryName(LogDirectory) ?? RuntimeRoot;
+
+    /// <summary>第三方亲信/副本流程配置仓库根目录（生产默认 <c>pluginConfigs/AEAssist4/DutyFlowRepos</c>，开发布局 <c>Output/&lt;Config&gt;/DutyFlowRepos</c>）。</summary>
+    public string DutyFlowReposDirectory =>
+        !string.IsNullOrWhiteSpace(DutyFlowReposDirectoryOverride)
+            ? DutyFlowReposDirectoryOverride
+            : Path.Combine(
+                Path.GetDirectoryName(NormalizeDirectoryPath(PacksDirectory)) ?? EffectiveDataRootDirectory,
+                "DutyFlowRepos");
 
     /// <summary>内置只读 Packs 下的官方包目录；开发布局/无独立内置目录时为 null。</summary>
     public string? BundledOfficialPackDirectory =>
@@ -47,7 +56,10 @@ public sealed record RuntimePathLayout(
     /// <summary>官方内容包内的 duties 根（<c>Packs/_official/duties</c>）。</summary>
     public string OfficialDutiesDirectory => Path.Combine(ResolveOfficialPackDirectory(), "duties");
 
-    /// <summary>用户本地可写 duties 根（<c>Packs/local/duties</c>；仅在写入或显式打开目录时创建，不随插件更新覆盖）。</summary>
+    /// <summary>独立编辑器（Studio）与默认录制的可写工作区根目录（<c>{DataRoot}/StudioWorkspace</c>）。</summary>
+    public string StudioWorkspaceDirectory => Path.Combine(EffectiveDataRootDirectory, "StudioWorkspace");
+
+    /// <summary>旧版用户本地可写 duties 根（<c>Packs/local/duties</c>）；仅用于迁移检测，运行时不再自动加载。</summary>
     public string LocalDutiesDirectory => Path.Combine(PacksDirectory, "local", "duties");
 
     /// <summary>解析官方包目录（见 <see cref="OfficialPackDirectory"/>）。</summary>
@@ -88,6 +100,7 @@ public sealed record RuntimePathLayout(
         string dataRootDirectory;
         string packsDirectory;
         string? bundledPacksDirectory;
+        string dutyFlowReposDirectory;
 
         if (isDevLayout && overrideRoot is null)
         {
@@ -98,8 +111,10 @@ public sealed record RuntimePathLayout(
             logDirectory = ResolveLogDirectory(runtimeRoot, pluginConfigDirectory: null);
             dataRootDirectory = configDir ?? Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot;
             // 开发布局：Output/<Config>/Packs（stage 脚本铺官方包 _official 与 global/duties/index 正文）。
-            packsDirectory = Path.Combine(Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot, "Packs");
+            var devParent = Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot;
+            packsDirectory = Path.Combine(devParent, "Packs");
             bundledPacksDirectory = null;
+            dutyFlowReposDirectory = Path.Combine(devParent, "DutyFlowRepos");
         }
         else if ((overrideRoot ?? configDir) is { } effectiveDataRoot)
         {
@@ -117,6 +132,7 @@ public sealed record RuntimePathLayout(
                 ? null
                 : bundledPacks;
 
+            dutyFlowReposDirectory = Path.Combine(effectiveDataRoot, "DutyFlowRepos");
             logDirectory = Path.Combine(effectiveDataRoot, "Log");
 
             if (string.Equals(effectiveDataRoot, runtimeRoot, StringComparison.OrdinalIgnoreCase))
@@ -140,6 +156,7 @@ public sealed record RuntimePathLayout(
             logDirectory = Path.Combine(runtimeRoot, "Log");
             packsDirectory = Path.Combine(runtimeRoot, "Packs");
             bundledPacksDirectory = null;
+            dutyFlowReposDirectory = Path.Combine(runtimeRoot, "DutyFlowRepos");
         }
 
         return new RuntimePathLayout(
@@ -153,7 +170,8 @@ public sealed record RuntimePathLayout(
             bundledAcrRootDirectory,
             toolsDirectory,
             dataRootDirectory,
-            bundledPacksDirectory);
+            bundledPacksDirectory,
+            dutyFlowReposDirectory);
     }
 
     /// <summary>

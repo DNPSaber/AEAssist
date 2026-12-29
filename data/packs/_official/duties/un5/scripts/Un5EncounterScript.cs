@@ -87,6 +87,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
     private const uint IconEarthshaker = 40u;
     private const uint IconCocoonSpread = 57u;
     private const uint IconAtomicRay = 93u;
+    private const uint IconBurningChains = 97u;
     private const uint IconTailMarker = 126u;
 
     private const uint TetherBurningChains = 9u;
@@ -657,8 +658,11 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             switch (cast.ActionId)
             {
                 case AidLevinboltVisual:
-                    _levinboltP1 = false;
-                    _waterAvoidEnd = 0f;
+                    // Delay clearing slightly so ActionEffect 50247 arriving ~50ms after CastFinished remains covered.
+                    if (_levinboltP1)
+                        _levinboltP1End = MathF.Min(_levinboltP1End, nowSec + 0.25f);
+                    if (_waterAvoidEnd > 0f)
+                        _waterAvoidEnd = MathF.Min(_waterAvoidEnd, nowSec + 0.25f);
                     break;
                 case AidJudgmentBolt:
                     _waterAvoidEnd = 0f;
@@ -687,6 +691,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             {
                 case AidLevinbolt:
                     _levinboltP1 = false;
+                    _waterAvoidEnd = 0f;
                     break;
                 case AidHypernova:
                     _hypernovaP1 = false;
@@ -923,11 +928,15 @@ public sealed class Un5EncounterScript : EcsEncounterModule
         private float _dragonflightEnd;
 
         private const int MaxChainPairs = 4;
+        private const float MaxChainDurationSec = 15f;
         private readonly ulong[] _chainA = new ulong[MaxChainPairs];
         private readonly ulong[] _chainB = new ulong[MaxChainPairs];
+        private readonly float[] _chainEnd = new float[MaxChainPairs];
         private int _chainCount;
 
+        private int _tailMarkerCount;
         private bool _akhMornTetherSeen;
+        private float _akhMornTetherEnd;
 
         public Un5P1MechanicsComponent(EncounterModule module) : base(module) { }
 
@@ -937,11 +946,14 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             _akhRhaiBaitActive = false;
             _akhMornTargetId = 0UL;
             _tailTargetId = 0UL;
+            _tailMarkerCount = 0;
             _earthshaker0 = 0UL;
             _earthshaker1 = 0UL;
             _dragonflightActive = false;
             _chainCount = 0;
+            Array.Clear(_chainEnd, 0, _chainEnd.Length);
             _akhMornTetherSeen = false;
+            _akhMornTetherEnd = 0f;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -953,6 +965,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidEarthBreathAoe);
             sink.RegisterOwnedActionId(AidDragonflight);
             sink.RegisterOwnedHeadmarkerId(IconEarthshaker);
+            sink.RegisterOwnedHeadmarkerId(IconBurningChains);
             sink.RegisterOwnedHeadmarkerId(IconTailMarker);
             sink.RegisterOwnedTetherId(TetherBurningChains);
             sink.RegisterOwnedTetherId(TetherAkhMorn);
@@ -966,17 +979,20 @@ public sealed class Un5EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
+            var resolvedTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
             if (iconId == IconTailMarker)
             {
-                _tailTargetId = actor.EntityId;
+                if (_tailTargetId != resolvedTargetId)
+                    _tailMarkerCount++;
+                _tailTargetId = resolvedTargetId;
                 _tailSnapshotEnd = nowSec + 9f;
             }
             else if (iconId == IconEarthshaker)
             {
-                if (_earthshaker0 == 0UL || _earthshaker0 == actor.EntityId)
-                    _earthshaker0 = actor.EntityId;
+                if (_earthshaker0 == 0UL || _earthshaker0 == resolvedTargetId)
+                    _earthshaker0 = resolvedTargetId;
                 else
-                    _earthshaker1 = actor.EntityId;
+                    _earthshaker1 = resolvedTargetId;
                 _earthshakerEnd = nowSec + 5.6f;
             }
         }
@@ -989,36 +1005,64 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                 {
                     if ((_chainA[i] == source.EntityId && _chainB[i] == tether.TargetEntityId) ||
                         (_chainA[i] == tether.TargetEntityId && _chainB[i] == source.EntityId))
+                    {
+                        _chainEnd[i] = nowSec + MaxChainDurationSec;
                         return;
+                    }
                 }
                 if (_chainCount < MaxChainPairs)
                 {
                     _chainA[_chainCount] = source.EntityId;
                     _chainB[_chainCount] = tether.TargetEntityId;
+                    _chainEnd[_chainCount] = nowSec + MaxChainDurationSec;
                     _chainCount++;
                 }
             }
             else if (tether.TetherId == TetherAkhMorn)
             {
                 _akhMornTetherSeen = true;
+                _akhMornTetherEnd = nowSec + 6f;
             }
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
+            if (tether.TetherId == TetherAkhMorn)
+            {
+                _akhMornTetherSeen = false;
+                return;
+            }
             if (tether.TetherId != 0u && tether.TetherId != TetherBurningChains)
                 return;
-            for (var i = 0; i < _chainCount; i++)
+            for (var i = _chainCount - 1; i >= 0; i--)
             {
-                if ((_chainA[i] == source.EntityId && _chainB[i] == tether.TargetEntityId) ||
-                    (_chainA[i] == tether.TargetEntityId && _chainB[i] == source.EntityId))
-                {
-                    _chainCount--;
-                    _chainA[i] = _chainA[_chainCount];
-                    _chainB[i] = _chainB[_chainCount];
-                    return;
-                }
+                var directMatch = _chainA[i] == source.EntityId
+                    && (tether.TargetEntityId == 0UL || _chainB[i] == tether.TargetEntityId);
+                var reverseMatch = _chainB[i] == source.EntityId
+                    && (tether.TargetEntityId == 0UL || _chainA[i] == tether.TargetEntityId);
+                if (!directMatch && !reverseMatch)
+                    continue;
+                RemoveChainAt(i);
             }
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId != SidBurningChains)
+                return;
+            for (var i = _chainCount - 1; i >= 0; i--)
+            {
+                if (_chainA[i] == actor.EntityId || _chainB[i] == actor.EntityId)
+                    RemoveChainAt(i);
+            }
+        }
+
+        private void RemoveChainAt(int idx)
+        {
+            _chainCount--;
+            _chainA[idx] = _chainA[_chainCount];
+            _chainB[idx] = _chainB[_chainCount];
+            _chainEnd[idx] = _chainEnd[_chainCount];
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1035,12 +1079,18 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                 _dragonflightActive = true;
                 _dragonflightEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 30f;
             }
+            else if (cast.ActionId is AidTailSlap1 or AidTailSlap2)
+            {
+                _tailTargetId = 0UL;
+            }
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidDragonflight)
                 _dragonflightActive = false;
+            else if (cast.ActionId == AidAkhMorn)
+                _akhMornTetherSeen = false;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1085,8 +1135,14 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     _akhRhaiEnd[i] = _akhRhaiEnd[_akhRhaiCount];
                 }
             }
+            for (var i = _chainCount - 1; i >= 0; i--)
+            {
+                if (now > _chainEnd[i])
+                    RemoveChainAt(i);
+            }
+            if (_akhMornTetherSeen && now > _akhMornTetherEnd) _akhMornTetherSeen = false;
             if (_akhRhaiBaitActive && now > _akhRhaiBaitEnd + 1f) _akhRhaiBaitActive = false;
-            if (_tailTargetId != 0UL && now > _tailSnapshotEnd + 4f) _tailTargetId = 0UL;
+            if (_tailTargetId != 0UL && now > _tailSnapshotEnd) _tailTargetId = 0UL;
             if ((_earthshaker0 != 0UL || _earthshaker1 != 0UL) && now > _earthshakerEnd + 0.5f)
             {
                 _earthshaker0 = 0UL;
@@ -1116,7 +1172,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                         MinDistanceYalms = 15f,
                         MaxDistanceYalms = 0f,
                         StartSec = now,
-                        EndSec = now + 2f,
+                        EndSec = MathF.Min(_chainEnd[i], now + 2f),
                         Weight = 4f
                     });
                 }
@@ -1175,18 +1231,18 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                 EmitEarthshakerCone(in world, sink, bossPos, _earthshaker1, 1u, now);
             }
 
-            // Tail Marker role-relative drop tile.
-            if (_tailTargetId != 0UL && world.HasPrimaryBoss)
+            // Tail Marker sequential corner drop tile (SW -> NW -> NE relative to boss facing).
+            if (_tailTargetId != 0UL && now <= _tailSnapshotEnd && world.HasPrimaryBoss)
             {
                 var toBoss = world.PrimaryBoss.PosXZ;
                 if (toBoss.LengthSquared() >= 100f && world.TryFindActor(_tailTargetId, out var target))
                 {
                     var fwd = Vector2.Normalize(toBoss);
                     var right = new Vector2(-fwd.Y, fwd.X);
-                    var (f, r) = target.Role switch
+                    var (f, r) = _tailMarkerCount switch
                     {
-                        JobRole.Tank => (-20f, -20f),
-                        JobRole.Healer => (-20f, 20f),
+                        1 => (-20f, 20f),
+                        2 => (-20f, -20f),
                         _ => (20f, -20f)
                     };
                     var tile = fwd * f + right * r;
@@ -1332,15 +1388,16 @@ public sealed class Un5EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
+            var resolvedTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
             if (iconId == IconCocoonSpread && _cocoonCount < MaxSpreads)
             {
-                _cocoonTargets[_cocoonCount] = actor.EntityId;
+                _cocoonTargets[_cocoonCount] = resolvedTargetId;
                 _cocoonEnd[_cocoonCount] = nowSec + 8f;
                 _cocoonCount++;
             }
             else if (iconId == IconAtomicRay && _atomicCount < MaxStacks)
             {
-                _atomicTargets[_atomicCount] = actor.EntityId;
+                _atomicTargets[_atomicCount] = resolvedTargetId;
                 _atomicEnd[_atomicCount] = nowSec + 5.7f;
                 _atomicCount++;
             }
@@ -1431,7 +1488,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         t.PosXZ, 5f, now, _cocoonEnd[i],
                         isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                        t.EntityId, IconCocoonSpread + (uint)i, actionId: AidAtomicRay));
+                        t.EntityId, IconCocoonSpread + (uint)i, actionId: AidMeteorImpact));
                 }
             }
 

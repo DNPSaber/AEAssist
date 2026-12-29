@@ -1,10 +1,12 @@
 namespace AEAssist4.ContentPacks;
 
-/// <summary>内容包角色常量（Pack v2 固定 9 种角色；旧 <c>jobScript</c> 已折叠进 <c>jobAxis.files[]</c> 并移除）。</summary>
+/// <summary>内容包角色常量（Pack v2 固定 10 种角色；旧 <c>jobScript</c> 已折叠进 <c>jobAxis.files[]</c> 并移除；<c>overworldScript</c> 仅限官方包）。</summary>
 public static class ContentPackRoles
 {
     /// <summary>机制脚本编译组（一组文件一个条目）。</summary>
     public const string EncounterScript = "encounterScript";
+    /// <summary>野外机制脚本编译组（仅官方包；一组文件一个条目）。</summary>
+    public const string OverworldScript = "overworldScript";
     /// <summary>副本轴 v4。</summary>
     public const string EncounterAxis = "encounterAxis";
     /// <summary>职业对策轴 v4（含折叠阶段脚本清单 <c>files[]</c>）。</summary>
@@ -22,9 +24,9 @@ public static class ContentPackRoles
     /// <summary>全局静态表（保留作用域 @global）。</summary>
     public const string Static = "static";
 
-    /// <summary>全部已知角色（9 项）。</summary>
+    /// <summary>全部已知角色（10 项）。</summary>
     public static IReadOnlyList<string> All { get; } =
-        [EncounterScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static];
+        [EncounterScript, OverworldScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static];
 
     /// <summary>判断角色名是否为已知角色。</summary>
     public static bool IsKnown(string? role) => role is not null && All.Contains(role, StringComparer.Ordinal);
@@ -59,7 +61,7 @@ public sealed class ContentPackEntry
     public required string Variant { get; init; }
     /// <summary>受限根别名：仅 <c>bundle</c>（包自身物理根）。</summary>
     public required string RootAlias { get; init; }
-    /// <summary>根内相对路径（encounterScript 为编译组目录，其他角色为文件）。</summary>
+    /// <summary>根内相对路径（encounterScript / overworldScript 为编译组目录，其他角色为文件）。</summary>
     public required string Path { get; init; }
     /// <summary>文件哈希（含 jobAxis 的 .job.json 文件哈希）或 encounterScript 编译组聚合哈希（小写 SHA-256）。</summary>
     public required string Sha256 { get; init; }
@@ -84,6 +86,12 @@ public sealed class ContentPackEntry
     public string? StrategyId { get; init; }
     /// <summary>机制脚本编译组目录（与 Path 相同）。</summary>
     public string? ScriptDirectory { get; init; }
+    /// <summary>野外敌对目标 DataId/OID（overworldScript 角色）。</summary>
+    public uint? DataId { get; init; }
+    /// <summary>野外遭遇分类：fate / hunt / quest / goldsaucer / removed（overworldScript 角色）。</summary>
+    public string? OverworldCategory { get; init; }
+    /// <summary>野外脚本成熟度：Verified / Contributed / WIP（overworldScript 角色）。</summary>
+    public string? Maturity { get; init; }
     /// <summary>全局静态表标识。</summary>
     public string? TableId { get; init; }
     /// <summary>标点预设的 CFC mapId（waymark 角色）。</summary>
@@ -141,7 +149,7 @@ public sealed class ContentPackBucketDescriptor
     public required string SourceId { get; init; }
     /// <summary>分桶唯一 id（<c>duties/bucket-&lt;exp&gt;</c>）。</summary>
     public required string Id { get; init; }
-    /// <summary>资料片短名（arr/hw/sb/shb/ew/dt/global）。</summary>
+    /// <summary>资料片/专用分桶短名（arr/hw/sb/shb/ew/dt/global/overworld）。</summary>
     public required string Expansion { get; init; }
     /// <summary>L1 分桶文件相对包根路径（<c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
     public required string Path { get; init; }

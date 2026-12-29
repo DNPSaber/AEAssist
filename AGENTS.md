@@ -27,7 +27,7 @@
 | ACR 契约、帧数据、作者 UI | `src/AEAssist4.CombatRoutine.Contracts/`、`docs/combat-routine-package-authoring.md` |
 | 游戏内存、动作读写 | `src/AEAssist4/Framework/MemApi/`（唯一接触 ClientStructs 处） |
 | 自动选敌 | `src/AEAssist4/Modules/TargetSelector/`、`docs/target-selector.md` |
-| 机制避险 / 副本流程 / 统一运动 | skill `aeassist-mechanics-triage`；`src/AEAssist4.Mechanics/AGENTS.md`、`src/AEAssist4.DutyFlow/AGENTS.md`、`data/packs/AGENTS.md`、`docs/mechanics-and-dutyflow.md`、`tools/AEAssist4.DutyDataGen`、`tools/AEAssist4.CombatReplay`、`tools/AEAssist4.Studio`（`open-studio.bat`） |
+| 机制避险 / 副本流程 / 统一运动 | skill `aeassist-mechanics-triage`、`aeassist-dutyflow-grounding`；`src/AEAssist4.Mechanics/AGENTS.md`、`src/AEAssist4.DutyFlow/AGENTS.md`、`data/packs/AGENTS.md`、`docs/mechanics-and-dutyflow.md`、`tools/AEAssist4.DutyDataGen`、`tools/AEAssist4.CombatReplay`、`tools/AEAssist4.Studio`（`open-studio.bat`） |
 | 官方内容包 / 索引 / 分发 | `docs/content-packs.md`、`data/packs/_official/`、`src/AEAssist4/Modules/ContentPacks/`、`tools/AEAssist4.DutyDataGen/`、`docs/README.md` |
 | 新增职业 / 职业事实 | `docs/simulation-add-a-job.md`、`docs/contracts/jobs.md`、`src/AEAssist4.Jobs/<Job>/` |
 | 某职业循环 | `acr/src/AEAssist.ACR.<Job>AI/`、`acr/docs/ai-acr/<job>-baseline.md` |

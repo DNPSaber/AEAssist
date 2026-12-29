@@ -19,6 +19,7 @@ public sealed class StackWithIconComponent : EncounterComponent
 
     private readonly StackEntry[] _stacks = new StackEntry[MaxStacks];
     private int _count;
+    private bool _singlePartyStack;
 
     /// <summary>构造头顶标点分摊组件。</summary>
     public StackWithIconComponent(
@@ -75,6 +76,7 @@ public sealed class StackWithIconComponent : EncounterComponent
     {
         Array.Clear(_stacks, 0, _count);
         _count = 0;
+        _singlePartyStack = false;
     }
 
     /// <inheritdoc />
@@ -104,6 +106,9 @@ public sealed class StackWithIconComponent : EncounterComponent
         }
         if (_count >= MaxStacks)
             return;
+        // A remaining group marker must not become a solo stack as the others resolve.
+        _singlePartyStack = _count == 0 && !IsDonutStack && RepeatCount == 1
+            && MinSize == 0 && MaxSize == int.MaxValue && ForbiddenPlayers.IsEmpty;
         _stacks[_count++] = new StackEntry
         {
             TargetId = targetEntityId,
@@ -311,6 +316,7 @@ public sealed class StackWithIconComponent : EncounterComponent
                 TargetXZ = stackTargetPos[0],
                 RadiusYalms = goalRadius,
                 TargetEntityId = s.TargetId,
+                IsPartyStack = _singlePartyStack && s.EndSec > world.NowSec && world.TryFindPartySlot(s.TargetId, out _),
                 TargetPartyMask = allowedMask,
                 Weight = 5f,
                 StartSec = s.StartSec,

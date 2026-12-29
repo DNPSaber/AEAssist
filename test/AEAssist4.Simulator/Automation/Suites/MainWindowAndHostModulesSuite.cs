@@ -285,7 +285,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialManual = cr.QueueManualActions;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.queue_manual")).Click();
             Require(cr.QueueManualActions == !initialManual, "QueueManualActions did not flip after checkbox click");
-            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety")).ExpectCount(0);
 
             var initialInterrupt = cr.AutoInterrupt;
             var interruptCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_interrupt"));
@@ -572,85 +571,11 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.CaptureWindow(MainWin, "05_online_data.png");
         });
 
-        session.RecordStep("IntegrationsModule BossModReborn settings, live status, and IPC overview", () =>
+        session.RecordStep("IntegrationsModule IPC overview", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.integrations")).Click();
             session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
             session.StepFrame(18);
-
-            var cr = session.Configuration.CombatRoutine;
-
-            // Tab 0：BossModReborn
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-0").Click();
-            session.StepFrame(16);
-
-            var initialBmrEnabled = cr.BossModIntegrationEnabled;
-            var bmrEnabledCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_enabled"));
-            bmrEnabledCheckbox.Click();
-            Require(cr.BossModIntegrationEnabled == !initialBmrEnabled, "BossModIntegrationEnabled did not flip after click");
-            bmrEnabledCheckbox.Click();
-            Require(cr.BossModIntegrationEnabled == initialBmrEnabled, "BossModIntegrationEnabled did not flip back after second click");
-
-            var initialPresetPositional = cr.BossModPresetPositionalBridge;
-            var presetPositionalCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("integrations.bmr_preset_positional"));
-            var presetPositionalTip = session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("integrations.bmr_preset_positional_ai_tip"));
-            if (initialPresetPositional)
-                presetPositionalTip.ExpectVisible();
-            else
-                presetPositionalTip.ExpectNotVisible();
-
-            presetPositionalCheckbox.Click();
-            Require(cr.BossModPresetPositionalBridge == !initialPresetPositional, "BossModPresetPositionalBridge did not flip after click");
-            session.StepFrame(4);
-            if (cr.BossModPresetPositionalBridge)
-                presetPositionalTip.ExpectVisible();
-            else
-                presetPositionalTip.ExpectNotVisible();
-
-            presetPositionalCheckbox.Click();
-            Require(cr.BossModPresetPositionalBridge == initialPresetPositional, "BossModPresetPositionalBridge did not flip back after second click");
-            session.StepFrame(4);
-            if (initialPresetPositional)
-                presetPositionalTip.ExpectVisible();
-            else
-                presetPositionalTip.ExpectNotVisible();
-
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("5.0");
-            Require(cr.EffectiveBossModRaidwideLeadMs == 5_000L, $"Expected BmrRaidwideLeadMs=5000, got {cr.EffectiveBossModRaidwideLeadMs}");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("6.0");
-            Require(cr.EffectiveBossModTankbusterLeadMs == 6_000L, $"Expected BmrTankbusterLeadMs=6000, got {cr.EffectiveBossModTankbusterLeadMs}");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("4.0");
-            Require(cr.EffectiveBossModKnockbackLeadMs == 4_000L, $"Expected BmrKnockbackLeadMs=4000, got {cr.EffectiveBossModKnockbackLeadMs}");
-
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("3.0");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("4.5");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("3.0");
-
-            var initialManualDashSafety = cr.BossModManualDashSafety;
-            var manualDashSafetyCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety"));
-            manualDashSafetyCheckbox.Click();
-            Require(cr.BossModManualDashSafety == !initialManualDashSafety, "BossModManualDashSafety did not flip after checkbox click");
-            manualDashSafetyCheckbox.Click();
-            Require(cr.BossModManualDashSafety == initialManualDashSafety, "BossModManualDashSafety did not flip back after second click");
-
-            var initialSkipRepelling = cr.IsDashSafetySkipped(112);
-            session.Locate(MainWin, UiWidgetRole.Checkbox, label: "退避射击").ExpectVisible();
-            var skipRepellingCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##integrations-bmr-skip-dash-112");
-            skipRepellingCheckbox.Click();
-            Require(cr.IsDashSafetySkipped(112) == !initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip after checkbox click");
-            skipRepellingCheckbox.Click();
-            Require(cr.IsDashSafetySkipped(112) == initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip back after second click");
-
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-bmr-status").ExpectVisible();
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-bmr-auto").ExpectVisible();
-
-            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
-            session.StepFrame(12);
-            session.CaptureWindow(MainWin, "05b_integrations_bmr.png");
-
-            // Tab 1：IPC 与外部接口
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-1").Click();
-            session.StepFrame(16);
 
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-host-ipc").ExpectVisible();
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-acr-ipc").ExpectVisible();
@@ -661,8 +586,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.StepFrame(12);
             session.CaptureWindow(MainWin, "05c_integrations_ipc.png");
 
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-0").Click();
-            session.StepFrame(4);
             session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
             session.StepFrame(2);
         });

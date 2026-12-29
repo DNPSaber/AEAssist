@@ -24,11 +24,13 @@ public static class TimelineScriptCompiler
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
 
+    private static readonly ScriptSafetyPolicy TimelineSafetyPolicy = ScriptSafetyPolicy.CreateTimelinePolicy();
+
     private static readonly CSharpCompilationOptions CompilationOptions =
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
             .WithDeterministic(true)
             .WithOptimizationLevel(OptimizationLevel.Release)
-            .WithAllowUnsafe(true)
+            .WithAllowUnsafe(false)
             .WithWarningLevel(4);
 
     private static readonly JsonSerializerOptions MetadataJsonOptions = new()
@@ -62,6 +64,7 @@ public static class TimelineScriptCompiler
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         AppendLengthPrefixedUtf8(sha, TimelineScriptEntryAnalyzer.EntryRuleVersion);
         AppendLengthPrefixedUtf8(sha, TimelineScriptShapeAnalyzer.ShapeRuleVersion);
+        AppendLengthPrefixedUtf8(sha, TimelineSafetyPolicy.PolicyVersion);
         if (kind != TimelineScriptKind.Job)
             AppendLengthPrefixedUtf8(sha, "kind:encounter");
         AppendAssemblyMvid(sha, typeof(ITimelineJobScript).Assembly, assemblyMvidSelector);
@@ -342,6 +345,24 @@ public static class TimelineScriptCompiler
             if (d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
                 diagnostics.Add(ToScriptDiagnostic(d));
         }
+
+        var safetyDiagnostics = ScriptSafetyScanner.Scan(compilation, TimelineSafetyPolicy, cancellationToken);
+        for (var i = 0; i < safetyDiagnostics.Count; i++)
+        {
+            var sd = safetyDiagnostics[i];
+            diagnostics.Add(new TimelineScriptDiagnostic(
+                sd.Severity == ScriptDiagnosticSeverity.Error
+                    ? TimelineScriptDiagnosticSeverity.Error
+                    : TimelineScriptDiagnosticSeverity.Warning,
+                sd.Code,
+                sd.Message,
+                sd.FilePath,
+                sd.Line,
+                sd.Column));
+        }
+
+        if (HasErrors(diagnostics))
+            return new TimelineScriptCompileResult(false, null, diagnostics, sourceHash, FromCache: false);
 
         var (entryDiagnostics, classNames) = TimelineScriptEntryAnalyzer.Analyze(compilation, kind, cancellationToken);
         diagnostics.AddRange(entryDiagnostics);

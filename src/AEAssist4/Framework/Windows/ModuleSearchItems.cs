@@ -1,5 +1,4 @@
 using AEAssist4.Automation;
-using AEAssist4.CombatRoutine;
 using AEAssist4.Framework.Automation;
 using AEAssist4.SystemData;
 
@@ -25,7 +24,7 @@ internal static class ModuleSearchItems
         catalog.Add("targetselector", 0, "target_selector.tab_settings", "target_selector.enabled",
             "target_selector.prioritize_attack_markers", "target_selector.exclude_ignore_markers",
             "target_selector.exclude_training_dummies", "target_selector.deep_dungeon_unengaged",
-            "target_selector.keep_current_target", "target_selector.disable_on_death", "target_selector.priority");
+            "target_selector.keep_current_target", "target_selector.attack_while_targeting_ally", "target_selector.disable_on_death", "target_selector.priority");
 
         catalog.Add("mechanics", 0, "mechanics.core_card", "mechanics.enabled", "mechanics.control_movement",
             "mechanics.auto_sprint", "mechanics.auto_approach_target", "mechanics.enable_timeline_choreography",
@@ -42,12 +41,14 @@ internal static class ModuleSearchItems
         catalog.Add("mechanics", 1, "mechanics.debug_layers_card", "mechanics.debug_sipp_path",
             "mechanics.debug_hazard_labels", "mechanics.debug_slot_anchors", "mechanics.debug_corridor_cells");
 
-        catalog.Add("dutyflow", 0, "dutyflow.core_card", "dutyflow.enabled");
+        catalog.Add("dutyflow", 0, "dutyflow.core_card", "dutyflow.enabled", "dutyflow.movement_mode",
+            "dutyflow.setpos_cooldown");
         catalog.Add("dutyflow", 0, "dutyflow.plan_card", "dutyflow.section_duty", "dutyflow.entry_mode",
             "dutyflow.target_auto", "dutyflow.filter_with_flow", "dutyflow.filter_match_mode",
             "dutyflow.run_count", "dutyflow.food");
         catalog.Add("dutyflow", 0, "dutyflow.display_card", "dutyflow.show_overlay", "dutyflow.show_waypoints_3d");
         catalog.Add("dutyflow", 1, "dutyflow.card_manual_control", "dutyflow.debug.resume_mode", "dutyflow.debug.manual_node");
+        catalog.Add("dutyflow", 2, "dutyflow.tab_repositories", "dutyflow.repo_add_title", "dutyflow.repo_installed_card");
 
         catalog.Add("system", SystemDataModule.TabSystem, "config.debug_rpc_section", "config.debug_rpc_enabled");
         catalog.Add("system", SystemDataModule.TabSystem, "config.probe_section", "config.probe_enabled");
@@ -55,16 +56,9 @@ internal static class ModuleSearchItems
             "config.waymark_peers_enabled", "config.waymark_peers_auto_query_on_duty_start");
         catalog.Add("system", SystemDataModule.TabSystem, "config.storage_section", "config.storage_override_label");
         catalog.Add("system", SystemDataModule.TabOnlineData, "online_data.recordings", "online_data.record_enemy_aoes");
-
-        catalog.Add("integrations", 0, "integrations.tab_bmr", "actions.bmr_enabled", "integrations.bmr_preset_positional",
-            "actions.bmr_raidwide_lead", "actions.bmr_tankbuster_lead", "actions.bmr_knockback_lead",
-            "actions.bmr_manual_dash_safety", "actions.bmr_skip_dash_safety_section");
-        if (catalog.Client?.CurrentJob is { } job)
-        {
-            foreach (var spec in MovementActionCatalog.ForJob(job))
-                catalog.AddItem("integrations", 0, "actions.bmr_skip_dash_safety_section", ActionKey(spec.ActionId),
-                    keywords: catalog.Data?.GetActionName(spec.ActionId));
-        }
+        catalog.Add("system", SystemDataModule.TabContentPacks, "system.tab_content_packs",
+            "content_packs.tab_installed", "content_packs.tab_drafts", "content_packs.tab_conflicts",
+            "content_packs.import_local", "content_packs.install_remote", "content_packs.check_updates");
 
         RegisterAutomation(catalog);
     }

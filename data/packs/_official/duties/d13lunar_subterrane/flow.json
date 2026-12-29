@@ -93,7 +93,7 @@
       "label": "area_transition",
       "position": {
         "x": -438.5,
-        "y": -446.6,
+        "y": -448.649,
         "z": 76.8
       },
       "toleranceYalms": 1.5,
@@ -101,7 +101,7 @@
       "directMoveDurationSec": 6.5,
       "expectedDestination": {
         "x": -521.7,
-        "y": -497.6,
+        "y": -498.592,
         "z": 13.1
       },
       "transitionMinDisplacementYalms": 12,
@@ -137,7 +137,7 @@
       "label": "area_transition",
       "position": {
         "x": -449.9,
-        "y": -505,
+        "y": -505.992,
         "z": -115.5
       },
       "toleranceYalms": 1.5,
@@ -182,7 +182,7 @@
       "label": "area_transition",
       "position": {
         "x": -401.1,
-        "y": -553.4,
+        "y": -554.292,
         "z": -277.6
       },
       "toleranceYalms": 1.5,
@@ -244,7 +244,7 @@
       "id": "wp_15",
       "kind": "PullAnchor",
       "position": {
-        "x": 61.278,
+        "x": 61.778,
         "y": 225.17,
         "z": 265.746
       },

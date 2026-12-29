@@ -11,6 +11,7 @@ using Dalamud.Utility.Signatures;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
@@ -18,7 +19,8 @@ using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framewo
 namespace AEAssist4.Framework.MemApi;
 
 /// <summary>
-/// 角色原生 <c>RMIWalk</c> 移动结算 Hook 适配器（严禁 SetPos 瞬移、无 WASD 轮询、无 <c>/automove</c> 兜底；
+/// 角色原生 <c>RMIWalk</c> 移动结算 Hook 适配器（无 WASD 轮询、无 <c>/automove</c> 兜底；
+/// <see cref="TrySetPosition"/> 仅限用户显式开启副本流程 SetPos 模式时经运动仲裁器调用；
 /// 默认不激活、不启用 Hook，启用后按游戏移动模式投影到 <c>sumLeft/sumForward</c> 并清零 <c>haveBackwardOrStrafe</c>，
 /// 外部 <see cref="Stop"/> 时禁用 Hook，不在 Detour 栈内自禁）。
 /// </summary>
@@ -71,6 +73,7 @@ internal sealed unsafe class MemApiMovement(
     private Hook<RmiWalkDelegate>? _rmiWalkHook;
     private bool _rmiWalkAttempted;
     private volatile bool _overrideActive;
+    private volatile bool _castMovementLockActive;
     private MovementBasis _movementBasis;
     private volatile bool _userManualInputInHook;
     private Vector3? _desiredDirection;
@@ -87,11 +90,15 @@ internal sealed unsafe class MemApiMovement(
 
     // 手柄移动摇杆检测常量：InputData.GetAxisInput(3/4) 返回 [-100, 100] 的标定移动轴（已适配摇杆互换设置）。
     internal const float GamepadStickDeadzone = 0.18f;
+    // 读条前移动门控使用更低死区（10%），覆盖游戏较低摇杆死区下即可打断读条的轻微推杆。
+    internal const float CastGateGamepadStickDeadzone = 0.10f;
     private const float GamepadAxisScale = 100f;
     private const int MovementStickAxisX = 3;
     private const int MovementStickAxisY = 4;
 
     public bool IsOverrideActive => _overrideActive;
+
+    public bool IsCastMovementLockActive => _castMovementLockActive;
 
     public bool IsMovementLocked() => _controlLock.IsLocked(objectTable.LocalPlayer);
 
@@ -173,15 +180,81 @@ internal sealed unsafe class MemApiMovement(
         }
     }
 
+    public bool TrySetPosition(Vector3 worldPosition)
+    {
+        if (_disposed
+            || !float.IsFinite(worldPosition.X)
+            || !float.IsFinite(worldPosition.Y)
+            || !float.IsFinite(worldPosition.Z))
+        {
+            return false;
+        }
+
+        if (framework is not null && !framework.IsInFrameworkUpdateThread)
+            return false;
+
+        var player = objectTable.LocalPlayer;
+        if (player is null || player.Address == 0 || player.IsDead)
+            return false;
+
+        if (IsMovementLocked())
+            return false;
+
+        if (GameObject.MemberFunctionPointers.SetPosition == null)
+            return false;
+
+        // 先停止原生 RMIWalk 覆盖，避免传送落地后残留步行向量继续推跑角色。
+        Stop();
+
+        try
+        {
+            ((Character*)player.Address)->SetPosition(worldPosition.X, worldPosition.Y, worldPosition.Z);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            // 离线或无游戏进程时零异常降级。
+            return false;
+        }
+    }
+
     public void Stop()
     {
         ClearOverrideState();
 
-        // Hook 禁用统一在主线程外部执行，绝不在 OnRmiWalk Detour 栈内自禁。
-        if ((framework is null || framework.IsInFrameworkUpdateThread)
+        // Hook 禁用统一在主线程外部执行，绝不在 OnRmiWalk Detour 栈内自禁；
+        // 读条移动锁生效期间保留 Hook 以继续拦截移动输入，仅清除自动移动接管态。
+        if (!_castMovementLockActive
+            && (framework is null || framework.IsInFrameworkUpdateThread)
             && Volatile.Read(ref _rmiWalkHook) is { IsEnabled: true } hook)
         {
             hook.Disable();
+        }
+    }
+
+    public void SetCastMovementLock(bool active)
+    {
+        if (_disposed)
+            return;
+        if (_castMovementLockActive == active)
+            return;
+
+        if (active)
+        {
+            if (!EnsureRmiWalkHook())
+                return;
+            _castMovementLockActive = true;
+            if (Volatile.Read(ref _rmiWalkHook) is { IsEnabled: false } enableHook)
+                enableHook.Enable();
+            return;
+        }
+
+        _castMovementLockActive = false;
+        if (!_overrideActive
+            && (framework is null || framework.IsInFrameworkUpdateThread)
+            && Volatile.Read(ref _rmiWalkHook) is { IsEnabled: true } disableHook)
+        {
+            disableHook.Disable();
         }
     }
 
@@ -243,6 +316,12 @@ internal sealed unsafe class MemApiMovement(
     }
 
     public bool IsManualMovementActive()
+        => IsManualInputActiveCore(GamepadStickDeadzone, includeJump: false);
+
+    public bool IsManualCastInterruptInputActive()
+        => IsManualInputActiveCore(CastGateGamepadStickDeadzone, includeJump: true);
+
+    private bool IsManualInputActiveCore(float gamepadDeadzone, bool includeJump)
     {
         if (_userManualInputInHook)
             return true;
@@ -281,7 +360,7 @@ internal sealed unsafe class MemApiMovement(
                 }
             }
 
-            if (IsGamepadMovementActive())
+            if (IsGamepadMovementActive(gamepadDeadzone, includeJump))
                 return true;
         }
         catch (InvalidOperationException)
@@ -312,7 +391,7 @@ internal sealed unsafe class MemApiMovement(
         return float.IsFinite(magSq) && magSq > threshold * threshold;
     }
 
-    private static bool IsGamepadMovementActive()
+    private static bool IsGamepadMovementActive(float deadzone = GamepadStickDeadzone, bool includeJump = false)
     {
         if (NativeFramework.StaticAddressPointers.ppInstance != null
             && NativeFramework.MemberFunctionPointers.GetUIModule != null)
@@ -320,16 +399,26 @@ internal sealed unsafe class MemApiMovement(
             var uiInput = UIInputData.Instance();
             if (uiInput != null)
             {
+                if (includeJump
+                    && InputData.MemberFunctionPointers.IsInputIdDown != null
+                    && (uiInput->IsInputIdDown(InputId.JUMP)
+                        || uiInput->IsInputIdDown(InputId.PAD_JUMPANDCANCELCAST)))
+                {
+                    return true;
+                }
+
                 if (InputData.MemberFunctionPointers.GetAxisInput != null)
                 {
                     return IsGamepadStickActive(
                         uiInput->GetAxisInput(MovementStickAxisX),
-                        uiInput->GetAxisInput(MovementStickAxisY));
+                        uiInput->GetAxisInput(MovementStickAxisY),
+                        deadzone);
                 }
 
                 return IsGamepadStickActive(
                     uiInput->GamepadInputs.LeftStickX,
-                    uiInput->GamepadInputs.LeftStickY);
+                    uiInput->GamepadInputs.LeftStickY,
+                    deadzone);
             }
         }
 
@@ -341,7 +430,8 @@ internal sealed unsafe class MemApiMovement(
             {
                 return IsGamepadStickActive(
                     pad->GamepadInputData.LeftStickX,
-                    pad->GamepadInputData.LeftStickY);
+                    pad->GamepadInputData.LeftStickY,
+                    deadzone);
             }
         }
 
@@ -353,6 +443,7 @@ internal sealed unsafe class MemApiMovement(
         if (_disposed)
             return;
         _disposed = true;
+        _castMovementLockActive = false;
         ClearOverrideState();
         Interlocked.Exchange(ref _rmiWalkHook, null)?.Dispose();
     }
@@ -440,8 +531,25 @@ internal sealed unsafe class MemApiMovement(
 
         hook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
 
-        if ((framework is not null && !framework.IsInFrameworkUpdateThread)
-            || !_overrideActive || bAdditiveUnk != 0)
+        if ((framework is not null && !framework.IsInFrameworkUpdateThread) || bAdditiveUnk != 0)
+            return;
+
+        // 读条期间禁止移动锁：在 RMIWalk 统一入口清零键盘、鼠标双键、自动奔跑与手柄摇杆的水平位移，
+        // 保留视角转向（sumTurnLeft），跳跃与取消读条不受此钩子限制。
+        if (_castMovementLockActive)
+        {
+            if (sumLeft != null && sumForward != null)
+            {
+                var strafe = haveBackwardOrStrafe != null ? *haveBackwardOrStrafe : (byte)0;
+                ApplyCastMovementLock(ref *sumLeft, ref *sumForward, ref strafe);
+                if (haveBackwardOrStrafe != null)
+                    *haveBackwardOrStrafe = strafe;
+            }
+            ClearOverrideState();
+            return;
+        }
+
+        if (!_overrideActive)
             return;
 
         // A skipped native input sample must never inherit an automated direction.
@@ -506,6 +614,14 @@ internal sealed unsafe class MemApiMovement(
         *sumTurnLeft = 0f;
         if (haveBackwardOrStrafe != null)
             *haveBackwardOrStrafe = 0;
+    }
+
+    /// <summary>在读条禁止移动期间清零 <c>RMIWalk</c> 水平移动分量，保留视角转向。</summary>
+    internal static void ApplyCastMovementLock(ref float sumLeft, ref float sumForward, ref byte haveBackwardOrStrafe)
+    {
+        sumLeft = 0f;
+        sumForward = 0f;
+        haveBackwardOrStrafe = 0;
     }
 
     internal static bool CanOverrideWalkInput(

@@ -162,9 +162,9 @@
       "id": "lgb_wp_6",
       "kind": "PullAnchor",
       "position": {
-        "x": 287.578,
-        "y": -59.085,
-        "z": -127.65
+        "x": 289.699,
+        "y": -58.383,
+        "z": -125.529
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -175,7 +175,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 225.611,
-        "y": -55.443,
+        "y": -51.411,
         "z": -169.275
       },
       "toleranceYalms": 2.5,
@@ -241,8 +241,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": 41.361,
-        "y": -34.726,
-        "z": -197.634
+        "y": -34.664,
+        "z": -206
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -273,7 +273,7 @@
       "label": "area_transition",
       "position": {
         "x": -45.82,
-        "y": -26,
+        "y": -21.141,
         "z": -201.852
       },
       "toleranceYalms": 2,

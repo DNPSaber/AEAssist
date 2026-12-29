@@ -292,6 +292,45 @@ public sealed class SpreadAndTankbusterTimingTests
     }
 
     [Fact]
+    public void CooperativeHazardResolverPromotesTankDirectionalConeWithinLeadWindowEvenWhenPlayerIsOutside()
+    {
+        // 复现 T1296 ex73 0183 t=471..475.4s：Boss (100,78)，OT 站 NE (117.5,86.0)，非坦克玩家站扇形外侧 (105.8,110.1)。
+        var resolver = new CooperativeHazardResolver();
+        var kinematics = new AllyKinematicsTracker();
+        var bossOrigin = new Vector2(100f, 78f);
+        var otPos = new Vector2(117.5f, 86.0f);
+        var playerOutside = new Vector2(105.8f, 110.1f);
+        const float halfAngleRad = 50f * (MathF.PI / 180f);
+
+        AllySnapshot[] otSnap = [new() { EntityId = TankId, Position = otPos, Role = JobRole.Tank }];
+        kinematics.Update(otSnap, bossOrigin, nowSec: 470.8f);
+        kinematics.Update(otSnap, bossOrigin, nowSec: 471.0f);
+
+        var facing = MechanicsMath.FacingBetween(bossOrigin, otPos);
+        ReadOnlySpan<HazardPrimitive> otCone =
+        [
+            HazardPrimitive.CreateCone(
+                bossOrigin, facing, radiusYalms: 100f, halfAngleRadians: halfAngleRad,
+                startSec: 473.6f, endSec: 475.4f,
+                certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: TankId, id: 44593u)
+        ];
+
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
+        Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
+
+        // 远期前置窗外（remainingSec=2.6s > 2.45s）：非坦克仍在扇形外侧，不提前升格。
+        var earlyOutside = resolver.Resolve(otCone, kinematics, SrdResolverOptions.Default, playerOutside, 6f, nowSec: 471.0f, 0.25f, resolved, visuals);
+        Assert.Equal(0, earlyOutside.ResolvedHazardCount);
+        Assert.False(earlyOutside.AnyFallbackEvade);
+
+        // 进入前置窗后（remainingSec=2.3s <= 2.45s）：即便玩家处于扇形外侧也必须升级为确定性障碍，防止走位误踩致死扇形。
+        var activeOutside = resolver.Resolve(otCone, kinematics, SrdResolverOptions.Default, playerOutside, 6f, nowSec: 471.3f, 0.25f, resolved, visuals);
+        Assert.Equal(1, activeOutside.ResolvedHazardCount);
+        Assert.Equal(HazardCertainty.DeterministicStatic, resolved[0].Certainty);
+        Assert.False(activeOutside.AnyFallbackEvade);
+    }
+
+    [Fact]
     public void CombatHintsComponentRegistersOptionalHeadmarkerId()
     {
         var module = new TestEncounterModule();

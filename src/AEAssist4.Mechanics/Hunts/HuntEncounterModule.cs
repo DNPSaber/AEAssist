@@ -70,6 +70,9 @@ public sealed partial class HuntEncounterModule : EncounterModule, IEncounterScr
             : new HuntEncounterModule(mark) { ObjectId = instance };
     }
 
+    /// <summary>判断给定 DataId 是否由内置狩猎模块覆盖。</summary>
+    public static bool SupportsDataId(uint dataId) => MarkNameId(dataId) != 0;
+
     private static uint MarkNameId(uint dataId) => dataId switch
     {
         0x4396 => 13436, // CatsEye

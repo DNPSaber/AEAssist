@@ -48,6 +48,9 @@ public interface IMemApiAction
     int ReadDutyActions(Span<DutyActionSlotSnapshot> destination) => 0;
     /// <summary>目标型 GCD 能否在复唱结束前进入游戏队列；读不到时为 false。</summary>
     bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000) => false;
+    /// <summary>目标型 GCD 能否在复唱结束前进入游戏队列；<paramref name="ignoreActionQueued"/> 为 true 时允许覆盖已有原生队列。</summary>
+    bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId, bool ignoreActionQueued)
+        => CanQueueGcd(spellId, cooldownRemainingMs, targetObjectId);
     /// <summary>等级是否满足技能要求</summary>
     bool IsLevelEnough(uint spellId);
     /// <summary>技能冷却是否已转好 (含滑步窗口, 由游戏判定)</summary>
@@ -99,6 +102,10 @@ public interface IMemApiAction
     /// </summary>
     ushort? RecastGroup(uint spellId);
 
+    /// <summary>判断动作是否属于公共 GCD 通道（主复唱组或附加复唱组为公共 GCD 组）；不可判定时返回 null。</summary>
+    bool? IsGcdAction(uint spellId)
+        => RecastGroup(spellId) is { } group ? group == 57 : null;
+
     // ── 咏唱 ────────────────────────────────────────────────────────
 
     /// <summary>当前正在咏唱的技能 ID, 0 表示无</summary>
@@ -135,6 +142,9 @@ public interface IMemApiAction
 
     /// <summary>读取游戏技能队列和当前动作序号；空队列的技能 ID 为 0，读不到为 null。</summary>
     ActionQueueRead? ReadActionQueue() => null;
+
+    /// <summary>清空游戏原生单槽动作队列（用于手动 GCD 覆盖 ACR 预排队的原生队列，不打断当前读条）。</summary>
+    void ClearActionQueue() { }
 
     /// <summary>对显示此技能的可见热栏槽（普通热栏、十字热键栏与 W 十字热键栏）触发原生按压动画；热栏不可用时跳过。</summary>
     void PulseHotbarAction(uint actionId) { }

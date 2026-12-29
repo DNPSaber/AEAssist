@@ -35,7 +35,7 @@ public class MockPlayerState(SimulatedCombatWorld world) : IPlayerState
     public int BaseVitality => 100;
     public byte BirthDay => 1;
     public byte BirthMonth => 1;
-    public ulong ContentId => 0;
+    public ulong ContentId { get; set; }
     public RowRef<World> CurrentWorld => new(null!, 0u, null);
     public byte DeliveryLevel => 0;
     public IReadOnlyList<RowRef<Aetheryte>> FavoriteAetherytes => [];

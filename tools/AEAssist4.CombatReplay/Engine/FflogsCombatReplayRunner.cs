@@ -110,8 +110,20 @@ public sealed class FflogsCombatReplayRunner
             new MechanicsUnplannedHitTracker());
 
         host.EnsureCatalogLoaded();
-        if ((hasCustomOverlay || !string.IsNullOrWhiteSpace(effectiveDutiesDir)) && territoryId != 0u)
-            _ = host.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(15));
+        if (hasCustomOverlay || !string.IsNullOrWhiteSpace(effectiveDutiesDir))
+        {
+            var prewarmed = territoryId != 0u && host.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(15));
+            if (!prewarmed && (territoryId == 0u || !dutyCatalog.TryGetByTerritoryId(territoryId, out _)))
+            {
+                var actorDataIds = timeline.Actors
+                    .Where(a => a.Kind != ReplayEntityKind.Player && a.DataId != 0u)
+                    .Select(a => a.DataId)
+                    .Distinct()
+                    .ToArray();
+                if (host.TryFindOverworldEntryForReplay(actorDataIds, out var owEntryKey))
+                    _ = host.PrewarmOverworldForReplay(owEntryKey, TimeSpan.FromSeconds(15));
+            }
+        }
 
         // 解析本机视角轨道与 7 名队友轨道。
         var actorById = new Dictionary<long, ReplayActorTrack>(timeline.Actors.Count);

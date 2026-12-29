@@ -706,7 +706,7 @@ public sealed class MeleePositionalCoDesignTests
                 AssertNotAction(EvaluateLane(sam.Frozen, ResolverLane.Ogcd, ogcdFrame), SamuraiActions.TrueNorth.Key);
             }
 
-            // 无机制反馈（standalone/BMR）下，玩家站侧同样选花车且不误交真北。
+            // 无机制反馈（standalone）下，玩家站侧同样选花车且不误交真北。
             var standaloneGcd = EvaluateLane(sam.Frozen, ResolverLane.Gcd, BuildFrame(
                 JobId.Samurai, sam.Frozen.ActionCatalog, samGauge,
                 playerPos: new Vector3(2.5f, 0f, 0f),

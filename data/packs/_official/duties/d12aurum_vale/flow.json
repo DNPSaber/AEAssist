@@ -67,8 +67,8 @@
       "id": "pull_1",
       "kind": "PullAnchor",
       "position": {
-        "x": 56.19,
-        "y": -7.529,
+        "x": 55.69,
+        "y": -7.574,
         "z": 13.619
       },
       "toleranceYalms": 2.5,
@@ -155,7 +155,7 @@
       "position": {
         "x": -44.292,
         "y": -15.764,
-        "z": -128.335
+        "z": -127.835
       },
       "toleranceYalms": 2.5,
       "dataId": 0,
@@ -216,9 +216,9 @@
       "id": "wait_8",
       "kind": "Wait",
       "position": {
-        "x": -127.239,
-        "y": -30.141,
-        "z": -146.412
+        "x": -127.701,
+        "y": -30.172,
+        "z": -146.221
       },
       "toleranceYalms": 2.5,
       "waitCondition": "None",
@@ -361,7 +361,7 @@
       "label": "Miser's Mistress",
       "position": {
         "x": -402.339,
-        "y": -31.952,
+        "y": -33.344,
         "z": -125.327
       },
       "toleranceYalms": 2.5,

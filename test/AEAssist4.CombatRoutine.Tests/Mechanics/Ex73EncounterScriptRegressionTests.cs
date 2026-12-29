@@ -403,4 +403,237 @@ public sealed class Ex73EncounterScriptRegressionTests
             TryDeleteTempDir(tempRoot);
         }
     }
+
+    [Fact]
+    public void Ex73BlueShockwave_IgnoresSelfTargeted44592And44594_AndPromotesForNonTankOutsideCone()
+    {
+        // 复现 T1296 0180/0183 日志：44592 CastStarted 与 44594 ActionEffect 均以 Boss 自身为目标。
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong playerId = 1001UL;
+            const ulong mtId = 1002UL;
+            const ulong otId = 1003UL;
+            const ulong bossId = 2001UL;
+            const uint aidBlueVisual1 = 44592u;
+            const uint aidBlueVisual2 = 44594u;
+            const uint aidBlueHit = 44593u;
+
+            // Boss 暂未选中坦克时，44592 自选目标不得产生朝正南的退化扇形。
+            var bossNoTarget = new EntitySnapshot(bossId, 0x490Bu, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 78f), 20f, 0f,
+                false, true, aidBlueVisual1, 6_700L, true, true, false, true, 50_000_000u, 50_000_000u, 0u, 0u, bossId);
+            var mtParty = new PartyMemberSnapshot(2, mtId, JobId.Warrior, 100, 200_000u, 200_000u, 10_000u, 10_000u, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(82.8f, 0f, 85.6f)
+            };
+            var otParty = new PartyMemberSnapshot(3, otId, JobId.Paladin, 100, 200_000u, 200_000u, 10_000u, 10_000u, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(117.5f, 0f, 86.0f)
+            };
+
+            var f0 = new CombatFrame
+            {
+                Header = new CombatFrameHeader(10_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(playerId, JobId.Astrologian, 100, new Vector3(105.8f, 0f, 110.1f), 0f,
+                    100_000u, 100_000u, 10_000u, 10_000u, InCombat: true, IsDead: false),
+                Entities = new[] { bossNoTarget },
+                Party = new[] { mtParty, otParty },
+                Events = new CombatEventBatch(9_980L, 10_000L, new EventLoss(EventLossKind.Complete, null),
+                    new[] { new CombatEvent(CombatEventKind.CastStarted, bossId, aidBlueVisual1, 10_000L, 1, 1, TargetObjectId: bossId) })
+            };
+            var w0 = tracker.ProcessFrame(in f0, module);
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+            Assert.Equal(0, s0.Hazards.Length);
+
+            // 第一段命中后 44594 再次自选目标且 Boss 切换仇恨至 OT：必须追踪 OT 而非覆盖回 Boss。
+            // EncounterWorldTracker 以首帧为 0s 原点（w0.NowSec=0s, w1.NowSec=10.1s）。
+            var hit1Actor = new EncounterActor { EntityId = 9001UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var hit1Cast = new ActorCastInfo { ActionId = aidBlueHit, TargetEntityId = mtId };
+            module.DispatchEventCast(in hit1Actor, in hit1Cast, w0.NowSec + 7.0f);
+
+            var bossActor = new EncounterActor { EntityId = bossId, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), TargetId = otId, IsHostile = true };
+            var visual2Cast = new ActorCastInfo { ActionId = aidBlueVisual2, TargetEntityId = bossId };
+            module.DispatchEventCast(in bossActor, in visual2Cast, w0.NowSec + 10.0f);
+
+            var bossOnOt = new EntitySnapshot(bossId, 0x490Bu, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 78f), 20f, 0f,
+                false, false, null, null, true, true, false, true, 50_000_000u, 50_000_000u, 0u, 0u, otId);
+            var f1 = new CombatFrame
+            {
+                Header = new CombatFrameHeader(20_100L, TerritoryEx73, 2UL),
+                Player = f0.Player,
+                Entities = new[] { bossOnOt },
+                Party = new[] { mtParty, otParty }
+            };
+            var w1 = tracker.ProcessFrame(in f1, module);
+            var s1 = new EncounterMechanicSink();
+            s1.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, s1);
+
+            Assert.Equal(1, s1.Hazards.Length);
+            var cone = s1.Hazards[0];
+            Assert.Equal(HazardKind.Cone, cone.Kind);
+            Assert.Equal(otId, cone.OwnerEntityId);
+
+            // 经 CooperativeHazardResolver 解析：即便非坦克在扇形外侧 (105.8,110.1)，进入撤离窗后也必须导出为确定性障碍。
+            var kin = new AllyKinematicsTracker();
+            AllySnapshot[] allies =
+            [
+                new() { EntityId = mtId, Position = new Vector2(82.8f, 85.6f), Role = JobRole.Tank },
+                new() { EntityId = otId, Position = new Vector2(117.5f, 86.0f), Role = JobRole.Tank }
+            ];
+            kin.Update(allies, new Vector2(100f, 78f), w1.NowSec - 0.2f);
+            kin.Update(allies, new Vector2(100f, 78f), w1.NowSec);
+            Span<HazardPrimitive> resolved = new HazardPrimitive[8];
+            Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
+            var coop = new CooperativeHazardResolver().Resolve(
+                s1.Hazards, kin, SrdResolverOptions.Default, new Vector2(105.8f, 110.1f), 6f, w1.NowSec, 0.25f, resolved, visuals);
+            Assert.Equal(1, coop.ResolvedHazardCount);
+            Assert.Equal(HazardCertainty.DeterministicStatic, resolved[0].Certainty);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73Prisons_ActiveTeleporterRoutesFromIsland0ToFirstPortalNotEastEdge()
+    {
+        // 复现 T1296 0181 t=291.72s / 0183 t=296.11s：6 号监狱 pos=(-100,100)，传送激活后必须指向首跳传送门 (-100,92.6) 而非东缘 (-91,100)。
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong playerId = 1001UL;
+            var prisonPos = new Vector2(-100f, 100f);
+            var playerPos = new Vector3(-102.13f, -357f, 100.08f);
+
+            module.DispatchMapEffect(new MapEffectEvent { Index = 6, State = 0x00020001u, ObservedAtSec = 291.7f });
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(291_720L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(playerId, JobId.Astrologian, 100, playerPos, 0f,
+                    100_000u, 100_000u, 10_000u, 10_000u, InCombat: true, IsDead: false)
+            };
+            var world = tracker.ProcessFrame(in frame, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Update(in world);
+            module.Emit(in world, sink);
+
+            Assert.Equal(4, sink.PlatformIslands.Length);
+            Assert.Equal(3, sink.Affordances.Length);
+            Assert.True(sink.HasGoal);
+            Assert.Equal((byte)4, sink.Goal.RequiredIslandIdPlusOne);
+
+            // 通过 TacticalPipelineKernel 端到端验证首段目标落到首跳传送门 (-100, 92.6)。
+            var slot = new TacticalInputSlot();
+            slot.Clear();
+            slot.Epoch = 1UL;
+            slot.NowSec = world.NowSec;
+            slot.SolveOriginTimeSec = world.NowSec;
+            slot.HasExplicitSolveOrigin = true;
+            slot.SelfPositionXZ = new Vector2(playerPos.X, playerPos.Z);
+            slot.ExtrapolatedSelfXZ = new Vector2(playerPos.X, playerPos.Z);
+            slot.MoveSpeedYalmsPerSec = 6f;
+            slot.TraversalState = new TraversalStateSnapshot { CurrentIslandId = 0, ElevationY = playerPos.Y };
+            slot.ArenaSummary = new TacticalArenaSummary { Arena = sink.PlatformIslands[0].Bounds.ToArenaBounds() };
+            slot.SolverConfig = SolverConfig.Default;
+            slot.LatencyBudget = LatencyBudgetModel.Default;
+            slot.Goal = sink.Goal;
+            slot.PlatformIslandCount = sink.PlatformIslands.Length;
+            slot.AffordanceCount = sink.Affordances.Length;
+            for (var i = 0; i < sink.PlatformIslands.Length; i++)
+                slot.PlatformIslands[i] = sink.PlatformIslands[i];
+            for (var i = 0; i < sink.Affordances.Length; i++)
+                slot.Affordances[i] = sink.Affordances[i];
+
+            var kernel = new TacticalPipelineKernel(new StopwatchComputeClock());
+            var plan = new CommittedTrajectoryPlan();
+            var cancel = default(SolveCancellationToken);
+            kernel.Solve(slot, plan, ref cancel);
+
+            Assert.True(plan.IsValid);
+            var firstPortal = prisonPos + new Vector2(0f, -7.4f);
+            Assert.True(Vector2.Distance(plan.NextWaypointXZ, firstPortal) <= 2.1f,
+                $"Expected first prison waypoint near portal {firstPortal}, got {plan.NextWaypointXZ}.");
+            Assert.True(Vector2.Distance(plan.NextWaypointXZ, new Vector2(-91f, 100f)) > 5f,
+                $"Waypoint {plan.NextWaypointXZ} regressed toward east edge (-91,100).");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73ShortCasts_ExistentialDreadAndAetherblightSurviveServerDelay_AndRect2UsesActionId45185()
+    {
+        // 复现 0180 t=39.99..41.01s (44555) 与 0182 t=520.09..521.10s (45185)：700ms 短读条服务端晚 ~0.30s 结算。
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var basePlayer = new PlayerSnapshot(1UL, JobId.Astrologian, 100, new Vector3(106.4f, 0f, 100.7f), 0f,
+                100_000u, 100_000u, 10_000u, 10_000u, InCombat: true, IsDead: false);
+
+            // 先推进首帧建立 EncounterWorldTracker 0s 时间原点（39_000ms -> 0s）。
+            var originFrame = new CombatFrame { Header = new CombatFrameHeader(39_000L, TerritoryEx73, 1UL), Player = basePlayer };
+            _ = tracker.ProcessFrame(in originFrame, module);
+
+            var dreadStart = new ActorCastInfo { ActionId = 44555u, LocationXZ = new Vector2(93.98f, 84.98f), EndSec = 1.69f };
+            var rect2Start = new ActorCastInfo { ActionId = 45185u, LocationXZ = new Vector2(99.99f, 77.99f), EndSec = 1.69f };
+            module.DispatchCastStarted(in boss, in dreadStart, 0.99f);
+            module.DispatchCastStarted(in boss, in rect2Start, 0.99f);
+
+            // cast.EndSec 之后 +0.30s（1.99s）仍须保持活跃，不得被 CooperativeHazardResolver 提前丢弃。
+            var lateFrame = new CombatFrame { Header = new CombatFrameHeader(40_990L, TerritoryEx73, 2UL), Player = basePlayer };
+            var world = tracker.ProcessFrame(in lateFrame, module);
+            Assert.Equal(1.99f, world.NowSec, precision: 2);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Update(in world);
+            module.Emit(in world, sink);
+
+            var hasDread = false;
+            var hasRect2With45185 = false;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 44555u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
+                    hasDread = true;
+                if (sink.HazardMeta[i].ActionId == 45185u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
+                    hasRect2With45185 = true;
+            }
+            Assert.True(hasDread, "ExistentialDread (44555) must remain active past cast.EndSec+0.3s.");
+            Assert.True(hasRect2With45185, "AetherblightRect2 (45185) must remain active past cast.EndSec+0.3s and report ActionId 45185.");
+
+            // OnCastFinished 到达后立即清理。
+            module.DispatchCastFinished(in boss, in dreadStart, 2.04f);
+            module.DispatchCastFinished(in boss, in rect2Start, 2.04f);
+            var doneFrame = lateFrame with { Header = new CombatFrameHeader(41_050L, TerritoryEx73, 3UL) };
+            var doneWorld = tracker.ProcessFrame(in doneFrame, module);
+            var doneSink = new EncounterMechanicSink();
+            doneSink.BeginFrame(doneWorld.NowSec);
+            module.Update(in doneWorld);
+            module.Emit(in doneWorld, doneSink);
+            Assert.Equal(0, doneSink.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

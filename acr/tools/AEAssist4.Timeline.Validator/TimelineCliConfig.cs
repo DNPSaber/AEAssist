@@ -131,6 +131,19 @@ public sealed record TimelineCliConfig
         return null;
     }
 
+    /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测独立编辑器默认可写工作区根目录（不存在时返回 null）。</summary>
+    public static string? DetectDefaultStudioWorkspaceDir(string? baseDir = null)
+    {
+        var pointer = TryLoadRuntimePathsPointer(baseDir);
+        if (pointer is { StudioWorkspaceDir.Length: > 0 })
+            return pointer.StudioWorkspaceDir;
+
+        if (pointer is { DataRootDir.Length: > 0 })
+            return Path.Combine(pointer.DataRootDir, "StudioWorkspace");
+
+        return null;
+    }
+
     /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测插件内置只读 Packs 根目录（不存在时返回 null）。</summary>
     public static string? DetectDefaultBundledPacksDir(string? baseDir = null)
     {
@@ -163,8 +176,8 @@ public sealed record TimelineCliConfig
         try
         {
             var pointer = JsonSerializer.Deserialize<RuntimePathsPointer>(File.ReadAllText(pointerPath), JsonOptions);
-            // 全量迁移：只接受 v2 指针（packsDir/bundledPacksDir），旧版 timelinesDir/dutiesDir 指针不再兼容。
-            return pointer is { SchemaVersion: 2 } ? pointer : null;
+            // 兼容读取 v2 与 v3 指针（v3 新增 studioWorkspaceDir）。
+            return pointer is { SchemaVersion: 2 or 3 } ? pointer : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -175,13 +188,16 @@ public sealed record TimelineCliConfig
     internal sealed record RuntimePathsPointer
     {
         [JsonPropertyName("schemaVersion")]
-        public int SchemaVersion { get; init; } = 2;
+        public int SchemaVersion { get; init; } = 3;
 
         [JsonPropertyName("installDir")]
         public string? InstallDir { get; init; }
 
         [JsonPropertyName("dataRootDir")]
         public string? DataRootDir { get; init; }
+
+        [JsonPropertyName("studioWorkspaceDir")]
+        public string? StudioWorkspaceDir { get; init; }
 
         [JsonPropertyName("packsDir")]
         public string? PacksDir { get; init; }

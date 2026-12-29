@@ -99,6 +99,7 @@ public sealed partial class MechanicsUnplannedHitTracker
     private const int RecentKnockbackCapacity = 4;
     private const float RecentKnockbackGraceSec = 1.0f;
     private const float KnockbackHitLeadWindowSec = 1.25f;
+    private const float PrevFrameHazardMaxAgeSec = 0.15f;
     private const uint StatusCutsceneDownForTheCount = 2408u;
     private const int MaxLoggedHazards = 8;
     private const int MaxLoggedPlayerStatuses = 8;
@@ -170,6 +171,10 @@ public sealed partial class MechanicsUnplannedHitTracker
     private readonly RecentSpreadHit[] _recentSpreadHits = new RecentSpreadHit[RecentSpreadHitCapacity];
     private readonly RecentParentHit[] _recentParentHits = new RecentParentHit[RecentParentHitCapacity];
     private readonly RecentKnockbackPreImage[] _recentKnockbacks = new RecentKnockbackPreImage[RecentKnockbackCapacity];
+    private readonly HazardPrimitive[] _prevFrameHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    private readonly HazardMetadata[] _prevFrameHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
+    private int _prevFrameHazardCount;
+    private float _prevFrameNowSec = float.NegativeInfinity;
     private int _recentSpreadHitWriteIndex;
     private int _recentParentHitWriteIndex;
     private int _recentParentHitCount;
@@ -199,6 +204,10 @@ public sealed partial class MechanicsUnplannedHitTracker
         Array.Clear(_recentSpreadHits);
         Array.Clear(_recentParentHits);
         Array.Clear(_recentKnockbacks);
+        Array.Clear(_prevFrameHazards);
+        Array.Clear(_prevFrameHazardMeta);
+        _prevFrameHazardCount = 0;
+        _prevFrameNowSec = float.NegativeInfinity;
         _recentSpreadHitWriteIndex = 0;
         _recentParentHitWriteIndex = 0;
         _recentParentHitCount = 0;
@@ -329,15 +338,27 @@ public sealed partial class MechanicsUnplannedHitTracker
                 var hasCastTelegraph = TryGetObservedCast(ev.ActorObjectId, ev.ActionId, evTimeMs, context.NowSec, out var cast);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
-                        || IsAvoidedGaze(in frame, in ev, in cast, context.NowSec))
+                    if (IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
+                        || (hasCastTelegraph && IsAvoidedGaze(in frame, in ev, in cast, context.NowSec)))
                         continue;
 
+                    if (!hasCastTelegraph)
+                    {
+                        if (forensic)
+                            TryRecordExpectedZeroDamageParentHit(in frame, in context, in ev, events, playerId, evTimeMs, hasCastTelegraph: false);
+                        continue;
+                    }
+
                     // 零伤害命中仅在属于未规避凝视或同帧伴随敌方负面 StatusApplied 时按 status_only 记账；
-                    // 盾全吸收且无负面状态（如学者盾全吸距离衰减全屏）不误报为意外受击。
+                    // 盾全吸收且无负面状态（如学者盾全吸距离衰减全屏或自身点名分散）不误报为意外受击，
+                    // 但仍须为预期全屏/单发自身分散/预期分摊/安全击退记录父命中，避免 1 帧后抵达的必带负面状态（如 2941）失去父关联误报。
                     if (cast.Gaze.Kind != KinematicsKind.Gaze
                         && !HasSameFrameHostileDetrimentalStatusApplied(events, playerId, in frame))
+                    {
+                        if (forensic)
+                            TryRecordExpectedZeroDamageParentHit(in frame, in context, in ev, events, playerId, evTimeMs, hasCastTelegraph);
                         continue;
+                    }
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(in frame, in context, in ev))
                 {
@@ -397,6 +418,74 @@ public sealed partial class MechanicsUnplannedHitTracker
                         statusHint);
                 }
             }
+        }
+
+        SnapshotPreviousFrameHazards(in context);
+    }
+
+    private void SnapshotPreviousFrameHazards(in UnplannedHitContext context)
+    {
+        var count = Math.Min(context.ActiveHazards.Length, _prevFrameHazards.Length);
+        var metaCount = Math.Min(context.ActiveHazardMeta.Length, _prevFrameHazardMeta.Length);
+        var usable = Math.Min(count, metaCount);
+        if (usable > 0)
+        {
+            context.ActiveHazards[..usable].CopyTo(_prevFrameHazards);
+            context.ActiveHazardMeta[..usable].CopyTo(_prevFrameHazardMeta);
+        }
+        _prevFrameHazardCount = usable;
+        _prevFrameNowSec = context.NowSec;
+    }
+
+    private void TryRecordExpectedZeroDamageParentHit(
+        in CombatFrame frame,
+        in UnplannedHitContext context,
+        in CombatEvent ev,
+        ReadOnlySpan<CombatEvent> events,
+        ulong playerId,
+        long evTimeMs,
+        bool hasCastTelegraph)
+    {
+        var actionId = ev.ActionId;
+        var sourceEntityId = ev.ActorObjectId;
+        var pos = frame.Player.PositionYalms ?? default;
+        var playerXZ = new Vector2(pos.X, pos.Z);
+        var coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out _, out _);
+        var hitInsideHazard = string.Equals(coverage, "script_active_hit_inside", StringComparison.Ordinal)
+            || string.Equals(coverage, "auto_active_hit_inside", StringComparison.Ordinal);
+        if (hitInsideHazard)
+            return;
+
+        if (ContainsActionId(context.KnownRaidwideActionIds, actionId))
+        {
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
+            return;
+        }
+
+        if (IsKnownPartySpreadAction(in context, in frame, actionId))
+        {
+            var nowMs = frame.Header.SampledAtMs;
+            var sameFrameSpreadHits = CountSameFramePlayerActionHitsIncludingZeroDamage(events, actionId, playerId);
+            var hasPriorRecentSpread = HasPriorRecentSpreadHit(actionId, sourceEntityId, nowMs);
+            RecordRecentSpreadHit(actionId, sourceEntityId, nowMs);
+            if (sameFrameSpreadHits == 1 && !hasPriorRecentSpread && ev.TargetObjectId == playerId)
+                RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
+            return;
+        }
+
+        if (context.ExpectedSoakActive
+            && ContainsActionId(context.EngineOwnedActionIds, actionId)
+            && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId))
+        {
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
+            return;
+        }
+
+        if (ContainsActionId(context.EngineOwnedActionIds, actionId)
+            && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId)
+            && IsSafeTrackedKnockbackHit(in context, actionId, playerXZ))
+        {
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true, IsBossEntity(in frame, sourceEntityId));
         }
     }
 

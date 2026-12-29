@@ -133,7 +133,7 @@ public sealed partial class CombatSchedulerTests
     [Theory]
     [InlineData(true, null)]
     [InlineData(false, 1_499L)]
-    public void BossModCastRestrictionSkipsACastAndLetsTheNextInstantResolverRun(bool moving, long? maxCastTime)
+    public void WorldCastRestrictionSkipsACastAndLetsTheNextInstantResolverRun(bool moving, long? maxCastTime)
     {
         var hardcast = Intent(10, ActionLane.Gcd);
         var instant = Intent(11, ActionLane.Gcd);
@@ -164,7 +164,7 @@ public sealed partial class CombatSchedulerTests
     [Theory]
     [InlineData(true, null)]
     [InlineData(false, 0L)]
-    public void BossModCastRestrictionAllowsTheSameSpellWhenItsCurrentCastTimeIsZero(bool moving, long? maxCastTime)
+    public void WorldCastRestrictionAllowsTheSameSpellWhenItsCurrentCastTimeIsZero(bool moving, long? maxCastTime)
     {
         var spell = Intent(10, ActionLane.Gcd);
         var scheduler = new CombatScheduler();
@@ -186,7 +186,7 @@ public sealed partial class CombatSchedulerTests
     }
 
     [Fact]
-    public void ANewBossModCastLimitDoesNotCancelASubmittedSpell()
+    public void ANewWorldCastLimitDoesNotCancelASubmittedSpell()
     {
         var spell = Intent(10, ActionLane.Gcd);
         var scheduler = new CombatScheduler();
@@ -208,7 +208,7 @@ public sealed partial class CombatSchedulerTests
     }
 
     [Fact]
-    public void BossModForceCancelCastBlocksNewCastsWhileAllowingInstants()
+    public void WorldForceCancelCastBlocksNewCastsWhileAllowingInstants()
     {
         var hardcast = Intent(10, ActionLane.Gcd);
         var instant = Intent(11, ActionLane.Gcd);

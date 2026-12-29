@@ -1777,7 +1777,6 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
   const acrErrors = []
   const acrWarnings = []
   const burstSuppresses = []
-  const bmrUnavailable = []
   const prolongedHoldBursts = []
   const aoeDisabledSamples = []
   const burstDisabledSamples = []
@@ -1867,12 +1866,11 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
       }
     }
 
-    // 10. ACR errors/warnings & BMR unavailable
+    // 10. ACR errors/warnings
     if (ev.ev === 'acr.log' || ev.cat === 'acr') {
       if (ev.lvl === 'err') acrErrors.push(ev)
       else if (ev.lvl === 'wrn') acrWarnings.push(ev)
     }
-    if (ev.ev === 'enc.bmr.unavailable') bmrUnavailable.push(ev)
 
     // Track GCD submissions & rotation disable windows for dead-zone detection
     if (ev.ev === 'sched.submit.ok' && ev.t >= 0 && isGcdSubmission(ev))
@@ -2077,16 +2075,6 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
       title: `Large encounter phase sync drift |deltaMs| > 1000ms (${largeSyncDrifts.length}x)`,
       count: largeSyncDrifts.length,
       samples: largeSyncDrifts.slice(0, 5).map(x => ({ seq: x.ev.seq, t: x.ev.t, phase: x.ev.phase, deltaMs: x.deltaMs, d: x.ev.d })),
-    })
-  }
-  if (bmrUnavailable.length > 0) {
-    addFinding({
-      id: 'enc_bmr_unavailable',
-      severity: 'info',
-      scopes: ['encounter'],
-      title: `BossModReborn hints unavailable (${bmrUnavailable.length}x)`,
-      count: bmrUnavailable.length,
-      samples: bmrUnavailable.slice(0, 3).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
     })
   }
   if (frameEventLosses.length > 0) {

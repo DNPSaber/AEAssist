@@ -165,9 +165,9 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": 2.815,
-          "y": 392.164,
-          "z": -785.015
+          "x": 2.624,
+          "y": 393.379,
+          "z": -784.553
         }
       ],
       "clearRadiusYalms": 18,
@@ -259,8 +259,8 @@
       "kind": "PullAnchor",
       "position": {
         "x": 343.816,
-        "y": 30.604,
-        "z": -462.444
+        "y": 30.514,
+        "z": -460.444
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -316,8 +316,8 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": -299.785,
-          "y": -154.154,
+          "x": -296.785,
+          "y": -154.182,
           "z": 231.602
         }
       ],

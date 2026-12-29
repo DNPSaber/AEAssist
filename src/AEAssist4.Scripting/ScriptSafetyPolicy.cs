@@ -26,6 +26,49 @@ public sealed class ScriptSafetyPolicy
         "AEAssist4.DutyFlow",
     ];
 
+    private static readonly string[] TimelineAllowedNamespaces =
+    [
+        "System",
+        "AEAssist4.CombatRoutine.Contracts",
+        "AEAssist4.Jobs",
+        "AEAssist4.Scripting",
+    ];
+
+    private static readonly string[] TimelineForbiddenNamespaces =
+    [
+        "System.IO",
+        "System.Net",
+        "System.Diagnostics",
+        "System.Reflection",
+        "System.Runtime.InteropServices",
+        "System.Runtime.Loader",
+        "System.Runtime.ExceptionServices",
+        "System.Threading",
+        "System.Security",
+        "System.CodeDom",
+        "System.Management",
+        "Microsoft.Win32",
+        "AEAssist4.Framework",
+        "AEAssist4.Modules",
+        "AEAssist4.Loader",
+        "Dalamud",
+        "FFXIVClientStructs",
+    ];
+
+    private static readonly string[] TimelineForbiddenTypes =
+    [
+        "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.CompilerServices.RuntimeHelpers",
+        "System.Runtime.CompilerServices.ModuleInitializerAttribute",
+        "System.Runtime.CompilerServices.UnsafeAccessorAttribute",
+        "System.AppContext",
+        "System.Environment",
+        "System.AppDomain",
+        "System.Activator",
+        "System.Console",
+        "System.GC",
+    ];
+
     private static readonly string[] DefaultForbiddenNamespaces =
     [
         "System.IO",
@@ -102,6 +145,17 @@ public sealed class ScriptSafetyPolicy
         forbiddenNamespacePrefixes: DefaultForbiddenNamespaces,
         forbiddenFullTypeNames: DefaultForbiddenTypes,
         forbiddenMemberNames: TrustForbiddenMembers,
+        blockUnsafe: true,
+        blockDynamic: true,
+        blockExternMethods: true);
+
+    /// <summary>适用于时间轴脚本的严格沙箱安全策略：仅放行基础 <c>System</c> 与契约程序集，阻断 IO/网络/反射/线程/非托管/宿主 Core 与插件程序集。</summary>
+    public static ScriptSafetyPolicy CreateTimelinePolicy() => new(
+        policyVersion: DefaultPolicyVersion + "+timeline",
+        allowedNamespacePrefixes: TimelineAllowedNamespaces,
+        forbiddenNamespacePrefixes: TimelineForbiddenNamespaces,
+        forbiddenFullTypeNames: TimelineForbiddenTypes,
+        forbiddenMemberNames: [],
         blockUnsafe: true,
         blockDynamic: true,
         blockExternMethods: true);

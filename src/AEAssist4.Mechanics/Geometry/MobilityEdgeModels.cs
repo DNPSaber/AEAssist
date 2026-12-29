@@ -67,6 +67,8 @@ public readonly struct MobilityEdgeOption
     public uint ActionId { get; init; }
     /// <summary>关联实体 ObjectId（用于突进敌人或跳队友）。</summary>
     public ulong TargetEntityId { get; init; }
+    /// <summary>Stack carrier when this ally is an optional route into the stack.</summary>
+    public ulong StackTargetId { get; init; }
     /// <summary>固定目标或锚点坐标 XZ（用于敌方目标、友方队友或魔纹/回归锚点）。</summary>
     public Vector2 FixedTargetPosXZ { get; init; }
     /// <summary>Target radius for a dash that stops at the near edge.</summary>
@@ -237,6 +239,8 @@ public readonly struct PlannedMobilityAction
     public bool RequiresPreFacing { get; init; }
     /// <summary>位移目标实体 ObjectId（仅指向敌人/队友时非 0）。</summary>
     public ulong TargetEntityId { get; init; }
+    /// <summary>Stack carrier to revalidate before the optional dash.</summary>
+    public ulong StackTargetId { get; init; }
     /// <summary>建议执行位移的绝对逻辑时刻（秒；支持等待余波结算后立刻返场突进）。</summary>
     public float ExecuteAtSec { get; init; }
     /// <summary>相对纯步行方案净节省的移动距离（雅尔姆）。</summary>

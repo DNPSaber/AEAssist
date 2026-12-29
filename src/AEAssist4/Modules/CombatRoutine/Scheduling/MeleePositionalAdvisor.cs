@@ -17,7 +17,7 @@ internal static class MeleePositionalAdvisor
     internal const byte Flank = 2;
     internal const byte Front = 3;
 
-    /// <summary>将具体近战战技 ID 映射为 BMR 线缆协议身位字节。</summary>
+    /// <summary>将具体近战战技 ID 映射为身位协议字节。</summary>
     public static byte GetActionPositional(uint actionId) => JobActionPositional.Of(actionId);
 
     /// <summary>评估当前帧应对外广播的近战身位需求（0=无, 1=背, 2=侧）。</summary>

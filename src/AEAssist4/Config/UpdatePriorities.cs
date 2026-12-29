@@ -23,4 +23,6 @@ public static class UpdatePriorities
     public const int MovementArbitration = 11;
     // 日志脱敏名单同步：低频（约 1 秒）同步本地角色名与真实小队成员名至 LogSanitizer。
     public const int LogSanitizerSync = 12;
+    // 内容包角色身份同步：零分配读取登录态与 64 位 ContentId，变更时刷新按角色隔离的内容包快照。
+    public const int ContentPackCharacterSync = 13;
 }

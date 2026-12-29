@@ -116,7 +116,7 @@ public readonly record struct WorldHintsFrameOutput(
 
 /// <summary>
 /// 帧内只读世界机制提示提供方接口（供 <c>CombatRoutineService</c> 在采样后、调度决策前同帧消费，不依赖暂停门控）。
-/// 典型实现包括内置机制求解器与 BossModReborn IPC 适配器。
+/// 典型实现为内置机制求解器（<c>CompositeWorldHintsProvider</c>）。
 /// </summary>
 public interface IWorldHintsProvider
 {

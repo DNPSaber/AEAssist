@@ -13,13 +13,13 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
 /// 读条取消与刹停稳定性回归测试：
-/// 1) 读条已收到服务器 ActionEffect 确认后，视觉尾段不再重复触发 BossModForceCancelCast 断条；
+/// 1) 读条已收到服务器 ActionEffect 确认后，视觉尾段不再重复触发 MechanicForceCancelCast 断条；
 /// 2) 玩家与微移动仲裁均已静止时，SyncStopFlushState 不得延后 450ms 队列窗内的硬读条提交。
 /// </summary>
 public sealed class CastCancelStabilityTests
 {
     [Fact]
-    public void ObserveAndManageCast_SkipsBossModForceCancelCastAfterActionEffectConfirmedVisualTail()
+    public void ObserveAndManageCast_SkipsMechanicForceCancelCastAfterActionEffectConfirmedVisualTail()
     {
         var world = new SimulatedCombatWorld();
         var source = new EventOverrideSource(world);

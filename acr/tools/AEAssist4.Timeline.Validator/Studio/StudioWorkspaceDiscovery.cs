@@ -23,11 +23,14 @@ internal sealed class StudioWorkspaceDiscovery
     private readonly List<AcrCapabilityManifest> _capabilities = [];
     private StudioLocalizationBundle _localization = new();
 
-    /// <summary>解析后的用户可写 Packs 根目录（<c>Packs/</c>）。</summary>
+    /// <summary>解析后的 Packs 根目录（<c>Packs/</c>）。</summary>
     public string PacksDir { get; }
 
     /// <summary>可选的只读内置 Packs 根目录（与 <see cref="PacksDir"/> 相同时为 null）。</summary>
     public string? BundledPacksDir { get; }
+
+    /// <summary>解析后的 Studio 可写工作区根目录（<c>{DataRoot}/StudioWorkspace</c>）。</summary>
+    public string WorkspaceDir { get; }
 
     /// <summary>解析后的 ACR 能力清单目录。</summary>
     public string? CapabilitiesDir { get; }
@@ -55,6 +58,21 @@ internal sealed class StudioWorkspaceDiscovery
             BundledPacksDir = string.Equals(fullBundled, fullPrimary, StringComparison.OrdinalIgnoreCase)
                 ? null
                 : fullBundled;
+        }
+
+        var rawWorkspace = !string.IsNullOrWhiteSpace(options.WorkspaceDir)
+            ? options.WorkspaceDir
+            : TimelineCliConfig.DetectDefaultStudioWorkspaceDir();
+        if (!string.IsNullOrWhiteSpace(rawWorkspace))
+        {
+            WorkspaceDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rawWorkspace));
+        }
+        else
+        {
+            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(PacksDir)));
+            WorkspaceDir = !string.IsNullOrEmpty(parent)
+                ? Path.GetFullPath(Path.Combine(parent, "StudioWorkspace"))
+                : Path.GetFullPath(Path.Combine(PacksDir, "StudioWorkspace"));
         }
 
         CapabilitiesDir = ResolveCapabilitiesDir(options.CapabilitiesDir, options.CliConfigPath);
@@ -584,14 +602,83 @@ internal sealed class StudioWorkspaceDiscovery
         }
     }
 
-    private IEnumerable<string> EnumeratePackEncounterFiles()
+    // 扫描顺序：可写 StudioWorkspace -> 只读官方包 _official -> 含合法 pack.json 的受管包 -> 只读检查 Packs/local/<draftId>/draft.json。
+    // 绝不将无 draft.json/pack.json 的旧版自由目录 Packs/local/{duties,timeline} 视为内容包。
+    private IEnumerable<string> EnumerateDutiesDirectories()
     {
+        if (!string.IsNullOrWhiteSpace(WorkspaceDir) && Directory.Exists(WorkspaceDir))
+        {
+            var directDuties = Path.Combine(WorkspaceDir, StudioPackLayout.DutiesFolderName);
+            if (Directory.Exists(directDuties))
+                yield return directDuties;
+
+            IEnumerable<string> projects;
+            try
+            {
+                projects = Directory.EnumerateDirectories(WorkspaceDir).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                projects = [];
+            }
+
+            foreach (var proj in projects)
+            {
+                var name = Path.GetFileName(proj);
+                if (string.IsNullOrEmpty(name)
+                    || name.StartsWith('.')
+                    || string.Equals(name, StudioPackLayout.DutiesFolderName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, StudioPackLayout.TimelineFolderName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var projDuties = Path.Combine(proj, StudioPackLayout.DutiesFolderName);
+                if (Directory.Exists(projDuties))
+                    yield return projDuties;
+            }
+        }
+
         foreach (var (root, packId) in EnumeratePacks())
         {
-            var dutiesDir = StudioPackLayout.GetDutiesDirectory(root, packId);
-            if (!Directory.Exists(dutiesDir))
+            var packDir = StudioPackLayout.GetPackDirectory(root, packId);
+            if (string.Equals(packId, StudioPackLayout.LocalDraftsFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                IEnumerable<string> draftDirs;
+                try
+                {
+                    draftDirs = Directory.EnumerateDirectories(packDir).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                foreach (var draftDir in draftDirs)
+                {
+                    var draftName = Path.GetFileName(draftDir);
+                    if (string.IsNullOrEmpty(draftName) || draftName.StartsWith('.'))
+                        continue;
+                    if (!File.Exists(Path.Combine(draftDir, "draft.json")))
+                        continue;
+                    var draftDuties = Path.Combine(draftDir, "files", "bundle", StudioPackLayout.DutiesFolderName);
+                    if (Directory.Exists(draftDuties))
+                        yield return draftDuties;
+                }
+                continue;
+            }
+
+            // 仅扫描含合法 pack.json 的官方包与受管包。
+            if (!File.Exists(Path.Combine(packDir, StudioPackLayout.PackManifestFileName)))
                 continue;
 
+            var dutiesDir = StudioPackLayout.GetDutiesDirectory(root, packId);
+            if (Directory.Exists(dutiesDir))
+                yield return dutiesDir;
+        }
+    }
+
+    private IEnumerable<string> EnumeratePackEncounterFiles()
+    {
+        foreach (var dutiesDir in EnumerateDutiesDirectories())
+        {
             IEnumerable<string> dutyDirs;
             try
             {
@@ -616,12 +703,8 @@ internal sealed class StudioWorkspaceDiscovery
 
     private IEnumerable<string> EnumeratePackJobFiles()
     {
-        foreach (var (root, packId) in EnumeratePacks())
+        foreach (var dutiesDir in EnumerateDutiesDirectories())
         {
-            var dutiesDir = StudioPackLayout.GetDutiesDirectory(root, packId);
-            if (!Directory.Exists(dutiesDir))
-                continue;
-
             IEnumerable<string> dutyDirs;
             try
             {
@@ -774,21 +857,30 @@ internal sealed class StudioWorkspaceDiscovery
             yield return BundledPacksDir;
     }
 
-    /// <summary>判断文件是否位于只读内容内：内置 Packs 根下整体只读，用户 Packs 根下仅 <c>_official</c> 包只读。</summary>
+    /// <summary>仅 StudioWorkspace 内文件可原位编辑；官方包、内置 Packs、受管包与 local 草稿均为只读。</summary>
     private bool IsReadOnlyPath(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return false;
 
         var full = Path.GetFullPath(filePath);
-        if (!string.IsNullOrWhiteSpace(BundledPacksDir))
+        if (!string.IsNullOrWhiteSpace(WorkspaceDir))
         {
-            var bundledWithSep = StudioPathGuard.EnsureTrailingSeparator(BundledPacksDir);
-            if (full.StartsWith(bundledWithSep, StringComparison.OrdinalIgnoreCase))
+            var workspaceWithSep = StudioPathGuard.EnsureTrailingSeparator(WorkspaceDir);
+            if (full.StartsWith(workspaceWithSep, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        foreach (var root in EnumeratePacksRoots())
+        {
+            if (string.IsNullOrWhiteSpace(root))
+                continue;
+            var rootWithSep = StudioPathGuard.EnsureTrailingSeparator(Path.GetFullPath(root));
+            if (full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
-        return string.Equals(TryGetPackId(full), StudioPackLayout.OfficialPackId, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 
     /// <summary>返回文件所属内容包 id（相对用户/内置 Packs 根的首段目录）；不在 Packs 根下时返回 null。</summary>

@@ -60,12 +60,25 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     private uint? _spellSpeed;
 
     private readonly AEAssist4.Framework.Services.IClock _clock;
+    private int _internalDispatchDepth;
+
     public MemApiAction(IDataManager dataManager, IObjectTable objectTable, IPlayerState playerState, AEAssist4.Framework.Services.IClock clock)
     {
         _clock = clock;
         _dataManager = dataManager;
         _objectTable = objectTable;
         _playerState = playerState;
+    }
+
+    /// <summary>当前框架线程是否正处于宿主主动调用 <c>ActionManager.UseAction</c> 的重入范围内。</summary>
+    internal bool IsInternalDispatchActive => _internalDispatchDepth > 0;
+
+    internal void EnterInternalDispatch() => _internalDispatchDepth++;
+
+    internal void ExitInternalDispatch()
+    {
+        if (_internalDispatchDepth > 0)
+            _internalDispatchDepth--;
     }
 
     int IFrameworkUpdate.Priority => UpdatePriorities.MemApiActionTracking;
@@ -324,6 +337,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     internal const float GcdQueueLeadMs = 500;
 
     public unsafe bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000)
+        => CanQueueGcd(spellId, cooldownRemainingMs, targetObjectId, ignoreActionQueued: false);
+
+    public unsafe bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId, bool ignoreActionQueued)
     {
         if (!(cooldownRemainingMs is >= 0 and <= GcdQueueLeadMs) || AnimationLock > 0)
             return false;
@@ -334,7 +350,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (!(gcdRemaining is > 0 and <= GcdQueueLeadMs) || cooldownRemainingMs > gcdRemaining + 1)
             return false;
 
-        return !manager->ActionQueued
+        return (ignoreActionQueued || !manager->ActionQueued)
             && manager->GetActionStatus(ActionType.Action, manager->GetAdjustedActionId(spellId), targetObjectId,
                 checkRecastActive: false) == 0;
     }
@@ -888,6 +904,19 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         return group < 0 ? null : (ushort)Math.Min(group, ushort.MaxValue);
     }
 
+    public unsafe bool? IsGcdAction(uint spellId)
+    {
+        var am = ReadableInstance();
+        if (am == null)
+            return null;
+        var adjusted = am->GetAdjustedActionId(spellId);
+        var mainGroup = am->GetRecastGroup((int)ActionType.Action, adjusted);
+        var extraGroup = am->GetAdditionalRecastGroup(ActionType.Action, adjusted);
+        if (mainGroup < 0 && extraGroup < 0)
+            return null;
+        return mainGroup == GcdRecastGroup || extraGroup == GcdRecastGroup;
+    }
+
     // ── 咏唱 ────────────────────────────────────────────────────
 
     // 咏唱时长：瞬发动作返回 0，那是真实事实而不是缺失。
@@ -909,11 +938,14 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             return null;
 
         var targetId = 0UL;
-        if ((ulong)cast.TargetId is not (0 or 0xE000_0000))
+        var rawTargetId = (ulong)cast.TargetId;
+        if (rawTargetId is not (0 or 0xE000_0000))
         {
-            targetId = _objectTable.SearchById(cast.TargetId) is { EntityId: > 0 and not 0xE000_0000 and var entityId }
-                ? entityId
-                : 0UL;
+            if (_objectTable.SearchById(cast.TargetId) is { EntityId: > 0 and not 0xE000_0000 and var entityId })
+                targetId = entityId;
+            else if (rawTargetId <= uint.MaxValue
+                && _objectTable.SearchByEntityId((uint)rawTargetId) is { EntityId: > 0 and not 0xE000_0000 and var fallbackId })
+                targetId = fallbackId;
         }
 
         return new BattleCastRead(
@@ -1097,6 +1129,13 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         return manager->ActionQueued && manager->QueuedActionType == ActionType.Action
             ? new(manager->QueuedActionId, manager->QueuedTargetId.Id, manager->LastUsedActionSequence)
             : new(0, 0, manager->LastUsedActionSequence);
+    }
+
+    public unsafe void ClearActionQueue()
+    {
+        var manager = ReadableInstance();
+        if (manager != null && manager->ActionQueued)
+            manager->ActionQueued = false;
     }
 
     public unsafe void PulseHotbarAction(uint actionId)
@@ -1349,10 +1388,61 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         // 道具路径要带 extraParam 0xFFFF：游戏就是这么标记"用在自己身上"的，
         // 少这个参数会让部分消耗品用不出去。
         var extraParam = actionType == ActionType.Item ? (uint)0xFFFF : 0u;
-        return am->UseAction(actionType, adjusted, targetResult.GameObject.EntityId, extraParam)
+        var targetEntityId = targetResult.GameObject.EntityId;
+        var beforeSeq = am->LastUsedActionSequence;
+        var beforeQueued = am->ActionQueued;
+        var beforeQueuedId = am->QueuedActionId;
+        var beforeQueuedTarget = am->QueuedTargetId.Id;
+        bool accepted;
+        EnterInternalDispatch();
+        try
+        {
+            accepted = am->UseAction(actionType, adjusted, targetEntityId, extraParam);
+        }
+        finally
+        {
+            ExitInternalDispatch();
+        }
+
+        if (!accepted && actionType == ActionType.Action)
+        {
+            accepted = IsSecondaryAcceptanceObserved(
+                beforeSeq, beforeQueued, beforeQueuedId, beforeQueuedTarget,
+                am->LastUsedActionSequence, am->ActionQueued, am->QueuedActionId, am->QueuedTargetId.Id,
+                adjusted, targetEntityId);
+        }
+
+        return accepted
             ? ActionUseSucceeded(actionId, adjusted)
             : new ActionUseResult(false, ActionUseFailureKind.UseActionFailed, $"UseAction returned false for {actionKind} {adjusted} target {target.ObjectId}")
                 { NativeSubmittedActionId = adjusted };
+    }
+
+    /// <summary>
+    /// 当第三方 <c>UseAction</c> 钩子放行动作却返回 false 时，按原生动作序号推进或队列新写入判定实际已受理，
+    /// 避免宿主漏记 attempt / 排队读条冻结并每帧重复提交。
+    /// </summary>
+    internal static bool IsSecondaryAcceptanceObserved(
+        ushort beforeSequence,
+        bool beforeQueued,
+        uint beforeQueuedActionId,
+        ulong beforeQueuedTargetId,
+        ushort afterSequence,
+        bool afterQueued,
+        uint afterQueuedActionId,
+        ulong afterQueuedTargetId,
+        uint expectedAdjustedActionId,
+        ulong expectedTargetEntityId)
+    {
+        if (afterSequence != beforeSequence)
+            return true;
+
+        return afterQueued
+            && afterQueuedActionId == expectedAdjustedActionId
+            && afterQueuedTargetId == expectedTargetEntityId
+            && (!beforeQueued
+                || beforeQueuedActionId != expectedAdjustedActionId
+                || beforeQueuedTargetId != expectedTargetEntityId);
     }
 
     private static ActionUseResult ActionUseSucceeded(uint requestedId, uint adjustedId) =>

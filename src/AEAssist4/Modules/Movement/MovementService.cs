@@ -27,6 +27,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private const float LandingSettleDeltaYThresholdYalms = 0.05f;
     private const int LandingSettleRequiredFrames = 3;
     private const long LandingSettleHysteresisMs = 400L;
+    private const long SelfTeleportMatchWindowMs = 500L;
+    private const float SelfTeleportMatchRadiusSqYalms = 4.0f;
     private const float CombatNavFailLogThrottleSec = 10f;
 
     private readonly Configuration _configuration;
@@ -62,6 +64,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private long _transitSettleUntilMs;
     private bool _isInTransitLockout;
     private long _lastTransitLandedAtMs;
+    private Vector3 _lastSelfTeleportOrigin3D;
+    private Vector3 _lastSelfTeleportTarget3D;
+    private long _lastSelfTeleportAtMs = long.MinValue;
+    private bool _selfTeleportArrivalPending;
+    private bool _selfTeleportSnapBackArmed;
     private bool _lastCpLoggedDutyActive;
     private bool _lastCpLoggedActive;
     private string _lastCpLoggedSkipReason = string.Empty;
@@ -189,7 +196,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             return true;
         }
 
-        // MacroDirect 表示宏观移动正在无阻塞直行/脱离，不视为外部阻塞。
+        // MacroDirect 与 MacroSetPos 均属于宏观主动推进，不视为外部阻塞。
 
         return arbiter.LastLockReason is MovementLockReason.ManualOverride
             or MovementLockReason.ManualHysteresis
@@ -355,7 +362,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         }
 
         var isCastingOutsideSlidecast = IsCastingOutsideSlidecast(player)
-            || _arbiter.IsPendingQueuedCastFreezeActive(nowMs);
+            || _arbiter.IsPendingQueuedCastFreezeActive(nowMs)
+            || IsNativeQueuedHardcastPending();
         var isChannelFreezeActive = (_mechanicsCoordinator?.LastChannelFreezeActive == true)
             || _arbiter.IsChannelFreezeActive(nowMs);
         var gcdRemainingMs = _actions?.GetRemainingGCDMs() ?? float.PositiveInfinity;
@@ -410,13 +418,14 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
                 PlannedNextCastMs = outlookPreview.CastTimeMs
             };
         }
-        var transitLockRemainingSec = UpdateTransitLockout(player.Position, nowMs, inCombat, locoFlags);
+        var preTeleportPos3D = player.Position;
+        var transitLockRemainingSec = UpdateTransitLockout(preTeleportPos3D, nowMs, inCombat, locoFlags);
 
         ArbitrationCount++;
         LastArbitrationUpdateSeq = updateScope?.Sequence ?? 0;
         _lastArbitrationNowMs = nowMs;
-        _arbiter.Update(
-            player.Position,
+        var decision = _arbiter.Update(
+            preTeleportPos3D,
             in micro,
             in combatPositioningReq,
             in macro,
@@ -431,6 +440,16 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             lastTransitLandedAtMs: _lastTransitLandedAtMs,
             externalFacing: in externalFacing,
             isChannelFreezeActive: isChannelFreezeActive);
+
+        // 记录本次宏观 SetPos 起点与目标（不覆盖 _lastPlayerPos3D），以兼容单帧位置延迟与服务端回弹且精确消费抑制窗口。
+        if (decision.TeleportApplied && _arbiter.LastTeleportDestination3D is { } teleportDest)
+        {
+            _lastSelfTeleportOrigin3D = preTeleportPos3D;
+            _lastSelfTeleportTarget3D = teleportDest;
+            _lastSelfTeleportAtMs = nowMs;
+            _selfTeleportArrivalPending = true;
+            _selfTeleportSnapBackArmed = false;
+        }
 
         // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图；有界首领场地内无宏观/战斗寻路时跳过走廊探测，避免浪费 Navex IPC。
         var shouldSampleCorridor = !_isInTransitLockout
@@ -447,6 +466,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             _patchSampler.UpdateFrame(player.Position, nowSec, activeWaypointsXZ: waypointsXZ[..wpCount]);
         }
     }
+
+    private bool IsNativeQueuedHardcastPending()
+        => _actions is not null
+            && _actions.ReadActionQueue() is { ActionId: > 0 and var queuedId }
+            && _actions.GetCastTimeMs(queuedId) > 0L;
 
     private bool IsCastingOutsideSlidecast(IPlayerCharacter player)
     {
@@ -519,6 +543,35 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         var absDy = 0f;
         var hasTeleportDiscontinuity = false;
+        var inSelfTeleportWindow = _lastSelfTeleportAtMs != long.MinValue
+            && (nowMs - _lastSelfTeleportAtMs) is >= 0L and <= SelfTeleportMatchWindowMs;
+        if (!inSelfTeleportWindow)
+        {
+            _selfTeleportArrivalPending = false;
+            _selfTeleportSnapBackArmed = false;
+        }
+
+        var suppressSelfTeleportDiscontinuity = false;
+        if (inSelfTeleportWindow
+            && float.IsFinite(playerPos3D.X)
+            && float.IsFinite(playerPos3D.Y)
+            && float.IsFinite(playerPos3D.Z))
+        {
+            if (_selfTeleportArrivalPending
+                && Vector3.DistanceSquared(playerPos3D, _lastSelfTeleportTarget3D) <= SelfTeleportMatchRadiusSqYalms)
+            {
+                suppressSelfTeleportDiscontinuity = true;
+                _selfTeleportArrivalPending = false;
+                _selfTeleportSnapBackArmed = true;
+            }
+            else if (_selfTeleportSnapBackArmed
+                && Vector3.DistanceSquared(playerPos3D, _lastSelfTeleportOrigin3D) <= SelfTeleportMatchRadiusSqYalms)
+            {
+                suppressSelfTeleportDiscontinuity = true;
+                _selfTeleportSnapBackArmed = false;
+            }
+        }
+
         if (_hasLastPlayerPos)
         {
             var dtSec = (nowMs - _lastSampleMs) / 1000f;
@@ -531,8 +584,9 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
                     var dx = playerPos3D.X - _lastPlayerPos3D.X;
                     var dz = playerPos3D.Z - _lastPlayerPos3D.Z;
                     var deltaXZ = MathF.Sqrt((dx * dx) + (dz * dz));
-                    hasTeleportDiscontinuity = absDy > VerticalTeleportThresholdYalms
-                        || (!inCombat && deltaXZ > NonCombatHorizontalTeleportThresholdYalms);
+                    hasTeleportDiscontinuity = !suppressSelfTeleportDiscontinuity
+                        && (absDy > VerticalTeleportThresholdYalms
+                            || (!inCombat && deltaXZ > NonCombatHorizontalTeleportThresholdYalms));
                 }
             }
         }
@@ -633,6 +687,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         _landingSettleFrames = 0;
         _transitSettleUntilMs = 0L;
         _isInTransitLockout = false;
+        _lastSelfTeleportOrigin3D = Vector3.Zero;
+        _lastSelfTeleportTarget3D = Vector3.Zero;
+        _lastSelfTeleportAtMs = long.MinValue;
+        _selfTeleportArrivalPending = false;
+        _selfTeleportSnapBackArmed = false;
         _combatPositioning?.Reset();
         ResetCombatPositioningLogState();
         _arbiter.Reset();

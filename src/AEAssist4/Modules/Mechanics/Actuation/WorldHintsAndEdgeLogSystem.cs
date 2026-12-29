@@ -19,7 +19,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
     private const float MaxAllyTeleportRangeYalms = 25.0f;
     private const float MinTeleportTriggerDistYalms = 4.0f;
     private const float MinTeleportGainYalms = 3.0f;
-    private const float TeleportLandingLeadSec = 0.8f;
+    private const float TeleportLandingLeadSec = PartyStackLanding.ArrivalSec;
     private const float TeleportLandingDwellSec = 1.0f;
     private const float MinTeleportLandingHorizonSec = 4.0f;
     private const float TeleportCastOverheadPenaltyYalms = 1.5f;
@@ -160,7 +160,9 @@ internal static partial class WorldHintsAndEdgeLogSystem
         long raidwideLeadMs,
         long tankBusterLeadMs,
         IReadOnlySet<uint>? skipDashSafetyActionIds = null,
-        bool inPostManualTeleportWindow = false)
+        bool inPostManualTeleportWindow = false,
+        bool allowPartyStackTeleport = true,
+        bool autoWalking = false)
     {
         var nowSec = perception.NowSec;
         var nowMs = perception.NowMs;
@@ -178,6 +180,16 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) > remainingToThreatSec;
 
         var isWalkUnavoidable = result.Tier == SolveTier.Unavoidable;
+        // A conflicting assignment must not route a submitted stack through generic ally scoring.
+        var allyTeleportId = objective.IsTurretMode && (sink.HasPartyStackSubmission || objective.EffectiveGoal.IsPartyStack)
+            ? AllyTeleportId(frame.Player.JobId) : 0u;
+        var partyStack = allyTeleportId != 0u;
+        // The deadline also includes the stack itself. Only an actual threat warrants a partial escape.
+        if (partyStack && (wouldMissSprintDeadline || isWalkUnavoidable)
+            && (result.ArenaReturnThreatSec.HasValue
+                || EvaluateMinHazardSdfOverWindow(activeHazards, playerXZ, nowSec,
+                    nowSec + MathF.Min(remainingToThreatSec, MinTeleportLandingHorizonSec), safetyMarginYalms, cushionSec) < 0f))
+            partyStack = false;
         var recAllyId = 0UL;
         var teleportGain = 0f;
         var teleportSafe = false;
@@ -189,6 +201,8 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && !sink.SuppressActions
             && !sink.ForbiddenDirectionsActive
             && !objective.FacingPreLockActive
+            && (!partyStack || (allowPartyStackTeleport && takeoverActive && !gate.StillnessEnforced && frame.Encounter.IsPvp != true
+                && CanRecommendStackTeleport(in objective, in result, allyTeleportId, nowMs)))
             && (activeHazards.Length > 0 || objective.GoalIsMandatory)
             && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak
             && (result.RequiredMoveDistanceYalms >= MinTeleportTriggerDistYalms || wouldMissSprintDeadline || isWalkUnavoidable))
@@ -210,11 +224,12 @@ internal static partial class WorldHintsAndEdgeLogSystem
                 safetyMarginYalms,
                 cushionSec,
                 solverCfg.L0HorizonSafeSec,
-                wouldMissSprintDeadline,
+                partyStack,
+                wouldMissSprintDeadline && !partyStack,
                 float.IsFinite(remainingToThreatSec) ? remainingToThreatSec : result.TimeUntilMandatoryMoveSec,
                 out recAllyId,
                 out teleportGain,
-                isWalkUnavoidable);
+                isWalkUnavoidable && !partyStack);
         }
 
         var hasStationAnchor = perception.HasActiveStationAnchor;
@@ -320,7 +335,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
         }
 
         // 与执行门 ValidateActionLive / ProbeIsDashSafe 同源同视界（1.5s）计算单帧突进/定距位移/后跳安全性，
-        // 避免内置机制激活时 WorldHints.IsDashSafe 恒为 null 导致全职业突进误提交后被 sched.bmr.dash_blocked 拦截。
+        // 避免内置机制激活时 WorldHints.IsDashSafe 恒为 null 导致全职业突进误提交后被 sched.mechanic.dash_blocked 拦截。
         bool? isDashSafe = null;
         bool? isFixedDashSafe = null;
         bool? isBackdashSafe = null;
@@ -529,6 +544,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             IsTurretMode = objective.IsTurretMode,
             EffectiveMoveSpeedYalmsPerSec = objective.MoveSpeedYalmsPerSec,
             RecommendedTeleportAllyObjectId = recAllyId,
+            IsAutoStackApproach = partyStack && teleportSafe && autoWalking,
             TeleportGainYalms = teleportGain,
             IsTeleportLandingSafe = teleportSafe,
             HasActiveStationAnchor = hasStationAnchor,
@@ -644,6 +660,30 @@ internal static partial class WorldHintsAndEdgeLogSystem
         return earliest;
     }
 
+    private static uint AllyTeleportId(JobId? jobId)
+    {
+        if (jobId is not { } job)
+            return 0u;
+        foreach (ref readonly var ability in JobMobilityProfile.ForJob(job))
+            if (ability.TargetMode == MobilityTargetMode.TargetAlly)
+                return ability.ActionId;
+        return 0u;
+    }
+
+    private static bool CanRecommendStackTeleport(
+        in CombatObjectiveFrameOutput objective, in SolverResult result, uint actionId, long nowMs)
+    {
+        // Explicit grants go through the host planner. A revocation also blocks the routine recommendation.
+        var lease = objective.ActiveMobilityLease;
+        if ((lease.IsActive || lease.IsRevoked) && lease.MatchesAction(actionId) && !lease.IsExpiredAt(nowMs))
+            return false;
+        return result.PlanNeedsMove && result.MovePermittedNow && !result.PlannedMobility.HasAction
+            && !objective.HasRecentMobilityAction && !objective.EffectiveStillness.IsActive
+            && !objective.IsMovementCancellingChannelActive && !objective.HasActiveUnexemptLocalKnockback
+            && !objective.MisdirectionActive && !objective.EffectiveLockedFacingRad.HasValue
+            && objective.ForbiddenArcCount == 0 && objective.ChoreographyBranchMask == 0;
+    }
+
     private static bool TrySelectRecommendedTeleportAlly(
         in CombatFrame frame,
         in PartyRosterSnapshot partyRoster,
@@ -660,6 +700,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
         float safetyMargin,
         float snapshotCushionSec,
         float solverHorizonSec,
+        bool partyStack,
         bool wouldMissSprintDeadline,
         float timeUntilMandatoryMoveSec,
         out ulong bestAllyId,
@@ -703,11 +744,45 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && combatValue.IsActive
             && !combatValue.DidLeavePrimarySelfAnchor(playerXZ, targetXZ, landingSec);
 
+        bool AllowsLanding(Vector2 actual, bool preferred) =>
+            (wouldMissSprintDeadline || Vector2.DistanceSquared(playerXZ, actual) >= 1.5f * 1.5f)
+            && (!requireAttackRange || combatValue.IsWithinAttackRange(actual))
+            && !combatValue.IsInsideDirectionalParry(actual)
+            && (!walkPreservesPrimaryAnchor || preferred || !combatValue.DidLeavePrimarySelfAnchor(playerXZ, actual, landingSec));
+
+        var objectiveEffGoal = objective.EffectiveGoal;
+        var objectiveHardConstraints = objective.HardConstraints;
+        var preferredMask = objective.HasPreferredAm ? objective.PreferredAmHint.PreferredMask : PartyPositionMask.None;
+        if (partyStack)
+        {
+            // Entering the stack completes the move even when the solver picked another point inside.
+            var stackGain = walkDist - TeleportCastOverheadPenaltyYalms;
+            if (!(stackGain >= MinTeleportGainYalms) || !PartyStackLanding.TrySelect(
+                    in frame, in domain, in objectiveEffGoal, objective.GoalIsMandatory, in objectiveHardConstraints,
+                    sink, allyKinematics, resolvedHazards, rawHazards, futureHazards, playerXZ,
+                    MaxAllyTeleportRangeYalms, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec, out var stack))
+                return false;
+
+            var preferred = false;
+            if (preferredMask != PartyPositionMask.None)
+            {
+                var pos = partyRoster.GetPosition(stack.AllyId);
+                if (pos == PartyPosition.None)
+                    foreach (ref readonly var member in party)
+                        if (member.ObjectId == stack.AllyId)
+                            pos = member.ResolvedPartyPosition;
+                preferred = preferredMask.Matches(pos);
+            }
+            if (!AllowsLanding(stack.CurrentLanding, preferred) || !AllowsLanding(stack.PredictedLanding, preferred))
+                return false;
+            bestAllyId = stack.AllyId;
+            bestGainYalms = stackGain;
+            return true;
+        }
+
         var selfPosition = partyRoster.SelfPosition != PartyPosition.None
             ? partyRoster.SelfPosition
             : frame.Player.PartyPosition;
-        var objectiveEffGoal = objective.EffectiveGoal;
-        var objectiveHardConstraints = objective.HardConstraints;
         var groupedStackActive = IsGroupedStackMechanicActive(sink, in objectiveEffGoal, nowSec);
 
         for (var i = 0; i < party.Length; i++)
@@ -731,9 +806,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             var resolvedPos = partyRoster.GetPosition(m.ObjectId);
             if (resolvedPos == PartyPosition.None)
                 resolvedPos = m.ResolvedPartyPosition;
-            var isPreferred = objective.HasPreferredAm
-                && objective.PreferredAmHint.PreferredMask != PartyPositionMask.None
-                && objective.PreferredAmHint.PreferredMask.Matches(resolvedPos);
+            var isPreferred = preferredMask != PartyPositionMask.None && preferredMask.Matches(resolvedPos);
 
             var landingXZ = allyXZ + (allyVel * TeleportLandingLeadSec);
             float gain;
@@ -754,11 +827,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
                     if (!TryGetSafeEscapeLanding(in domain, resolvedHazards, rawHazards, futureHazards, playerXZ, center,
                             hitbox, MaxAllyTeleportRangeYalms, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec, out var actual,
                             allowOccupiedStart: true)
-                        || (!wouldMissSprintDeadline && Vector2.DistanceSquared(playerXZ, actual) < 1.5f * 1.5f)
-                        || (requireAttackRange && !combatValue.IsWithinAttackRange(actual))
-                        || combatValue.IsInsideDirectionalParry(actual)
-                        || (walkPreservesPrimaryAnchor && !isPreferred
-                            && combatValue.DidLeavePrimarySelfAnchor(playerXZ, actual, landingSec)))
+                        || !AllowsLanding(actual, isPreferred))
                     {
                         safe = false;
                         break;

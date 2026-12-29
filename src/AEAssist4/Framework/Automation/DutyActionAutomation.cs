@@ -1,3 +1,4 @@
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -148,7 +149,8 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
             || !source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
             || live.IsDead != rule.TargetsDead || live.DataId != target.FrozenDataId
             || TargetsInvincibleEnemy(frame, live) && OccultCrescentActionRules.RequiresDamageableEnemy(frame, rule, settings)
-            || rule.TargetsDead && !ActionTargetResolver.AllowsRaiseTarget(frame, live, configuration.CombatRoutine.EffectiveRaiseScope))
+            || rule.TargetsDead && !ActionTargetResolver.AllowsRaiseTarget(frame, live, configuration.CombatRoutine.EffectiveRaiseScope)
+            || rule.TargetsDead && FrameworkRaiseDecision.HasPendingRaiseStatus(frame, live.ObjectId))
             return ErrorCode.TargetUnavailable;
         return CanSubmit(rule, target) ? ErrorCode.None : ErrorCode.ActionUnavailable;
     }

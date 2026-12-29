@@ -740,7 +740,7 @@ public sealed class ContentActivationParityTests
         Assert.Equal("m10s", m10sBundle.DutyKey);
     }
 
-    // 9. 野外真实常规入口与默认辅助回调：194 条全部 inactive；DataId/ContentId 均不激活
+    // 9. 野外常规入口：关闭总开关时 194 条全部 inactive；默认辅助 3 步查找仅查 manifest（不劫持）。
     [Fact]
     public void OverworldRegularSwitchEntryDoesNotActivateRegisteredDataIds()
     {
@@ -752,6 +752,7 @@ public sealed class ContentActivationParityTests
         {
             var config = new Configuration();
             config.Mechanics.Enabled = true;
+            config.Mechanics.EnableOverworldEncounters = false;
             config.Mechanics.CustomDutiesDirectory = packRoot;
             using var host = new EncounterHost(config, scriptCacheDirectoryOverride: cacheDir);
             host.EnsureCatalogLoaded();
@@ -769,14 +770,13 @@ public sealed class ContentActivationParityTests
                     sampledAtMs: (long)(nowSec * 1000f),
                     entities: [ContentAuditFixtures.MakeHostile(dataId)]);
                 sink.BeginFrame(nowSec);
-                // 常规切换入口：只读 frame.Encounter.TerritoryId=0 → SwitchDuty(0) 直接返回，不进入脚本组。
-                Assert.False(host.EvaluateFrame(in frame, nowSec, 1L, sink), $"野外 {Str(entry, "entryKey")} (DataId={dataId}) 不应被常规入口激活");
+                Assert.False(host.EvaluateFrame(in frame, nowSec, 1L, sink), $"总开关关闭时野外 {Str(entry, "entryKey")} (DataId={dataId}) 不应激活");
                 Assert.Null(host.ActiveDutyKey);
                 Assert.False(host.IsCustomScriptActive);
                 Assert.False(host.HasActiveEncounterEngine);
             }
 
-            // 即使帧同时携带 ContentId（CFC）与野外 DataId，常规入口仍不读取它们。
+            // 即使帧同时携带 ContentId（CFC）与野外 DataId，开关关闭时也不激活。
             nowSec += 1f;
             var contentFrame = ContentAuditFixtures.MakeFrame(
                 territoryId: 0u,

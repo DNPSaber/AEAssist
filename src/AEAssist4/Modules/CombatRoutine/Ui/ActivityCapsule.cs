@@ -598,9 +598,9 @@ internal sealed class ActivityCapsule
                 action = App.Loc("combat.activity_action_raise_invuln"); // 暂缓技能保留无敌
                 return;
 
-            case CombatActivityKind.HostBmrSuppressActions:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
-                reason = App.Loc("combat.activity_reason_bmr_suppress"); // 机制要求停手
+            case CombatActivityKind.HostMechanicSuppressActions:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
+                reason = App.Loc("combat.activity_reason_mech_suppress"); // 机制要求停手
                 action = App.Loc("combat.activity_action_hold_all"); // 强制停手保护
                 return;
 
@@ -610,38 +610,38 @@ internal sealed class ActivityCapsule
                 action = App.Loc("combat.activity_action_hold_all"); // 强制停手保护
                 return;
 
-            case CombatActivityKind.HostBmrHoldCasts:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
-                reason = App.Loc("combat.activity_reason_bmr_hold_casts"); // 危险区需移动
+            case CombatActivityKind.HostMechanicHoldCasts:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
+                reason = App.Loc("combat.activity_reason_mech_hold_casts"); // 危险区需移动
                 action = App.Loc("combat.activity_action_hold_casts"); // 暂缓咏唱读条
                 return;
 
-            case CombatActivityKind.HostBmrSuppressFacing:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
-                reason = App.Loc("combat.activity_reason_bmr_facing"); // 防凝视/背对保护
+            case CombatActivityKind.HostMechanicSuppressFacing:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
+                reason = App.Loc("combat.activity_reason_mech_facing"); // 防凝视/背对保护
                 action = App.Loc("combat.activity_action_skip_facing"); // 跳过朝向目标技
                 return;
 
-            case CombatActivityKind.HostBmrDashUnsafe:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
-                reason = App.Loc("combat.activity_reason_bmr_dash"); // 落点存在危险
+            case CombatActivityKind.HostMechanicDashUnsafe:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
+                reason = App.Loc("combat.activity_reason_mech_dash"); // 落点存在危险
                 action = App.Loc("combat.activity_action_block_dash"); // 禁用突进位移
                 return;
 
-            case CombatActivityKind.HostBmrKnockbackWarn:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
+            case CombatActivityKind.HostMechanicKnockbackWarn:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
                 reason = string.Empty;
                 action = App.Loc("combat.activity_action_warn_kb"); // 预判击退即将命中
                 return;
 
-            case CombatActivityKind.HostBmrRaidwideWarn:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
+            case CombatActivityKind.HostMechanicRaidwideWarn:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
                 reason = string.Empty;
                 action = App.Loc("combat.activity_action_warn_aoe"); // 预判团伤即将命中
                 return;
 
-            case CombatActivityKind.HostBmrTankBusterWarn:
-                badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
+            case CombatActivityKind.HostMechanicTankBusterWarn:
+                badge = App.Loc("combat.activity_badge_host_mechanic"); // 宿主·机制
                 reason = string.Empty;
                 action = App.Loc("combat.activity_action_warn_tb"); // 预判死刑即将命中
                 return;

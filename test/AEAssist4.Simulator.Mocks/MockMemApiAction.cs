@@ -236,6 +236,9 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
     public bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000) =>
         world.CanQueueGcd(spellId, cooldownRemainingMs, targetObjectId);
 
+    public bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId, bool ignoreActionQueued) =>
+        world.CanQueueGcd(spellId, cooldownRemainingMs, targetObjectId, ignoreActionQueued);
+
     public bool IsLevelEnough(uint spellId)
     {
         FlushDueEffects();
@@ -372,6 +375,14 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
             return null;
         return world.RecastGroup(spellId);
     }
+
+    public bool? IsGcdAction(uint spellId)
+    {
+        FlushDueEffects();
+        if (TryFindDutySlot(spellId, out var slotIndex))
+            return _dutySlots[slotIndex].Snapshot.IsGcd;
+        return world.IsGcdAction(spellId);
+    }
     public uint CurrentCastingActionId() => world.CurrentCastingActionId();
     public BattleCastRead? ReadCurrentCast() => world.ReadCurrentCast();
     public void SuppressCombatActions(ulong expectedPlayerId) => world.SuppressCombatActions(expectedPlayerId);
@@ -418,6 +429,7 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
 
         return queue with { Sequence = unchecked((ushort)(queue.Sequence + _dutySequenceDelta)) };
     }
+    public void ClearActionQueue() => world.ClearActionQueue();
     public void PulseHotbarAction(uint actionId) => _inner.PulseHotbarAction(actionId);
 
     public ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target)

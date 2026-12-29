@@ -131,7 +131,7 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
     }
 
     [Fact]
-    public async Task Aeas0014_CentralizesGetIpcSubscriberInBossModRebornIpc()
+    public async Task Aeas0014_CentralizesGetIpcSubscriberInMemApiGateways()
     {
         const string helperDef = """
             namespace Dalamud.Plugin
@@ -159,36 +159,14 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                 }
             }
             """;
-        const string decoyType = """
-            using Dalamud.Plugin;
-
-            namespace AEAssist4.Other
-            {
-                public sealed class BossModRebornIpc
-                {
-                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad-decoy-ns");
-                }
-            }
-            """;
-        const string decoyFile = """
-            using Dalamud.Plugin;
-
-            namespace AEAssist4.Other
-            {
-                public sealed class DecoyByFileName
-                {
-                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad-decoy-file");
-                }
-            }
-            """;
-        const string allowedType = """
+        const string formerBmrPath = """
             using Dalamud.Plugin;
 
             namespace AEAssist4.CombatRoutine
             {
-                public sealed class BossModRebornIpc
+                public sealed class FormerIpcSubscriber
                 {
-                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("ok");
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad-non-memapi");
                 }
             }
             """;
@@ -208,9 +186,7 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
         var compilation = AnalyzerTestHarness.CreateCompilation(helperDef, "AEAssist4")
             .AddSyntaxTrees(
                 CSharpSyntaxTree.ParseText(badCaller, parseOptions, path: "src/AEAssist4/Other/OtherService.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(decoyType, parseOptions, path: "src/AEAssist4/Other/DecoyType.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(decoyFile, parseOptions, path: "src/AEAssist4/Elsewhere/BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(allowedType, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(formerBmrPath, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\FormerIpcSubscriber.cs", cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(allowedMemApiPath, parseOptions, path: @"g:\repo\src\AEAssist4\Framework\MemApi\CustomMemApiIpcGateway.cs", cancellationToken: TestContext.Current.CancellationToken));
 
         var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
@@ -222,11 +198,10 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
             .Where(d => d.GetMessage().Contains("GetIpcSubscriber"))
             .OrderBy(d => d.Location.SourceTree?.FilePath, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(3, ipcDiagnostics.Length);
+        Assert.Equal(2, ipcDiagnostics.Length);
         Assert.All(ipcDiagnostics, d => Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, d.Id));
         Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("OtherService.cs", StringComparison.Ordinal) == true);
-        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("DecoyType.cs", StringComparison.Ordinal) == true);
-        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("Elsewhere/BossModRebornIpc.cs", StringComparison.Ordinal) == true);
+        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("FormerIpcSubscriber.cs", StringComparison.Ordinal) == true);
     }
 
     [Fact]

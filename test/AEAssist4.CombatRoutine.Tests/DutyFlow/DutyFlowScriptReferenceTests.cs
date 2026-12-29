@@ -84,7 +84,9 @@ public sealed class DutyFlowScriptReferenceTests
                 }
                 """);
 
-            using var host = new DutyFlowScriptHost(new Configuration(), layout);
+            var config = new Configuration();
+            config.Mechanics.CustomDutiesDirectory = layout.LocalDutiesDirectory;
+            using var host = new DutyFlowScriptHost(config, layout);
             var resolved = host.TryResolve("reference_probe", "reference_probe_duty", 0u, out var script, out var error);
             if (expectedSuccess)
             {

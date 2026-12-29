@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,38 +8,63 @@ using System.Text.Json.Nodes;
 namespace AEAssist4.ContentPacks;
 
 /// <summary>
-/// 内容包生命周期与授权的可测试核心（S1 部分，尚未接 UI/仓库下载器）：
-/// 受管包安装/更新/卸载整组原子替换与失败回滚；角色显式授权（绑定版本+内容哈希，升级/撤权即失效）；
-/// 编辑写独立本地稿并绑定基包（升级/卸载后禁用保稿、不自动重绑）；保存→重启持久化；临时回放覆写不落盘。
-/// 官方包只读，不接受安装/卸载/原地写。
+/// 内容包生命周期与授权核心：
+/// 受管包安装/更新/卸载整组原子替换与失败回滚；
+/// schemaVersion=2 按 64 位 <c>ContentId</c> 隔离的角色显式授权（绑定版本+内容哈希，升级/撤权/换角即失效，不迁移旧 v1 全局授权）；
+/// 编辑写独立本地稿并绑定基包（升级/卸载后禁用保稿、禁止静默重绑，支持显式 <see cref="RebaseLocalDraft"/> 且清空旧授权）；
+/// 官方包 <c>_official</c> 经 <see cref="OfficialPackTrustAnchor"/> 校验只读信任锚；
+/// 会话临时回放覆写不落盘。
 /// </summary>
+[SuppressMessage("AEAssist4", "AEAS0011", Justification = "Serializes temporary override map and authorization/staging disk writes across framework thread, replay tools, and tests.")]
 public sealed class ContentPackLifecycleService : IDisposable
 {
     private const string LocalFolder = "local";
     private const string AuthorizationsFileName = "authorizations.json";
+    private const int AuthorizationSchemaVersion = 2;
 
     private readonly string _packsRoot;
     private readonly string? _officialPackDirectory;
-    private readonly Dictionary<string, (string Root, string Path, string FullPath)> _temporaryOverrides = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _officialDirectoryTrusted;
+    private readonly object _lifecycleLock = new();
+    private readonly Dictionary<string, ContentPackTemporaryOverride> _temporaryOverrides = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _temporaryOverlayRoot;
+    private string? _lastCorruptAuthPathBackedUp;
 
     /// <summary>构造生命周期服务；<paramref name="packsRoot"/> 下保存受管包、授权记录与本地稿。</summary>
-    public ContentPackLifecycleService(string packsRoot, string? officialPackDirectory = null)
+    public ContentPackLifecycleService(
+        string packsRoot,
+        string? officialPackDirectory = null,
+        bool allowDevLayoutOfficialInsidePacksRoot = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packsRoot);
-        _packsRoot = Path.GetFullPath(packsRoot);
-        _officialPackDirectory = string.IsNullOrWhiteSpace(officialPackDirectory) ? null : Path.GetFullPath(officialPackDirectory);
+        _packsRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(packsRoot));
+        _officialPackDirectory = string.IsNullOrWhiteSpace(officialPackDirectory)
+            ? null
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(officialPackDirectory));
+        _officialDirectoryTrusted = OfficialPackTrustAnchor.IsTrustedForLifecycle(
+            _packsRoot,
+            _officialPackDirectory,
+            allowDevLayoutOfficialInsidePacksRoot);
         _temporaryOverlayRoot = Path.Combine(Path.GetTempPath(), $"ae4-replay-overlay-{Guid.NewGuid():N}");
     }
 
     /// <summary>受管包根目录。</summary>
     public string PacksRoot => _packsRoot;
 
+    /// <summary>受信任的官方包目录（未通过信任锚检查时为 null）。</summary>
+    public string? TrustedOfficialPackDirectory => _officialDirectoryTrusted ? _officialPackDirectory : null;
+
     /// <summary>受管包目录。</summary>
     public string ManagedPackDirectory(string packId) => Path.Combine(_packsRoot, packId);
 
     /// <summary>本地稿根目录。</summary>
     public string LocalDraftsRoot => Path.Combine(_packsRoot, LocalFolder);
+
+    /// <summary>生命周期状态变更事件（安装/更新/卸载/授权/撤权/草稿/回放覆写）。</summary>
+    public event Action<ContentPackChangeReason>? StateChanged;
+
+    /// <summary>生成 schemaVersion=2 的角色存储键（<c>cid:{contentId:x16}</c>）。</summary>
+    public static string FormatCharacterKey(ulong characterContentId) => $"cid:{characterContentId:x16}";
 
     /// <summary>安装或更新一个自包含受管包（目录含 Pack v2 <c>pack.json</c>、<c>index/</c>、<c>global/</c> 与 <c>duties/</c>）；整组暂存校验后原子替换，失败回滚旧包。</summary>
     public ContentPackInstallResult InstallPack(string sourceDirectory, Action<string>? beforeCommit = null)
@@ -46,12 +73,18 @@ public sealed class ContentPackLifecycleService : IDisposable
             return new ContentPackInstallResult(false, string.Empty, null, null, "source pack directory not found", false);
 
         var source = Path.GetFullPath(sourceDirectory);
+        if (OfficialPackTrustAnchor.IsReparsePoint(source))
+            return new ContentPackInstallResult(false, string.Empty, null, null, "source pack directory cannot be a symlink or reparse point", false);
+
         var manifest = Path.Combine(source, "pack.json");
         if (!File.Exists(manifest))
             return new ContentPackInstallResult(false, string.Empty, null, null, "pack.json not found in source", false);
+        if (OfficialPackTrustAnchor.IsReparsePoint(manifest))
+            return new ContentPackInstallResult(false, string.Empty, null, null, "pack.json cannot be a symlink or reparse point", false);
 
         string packId;
         string version;
+        string origin;
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(manifest));
@@ -59,16 +92,17 @@ public sealed class ContentPackLifecycleService : IDisposable
                 return new ContentPackInstallResult(false, string.Empty, null, null, "pack.json root must be a JSON object", false);
             packId = document.RootElement.TryGetProperty("packId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? string.Empty : string.Empty;
             version = document.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
+            origin = document.RootElement.TryGetProperty("origin", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() ?? string.Empty : string.Empty;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return new ContentPackInstallResult(false, string.Empty, null, null, $"pack.json invalid: {ex.Message}", false);
         }
 
+        if (OfficialPackTrustAnchor.ClaimsOfficialIdentity(packId, origin))
+            return new ContentPackInstallResult(false, packId, version, null, "_official is read-only and cannot be installed/uninstalled or spoofed", false);
         if (!ContentPackPathPolicy.IsValidPackId(packId, out var packIdReason))
             return new ContentPackInstallResult(false, packId, null, null, packIdReason ?? "invalid packId", false);
-        if (string.Equals(packId, "_official", StringComparison.OrdinalIgnoreCase))
-            return new ContentPackInstallResult(false, packId, null, null, "_official is read-only and cannot be installed/uninstalled", false);
         if (string.IsNullOrWhiteSpace(version))
             return new ContentPackInstallResult(false, packId, null, null, "pack version is required", false);
 
@@ -76,125 +110,167 @@ public sealed class ContentPackLifecycleService : IDisposable
         if (!sourceValidation.IsValid)
             return new ContentPackInstallResult(false, packId, version, null, $"source pack invalid: {sourceValidation.Issues[0].Format()}", false);
 
-        Directory.CreateDirectory(_packsRoot);
-        var stagingRoot = Path.Combine(_packsRoot, ".staging");
-        var staging = Path.Combine(stagingRoot, $"{packId}-{Guid.NewGuid():N}");
-        var target = ManagedPackDirectory(packId);
-        var backupRoot = Path.Combine(_packsRoot, ".backups");
-        var backup = Path.Combine(backupRoot, $"{packId}-{Guid.NewGuid():N}");
-        var wasUpdate = Directory.Exists(target);
-
-        try
+        string hash;
+        bool wasUpdate;
+        lock (_lifecycleLock)
         {
-            CopyTree(source, staging);
-            var stagedValidation = ContentPackValidator.Validate(staging, RootsFor(staging));
-            if (!stagedValidation.IsValid)
-                return new ContentPackInstallResult(false, packId, version, null, $"staged pack invalid: {stagedValidation.Issues[0].Format()}", wasUpdate);
-
-            if (wasUpdate)
-            {
-                Directory.CreateDirectory(backupRoot);
-                Directory.Move(target, backup);
-            }
+            Directory.CreateDirectory(_packsRoot);
+            var stagingRoot = Path.Combine(_packsRoot, ".staging");
+            var staging = Path.Combine(stagingRoot, $"{packId}-{Guid.NewGuid():N}");
+            var target = ManagedPackDirectory(packId);
+            var backupRoot = Path.Combine(_packsRoot, ".backups");
+            var backup = Path.Combine(backupRoot, $"{packId}-{Guid.NewGuid():N}");
+            wasUpdate = Directory.Exists(target);
 
             try
             {
-                beforeCommit?.Invoke(packId);
-                Directory.Move(staging, target);
-            }
-            catch (Exception ex)
-            {
-                // 失败回滚：恢复旧包，不留下半安装状态；回滚自身若受文件锁阻挡，保留 backup 供恢复且保留原错误。
-                var rolledBack = true;
-                if (Directory.Exists(target))
-                    TryDelete(target);
-                if (wasUpdate && Directory.Exists(backup) && !Directory.Exists(target))
+                CopyTree(source, staging);
+                var stagedValidation = ContentPackValidator.Validate(staging, RootsFor(staging));
+                if (!stagedValidation.IsValid)
+                    return new ContentPackInstallResult(false, packId, version, null, $"staged pack invalid: {stagedValidation.Issues[0].Format()}", wasUpdate);
+
+                if (wasUpdate)
                 {
-                    try
-                    {
-                        Directory.Move(backup, target);
-                    }
-                    catch (Exception rollbackEx) when (rollbackEx is IOException or UnauthorizedAccessException)
-                    {
-                        rolledBack = false;
-                    }
+                    Directory.CreateDirectory(backupRoot);
+                    Directory.Move(target, backup);
                 }
 
-                var prefix = rolledBack
-                    ? "commit failed and rolled back"
-                    : "commit failed (rollback incomplete, backup preserved)";
-                return new ContentPackInstallResult(false, packId, version, null, $"{prefix}: {ex.Message}", wasUpdate);
-            }
+                try
+                {
+                    beforeCommit?.Invoke(packId);
+                    Directory.Move(staging, target);
+                }
+                catch (Exception ex)
+                {
+                    var rolledBack = true;
+                    if (Directory.Exists(target))
+                        TryDelete(target);
+                    if (wasUpdate && Directory.Exists(backup) && !Directory.Exists(target))
+                    {
+                        try
+                        {
+                            Directory.Move(backup, target);
+                        }
+                        catch (Exception rollbackEx) when (rollbackEx is IOException or UnauthorizedAccessException)
+                        {
+                            rolledBack = false;
+                        }
+                    }
 
-            if (wasUpdate && Directory.Exists(backup))
-                TryDelete(backup);
-            var hash = FileSha256(Path.Combine(target, "pack.json"));
-            return new ContentPackInstallResult(true, packId, version, hash, null, wasUpdate);
+                    var prefix = rolledBack
+                        ? "commit failed and rolled back"
+                        : "commit failed (rollback incomplete, backup preserved)";
+                    return new ContentPackInstallResult(false, packId, version, null, $"{prefix}: {ex.Message}", wasUpdate);
+                }
+
+                if (wasUpdate && Directory.Exists(backup))
+                    TryDelete(backup);
+                hash = FileSha256(Path.Combine(target, "pack.json"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new ContentPackInstallResult(false, packId, version, null, ex.Message, wasUpdate);
+            }
+            finally
+            {
+                if (Directory.Exists(staging))
+                    TryDelete(staging);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new ContentPackInstallResult(false, packId, version, null, ex.Message, wasUpdate);
-        }
-        finally
-        {
-            if (Directory.Exists(staging))
-                TryDelete(staging);
-        }
+
+        RaiseStateChanged(ContentPackChangeReason.PackChanged);
+        return new ContentPackInstallResult(true, packId, version, hash, null, wasUpdate);
     }
 
-    /// <summary>卸载受管包（拒绝 _official）；删除受管包与授权，但保留本地稿文件（随后被评估为 Disabled）。</summary>
+    /// <summary>卸载受管包（拒绝 _official）；删除受管包与所有角色上的对应授权，但保留本地稿文件（随后被评估为 Disabled）。</summary>
     public bool UninstallPack(string packId)
     {
-        if (string.Equals(packId, "_official", StringComparison.OrdinalIgnoreCase) || !ContentPackPathPolicy.IsValidPackId(packId, out _))
+        if (string.Equals(packId, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase)
+            || !ContentPackPathPolicy.IsValidPackId(packId, out _))
+        {
             return false;
-        var target = ManagedPackDirectory(packId);
-        if (!Directory.Exists(target))
-            return false;
+        }
 
-        var trashRoot = Path.Combine(_packsRoot, ".trash");
-        var trash = Path.Combine(trashRoot, $"{packId}-{Guid.NewGuid():N}");
-        try
+        bool uninstalled;
+        lock (_lifecycleLock)
         {
-            Directory.CreateDirectory(trashRoot);
-            Directory.Move(target, trash);
-            TryDelete(trash);
-            RemoveAuthorization(packId);
-            return !Directory.Exists(target);
+            var target = ManagedPackDirectory(packId);
+            if (!Directory.Exists(target))
+                return false;
+
+            var trashRoot = Path.Combine(_packsRoot, ".trash");
+            var trash = Path.Combine(trashRoot, $"{packId}-{Guid.NewGuid():N}");
+            try
+            {
+                Directory.CreateDirectory(trashRoot);
+                Directory.Move(target, trash);
+                TryDelete(trash);
+                RemoveAuthorizationAllCharactersLocked(packId);
+                uninstalled = !Directory.Exists(target);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (Directory.Exists(trash) && !Directory.Exists(target))
+                    try { Directory.Move(trash, target); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            if (Directory.Exists(trash) && !Directory.Exists(target))
-                try { Directory.Move(trash, target); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            return false;
-        }
+
+        if (uninstalled)
+            RaiseStateChanged(ContentPackChangeReason.PackChanged);
+        return uninstalled;
     }
 
-    /// <summary>列出受管包 id（不含 _official 与隐藏/暂存/备份目录）。</summary>
+    /// <summary>列出受管包 id（跳过 _official、local 与隐藏/暂存/备份目录）。</summary>
     public IReadOnlyList<string> ListInstalledPacks()
     {
         if (!Directory.Exists(_packsRoot))
             return [];
+
         var result = new List<string>();
         foreach (var dir in Directory.EnumerateDirectories(_packsRoot))
         {
             var name = Path.GetFileName(dir);
-            if (name.StartsWith('.') || string.Equals(name, LocalFolder, StringComparison.OrdinalIgnoreCase))
+            if (name.StartsWith('.')
+                || string.Equals(name, LocalFolder, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
-            if (File.Exists(Path.Combine(dir, "pack.json")))
+            }
+
+            if (OfficialPackTrustAnchor.IsReparsePoint(dir))
+                continue;
+
+            var manifest = Path.Combine(dir, "pack.json");
+            if (File.Exists(manifest) && !OfficialPackTrustAnchor.IsReparsePoint(manifest))
                 result.Add(name);
         }
 
         return result.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    /// <summary>读取受管包当前版本与内容哈希（pack.json SHA-256）；无效返回 false。</summary>
+    /// <summary>读取受管包当前版本与内容哈希（pack.json SHA-256）；无效或伪造官方身份返回 false。</summary>
     public bool TryGetInstalledPackInfo(string packId, out string version, out string contentHash, out string? error)
     {
         version = string.Empty;
         contentHash = string.Empty;
         error = null;
+        if (string.Equals(packId, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase)
+            || !ContentPackPathPolicy.IsValidPackId(packId, out _))
+        {
+            error = "invalid or reserved packId";
+            return false;
+        }
+
         var dir = ManagedPackDirectory(packId);
-        if (!Directory.Exists(dir) || !File.Exists(Path.Combine(dir, "pack.json")))
+        if (!Directory.Exists(dir) || OfficialPackTrustAnchor.IsReparsePoint(dir))
+        {
+            error = "pack not installed";
+            return false;
+        }
+
+        var manifest = Path.Combine(dir, "pack.json");
+        if (!File.Exists(manifest) || OfficialPackTrustAnchor.IsReparsePoint(manifest))
         {
             error = "pack not installed";
             return false;
@@ -207,112 +283,233 @@ public sealed class ContentPackLifecycleService : IDisposable
             return false;
         }
 
+        if (OfficialPackTrustAnchor.ClaimsOfficialIdentity(validation.PackId, validation.Origin))
+        {
+            error = "spoofed official identity rejected";
+            return false;
+        }
+
         version = validation.Version ?? string.Empty;
-        contentHash = FileSha256(Path.Combine(dir, "pack.json"));
+        contentHash = FileSha256(manifest);
         return true;
     }
 
-    /// <summary>显式授权某包的一组角色（绑定当前 version + contentHash）；需重新授权才能跟随更新。</summary>
-    public ContentPackAuthorizationRecord? AuthorizePack(string packId, IEnumerable<string> roles)
+    /// <summary>为指定角色显式授权某包的一组角色（绑定 characterContentId + version + contentHash）；ContentId=0 时 fail-closed 返回 null。</summary>
+    public ContentPackAuthorizationRecord? AuthorizePack(string packId, IEnumerable<string> roles, ulong characterContentId)
     {
-        var roleList = roles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+        if (characterContentId == 0UL)
+            return null;
+
+        var roleList = roles
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(r => r, StringComparer.Ordinal)
+            .ToArray();
         if (roleList.Length == 0)
             return null;
 
         string version;
         string contentHash;
-        if (string.Equals(packId, "_official", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(packId, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase))
         {
-            if (_officialPackDirectory is null || !File.Exists(Path.Combine(_officialPackDirectory, "pack.json")))
+            if (TrustedOfficialPackDirectory is not { } officialDir)
                 return null;
-            contentHash = FileSha256(Path.Combine(_officialPackDirectory, "pack.json"));
-            version = ReadVersion(Path.Combine(_officialPackDirectory, "pack.json")) ?? "1.0.0";
+            var manifest = Path.Combine(officialDir, "pack.json");
+            contentHash = FileSha256(manifest);
+            version = ReadVersion(manifest) ?? "1.0.0";
         }
         else if (!TryGetInstalledPackInfo(packId, out version, out contentHash, out _))
         {
             return null;
         }
 
-        var record = new ContentPackAuthorizationRecord(packId, version, contentHash, roleList);
-        if (!TryLoadAuthorizations(out var records))
-            return null;
-        records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
-        records.Add(record);
-        SaveAuthorizations(records);
+        var record = new ContentPackAuthorizationRecord(packId, version, contentHash, roleList, characterContentId);
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return null;
+
+            var charKey = FormatCharacterKey(characterContentId);
+            if (!store.TryGetValue(charKey, out var list))
+            {
+                list = [];
+                store[charKey] = list;
+            }
+
+            list.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
+            list.Add(record);
+            SaveAuthorizationStoreLocked(store);
+        }
+
+        RaiseStateChanged(ContentPackChangeReason.AuthorizationChanged);
         return record;
     }
 
-    /// <summary>撤销整个包的授权并持久化。</summary>
-    public bool RevokePack(string packId)
+    /// <summary>撤销指定角色对整个包的授权并持久化。</summary>
+    public bool RevokePack(string packId, ulong characterContentId)
     {
-        if (!TryLoadAuthorizations(out var records))
+        if (characterContentId == 0UL)
             return false;
-        var removed = records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase)) > 0;
+
+        bool removed;
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return false;
+
+            var charKey = FormatCharacterKey(characterContentId);
+            if (!store.TryGetValue(charKey, out var list))
+                return false;
+
+            removed = list.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed)
+            {
+                if (list.Count == 0)
+                    store.Remove(charKey);
+                SaveAuthorizationStoreLocked(store);
+            }
+        }
+
         if (removed)
-            SaveAuthorizations(records);
+            RaiseStateChanged(ContentPackChangeReason.AuthorizationChanged);
         return removed;
     }
 
-    /// <summary>撤销某包的一个角色授权；剩余角色保留。</summary>
-    public bool RevokeRole(string packId, string role)
+    /// <summary>撤销指定角色对某包的一个角色权限；剩余权限保留。</summary>
+    public bool RevokeRole(string packId, string role, ulong characterContentId)
     {
-        if (!TryLoadAuthorizations(out var records))
+        if (characterContentId == 0UL || string.IsNullOrWhiteSpace(role))
             return false;
-        var record = records.FirstOrDefault(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
-        if (record is null || !record.Roles.Contains(role, StringComparer.Ordinal))
-            return false;
-        var remaining = record.Roles.Where(r => !string.Equals(r, role, StringComparison.Ordinal)).ToArray();
-        records.Remove(record);
-        if (remaining.Length > 0)
-            records.Add(record with { Roles = remaining });
-        SaveAuthorizations(records);
-        return true;
+
+        bool removed;
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return false;
+
+            var charKey = FormatCharacterKey(characterContentId);
+            if (!store.TryGetValue(charKey, out var list))
+                return false;
+
+            var record = list.FirstOrDefault(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
+            if (record is null || !record.Roles.Contains(role, StringComparer.Ordinal))
+                return false;
+
+            var remaining = record.Roles.Where(r => !string.Equals(r, role, StringComparison.Ordinal)).ToArray();
+            list.Remove(record);
+            if (remaining.Length > 0)
+                list.Add(record with { Roles = remaining });
+            else if (list.Count == 0)
+                store.Remove(charKey);
+
+            SaveAuthorizationStoreLocked(store);
+            removed = true;
+        }
+
+        if (removed)
+            RaiseStateChanged(ContentPackChangeReason.AuthorizationChanged);
+        return removed;
     }
 
-    /// <summary>取某包当前授权记录（重启后从磁盘读回）。</summary>
-    public ContentPackAuthorizationRecord? GetAuthorization(string packId) =>
-        LoadAuthorizations().FirstOrDefault(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>判断某包某角色当前是否已授权：授权必须绑定当前 version/contentHash；升级/撤权后自动失效。</summary>
-    public bool IsRoleAuthorized(string packId, string role)
+    /// <summary>取指定角色对某包/草稿的当前授权记录（ContentId=0 或损坏文件时 fail-closed 返回 null）。</summary>
+    public ContentPackAuthorizationRecord? GetAuthorization(string packId, ulong characterContentId)
     {
-        if (string.Equals(packId, "_official", StringComparison.OrdinalIgnoreCase))
-            return _officialPackDirectory is not null && File.Exists(Path.Combine(_officialPackDirectory, "pack.json"));
+        if (characterContentId == 0UL)
+            return null;
 
-        var record = GetAuthorization(packId);
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return null;
+
+            return store.TryGetValue(FormatCharacterKey(characterContentId), out var list)
+                ? list.FirstOrDefault(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase))
+                : null;
+        }
+    }
+
+    /// <summary>读取指定角色的全部授权记录映射（packId/draftId -> record），用于构建运行时不可变快照。</summary>
+    internal IReadOnlyDictionary<string, ContentPackAuthorizationRecord> GetAuthorizationsForCharacter(ulong characterContentId)
+    {
+        if (characterContentId == 0UL)
+            return new Dictionary<string, ContentPackAuthorizationRecord>(StringComparer.OrdinalIgnoreCase);
+
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return new Dictionary<string, ContentPackAuthorizationRecord>(StringComparer.OrdinalIgnoreCase);
+
+            if (!store.TryGetValue(FormatCharacterKey(characterContentId), out var list) || list.Count == 0)
+                return new Dictionary<string, ContentPackAuthorizationRecord>(StringComparer.OrdinalIgnoreCase);
+
+            var map = new Dictionary<string, ContentPackAuthorizationRecord>(list.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var rec in list)
+                map[rec.PackId] = rec;
+            return map;
+        }
+    }
+
+    /// <summary>判断某包某角色权限在指定登录角色下当前是否已授权：绑定 version/contentHash 与 characterContentId。</summary>
+    public bool IsRoleAuthorized(string packId, string role, ulong characterContentId)
+    {
+        if (string.Equals(packId, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase))
+            return TrustedOfficialPackDirectory is not null;
+
+        if (characterContentId == 0UL)
+            return false;
+
+        var record = GetAuthorization(packId, characterContentId);
         if (record is null || !record.Roles.Contains(role, StringComparer.Ordinal))
             return false;
+
         if (!TryGetInstalledPackInfo(packId, out var version, out var hash, out _))
             return false;
+
         return string.Equals(record.Version, version, StringComparison.Ordinal)
-            && string.Equals(record.ContentHash, hash, StringComparison.Ordinal);
+               && string.Equals(record.ContentHash, hash, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// 解析已授权受管包内容（官方包信任只读位置；未授权/无效/未命中不返回路径）。
-    /// 解析顺序：临时回放覆写 → 受管包（按 packId 排序，首个命中且角色已授权且哈希复核通过的条目）。
+    /// 解析已授权受管包内容（仅供低频管理/测试使用；热路径须走 <see cref="IContentPackRuntime"/> 零分配快照）。
+    /// 若 ≥2 个已授权受管包命中同一键且未指定 <paramref name="sourceId"/>，返回 <c>ambiguous-sources</c>（绝不按字母序暗中接管）。
     /// </summary>
-    public bool TryResolveAuthorized(string dutyKey, string role, string? variant, out ContentPackLifecycleResolution resolution)
+    public bool TryResolveAuthorized(
+        string dutyKey,
+        string role,
+        string? variant,
+        ulong characterContentId,
+        out ContentPackLifecycleResolution resolution,
+        string? sourceId = null)
     {
         resolution = new ContentPackLifecycleResolution(false, dutyKey, role, variant, null, null, null, null, null, "unresolved");
         if (string.IsNullOrWhiteSpace(dutyKey) || string.IsNullOrWhiteSpace(role))
             return false;
 
-        var tempKey = $"{dutyKey}\u0000{role}\u0000{variant ?? "*"}";
-        if (_temporaryOverrides.TryGetValue(tempKey, out var overlay) && File.Exists(overlay.FullPath))
-        {
-            resolution = new ContentPackLifecycleResolution(true, dutyKey, role, variant, null, "replay-override", overlay.Root, overlay.Path, overlay.FullPath, null);
+        if (TryResolveTemporaryOverride(dutyKey, role, variant, out resolution))
             return true;
+
+        if (characterContentId == 0UL)
+        {
+            resolution = resolution with { Reason = "unauthorized" };
+            return false;
         }
 
         string? denyReason = null;
+        var authorizedMatches = new List<ContentPackLifecycleResolution>();
         foreach (var packId in ListInstalledPacks())
         {
             var packDir = ManagedPackDirectory(packId);
             var validation = ContentPackValidator.Validate(packDir, RootsFor(packDir));
-            if (!validation.IsValid)
+            if (!validation.IsValid || OfficialPackTrustAnchor.ClaimsOfficialIdentity(validation.PackId, validation.Origin))
             {
                 denyReason ??= "pack-invalid";
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(sourceId)
+                && !string.Equals(validation.SourceId, sourceId, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(packId, sourceId, StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
             }
 
@@ -322,74 +519,174 @@ public sealed class ContentPackLifecycleService : IDisposable
                 && (string.IsNullOrWhiteSpace(variant) || string.Equals(e.Variant, variant, StringComparison.OrdinalIgnoreCase)));
             if (match is null)
                 continue;
-            if (!IsRoleAuthorized(packId, role))
+
+            if (!IsRoleAuthorized(packId, role, characterContentId))
             {
                 denyReason = "unauthorized";
                 continue;
             }
 
-            var rootDir = match.RootAlias switch
-            {
-                "bundle" => packDir,
-                _ => string.Empty,
-            };
-            if (rootDir.Length == 0)
+            if (match.RootAlias != "bundle")
             {
                 denyReason = "root-not-configured";
                 continue;
             }
 
-            if (!ContentPackPathPolicy.TryResolveWithinRoot(rootDir, match.Path, out var fullPath, out var pathCode, out _) || !File.Exists(fullPath))
+            if (!ContentPackPathPolicy.TryResolveWithinRoot(packDir, match.Path, out var fullPath, out var pathCode, out _))
             {
                 denyReason = pathCode;
                 continue;
             }
 
-            if (!string.Equals(ContentPackPathPolicy.Sha256File(fullPath), match.Sha256, StringComparison.Ordinal))
+            if (match.Role == ContentPackRoles.EncounterScript)
             {
-                denyReason = "hash-mismatch";
-                continue;
+                if (!Directory.Exists(fullPath) || match.Files.Count == 0)
+                {
+                    denyReason = "FILE_NOT_FOUND";
+                    continue;
+                }
+
+                var filesValid = true;
+                foreach (var f in match.Files)
+                {
+                    if (!ContentPackPathPolicy.TryResolveWithinRoot(packDir, f.Path, out var fFull, out var fCode, out _)
+                        || !File.Exists(fFull)
+                        || !string.Equals(ContentPackPathPolicy.Sha256File(fFull), f.Sha256, StringComparison.Ordinal))
+                    {
+                        denyReason = !File.Exists(fFull) ? "FILE_NOT_FOUND" : (string.IsNullOrEmpty(fCode) ? "hash-mismatch" : fCode);
+                        filesValid = false;
+                        break;
+                    }
+                }
+
+                if (!filesValid || !string.Equals(ContentPackPathPolicy.ComputeScriptGroupHash(match.Files), match.Sha256, StringComparison.Ordinal))
+                {
+                    denyReason ??= "hash-mismatch";
+                    continue;
+                }
+            }
+            else
+            {
+                if (!File.Exists(fullPath))
+                {
+                    denyReason = "FILE_NOT_FOUND";
+                    continue;
+                }
+
+                if (!string.Equals(ContentPackPathPolicy.Sha256File(fullPath), match.Sha256, StringComparison.Ordinal))
+                {
+                    denyReason = "hash-mismatch";
+                    continue;
+                }
             }
 
-            resolution = new ContentPackLifecycleResolution(true, match.DutyKey, match.Role, match.Variant, match.PackId, match.SourceId, match.RootAlias, match.Path, fullPath, null);
+            authorizedMatches.Add(new ContentPackLifecycleResolution(
+                true, match.DutyKey, match.Role, match.Variant, match.PackId, match.SourceId, match.RootAlias, match.Path, fullPath, null));
+        }
+
+        if (authorizedMatches.Count == 1)
+        {
+            resolution = authorizedMatches[0];
             return true;
+        }
+
+        if (authorizedMatches.Count > 1)
+        {
+            resolution = resolution with { Reason = "ambiguous-sources" };
+            return false;
         }
 
         resolution = resolution with { Reason = denyReason ?? "not-found" };
         return false;
     }
 
-    /// <summary>为本地稿授权角色（绑定本地稿内容哈希）；未授权本地稿不生效。</summary>
-    public ContentPackAuthorizationRecord? AuthorizeDraft(string draftId, IEnumerable<string> roles)
+    /// <summary>尝试解析会话内临时回放覆写。</summary>
+    public bool TryResolveTemporaryOverride(
+        string dutyKey,
+        string role,
+        string? variant,
+        out ContentPackLifecycleResolution resolution)
     {
+        resolution = new ContentPackLifecycleResolution(false, dutyKey, role, variant, null, null, null, null, null, "not-found");
+        var tempKey = $"{dutyKey}\u0000{role}\u0000{variant ?? "*"}";
+        lock (_lifecycleLock)
+        {
+            if (_temporaryOverrides.TryGetValue(tempKey, out var overlay) && File.Exists(overlay.AbsolutePath))
+            {
+                resolution = new ContentPackLifecycleResolution(
+                    true, dutyKey, role, variant, null, "replay-override", overlay.RootAlias, overlay.RelativePath, overlay.AbsolutePath, null);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>列出当前会话全部临时回放覆写快照。</summary>
+    public IReadOnlyList<ContentPackTemporaryOverride> ListTemporaryOverrides()
+    {
+        lock (_lifecycleLock)
+            return _temporaryOverrides.Values.ToArray();
+    }
+
+    /// <summary>为指定角色授权本地稿（绑定 characterContentId + 本地稿内容哈希）；未授权本地稿不生效。</summary>
+    public ContentPackAuthorizationRecord? AuthorizeDraft(string draftId, IEnumerable<string> roles, ulong characterContentId)
+    {
+        if (characterContentId == 0UL)
+            return null;
+
         var record = LoadDraftRecord(draftId);
         if (record is null)
             return null;
-        var roleList = roles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+
+        var roleList = roles
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(r => r, StringComparer.Ordinal)
+            .ToArray();
         if (roleList.Length == 0)
             return null;
-        var authorization = new ContentPackAuthorizationRecord(draftId, "draft", DraftContentHash(record), roleList);
-        if (!TryLoadAuthorizations(out var records))
-            return null;
-        records.RemoveAll(r => string.Equals(r.PackId, draftId, StringComparison.OrdinalIgnoreCase));
-        records.Add(authorization);
-        SaveAuthorizations(records);
+
+        var authorization = new ContentPackAuthorizationRecord(draftId, "draft", DraftContentHash(record), roleList, characterContentId);
+        lock (_lifecycleLock)
+        {
+            if (!TryLoadAuthorizationStoreLocked(out var store))
+                return null;
+
+            var charKey = FormatCharacterKey(characterContentId);
+            if (!store.TryGetValue(charKey, out var list))
+            {
+                list = [];
+                store[charKey] = list;
+            }
+
+            list.RemoveAll(r => string.Equals(r.PackId, draftId, StringComparison.OrdinalIgnoreCase));
+            list.Add(authorization);
+            SaveAuthorizationStoreLocked(store);
+        }
+
+        RaiseStateChanged(ContentPackChangeReason.AuthorizationChanged);
         return authorization;
     }
 
-    /// <summary>判断本地稿某角色当前是否已授权且基包绑定仍有效。</summary>
-    public bool IsDraftRoleAuthorized(string draftId, string role)
+    /// <summary>判断本地稿某角色权限在指定登录角色下当前是否已授权且基包绑定仍有效。</summary>
+    public bool IsDraftRoleAuthorized(string draftId, string role, ulong characterContentId)
     {
+        if (characterContentId == 0UL)
+            return false;
+
         var state = GetDraftState(draftId);
         if (state is null || state.Status != ContentPackDraftStatus.Active)
             return false;
+
         var record = LoadDraftRecord(draftId);
         if (record is null)
             return false;
-        var authorization = GetAuthorization(draftId);
+
+        var authorization = GetAuthorization(draftId, characterContentId);
         return authorization is not null
-            && authorization.Roles.Contains(role, StringComparer.Ordinal)
-            && string.Equals(authorization.ContentHash, DraftContentHash(record), StringComparison.Ordinal);
+               && authorization.Roles.Contains(role, StringComparer.Ordinal)
+               && string.Equals(authorization.ContentHash, DraftContentHash(record), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -407,27 +704,138 @@ public sealed class ContentPackLifecycleService : IDisposable
         if (!BasePackContainsFile(baseDir, rootAlias, relativePath))
             return null;
 
-        var existing = LoadDraftRecord(draftId);
-        if (existing is not null && (!string.Equals(existing.BasePackId, basePackId, StringComparison.OrdinalIgnoreCase) || !string.Equals(existing.BaseHash, baseHash, StringComparison.Ordinal)))
-            return null; // 已禁用/冲突的本地稿必须显式 rebase，禁止静默改绑新基包。
+        ContentPackDraftState? result;
+        lock (_lifecycleLock)
+        {
+            var existing = LoadDraftRecord(draftId);
+            if (existing is not null
+                && (!string.Equals(existing.BasePackId, basePackId, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(existing.BaseHash, baseHash, StringComparison.Ordinal)))
+            {
+                return null; // 已禁用/冲突的本地稿必须显式 rebase，禁止静默改绑新基包。
+            }
 
-        var files = existing?.Files.ToList() ?? [];
-        files.RemoveAll(f => string.Equals(f.Root, rootAlias, StringComparison.Ordinal) && string.Equals(f.Path, relativePath, StringComparison.Ordinal));
-        var draftDir = Path.Combine(LocalDraftsRoot, draftId);
-        var targetFile = Path.Combine(draftDir, "files", rootAlias, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-            File.WriteAllText(targetFile, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            files.Add(new ContentPackDraftFile(rootAlias, relativePath, ContentPackPathPolicy.Sha256File(targetFile)));
-            var record = new ContentPackDraftRecord(draftId, basePackId, baseVersion, baseHash, files.OrderBy(f => f.Root, StringComparer.Ordinal).ThenBy(f => f.Path, StringComparer.Ordinal).ToArray());
-            WriteDraftRecord(record);
-            return GetDraftState(draftId);
+            var files = existing?.Files.ToList() ?? [];
+            files.RemoveAll(f => string.Equals(f.Root, rootAlias, StringComparison.Ordinal) && string.Equals(f.Path, relativePath, StringComparison.Ordinal));
+            var draftFilesRoot = Path.Combine(LocalDraftsRoot, draftId, "files", rootAlias);
+            try
+            {
+                Directory.CreateDirectory(draftFilesRoot);
+                if (!ContentPackPathPolicy.TryResolveWithinRoot(draftFilesRoot, relativePath, out var targetFile, out _, out _))
+                    return null;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
+                File.WriteAllText(targetFile, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                files.Add(new ContentPackDraftFile(rootAlias, relativePath, ContentPackPathPolicy.Sha256File(targetFile)));
+                var record = new ContentPackDraftRecord(
+                    draftId,
+                    basePackId,
+                    baseVersion,
+                    baseHash,
+                    files.OrderBy(f => f.Root, StringComparer.Ordinal).ThenBy(f => f.Path, StringComparer.Ordinal).ToArray());
+                WriteDraftRecord(record);
+                result = GetDraftState(draftId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
+
+        if (result is not null)
+            RaiseStateChanged(ContentPackChangeReason.DraftChanged);
+        return result;
+    }
+
+    /// <summary>
+    /// 显式将本地稿重新绑定（rebase）到其基包的当前版本/哈希：
+    /// 校验草稿内全部文件在当前基包中依然存在，更新 baseVersion/baseHash，
+    /// 并<strong>清除所有角色上的旧草稿授权</strong>（强制重新授权，绝不绕过 B6）。
+    /// </summary>
+    public ContentPackDraftState? RebaseLocalDraft(string draftId, ulong characterContentId = 0UL)
+    {
+        _ = characterContentId;
+        if (!ContentPackPathPolicy.IsValidPackId(draftId, out _))
             return null;
+
+        ContentPackDraftState? state;
+        lock (_lifecycleLock)
+        {
+            var existing = LoadDraftRecord(draftId);
+            if (existing is null)
+                return null;
+
+            if (!TryGetBasePackInfo(existing.BasePackId, out var currentVersion, out var currentHash, out var baseDir))
+                return null;
+
+            foreach (var file in existing.Files)
+            {
+                if (!ContentPackRoots.IsAllowedAlias(file.Root)
+                    || !ContentPackPathPolicy.TryValidateRelativePath(file.Path, out _, out _)
+                    || !BasePackContainsFile(baseDir, file.Root, file.Path))
+                {
+                    return null;
+                }
+            }
+
+            try
+            {
+                var updated = existing with
+                {
+                    BaseVersion = currentVersion,
+                    BaseHash = currentHash,
+                };
+                WriteDraftRecord(updated);
+                // 无论 rebase 来自哪个角色，必须清空该草稿在所有角色上的旧授权。
+                RemoveAuthorizationAllCharactersLocked(draftId);
+                state = GetDraftState(draftId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
+
+        if (state is not null)
+            RaiseStateChanged(ContentPackChangeReason.DraftChanged);
+        return state;
+    }
+
+    /// <summary>删除指定本地稿目录并清除所有角色上对该草稿的授权；拒绝越界或符号链接路径。</summary>
+    public bool DeleteLocalDraft(string draftId)
+    {
+        if (!ContentPackPathPolicy.IsValidPackId(draftId, out _))
+            return false;
+
+        bool deleted;
+        lock (_lifecycleLock)
+        {
+            if (!ContentPackPathPolicy.TryResolveWithinRoot(LocalDraftsRoot, draftId, out var target, out _, out _))
+                return false;
+            if (!Directory.Exists(target) || OfficialPackTrustAnchor.IsReparsePoint(target))
+                return false;
+
+            var trashRoot = Path.Combine(_packsRoot, ".trash");
+            var trash = Path.Combine(trashRoot, $"draft-{draftId}-{Guid.NewGuid():N}");
+            try
+            {
+                Directory.CreateDirectory(trashRoot);
+                Directory.Move(target, trash);
+                TryDelete(trash);
+                RemoveAuthorizationAllCharactersLocked(draftId);
+                deleted = !Directory.Exists(target);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (Directory.Exists(trash) && !Directory.Exists(target))
+                    try { Directory.Move(trash, target); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return false;
+            }
+        }
+
+        if (deleted)
+            RaiseStateChanged(ContentPackChangeReason.DraftChanged);
+        return deleted;
     }
 
     /// <summary>读取本地稿状态；基包升级/卸载/缺失时返回 Disabled（文件保留，不自动生效）。</summary>
@@ -448,12 +856,14 @@ public sealed class ContentPackLifecycleService : IDisposable
     {
         if (!Directory.Exists(LocalDraftsRoot))
             return [];
+
         var result = new List<ContentPackDraftState>();
         foreach (var dir in Directory.EnumerateDirectories(LocalDraftsRoot).OrderBy(p => p, StringComparer.Ordinal))
         {
-            if (Path.GetFileName(dir).StartsWith('.'))
+            var name = Path.GetFileName(dir);
+            if (name.StartsWith('.') || OfficialPackTrustAnchor.IsReparsePoint(dir))
                 continue;
-            var state = GetDraftState(Path.GetFileName(dir));
+            var state = GetDraftState(name);
             if (state is not null)
                 result.Add(state);
         }
@@ -461,8 +871,15 @@ public sealed class ContentPackLifecycleService : IDisposable
         return result;
     }
 
-    /// <summary>解析已授权且仍 Active 的本地稿文件；未授权/基包冲突禁用时返回 false。</summary>
-    public bool TryResolveDraftFile(string draftId, string role, string? rootAlias, string? relativePath, out string? fullPath, out string? reason)
+    /// <summary>解析指定角色下已授权且仍 Active 的本地稿文件（执行逐段重解析点检查）；未授权/基包冲突禁用时返回 false。</summary>
+    public bool TryResolveDraftFile(
+        string draftId,
+        string role,
+        string? rootAlias,
+        string? relativePath,
+        ulong characterContentId,
+        out string? fullPath,
+        out string? reason)
     {
         fullPath = null;
         var state = GetDraftState(draftId);
@@ -478,7 +895,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             return false;
         }
 
-        if (!IsDraftRoleAuthorized(draftId, role))
+        if (!IsDraftRoleAuthorized(draftId, role, characterContentId))
         {
             reason = "unauthorized";
             return false;
@@ -494,7 +911,13 @@ public sealed class ContentPackLifecycleService : IDisposable
             return false;
         }
 
-        var candidate = Path.Combine(LocalDraftsRoot, draftId, "files", file.Root, file.Path.Replace('/', Path.DirectorySeparatorChar));
+        var draftFilesRoot = Path.Combine(LocalDraftsRoot, draftId, "files", file.Root);
+        if (!ContentPackPathPolicy.TryResolveWithinRoot(draftFilesRoot, file.Path, out var candidate, out var pathCode, out _))
+        {
+            reason = pathCode;
+            return false;
+        }
+
         if (!File.Exists(candidate))
         {
             reason = "draft-file-missing";
@@ -512,6 +935,13 @@ public sealed class ContentPackLifecycleService : IDisposable
         return true;
     }
 
+    /// <summary>计算当前本地稿内容哈希（供快照构建校验）。</summary>
+    internal string? ComputeDraftContentHash(string draftId)
+    {
+        var record = LoadDraftRecord(draftId);
+        return record is null ? null : DraftContentHash(record);
+    }
+
     /// <summary>设置临时回放覆写（仅当前服务实例/会话内存+临时目录，不写入包或本地稿，重启不可见）。</summary>
     public bool SetTemporaryReplayOverride(string dutyKey, string role, string? variant, string rootAlias, string relativePath, string content)
     {
@@ -519,29 +949,48 @@ public sealed class ContentPackLifecycleService : IDisposable
             return false;
         if (!ContentPackRoots.IsAllowedAlias(rootAlias) || !ContentPackPathPolicy.TryValidateRelativePath(relativePath, out _, out _))
             return false;
-        try
+
+        lock (_lifecycleLock)
         {
-            var full = Path.Combine(_temporaryOverlayRoot, rootAlias, relativePath.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            File.WriteAllText(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            _temporaryOverrides[$"{dutyKey}\u0000{role}\u0000{variant ?? "*"}"] = (rootAlias, relativePath, full);
-            return true;
+            try
+            {
+                var rootDir = Path.Combine(_temporaryOverlayRoot, rootAlias);
+                Directory.CreateDirectory(rootDir);
+                if (!ContentPackPathPolicy.TryResolveWithinRoot(rootDir, relativePath, out var full, out _, out _))
+                    return false;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllText(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                _temporaryOverrides[$"{dutyKey}\u0000{role}\u0000{variant ?? "*"}"] = new ContentPackTemporaryOverride(
+                    dutyKey, role, variant, rootAlias, relativePath, full);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+
+        RaiseStateChanged(ContentPackChangeReason.ReplayOverrideChanged);
+        return true;
     }
 
     /// <summary>清除当前会话全部临时回放覆写并删除临时文件。</summary>
     public void ClearTemporaryReplayOverrides()
     {
-        _temporaryOverrides.Clear();
-        TryDelete(_temporaryOverlayRoot);
+        bool hadAny;
+        lock (_lifecycleLock)
+        {
+            hadAny = _temporaryOverrides.Count > 0;
+            _temporaryOverrides.Clear();
+            TryDelete(_temporaryOverlayRoot);
+        }
+
+        if (hadAny)
+            RaiseStateChanged(ContentPackChangeReason.ReplayOverrideChanged);
     }
 
     /// <summary>清理超过保留期的 <c>.staging</c>、<c>.trash</c> 与 <c>.backups</c> 目录；活跃包缺失时保留对应备份。</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0008",
+    [SuppressMessage("AEAssist4", "AEAS0008",
         Justification = "Stale staging/backup pruning evaluates folder age on a maintenance path outside combat frames.")]
     public void PruneStaleFolders(int maxAgeMinutes = 60) =>
         PruneStaleFoldersBefore(DateTime.UtcNow.AddMinutes(-Math.Max(1, maxAgeMinutes)));
@@ -551,9 +1000,12 @@ public sealed class ContentPackLifecycleService : IDisposable
         if (!Directory.Exists(_packsRoot))
             return;
 
-        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".staging"), cutoffUtc, checkActivePack: false);
-        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".trash"), cutoffUtc, checkActivePack: false);
-        PruneStaleSubdirectories(Path.Combine(_packsRoot, ".backups"), cutoffUtc, checkActivePack: true);
+        lock (_lifecycleLock)
+        {
+            PruneStaleSubdirectories(Path.Combine(_packsRoot, ".staging"), cutoffUtc, checkActivePack: false);
+            PruneStaleSubdirectories(Path.Combine(_packsRoot, ".trash"), cutoffUtc, checkActivePack: false);
+            PruneStaleSubdirectories(Path.Combine(_packsRoot, ".backups"), cutoffUtc, checkActivePack: true);
+        }
     }
 
     private void PruneStaleSubdirectories(string containerDir, DateTime cutoffUtc, bool checkActivePack)
@@ -597,7 +1049,16 @@ public sealed class ContentPackLifecycleService : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => ClearTemporaryReplayOverrides();
+    public void Dispose()
+    {
+        lock (_lifecycleLock)
+        {
+            _temporaryOverrides.Clear();
+            TryDelete(_temporaryOverlayRoot);
+        }
+    }
+
+    private void RaiseStateChanged(ContentPackChangeReason reason) => StateChanged?.Invoke(reason);
 
     private string? ReadVersion(string packPath)
     {
@@ -619,13 +1080,14 @@ public sealed class ContentPackLifecycleService : IDisposable
         version = string.Empty;
         baseHash = string.Empty;
         baseDir = string.Empty;
-        if (string.Equals(basePackId, "_official", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(basePackId, OfficialPackTrustAnchor.OfficialPackId, StringComparison.OrdinalIgnoreCase))
         {
-            if (_officialPackDirectory is null || !File.Exists(Path.Combine(_officialPackDirectory, "pack.json")))
+            if (TrustedOfficialPackDirectory is not { } officialDir)
                 return false;
-            baseDir = _officialPackDirectory;
-            version = ReadVersion(Path.Combine(baseDir, "pack.json")) ?? "1.0.0";
-            baseHash = FileSha256(Path.Combine(baseDir, "pack.json"));
+            var manifest = Path.Combine(officialDir, "pack.json");
+            baseDir = officialDir;
+            version = ReadVersion(manifest) ?? "1.0.0";
+            baseHash = FileSha256(manifest);
             return true;
         }
 
@@ -635,7 +1097,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         return true;
     }
 
-    private static bool BasePackContainsFile(string baseDir, string rootAlias, string relativePath)
+    internal static bool BasePackContainsFile(string baseDir, string rootAlias, string relativePath)
     {
         if (!string.Equals(rootAlias, "bundle", StringComparison.Ordinal))
             return false;
@@ -759,9 +1221,17 @@ public sealed class ContentPackLifecycleService : IDisposable
 
     private ContentPackDraftRecord? LoadDraftRecord(string draftId)
     {
-        var path = Path.Combine(LocalDraftsRoot, draftId, "draft.json");
-        if (!File.Exists(path))
+        if (!ContentPackPathPolicy.IsValidPackId(draftId, out _))
             return null;
+
+        var draftDir = Path.Combine(LocalDraftsRoot, draftId);
+        if (!Directory.Exists(draftDir) || OfficialPackTrustAnchor.IsReparsePoint(draftDir))
+            return null;
+
+        var path = Path.Combine(draftDir, "draft.json");
+        if (!File.Exists(path) || OfficialPackTrustAnchor.IsReparsePoint(path))
+            return null;
+
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -825,50 +1295,88 @@ public sealed class ContentPackLifecycleService : IDisposable
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 
-    private List<ContentPackAuthorizationRecord> LoadAuthorizations() =>
-        TryLoadAuthorizations(out var records) ? records : [];
-
-    // 区分“文件不存在（合法为空）”与“文件存在但暂时不可读（IO/权限异常）”，防止写入路径用空列表覆盖磁盘上其他包的授权。
-    private bool TryLoadAuthorizations(out List<ContentPackAuthorizationRecord> records)
+    // 读取 schemaVersion=2 按 cid:{contentId:x16} 隔离的授权存储：
+    // - 文件不存在：合法空表（return true）
+    // - v1 旧文件：不自动迁移给所有角色（fail-closed 当空表读取，等待重新显式按角色授权）
+    // - 损坏 JSON：备份到 .corrupt-<guid>.bak 并 fail-closed（return false），防止写入路径用空表覆盖磁盘
+    // - IO/权限错误：return false，防止写入路径覆盖既有授权
+    private bool TryLoadAuthorizationStoreLocked(out Dictionary<string, List<ContentPackAuthorizationRecord>> store)
     {
-        records = [];
+        store = new Dictionary<string, List<ContentPackAuthorizationRecord>>(StringComparer.OrdinalIgnoreCase);
         var file = Path.Combine(_packsRoot, AuthorizationsFileName);
         if (!File.Exists(file))
             return true;
+
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("records", out var recordsElement)
-                || recordsElement.ValueKind != JsonValueKind.Array)
-                return true;
-            foreach (var item in recordsElement.EnumerateArray())
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                if (item.ValueKind != JsonValueKind.Object)
+                BackupCorruptAuthorizationsFile(file);
+                return false;
+            }
+
+            var schemaVersion = root.TryGetProperty("schemaVersion", out var sv) && sv.ValueKind == JsonValueKind.Number && sv.TryGetInt32(out var parsedSv)
+                ? parsedSv
+                : 0;
+            if (schemaVersion == 1)
+            {
+                // 安全原则：绝不把旧版 v1 全局授权自动迁移给所有角色；保持为空直到各角色显式重新授权。
+                return true;
+            }
+
+            if (schemaVersion != AuthorizationSchemaVersion
+                || !root.TryGetProperty("characters", out var charsElement)
+                || charsElement.ValueKind != JsonValueKind.Object)
+            {
+                BackupCorruptAuthorizationsFile(file);
+                return false;
+            }
+
+            foreach (var prop in charsElement.EnumerateObject())
+            {
+                if (!TryParseCharacterKey(prop.Name, out var cid) || cid == 0UL || prop.Value.ValueKind != JsonValueKind.Array)
                     continue;
-                var packId = item.TryGetProperty("packId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                if (string.IsNullOrWhiteSpace(packId))
-                    continue;
-                var roles = new List<string>();
-                if (item.TryGetProperty("roles", out var rolesElement) && rolesElement.ValueKind == JsonValueKind.Array)
+
+                var list = new List<ContentPackAuthorizationRecord>();
+                foreach (var item in prop.Value.EnumerateArray())
                 {
-                    foreach (var role in rolesElement.EnumerateArray())
-                        if (role.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(role.GetString()))
-                            roles.Add(role.GetString()!);
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    var packId = item.TryGetProperty("packId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(packId))
+                        continue;
+
+                    var roles = new List<string>();
+                    if (item.TryGetProperty("roles", out var rolesElement) && rolesElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var role in rolesElement.EnumerateArray())
+                        {
+                            if (role.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(role.GetString()))
+                                roles.Add(role.GetString()!);
+                        }
+                    }
+
+                    list.Add(new ContentPackAuthorizationRecord(
+                        packId,
+                        item.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty,
+                        item.TryGetProperty("contentHash", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() ?? string.Empty : string.Empty,
+                        roles,
+                        cid));
                 }
 
-                records.Add(new ContentPackAuthorizationRecord(
-                    packId,
-                    item.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty,
-                    item.TryGetProperty("contentHash", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() ?? string.Empty : string.Empty,
-                    roles));
+                if (list.Count > 0)
+                    store[prop.Name] = list;
             }
 
             return true;
         }
         catch (JsonException)
         {
-            return true;
+            BackupCorruptAuthorizationsFile(file);
+            return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -876,41 +1384,102 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
     }
 
-    private void SaveAuthorizations(List<ContentPackAuthorizationRecord> records)
+    private void BackupCorruptAuthorizationsFile(string file)
+    {
+        if (string.Equals(_lastCorruptAuthPathBackedUp, file, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            var backup = $"{file}.corrupt-{Guid.NewGuid():N}.bak";
+            File.Copy(file, backup, overwrite: false);
+            _lastCorruptAuthPathBackedUp = file;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void SaveAuthorizationStoreLocked(Dictionary<string, List<ContentPackAuthorizationRecord>> store)
     {
         Directory.CreateDirectory(_packsRoot);
-        var array = new JsonArray(records.OrderBy(r => r.PackId, StringComparer.OrdinalIgnoreCase).Select(r => (JsonNode)new JsonObject
+        var charsObj = new JsonObject();
+        foreach (var pair in store.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
-            ["packId"] = r.PackId,
-            ["version"] = r.Version,
-            ["contentHash"] = r.ContentHash,
-            ["roles"] = new JsonArray(r.Roles.Select(role => (JsonNode)JsonValue.Create(role)!).ToArray()),
-        }).ToArray());
-        var json = new JsonObject { ["schemaVersion"] = 1, ["records"] = array }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+            if (pair.Value.Count == 0)
+                continue;
+
+            var array = new JsonArray(pair.Value
+                .OrderBy(r => r.PackId, StringComparer.OrdinalIgnoreCase)
+                .Select(r => (JsonNode)new JsonObject
+                {
+                    ["packId"] = r.PackId,
+                    ["version"] = r.Version,
+                    ["contentHash"] = r.ContentHash,
+                    ["roles"] = new JsonArray(r.Roles.Select(role => (JsonNode)JsonValue.Create(role)!).ToArray()),
+                }).ToArray());
+            charsObj[pair.Key] = array;
+        }
+
+        var json = new JsonObject
+        {
+            ["schemaVersion"] = AuthorizationSchemaVersion,
+            ["characters"] = charsObj,
+        }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         WriteTextAtomic(Path.Combine(_packsRoot, AuthorizationsFileName), json);
+        _lastCorruptAuthPathBackedUp = null;
     }
 
-    private void RemoveAuthorization(string packId)
+    private void RemoveAuthorizationAllCharactersLocked(string packOrDraftId)
     {
-        if (!TryLoadAuthorizations(out var records))
+        if (!TryLoadAuthorizationStoreLocked(out var store))
             return;
-        if (records.RemoveAll(r => string.Equals(r.PackId, packId, StringComparison.OrdinalIgnoreCase)) > 0)
-            SaveAuthorizations(records);
+
+        var changed = false;
+        var emptyKeys = new List<string>();
+        foreach (var pair in store)
+        {
+            if (pair.Value.RemoveAll(r => string.Equals(r.PackId, packOrDraftId, StringComparison.OrdinalIgnoreCase)) > 0)
+            {
+                changed = true;
+                if (pair.Value.Count == 0)
+                    emptyKeys.Add(pair.Key);
+            }
+        }
+
+        foreach (var k in emptyKeys)
+            store.Remove(k);
+
+        if (changed)
+            SaveAuthorizationStoreLocked(store);
     }
 
-    private static ContentPackRoots RootsFor(string packDir) =>
-        new(packDir);
+    private static bool TryParseCharacterKey(string key, out ulong contentId)
+    {
+        contentId = 0UL;
+        if (key.Length != 20 || !key.StartsWith("cid:", StringComparison.Ordinal))
+            return false;
+
+        return ulong.TryParse(key.AsSpan(4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out contentId);
+    }
+
+    private static ContentPackRoots RootsFor(string packDir) => new(packDir);
 
     private static string FileSha256(string path) => ContentPackPathPolicy.Sha256File(path);
 
     private static void CopyTree(string source, string destination)
     {
+        if (OfficialPackTrustAnchor.IsReparsePoint(source))
+            throw new IOException("Source directory is a symlink or reparse point.");
+
         Directory.CreateDirectory(destination);
         foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(source, directory);
-            if (relative.Split(Path.DirectorySeparatorChar).Any(s => s.StartsWith('.')))
+            if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.StartsWith('.')))
                 continue;
+            if (OfficialPackTrustAnchor.IsReparsePoint(directory))
+                throw new IOException($"Symlink or reparse point directory rejected during staging: '{relative}'.");
             Directory.CreateDirectory(Path.Combine(destination, relative));
         }
 
@@ -919,6 +1488,8 @@ public sealed class ContentPackLifecycleService : IDisposable
             var relative = Path.GetRelativePath(source, file);
             if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.StartsWith('.')))
                 continue;
+            if (OfficialPackTrustAnchor.IsReparsePoint(file))
+                throw new IOException($"Symlink or reparse point file rejected during staging: '{relative}'.");
             var target = Path.Combine(destination, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target, overwrite: true);

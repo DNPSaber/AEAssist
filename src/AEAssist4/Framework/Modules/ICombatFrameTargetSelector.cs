@@ -47,4 +47,7 @@ public interface ICombatFrameTargetSelector
 
     /// <summary>最近一次由副本专属选敌规则触发切换时对应的规则名称本地化键。</summary>
     string? LastSwitchDutyRuleNameKey => null;
+
+    /// <summary>最近一次 <see cref="TrySelectTarget"/> 返回的是否为不改动游戏硬目标的虚拟攻击目标。</summary>
+    bool LastSelectionIsVirtualTarget => false;
 }

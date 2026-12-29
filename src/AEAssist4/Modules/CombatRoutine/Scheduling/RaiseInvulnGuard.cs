@@ -106,7 +106,7 @@ internal static class RaiseInvulnGuard
         var horizonMs = ComputeUpcomingAoeHorizonMs(transcendentRemainingMs);
         var worldHints = worldHintsOutput.WorldHints;
 
-        // 1. 当前站位处于活跃危险区（来自内置机制求解器、BMR 或纯视觉辅助模式）。
+        // 1. 当前站位处于活跃危险区（来自内置机制求解器或纯视觉辅助模式）。
         if (worldHints.IsPositionSafe == false || visualAssistPositionUnsafe)
             return true;
 
@@ -139,7 +139,7 @@ internal static class RaiseInvulnGuard
             return true;
         }
 
-        // 4. 宿主原生兜底：即使未启用机制避险与 BMR，仍可按伤害特效标记、敌方 AoE 读条与副本时间轴事件感知即将到来的 AoE。
+        // 4. 宿主原生兜底：即使未启用机制避险，仍可按伤害特效标记、敌方 AoE 读条与副本时间轴事件感知即将到来的 AoE。
         if (partyMarkerImpactAtMs is { } markerAtMs
             && IsImpactWithinHorizon(markerAtMs, nowMs, horizonMs))
         {

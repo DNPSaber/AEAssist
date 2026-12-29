@@ -75,6 +75,8 @@ public readonly struct GoalSpec
     public float CorridorLengthYalms { get; init; }
     /// <summary>动态分摊锚点实体 ID（0 表示静态目标；非 0 时供运动学速度前瞻使用）。</summary>
     public ulong TargetEntityId { get; init; }
+    /// <summary>Explicit party stack eligible for an optional ally dash.</summary>
+    public bool IsPartyStack { get; init; }
 
     private readonly byte _requiredIslandIdPlusOne;
 
@@ -162,6 +164,18 @@ public readonly struct GoalSpec
         DesiredPositional = desiredPositional, DistanceWeight = 1.0f, UptimeWeight = uptimeWeight,
         PositionalWeight = positionalWeight, EdgeSoftWeight = 1.5f, SoftMarginYalms = 0.75f, DeadbandYalms = 0.25f
     };
+
+    /// <summary>
+    /// 将游戏原始踩塔/圆盘承伤半径内收安全余量，避免角色停在名义边缘（如 r=4.0y 停在 d=3.998y）
+    /// 因服务端位置同步容差漏踩；小半径（&lt;= 0.5y）保持原值不压缩到到达死区以下。
+    /// </summary>
+    public static float ComputeSafeSoakRadius(float rawRadiusYalms)
+    {
+        if (!float.IsFinite(rawRadiusYalms) || rawRadiusYalms <= 0.5f)
+            return MathF.Max(0.35f, float.IsFinite(rawRadiusYalms) ? rawRadiusYalms : 0.5f);
+        var innerMargin = Math.Clamp(rawRadiusYalms * 0.15f, 0.30f, 0.55f);
+        return MathF.Max(0.35f, rawRadiusYalms - innerMargin);
+    }
 
     /// <summary>创建分摊或踩塔圆盘规约。</summary>
     public static GoalSpec CreateSoakDisk(Vector2 center, float effectiveRadiusYalms, float soakWeight = 12.0f) => new()

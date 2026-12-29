@@ -1,8 +1,10 @@
 using AEAssist4.CombatRoutine;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Services;
 using AEAssist4.Movement;
 using AEAssist4.TargetSelector;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +38,10 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
             sp.GetRequiredService<Configuration>(),
             sp.GetRequiredService<PartyPositionResolver>(),
             sp.GetService<RuntimePathLayout>(),
-            sp.GetService<IComputeClock>()));
+            sp.GetService<IComputeClock>(),
+            scriptCacheDirectoryOverride: null,
+            sp.GetService<FrameworkDispatcher>(),
+            sp.GetService<IContentPackRuntime>()));
         services.TryAddSingleton(static sp => new MechanicsSolveDispatcher(
             sp.GetRequiredService<Configuration>(),
             sp.GetRequiredService<IComputeClock>()));

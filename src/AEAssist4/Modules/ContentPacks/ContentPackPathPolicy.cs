@@ -23,12 +23,25 @@ public static class ContentPackPathPolicy
 
     private static readonly HashSet<string> AllowedExpansionSlugSet = new(StringComparer.Ordinal)
     {
-        "arr", "hw", "sb", "shb", "ew", "dt", "global",
+        "arr", "hw", "sb", "shb", "ew", "dt", "global", "overworld",
     };
 
-    /// <summary>Pack v2 允许的资料片分桶短名集合。</summary>
+    /// <summary>Pack v2 允许的资料片/专用分桶短名集合（<c>overworld</c> 仅限官方包 <c>_official</c>）。</summary>
     public static IReadOnlyList<string> AllowedExpansionSlugs { get; } =
-        ["arr", "hw", "sb", "shb", "ew", "dt", "global"];
+        ["arr", "hw", "sb", "shb", "ew", "dt", "global", "overworld"];
+
+    /// <summary>判断是否为官方包允许的野外静态注册表条目（<c>@global / static / overworld/registry / global/overworld/overworld.json</c>）。</summary>
+    public static bool IsOfficialOverworldRegistryEntry(string? role, string? dutyKey, string? variant, string? path) =>
+        string.Equals(role, ContentPackRoles.Static, StringComparison.Ordinal)
+        && string.Equals(dutyKey, "@global", StringComparison.Ordinal)
+        && string.Equals(variant, "overworld/registry", StringComparison.Ordinal)
+        && string.Equals(path, "global/overworld/overworld.json", StringComparison.Ordinal);
+
+    /// <summary>判断是否为官方包允许的野外脚本目录路径（<c>global/overworld/scripts/&lt;dutyKey&gt;</c>）。</summary>
+    public static bool IsOfficialOverworldScriptPath(string? role, string? dutyKey, string? path) =>
+        string.Equals(role, ContentPackRoles.OverworldScript, StringComparison.Ordinal)
+        && !string.IsNullOrWhiteSpace(dutyKey)
+        && string.Equals(path, $"global/overworld/scripts/{dutyKey}", StringComparison.Ordinal);
 
     /// <summary>判断资料片分桶短名是否在允许集合内（大小写敏感）。</summary>
     public static bool IsAllowedExpansionSlug(string? slug) =>
@@ -63,7 +76,8 @@ public static class ContentPackPathPolicy
 
     /// <summary>
     /// 校验 Pack v2 内容条目的相对路径前缀策略：
-    /// <c>static</c> 必须位于 <c>global/</c> 下（禁止 <c>global/overworld/</c>）；
+    /// <c>static</c> 必须位于 <c>global/</c> 下（仅官方包允许 <c>global/overworld/overworld.json</c>）；
+    /// <c>overworldScript</c> 仅官方包允许且必须位于 <c>global/overworld/scripts/&lt;dutyKey&gt;</c>；
     /// 其他角色必须位于 <c>duties/&lt;dutyKey&gt;/</c> 下；一律禁止 <c>index/</c>、<c>pack.json</c>、<c>shards/</c>、<c>timeline/</c>。
     /// </summary>
     public static bool TryValidateContentEntryPath(
@@ -71,7 +85,9 @@ public static class ContentPackPathPolicy
         string dutyKey,
         string? path,
         out string code,
-        out string message)
+        out string message,
+        bool allowOfficialOverworld = false,
+        string? variant = null)
     {
         if (!TryValidateRelativePath(path, out code, out message))
             return false;
@@ -79,8 +95,29 @@ public static class ContentPackPathPolicy
         var nonNullPath = path!;
         if (IsOverworldPath(nonNullPath))
         {
+            if (allowOfficialOverworld && IsOfficialOverworldRegistryEntry(role, dutyKey, variant, nonNullPath))
+            {
+                code = string.Empty;
+                message = string.Empty;
+                return true;
+            }
+
+            if (allowOfficialOverworld && IsOfficialOverworldScriptPath(role, dutyKey, nonNullPath))
+            {
+                code = string.Empty;
+                message = string.Empty;
+                return true;
+            }
+
             code = "OVERWORLD_NOT_INDEXABLE";
-            message = "overworld registry/scripts are unverified legacy-only content and must not be indexed or activated by a pack.";
+            message = "overworld registry/scripts are only allowed in official '_official' pack at canonical global/overworld/ paths.";
+            return false;
+        }
+
+        if (string.Equals(role, ContentPackRoles.OverworldScript, StringComparison.Ordinal))
+        {
+            code = "OVERWORLD_NOT_INDEXABLE";
+            message = $"overworldScript entry path '{nonNullPath}' must equal 'global/overworld/scripts/{dutyKey}' inside official '_official' pack.";
             return false;
         }
 

@@ -298,6 +298,14 @@ internal sealed class ActionsModule : IModule
             _changed = true;
         }
         UiTooltip.ForLast(App.Loc("actions.cancel_cast_on_dead_target_hint")); // 自动打断无效目标读条说明
+
+        var lockMovementWhileCasting = settings.LockMovementWhileCasting;
+        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.lock_movement_while_casting"), ref lockMovementWhileCasting)) // 读条期间禁止移动
+        {
+            settings.LockMovementWhileCasting = lockMovementWhileCasting;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.lock_movement_while_casting_hint")); // 读条期间禁止移动说明
     }
 
     private void DrawRecoveryHealingContent()

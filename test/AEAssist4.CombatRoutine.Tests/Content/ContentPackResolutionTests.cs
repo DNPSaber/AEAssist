@@ -78,25 +78,26 @@ public sealed class ContentPackResolutionTests
         Assert.False(resolver.IsEmpty);
         Assert.Equal(13, resolver.DeclaredDutyIndexCount);
         Assert.Equal(13, resolver.LoadedDutyIndexCount);
-        Assert.Equal(7, resolver.DeclaredBucketCount);
-        Assert.Equal(7, resolver.LoadedBucketCount);
+        Assert.Equal(8, resolver.DeclaredBucketCount);
+        Assert.Equal(8, resolver.LoadedBucketCount);
         Assert.Equal(273, resolver.DeclaredJobShardCount);
         Assert.Equal(273, resolver.LoadedJobShardCount);
-        Assert.Equal(293, resolver.DeclaredShardCount);
-        Assert.Equal(293, resolver.LoadedShardCount);
+        Assert.Equal(294, resolver.DeclaredShardCount);
+        Assert.Equal(294, resolver.LoadedShardCount);
 
         var entries = resolver.Entries;
         var forecastFiles = Directory.Exists(roots.DutiesRoot)
             ? Directory.GetFiles(roots.DutiesRoot, "forecast.json", SearchOption.AllDirectories)
             : Array.Empty<string>();
-        Assert.Equal(870 + forecastFiles.Length, entries.Count);
+        Assert.Equal(1065 + forecastFiles.Length, entries.Count);
         var counts = entries.GroupBy(e => e.Role).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(13, counts.GetValueOrDefault(ContentPackRoles.EncounterAxis));
         Assert.Equal(420, counts.GetValueOrDefault(ContentPackRoles.EncounterScript));
+        Assert.Equal(194, counts.GetValueOrDefault(ContentPackRoles.OverworldScript));
         Assert.Equal(76, counts.GetValueOrDefault(ContentPackRoles.Flow));
         Assert.Equal(2, counts.GetValueOrDefault(ContentPackRoles.FlowScript));
         Assert.Equal(273, counts.GetValueOrDefault(ContentPackRoles.JobAxis));
-        Assert.Equal(8, counts.GetValueOrDefault(ContentPackRoles.Static));
+        Assert.Equal(9, counts.GetValueOrDefault(ContentPackRoles.Static));
         Assert.Equal(39, counts.GetValueOrDefault(ContentPackRoles.Strategy));
         Assert.Equal(39, counts.GetValueOrDefault(ContentPackRoles.Waymark));
         Assert.Equal(forecastFiles.Length, counts.GetValueOrDefault(ContentPackRoles.Forecast));
@@ -121,19 +122,32 @@ public sealed class ContentPackResolutionTests
             {
                 Assert.True(entry.Path.StartsWith("global/", StringComparison.Ordinal), $"static path must start with global/: {entry.Path}");
             }
+            else if (entry.Role == ContentPackRoles.OverworldScript)
+            {
+                Assert.Equal($"global/overworld/scripts/{entry.DutyKey}", entry.Path);
+            }
             else
             {
                 Assert.True(entry.Path.StartsWith($"duties/{entry.DutyKey}/", StringComparison.OrdinalIgnoreCase), $"non-static path must be under duties/{entry.DutyKey}/: {entry.Path}");
             }
 
-            Assert.False(resolver.IsOverworldDutyKey(entry.DutyKey));
-            Assert.False(ContentPackPathPolicy.IsOverworldPath(entry.Path));
+            if (entry.Role != ContentPackRoles.OverworldScript && entry.Variant != "overworld/registry")
+            {
+                Assert.False(resolver.IsOverworldDutyKey(entry.DutyKey));
+                Assert.False(ContentPackPathPolicy.IsOverworldPath(entry.Path));
+            }
             Assert.Equal(64, entry.Sha256.Length);
         });
 
-        // 全量 870 条目均能经解析入口复核路径/哈希并返回包内命中。
+        // 全量 1065 条目均能经解析入口复核路径/哈希并返回包内命中（removed_* 恒拒绝）。
         foreach (var entry in entries)
         {
+            if (ContentPackResolver.IsRemovedOverworldDutyKey(entry.DutyKey))
+            {
+                Assert.False(resolver.TryResolve(entry.DutyKey, entry.Role, entry.Variant, out var removedRes));
+                Assert.Equal("overworld-removed", removedRes.Reason);
+                continue;
+            }
             Assert.True(
                 resolver.TryResolve(entry.DutyKey, entry.Role, entry.Variant, out var resolution),
                 $"entry not resolvable: {entry.IdentityLabel} path={entry.Path} role={entry.Role}");
@@ -286,7 +300,7 @@ public sealed class ContentPackResolutionTests
         Assert.Equal(["cn_moogle", "default", "game8"], waymarkVariants);
         var m10sWaymark = Assert.Single(resolver.Entries, e => e.DutyKey == "m10s" && e.Role == ContentPackRoles.Waymark && e.Variant == "default");
         Assert.Equal(1071u, m10sWaymark.MapId);
-        Assert.Equal(8, resolver.Entries.Count(e => e.Role == ContentPackRoles.Static));
+        Assert.Equal(9, resolver.Entries.Count(e => e.Role == ContentPackRoles.Static));
 
         // FRU：副本轴 7 阶段（含 p3-end/p4-end 过渡阶段），p3/p4 分支与 entryOffsetMs 优先级完整保留。
         var fruAxis = Assert.Single(resolver.Entries, e => e.DutyKey == "fru" && e.Role == ContentPackRoles.EncounterAxis);
@@ -728,7 +742,7 @@ public sealed class ContentPackResolutionTests
         Assert.Null(manifestFallback.Entry);
     }
 
-    // 9. 野外 194 条：永不从包解析/激活（global/overworld/ 文件不进入任何包条目）
+    // 9. 官方包允许按需解析 overworldScript 与 static:overworld/registry；非官方/错误角色/removed_* 仍拒绝
     [Fact]
     public void ResolverKeepsOverworldUnresolvableAndNeverActivatesFromPack()
     {
@@ -738,14 +752,22 @@ public sealed class ContentPackResolutionTests
         Assert.True(resolver.IsOverworldDutyKey("goldsaucer_the_slice_is_right"));
         Assert.False(resolver.IsOverworldDutyKey("m10s"));
 
-        // 官方索引没有任何 overworld 条目（登记/脚本/路径）。
+        // 官方索引包含 194 条 overworldScript 与 1 条 static:overworld/registry，零 encounterScript 伪造条目。
         Assert.DoesNotContain(resolver.Entries, e =>
             e.Role == ContentPackRoles.EncounterScript && e.DutyKey.StartsWith("fate_", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(resolver.Entries, e => resolver.IsOverworldDutyKey(e.DutyKey));
-        Assert.DoesNotContain(resolver.Entries, e => ContentPackPathPolicy.IsOverworldPath(e.Path));
+        Assert.Equal(194, resolver.Entries.Count(e => e.Role == ContentPackRoles.OverworldScript));
+        Assert.True(resolver.TryResolve("@global", ContentPackRoles.Static, "overworld/registry", out var registryRes));
+        Assert.Equal(ContentPackResolutionKind.Pack, registryRes.Kind);
+        Assert.True(resolver.TryResolve("fate_archaeotania", ContentPackRoles.OverworldScript, "main", out var archRes));
+        Assert.Equal(ContentPackResolutionKind.Pack, archRes.Kind);
+        Assert.True(resolver.TryResolveEntryFiles(archRes.Entry!, out var archFiles));
+        Assert.Single(archFiles);
 
-        // 即使包内存在 global/overworld/scripts/fate_archaeotania/*.cs，也不得被解析为活跃内容。
-        Assert.True(File.Exists(Path.Combine(RepoRoot(), "data", "packs", "_official", "global", "overworld", "scripts", "fate_archaeotania", "FateArchaeotaniaEncounterScript.cs")));
+        // removed_* 在任何角色下都恒拒绝。
+        Assert.False(resolver.TryResolve("removed_unreal_un1ultima", ContentPackRoles.OverworldScript, "main", out var removedRes));
+        Assert.Equal("overworld-removed", removedRes.Reason);
+
+        // 错误角色查询仍拒绝（overworld-legacy-only）。
         foreach (var query in new (string DutyKey, string Role, string Variant)[]
         {
             ("fate_archaeotania", ContentPackRoles.EncounterScript, "main"),
@@ -754,7 +776,7 @@ public sealed class ContentPackResolutionTests
             ("fate_darkscale1", ContentPackRoles.Strategy, "default"),
         })
         {
-            Assert.False(resolver.TryResolve(query.DutyKey, query.Role, query.Variant, out var resolution), $"overworld {query.DutyKey} must stay unresolved");
+            Assert.False(resolver.TryResolve(query.DutyKey, query.Role, query.Variant, out var resolution), $"overworld {query.DutyKey} must stay unresolved under role {query.Role}");
             Assert.Equal(ContentPackResolutionKind.NotFound, resolution.Kind);
             Assert.Equal("overworld-legacy-only", resolution.Reason);
             Assert.Null(resolution.AbsolutePath);
@@ -1288,9 +1310,9 @@ public sealed class ContentPackResolutionTests
         Assert.True(ContentPackLocator.TryCreate(packDir, out var resolver));
         Assert.Equal(ContentPackValidationMode.IndexOnly, resolver.ValidationMode);
         Assert.Equal(13, resolver.DeclaredDutyIndexCount);
-        Assert.Equal(7, resolver.DeclaredBucketCount);
+        Assert.Equal(8, resolver.DeclaredBucketCount);
         Assert.Equal(273, resolver.DeclaredJobShardCount);
-        Assert.Equal(293, resolver.DeclaredShardCount);
+        Assert.Equal(294, resolver.DeclaredShardCount);
         Assert.Equal(0, resolver.LoadedDutyIndexCount);
         Assert.Equal(0, resolver.LoadedBucketCount);
         Assert.Equal(0, resolver.LoadedJobShardCount);
@@ -1354,9 +1376,17 @@ public sealed class ContentPackResolutionTests
         Assert.InRange(resolver.LoadedBucketCount, 1, 6);
         Assert.Equal(2, resolver.LoadedJobShardCount);
 
-        // 9) 查询 dsw2/ai.sam：仅额外加载 1 个高难 L1（dsw2）与 1 个 L2（dsw2/ai.sam）。
+        // 9) 查询 dsw2/ai.sam：仅额外加载 1 个高难 L1（dsw2）与 1 个 L2（dsw2/ai.sam），bucket-overworld 仍未加载。
         Assert.True(resolver.TryResolveJobAxis("dsw2", "ai.sam", out var dsw2Sam));
         Assert.Equal("dsw2", dsw2Sam.Entry!.DutyKey);
+        Assert.Equal(2, resolver.LoadedDutyIndexCount);
+        Assert.Equal(3, resolver.LoadedJobShardCount);
+
+        // 10) 查询野外脚本 fate_archaeotania：仅按需加载 bucket-overworld（+1 桶），零额外 L1/L2。
+        var bucketsBeforeOverworld = resolver.LoadedBucketCount;
+        Assert.True(resolver.TryResolve("fate_archaeotania", ContentPackRoles.OverworldScript, "main", out var archOw));
+        Assert.Equal("global/overworld/scripts/fate_archaeotania", archOw.RelativePath);
+        Assert.Equal(bucketsBeforeOverworld + 1, resolver.LoadedBucketCount);
         Assert.Equal(2, resolver.LoadedDutyIndexCount);
         Assert.Equal(3, resolver.LoadedJobShardCount);
     }

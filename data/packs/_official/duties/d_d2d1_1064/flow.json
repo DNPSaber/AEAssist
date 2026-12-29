@@ -190,9 +190,9 @@
       "id": "lgb_wp_area2_ramp",
       "kind": "PullAnchor",
       "position": {
-        "x": 342.767,
-        "y": 105.5,
-        "z": -3.398
+        "x": 348.563,
+        "y": 108.01,
+        "z": -4.951
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -266,9 +266,9 @@
       "id": "pull_10",
       "kind": "PullAnchor",
       "position": {
-        "x": 260.772,
-        "y": 127.11,
-        "z": -14.915
+        "x": 260.581,
+        "y": 127.127,
+        "z": -15.377
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -279,7 +279,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 203.006,
-        "y": 137.47,
+        "y": 131.335,
         "z": -34.584
       },
       "toleranceYalms": 2.5,
@@ -358,7 +358,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -155.982,
-        "y": 325,
+        "y": 324.396,
         "z": -258.863
       },
       "toleranceYalms": 2.5,

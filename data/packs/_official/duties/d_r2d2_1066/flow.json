@@ -308,7 +308,7 @@
       "kind": "BossArena",
       "position": {
         "x": 6.16,
-        "y": 4.225,
+        "y": 0,
         "z": 72.239
       },
       "toleranceYalms": 3,
@@ -330,8 +330,8 @@
       "id": "lgb_wp_19",
       "kind": "PullAnchor",
       "position": {
-        "x": -40.246,
-        "y": 2.112,
+        "x": -52.246,
+        "y": 0,
         "z": 39.371
       },
       "toleranceYalms": 2.5,

@@ -141,7 +141,7 @@
       "kind": "BossArena",
       "position": {
         "x": 113.788,
-        "y": -2.534,
+        "y": -3.141,
         "z": -29.482
       },
       "toleranceYalms": 3,
@@ -163,8 +163,8 @@
       "id": "lgb_wp_5",
       "kind": "PullAnchor",
       "position": {
-        "x": 97.684,
-        "y": 4.576,
+        "x": 100.184,
+        "y": 4.131,
         "z": -58.011
       },
       "toleranceYalms": 2.5,
@@ -176,7 +176,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 43.425,
-        "y": 7.756,
+        "y": 7.104,
         "z": -77.213
       },
       "toleranceYalms": 2.5,
@@ -224,7 +224,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -19.425,
-        "y": 7.919,
+        "y": 5.825,
         "z": -71.122
       },
       "toleranceYalms": 2.5,
@@ -236,7 +236,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -89.831,
-        "y": 14.043,
+        "y": 11.01,
         "z": -96.676
       },
       "toleranceYalms": 2.5,
@@ -248,7 +248,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -98.904,
-        "y": 8.78,
+        "y": 4.982,
         "z": -80.185
       },
       "toleranceYalms": 2.5,
@@ -301,7 +301,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -90.462,
-        "y": 12.28,
+        "y": 11.121,
         "z": -99.04
       },
       "toleranceYalms": 2.5,
@@ -312,8 +312,8 @@
       "id": "lgb_wp_11",
       "kind": "PullAnchor",
       "position": {
-        "x": -57.807,
-        "y": 22.468,
+        "x": -59.307,
+        "y": 16.832,
         "z": -153.441
       },
       "toleranceYalms": 2.5,
@@ -325,7 +325,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -53.801,
-        "y": 31.45,
+        "y": 35.28,
         "z": -225.331
       },
       "toleranceYalms": 2.5,

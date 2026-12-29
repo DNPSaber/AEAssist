@@ -37,4 +37,10 @@ public class MockClientState(SimulatedCombatWorld world) : IClientState
 
     public bool IsClientIdle() => true;
     public bool IsClientIdle(out ConditionFlag blockingFlag) { blockingFlag = default; return true; }
+
+    /// <summary>触发模拟登录事件（供测试验证角色身份切换）。</summary>
+    public void RaiseLogin() => Login?.Invoke();
+
+    /// <summary>触发模拟登出事件（供测试验证登出清理与隔离）。</summary>
+    public void RaiseLogout(int type = 0, int code = 0) => Logout?.Invoke(type, code);
 }

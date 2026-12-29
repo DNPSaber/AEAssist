@@ -122,7 +122,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -208.107,
-        "y": -38.553,
+        "y": -39.969,
         "z": 180.162
       },
       "toleranceYalms": 2.5,
@@ -140,8 +140,8 @@
       "id": "lgb_wp_6",
       "kind": "PullAnchor",
       "position": {
-        "x": -238.588,
-        "y": -52.938,
+        "x": -237.588,
+        "y": -41.385,
         "z": 167.995
       },
       "toleranceYalms": 2.5,
@@ -153,19 +153,26 @@
       "kind": "PullAnchor",
       "position": {
         "x": -246.493,
-        "y": -53.642,
-        "z": 164.962
+        "y": -59.77,
+        "z": 163.962
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -226,
+          "y": -48.201,
+          "z": 172
+        }
+      ]
     },
     {
       "id": "lgb_wp_8",
       "kind": "PullAnchor",
       "position": {
         "x": -248.064,
-        "y": -68.04,
+        "y": -70,
         "z": 122.429
       },
       "toleranceYalms": 2.5,
@@ -200,7 +207,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -246.551,
-        "y": -78,
+        "y": -72.574,
         "z": 100.018
       },
       "toleranceYalms": 2.5,
@@ -224,7 +231,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -170.279,
-        "y": -92.5,
+        "y": -94.185,
         "z": -7.878
       },
       "toleranceYalms": 2.5,
@@ -329,7 +336,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0.423,
-        "y": -238.5,
+        "y": -234.995,
         "z": -246.767
       },
       "toleranceYalms": 2.5,

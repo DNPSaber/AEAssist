@@ -160,7 +160,9 @@ public static class ScriptMetadataReferenceResolver
                 continue;
 
             var simpleName = Path.GetFileNameWithoutExtension(path);
-            if (string.Equals(simpleName, CollectibleScriptLoadContext.CoreAssemblySimpleName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(simpleName, CollectibleScriptLoadContext.CoreAssemblySimpleName, StringComparison.OrdinalIgnoreCase)
+                || simpleName.StartsWith("Dalamud", StringComparison.OrdinalIgnoreCase)
+                || simpleName.StartsWith("FFXIVClientStructs", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             if (string.Equals(simpleName, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))

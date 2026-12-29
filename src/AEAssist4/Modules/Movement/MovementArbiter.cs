@@ -39,7 +39,9 @@ public enum MovementLockReason : byte
     /// <summary>宏观移动跳过寻路网格，直接执行本地直行或方向脱离。</summary>
     MacroDirect = 16,
     /// <summary>The game has suspended player movement.</summary>
-    GameControl = 17
+    GameControl = 17,
+    /// <summary>宏观移动采用副本内直接坐标传送（SetPos）方式推进。</summary>
+    MacroSetPos = 18
 }
 
 /// <summary>
@@ -90,6 +92,15 @@ public sealed class MovementArbiter
     /// <summary>判定移动被持续读条饥饿的累计阻塞时长阈值（秒）。</summary>
     public const float CastHoldStarvationDurationSec = 3.5f;
 
+    /// <summary>SetPos 模式默认连续传送冷却秒数。</summary>
+    public const float DefaultSetPosCooldownSec = 0.25f;
+
+    /// <summary>SetPos 模式最小允许冷却秒数。</summary>
+    public const float MinSetPosCooldownSec = 0.10f;
+
+    /// <summary>SetPos 模式最大允许冷却秒数。</summary>
+    public const float MaxSetPosCooldownSec = 2.0f;
+
     /// <summary>Clamps stop-flush margin to [35, 100] milliseconds.</summary>
     public static int ClampStopFlushMarginMs(int marginMs) =>
         Math.Clamp(marginMs, MinStopFlushMarginMs, MaxStopFlushMarginMs);
@@ -114,6 +125,7 @@ public sealed class MovementArbiter
     private float _arrivalDeadbandYalms = DefaultArrivalDeadbandYalms;
     private float _userOverrideHysteresisSec = DefaultUserOverrideHysteresisSec;
     private float _microHoldAfterClearSec = DefaultMicroHoldAfterClearSec;
+    private float _lastSetPosSec = float.NegativeInfinity;
 
     /// <summary>Constructs the movement arbiter.</summary>
     public MovementArbiter(
@@ -144,7 +156,8 @@ public sealed class MovementArbiter
             or MovementLockReason.CombatPositioningDirect
             or MovementLockReason.CombatPositioningNavex
             or MovementLockReason.MacroNavex
-            or MovementLockReason.MacroDirect;
+            or MovementLockReason.MacroDirect
+            or MovementLockReason.MacroSetPos;
 
     /// <summary>Latest arbitration decision recorded on the most recent frame update.</summary>
     public MovementArbiterDecision LastDecision { get; private set; }
@@ -195,6 +208,12 @@ public sealed class MovementArbiter
     /// <summary>上一帧是否由宏观寻路实际驱动物理移动（供副本流程交互前强制停步静置）。</summary>
     public bool WasMacroDrivingMovement { get; private set; }
 
+    /// <summary>上一帧是否由宏观 SetPos 实际执行了坐标传送（供副本流程抑制误判提前转场）。</summary>
+    public bool WasMacroTeleportedLastFrame { get; private set; }
+
+    /// <summary>本帧由宏观 SetPos 实际执行传送的目标坐标；本帧未触发传送时为 null。</summary>
+    public Vector3? LastTeleportDestination3D { get; private set; }
+
     /// <summary>连续被读条保护阻塞移动的次数（供上游打破法系连续硬读条饥饿活锁）。</summary>
     public int ConsecutiveCastHoldCount { get; private set; }
 
@@ -213,6 +232,9 @@ public sealed class MovementArbiter
     /// <summary>当前是否由玩家手动移动接管（含手动释放迟滞）。</summary>
     public bool IsManualTakeoverActive => LastDecision.Owner == MovementOwner.UserManualOverride
         || LastLockReason is MovementLockReason.ManualOverride or MovementLockReason.ManualHysteresis;
+
+    // Combat actions can run before this frame's movement arbitration.
+    internal bool HasLiveManualInput() => _movement.IsManualMovementActive();
 
     /// <summary>最近一次玩家手动移动接管（含释放迟滞）结束时的单调时间戳（秒；未发生过时为负无穷）。</summary>
     public float LastManualOverrideEndedSec => _lastManualOverrideEndedSec;
@@ -243,7 +265,8 @@ public sealed class MovementArbiter
             IsMacroArrivedShort: IsMacroArrivedShort,
             MacroConsecutiveFailures: MacroConsecutiveFailures,
             WasMacroDrivingMovement: WasMacroDrivingMovement,
-            ShouldHoldCastsForMovement: ShouldHoldCastsForMovement);
+            ShouldHoldCastsForMovement: ShouldHoldCastsForMovement,
+            WasMacroTeleported: WasMacroTeleportedLastFrame);
     /// <summary>Arrival deadband radius clamped to [0.25, 0.40] yalms.</summary>
     public float ArrivalDeadbandYalms
     {
@@ -277,8 +300,11 @@ public sealed class MovementArbiter
         _userOverrideUntilSec = float.NegativeInfinity;
         _lastManualOverrideEndedSec = float.NegativeInfinity;
         _microHoldUntilSec = float.NegativeInfinity;
+        _lastSetPosSec = float.NegativeInfinity;
         ResetStopFlushAndCastHoldState();
         WasMacroDrivingMovement = false;
+        WasMacroTeleportedLastFrame = false;
+        LastTeleportDestination3D = null;
         LastDecision = default;
         LastLockReason = MovementLockReason.Idle;
         IsStopFlushActive = false;
@@ -346,6 +372,8 @@ public sealed class MovementArbiter
         _movement.Stop();
         _owner = MovementOwner.None;
         WasMacroDrivingMovement = false;
+        WasMacroTeleportedLastFrame = false;
+        LastTeleportDestination3D = null;
         ResetStopFlushAndCastHoldState();
         LastDecision = default;
         LastLockReason = MovementLockReason.Idle;
@@ -391,6 +419,8 @@ public sealed class MovementArbiter
     {
         IsStopFlushActive = false;
         WasMacroDrivingMovement = false;
+        WasMacroTeleportedLastFrame = false;
+        LastTeleportDestination3D = null;
         HasActiveMovementRequest = micro.IsActive || combatPositioning.IsActive || macro.IsActive;
         ActiveMovementRequestKey = HasActiveMovementRequest
             ? ComputeMovementRequestKey(in micro, in combatPositioning, in macro)
@@ -617,6 +647,120 @@ public sealed class MovementArbiter
 
             ClearCastHoldFrame();
             var stopDistance = MacroNavexController.ClampTolerance(MathF.Max(_arrivalDeadbandYalms, macro.StopDistanceYalms));
+            if (macro.UseSetPos)
+            {
+                ReleaseMacroTarget();
+
+                // 存在显式方向向量（如步行穿门 DirectMoveDurationSec / 轻推）时严禁 SetPos 到合成远点，回退原生方向直行。
+                var hasSetPosDirectDir = IsFiniteVector3(macro.DirectMoveDirection3D)
+                    && macro.DirectMoveDirection3D.LengthSquared() > 1e-6f;
+                if (hasSetPosDirectDir)
+                {
+                    if (micro.RequiresVerifiedPath)
+                    {
+                        _movement.Stop();
+                        return Record(new MovementArbiterDecision(_owner, false, false, 0f), MovementLockReason.MacroDirect);
+                    }
+
+                    _movement.MoveInDirection(macro.DirectMoveDirection3D);
+                    var fallbackMoving = _movement.IsOverrideActive;
+                    WasMacroDrivingMovement = fallbackMoving;
+                    if (fallbackMoving)
+                        ResetStopFlushAndCastHoldState();
+
+                    var fallbackFaceApplied = false;
+                    if (!fallbackMoving && hasValidExternalFacing)
+                    {
+                        _movement.SetFacing(externalFacing.FacingRadians);
+                        fallbackFaceApplied = true;
+                    }
+
+                    return Record(new MovementArbiterDecision(
+                        MovementOwner.MacroNavex,
+                        LocalMovementActive: fallbackMoving,
+                        WithinArrivalDeadband: false,
+                        RemainingHysteresisSec: 0f,
+                        FacingApplied: fallbackFaceApplied), MovementLockReason.MacroDirect);
+                }
+
+                if (!IsFiniteVector3(playerPos3D) || !IsFiniteVector3(macro.Destination3D))
+                {
+                    _movement.Stop();
+                    return Record(new MovementArbiterDecision(
+                        MovementOwner.MacroNavex,
+                        LocalMovementActive: false,
+                        WithinArrivalDeadband: false,
+                        RemainingHysteresisSec: 0f), MovementLockReason.MacroSetPos);
+                }
+
+                var withinSetPosArrival = HorizontalDistance(playerPos3D, macro.Destination3D) <= stopDistance
+                    && MathF.Abs(playerPos3D.Y - macro.Destination3D.Y) <= MacroNavexController.MaxArrivalHeightDeltaYalms;
+                if (withinSetPosArrival)
+                {
+                    _movement.Stop();
+                    ResetStopFlushAndCastHoldState();
+                    var arrivedFaceApplied = false;
+                    if (hasValidExternalFacing)
+                    {
+                        _movement.SetFacing(externalFacing.FacingRadians);
+                        arrivedFaceApplied = true;
+                    }
+
+                    return Record(new MovementArbiterDecision(
+                        MovementOwner.MacroNavex,
+                        LocalMovementActive: false,
+                        WithinArrivalDeadband: true,
+                        RemainingHysteresisSec: 0f,
+                        FacingApplied: arrivedFaceApplied), MovementLockReason.MacroSetPos);
+                }
+
+                var cooldownSec = float.IsFinite(macro.SetPosCooldownSec)
+                    ? Math.Clamp(macro.SetPosCooldownSec, MinSetPosCooldownSec, MaxSetPosCooldownSec)
+                    : DefaultSetPosCooldownSec;
+                if (float.IsFinite(nowSec)
+                    && !float.IsNegativeInfinity(_lastSetPosSec)
+                    && nowSec >= _lastSetPosSec
+                    && (nowSec - _lastSetPosSec) < cooldownSec)
+                {
+                    _movement.Stop();
+                    return Record(new MovementArbiterDecision(
+                        MovementOwner.MacroNavex,
+                        LocalMovementActive: false,
+                        WithinArrivalDeadband: false,
+                        RemainingHysteresisSec: 0f), MovementLockReason.MacroSetPos);
+                }
+
+                // SetPos 模式下忽略看门狗 DeflectDirection3D 与 ShouldJump，避免侧偏跳崖。
+                if (_movement.TrySetPosition(macro.Destination3D))
+                {
+                    _lastSetPosSec = float.IsFinite(nowSec) ? nowSec : 0f;
+                    LastTeleportDestination3D = macro.Destination3D;
+                    WasMacroDrivingMovement = true;
+                    WasMacroTeleportedLastFrame = true;
+                    ResetStopFlushAndCastHoldState();
+                    var teleportFaceApplied = false;
+                    if (hasValidExternalFacing)
+                    {
+                        _movement.SetFacing(externalFacing.FacingRadians);
+                        teleportFaceApplied = true;
+                    }
+
+                    return Record(new MovementArbiterDecision(
+                        MovementOwner.MacroNavex,
+                        LocalMovementActive: false,
+                        WithinArrivalDeadband: false,
+                        RemainingHysteresisSec: 0f,
+                        FacingApplied: teleportFaceApplied,
+                        TeleportApplied: true), MovementLockReason.MacroSetPos);
+                }
+
+                _movement.Stop();
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.MacroNavex,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: false,
+                    RemainingHysteresisSec: 0f), MovementLockReason.MacroSetPos);
+            }
             if (macro.BypassNavmesh)
             {
                 ReleaseMacroTarget();
@@ -1148,6 +1292,7 @@ public sealed class MovementArbiter
             hash = (hash * 31) + QuantizeYalms(macro.DirectMoveDirection3D.X);
             hash = (hash * 31) + QuantizeYalms(macro.DirectMoveDirection3D.Z);
             hash = (hash * 31) + (macro.BypassNavmesh ? 32 : 0);
+            hash = (hash * 31) + (macro.UseSetPos ? 64 : 0);
             return hash;
         }
     }

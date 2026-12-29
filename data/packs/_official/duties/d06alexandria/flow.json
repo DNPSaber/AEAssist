@@ -389,7 +389,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -624.94,
-        "y": -467.909,
+        "y": -472.567,
         "z": -508.71
       },
       "toleranceYalms": 2.5,
@@ -400,9 +400,9 @@
       "id": "lgb_wp_24",
       "kind": "PullAnchor",
       "position": {
-        "x": -637.893,
-        "y": -467.483,
-        "z": -538.053
+        "x": -651,
+        "y": -471.7,
+        "z": -533
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,

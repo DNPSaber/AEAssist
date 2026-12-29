@@ -170,9 +170,9 @@
       "id": "wp_7_mid",
       "kind": "PullAnchor",
       "position": {
-        "x": 29.625,
-        "y": -0.559,
-        "z": 149.847
+        "x": 26.625,
+        "y": 0.974,
+        "z": 144.651
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -434,7 +434,7 @@
       "label": "Giant Tunnel Worm",
       "position": {
         "x": -144.456,
-        "y": -5.754,
+        "y": -4.9,
         "z": 154.462
       },
       "toleranceYalms": 2.5,
@@ -570,8 +570,8 @@
       "waypoints": [
         {
           "x": -205.547,
-          "y": -2.657,
-          "z": -117.218
+          "y": 7.43,
+          "z": -116.718
         }
       ],
       "clearRadiusYalms": 18,
@@ -583,7 +583,7 @@
       "label": "Chimera",
       "position": {
         "x": -179.848,
-        "y": -5.591,
+        "y": -4.9,
         "z": -209.084
       },
       "toleranceYalms": 2.5,

@@ -95,7 +95,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new HailFeathersAndThunderComponent(this, thunderPlatform));
         ActivatePersistentComponent(new RuinfallComponent(this));
         ActivatePersistentComponent(new BeaconsAndCalamitousCryComponent(this));
-        ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: OidScourgeOfFireVoidzone, dropActionId: 36847u));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: OidScourgeOfFireVoidzone, dropActionId: 0u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 36859u, iconId: IconIceTalon, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.1f));
     }
 
@@ -776,8 +776,9 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     var isCurrentSpike = s.EndSec <= earliestSpike + 1.3f;
                     if (!isCurrentSpike && s.EndSec > earliestSpike + 2.6f)
                         continue;
-                    var startSec = MathF.Max(world.NowSec, s.EndSec - (isCurrentSpike ? 2.6f : 1.4f));
-                    var spec = BuildSpikeHazard(in s, startSec, isCurrentSpike ? 4.0f : 2.0f);
+                    var endSec = MathF.Max(s.EndSec, world.NowSec + 0.15f);
+                    var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
+                    var spec = BuildSpikeHazard(in s, startSec, endSec, isCurrentSpike ? 4.0f : 2.0f);
                     if (isCurrentSpike)
                         sink.SubmitHazard(in spec);
                     else
@@ -792,9 +793,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                 for (var i = 0; i < boulderEmit; i++)
                 {
                     ref readonly var b = ref _boulders[i];
-                    var startSec = MathF.Max(world.NowSec, b.EndSec - 4.2f);
+                    var endSec = MathF.Max(b.EndSec, world.NowSec + 0.15f);
+                    var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
                     var isCurrentBoulder = b.EndSec <= earliestBoulder + 2.6f;
-                    var spec = HazardSpec.Circle(b.OriginXZ, 13f, startSec, b.EndSec, id: b.Id, dangerWeight: isCurrentBoulder ? 4.0f : 2.0f, actionId: 39261u);
+                    var spec = HazardSpec.Circle(b.OriginXZ, 13f, startSec, endSec, id: b.Id, dangerWeight: isCurrentBoulder ? 4.0f : 2.0f, actionId: 39261u);
                     if (isCurrentBoulder)
                         sink.SubmitHazard(in spec);
                     else
@@ -833,13 +835,13 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             }
         }
 
-        private static HazardSpec BuildSpikeHazard(in SpikeEntry s, float startSec, float dangerWeight) => s.ShapeIdx switch
+        private static HazardSpec BuildSpikeHazard(in SpikeEntry s, float startSec, float endSec, float dangerWeight) => s.ShapeIdx switch
         {
-            0 => HazardSpec.Donut(s.OriginXZ, 20f, 25f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
-            1 => HazardSpec.Donut(s.OriginXZ, 25f, 30f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
-            2 => HazardSpec.Donut(s.OriginXZ, 30f, 35f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
-            3 => HazardSpec.Donut(s.OriginXZ, 35f, 40f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
-            _ => HazardSpec.Rect(s.OriginXZ, 0f, 40f, 2.5f, startSec, s.EndSec, backLengthYalms: 0f, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx)
+            0 => HazardSpec.Donut(s.OriginXZ, 20f, 25f, startSec, endSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            1 => HazardSpec.Donut(s.OriginXZ, 25f, 30f, startSec, endSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            2 => HazardSpec.Donut(s.OriginXZ, 30f, 35f, startSec, endSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            3 => HazardSpec.Donut(s.OriginXZ, 35f, 40f, startSec, endSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            _ => HazardSpec.Rect(s.OriginXZ, 0f, 40f, 2.5f, startSec, endSec, backLengthYalms: 0f, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx)
         };
 
         private void RemoveSpikeAt(int idx)
@@ -888,7 +890,6 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         private uint _stanceActionId;
         private Vector2 _stanceOriginXZ;
         private float _stanceFacingRad;
-        private float _stanceStartSec;
         private float _stanceEndSec;
 
         private bool _charringActive;
@@ -957,7 +958,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     _phase = ValiPhase.Fire;
                     _charringActive = true;
                     _charringStartSec = nowSec;
-                    _charringEndSec = end + 1.5f;
+                    _charringEndSec = end + 2.2f;
                     break;
                 case 36806u: // SusurrantBreathIce
                 case 36810u: // SlitheringStrikeIce
@@ -976,13 +977,12 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     _stanceActionId = cast.ActionId;
                     _stanceOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _stanceFacingRad = cast.RotationRad;
-                    _stanceStartSec = nowSec;
                     _stanceEndSec = end;
                     if (_phase == ValiPhase.Fire)
                     {
                         _charringActive = true;
                         _charringStartSec = nowSec;
-                        _charringEndSec = end + 0.7f;
+                        _charringEndSec = end + 1.4f;
                     }
                     break;
                 case 36803u: // ChillingCataclysmAOE
@@ -1051,11 +1051,13 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         {
             if (_stanceActive)
             {
+                var stanceEnd = MathF.Max(_stanceEndSec, world.NowSec + 0.15f);
+                var stanceStart = MathF.Max(world.NowSec, stanceEnd - 0.35f);
                 var hazard = _stanceActionId switch
                 {
-                    36808u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 50f, 40f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70400u, dangerWeight: 4.5f, actionId: 36808u),
-                    36812u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 24.8f, 90f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70401u, dangerWeight: 4.5f, actionId: 36812u),
-                    _ => HazardSpec.Donut(_stanceOriginXZ, 8f, 30f, _stanceStartSec, _stanceEndSec, id: 70402u, dangerWeight: 4.5f, actionId: _stanceActionId)
+                    36808u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 50f, 40f * DegToRad, stanceStart, stanceEnd, id: 70400u, dangerWeight: 4.5f, actionId: 36808u),
+                    36812u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 24.8f, 90f * DegToRad, stanceStart, stanceEnd, id: 70401u, dangerWeight: 4.5f, actionId: 36812u),
+                    _ => HazardSpec.Donut(_stanceOriginXZ, 8f, 30f, stanceStart, stanceEnd, id: 70402u, dangerWeight: 4.5f, actionId: _stanceActionId)
                 };
                 sink.SubmitHazard(in hazard);
             }
@@ -1063,6 +1065,8 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             // Wait until the stance cleave/donut finishes before pulling players toward support stacks.
             if (_charringActive && !_stanceActive)
             {
+                var charEnd = MathF.Max(_charringEndSec, world.NowSec + 0.15f);
+                var charStart = MathF.Max(world.NowSec, charEnd - 0.35f);
                 var selfIsSupport = world.Player.Role is JobRole.Tank or JobRole.Healer;
                 if (selfIsSupport)
                 {
@@ -1074,8 +1078,8 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         if (m.Role is JobRole.Tank or JobRole.Healer)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                m.PosXZ, 4f, _charringStartSec, _charringEndSec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, 70410u + (uint)i, dangerWeight: 1.5f, actionId: 36816u));
+                                m.PosXZ, 4f, charStart, charEnd,
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, 70410u + (uint)i, dangerWeight: 2.0f, actionId: 36804u));
                         }
                     }
                 }
@@ -1119,13 +1123,17 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _crossCount; i++)
             {
                 ref readonly var c = ref _crosses[i];
-                sink.SubmitHazard(HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, c.StartSec, c.EndSec, id: c.Id, dangerWeight: 2.2f, actionId: 36814u));
+                var crossEnd = MathF.Max(c.EndSec, world.NowSec + 0.15f);
+                var crossStart = MathF.Max(world.NowSec, crossEnd - 0.35f);
+                sink.SubmitHazard(HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, crossStart, crossEnd, id: c.Id, dangerWeight: 2.2f, actionId: 36803u));
             }
 
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
-                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f, actionId: 36815u));
+                var puddleEnd = MathF.Max(p.EndSec, world.NowSec + 0.15f);
+                var puddleStart = MathF.Max(world.NowSec, puddleEnd - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, puddleStart, puddleEnd, id: p.Id, dangerWeight: 2.0f, actionId: 36801u));
             }
         }
 
@@ -1187,14 +1195,16 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
 
         private readonly StanceAndCataclysmComponent _stanceCataclysm;
         private bool _volcanoActive;
+        private bool _volcanoErupting;
+        private int _volcanoPulseCount;
         private Vector2 _volcanoOriginXZ;
-        private float _volcanoStartSec;
         private float _volcanoEndSec;
+        private float _volcanoClearAtSec;
 
         private bool _crossActive;
+        private uint _crossActionId = 36827u;
         private Vector2 _crossOriginXZ;
         private float _crossFacingRad;
-        private float _crossStartSec;
         private float _crossEndSec;
 
         private readonly PuddleEntry[] _puddles = new PuddleEntry[MaxPuddles];
@@ -1211,7 +1221,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         public override void Reset()
         {
             _volcanoActive = false;
+            _volcanoErupting = false;
+            _volcanoPulseCount = 0;
             _crossActive = false;
+            _crossActionId = 36827u;
             _puddleCount = 0;
             _nextSeq = 1u;
         }
@@ -1228,12 +1241,23 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         public override void OnMapEffect(in MapEffectEvent mapEffect)
         {
             var now = mapEffect.ObservedAtSec > 0f ? mapEffect.ObservedAtSec : _lastNowSec;
-            if ((mapEffect.Index == 0x0E || mapEffect.Index == 0x0F) && mapEffect.State == 0x00200010u)
+            if (mapEffect.Index == 0x0E || mapEffect.Index == 0x0F)
             {
-                _volcanoActive = true;
-                _volcanoOriginXZ = ArenaCenterXZ + new Vector2(mapEffect.Index == 0x0E ? 13f : -13f, 0f);
-                _volcanoStartSec = now;
-                _volcanoEndSec = now + 7.8f;
+                if (mapEffect.State == 0x00200010u)
+                {
+                    _volcanoActive = true;
+                    _volcanoErupting = false;
+                    _volcanoPulseCount = 0;
+                    _volcanoOriginXZ = ArenaCenterXZ + new Vector2(mapEffect.Index == 0x0E ? 13f : -13f, 0f);
+                    _volcanoEndSec = now + 7.8f;
+                    _volcanoClearAtSec = now + 12.2f;
+                }
+                else if (mapEffect.State == 0x02000100u)
+                {
+                    _volcanoActive = false;
+                    _volcanoErupting = false;
+                    _volcanoPulseCount = 0;
+                }
             }
             else if (mapEffect.Index == 0x03)
             {
@@ -1246,9 +1270,9 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     return;
 
                 _crossActive = true;
+                _crossActionId = 36827u;
                 _crossOriginXZ = pos;
                 _crossFacingRad = -126.875f * DegToRad;
-                _crossStartSec = now;
                 _crossEndSec = now + 9.2f;
             }
         }
@@ -1272,9 +1296,9 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             else if (cast.ActionId == 36827u || cast.ActionId == 36828u)
             {
                 _crossActive = true;
+                _crossActionId = cast.ActionId;
                 _crossOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _crossFacingRad = cast.RotationRad;
-                _crossStartSec = nowSec;
                 _crossEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.0f;
             }
         }
@@ -1283,8 +1307,29 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         {
             switch (cast.ActionId)
             {
-                case 36838u: // VolcanicDropAOE
-                    _volcanoActive = false;
+                case 36837u: // VolcanicDropVisual (fires ~0.6s before pulse 1)
+                    if (_volcanoActive)
+                    {
+                        _volcanoErupting = true;
+                        _volcanoEndSec = MathF.Max(_volcanoEndSec, nowSec + 1.0f);
+                    }
+                    break;
+                case 36838u: // VolcanicDropAOE (5 pulses at ~0.6s cadence)
+                    if (_volcanoActive)
+                    {
+                        _volcanoErupting = true;
+                        _volcanoPulseCount++;
+                        if (_volcanoPulseCount >= 5)
+                        {
+                            _volcanoActive = false;
+                            _volcanoErupting = false;
+                            _volcanoPulseCount = 0;
+                        }
+                        else
+                        {
+                            _volcanoEndSec = MathF.Max(_volcanoEndSec, nowSec + 0.9f);
+                        }
+                    }
                     break;
                 case 36827u: // NorthernCrossR
                 case 36828u: // NorthernCrossL
@@ -1303,8 +1348,12 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         public override void Update(in EncounterWorldView world)
         {
             _lastNowSec = world.NowSec;
-            if (_volcanoActive && world.NowSec > _volcanoEndSec + 3.0f)
+            if (_volcanoActive && world.NowSec > _volcanoClearAtSec + 1.0f)
+            {
                 _volcanoActive = false;
+                _volcanoErupting = false;
+                _volcanoPulseCount = 0;
+            }
             if (_crossActive && world.NowSec > _crossEndSec + 0.5f)
                 _crossActive = false;
             for (var i = _puddleCount - 1; i >= 0; i--)
@@ -1318,20 +1367,30 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         {
             if (_volcanoActive)
             {
+                var volcEnd = _volcanoErupting
+                    ? MathF.Max(_volcanoEndSec, world.NowSec + 0.5f)
+                    : MathF.Max(_volcanoEndSec, world.NowSec + 0.15f);
+                var volcStart = _volcanoErupting
+                    ? world.NowSec
+                    : MathF.Max(world.NowSec, volcEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    _volcanoOriginXZ, 20f, _volcanoStartSec, _volcanoEndSec, id: 70660u, dangerWeight: 2.5f, actionId: 36837u));
+                    _volcanoOriginXZ, 20f, volcStart, volcEnd, id: 70660u, dangerWeight: 5.0f, actionId: 36838u));
             }
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
+                var puddleEnd = MathF.Max(p.EndSec, world.NowSec + 0.15f);
+                var puddleStart = MathF.Max(world.NowSec, puddleEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    p.OriginXZ, 2f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 1.8f, actionId: 36836u));
+                    p.OriginXZ, 2f, puddleStart, puddleEnd, id: p.Id, dangerWeight: 1.8f, actionId: 36836u));
             }
             if (_crossActive && !_stanceCataclysm.HasActiveChillingCataclysm)
             {
+                var crossEnd = MathF.Max(_crossEndSec, world.NowSec + 0.15f);
+                var crossStart = MathF.Max(world.NowSec, crossEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    _crossOriginXZ, _crossFacingRad, 60f, 12.5f, _crossStartSec, _crossEndSec,
-                    backLengthYalms: 0f, id: 70670u, dangerWeight: 2.5f, actionId: 36827u));
+                    _crossOriginXZ, _crossFacingRad, 60f, 12.5f, crossStart, crossEnd,
+                    backLengthYalms: 0f, id: 70670u, dangerWeight: 2.5f, actionId: _crossActionId));
             }
         }
 
@@ -1469,8 +1528,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
 
             if (_coneActive && (forbidden || Vector2.DistanceSquared(world.Player.PosXZ, _posXZ) > 9f))
             {
+                var coneEnd = MathF.Max(_coneEndSec, world.NowSec + 0.15f);
+                var coneStart = MathF.Max(world.NowSec, coneEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Cone(
-                    _posXZ, _facingRad, 40f, 165f * DegToRad, _startSec, _coneEndSec,
+                    _posXZ, _facingRad, 40f, 165f * DegToRad, coneStart, coneEnd,
                     id: 70700u, dangerWeight: 2.5f, actionId: 36890u));
             }
         }
@@ -1656,23 +1717,34 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             var selfId = world.Player.EntityId;
             var selfSlot = world.PlayerSlot;
 
-            // Check if local player has a spread/defamation/chill-move override.
+            // Check if local player has a spread/defamation/stack override.
             var selfIsSpreadOrDefam = false;
+            var selfIsStackTarget = false;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
-                if (e.TargetEntityId == selfId && e.Kind is EntryKind.IceDefamation or EntryKind.Spread5 or EntryKind.ThunderSpread8)
-                {
+                if (e.TargetEntityId != selfId)
+                    continue;
+                if (e.Kind is EntryKind.IceDefamation or EntryKind.Spread5 or EntryKind.ThunderSpread8)
                     selfIsSpreadOrDefam = true;
-                    break;
-                }
+                else if (e.Kind is EntryKind.FireStack3Hit or EntryKind.IceStack or EntryKind.ThunderStack)
+                    selfIsStackTarget = true;
             }
+
+            var bestStackDistSq = float.MaxValue;
+            var bestStackTargetId = 0UL;
+            var bestStackPos = world.Player.PosXZ;
+            var bestStackStartSec = world.NowSec;
+            var bestStackEndSec = world.NowSec;
 
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
                 if (!world.TryFindActor(e.TargetEntityId, out var target) || target.IsDead)
                     continue;
+
+                var endSec = MathF.Max(e.EndSec, world.NowSec + 0.15f);
+                var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
 
                 switch (e.Kind)
                 {
@@ -1693,47 +1765,70 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         if (e.TargetEntityId != selfId)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                target.PosXZ, 16f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.5f, actionId: 36842u));
+                                target.PosXZ, 16f, startSec, endSec,
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.5f, actionId: 36844u));
                         }
                         break;
                     case EntryKind.Spread5:
                         if (e.TargetEntityId != selfId)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                target.PosXZ, 5f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36845u));
+                                target.PosXZ, 5f, startSec, endSec,
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36842u));
                         }
                         break;
                     case EntryKind.ThunderSpread8:
                         if (e.TargetEntityId != selfId)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                target.PosXZ, 8f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36846u));
+                                target.PosXZ, 8f, startSec, endSec,
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36841u));
                         }
                         break;
                     case EntryKind.FireStack3Hit:
                     case EntryKind.IceStack:
                     case EntryKind.ThunderStack:
-                        if (!selfIsSpreadOrDefam && e.TargetEntityId != selfId)
+                        if (e.TargetEntityId == selfId)
+                            break;
+                        if (selfIsStackTarget)
                         {
-                            sink.SubmitGoal(new GoalHintSpec
+                            // Dual-healer / multi-stack: stack holders MUST separate, never StackOnAlly onto each other.
+                            var stackAid = e.Kind == EntryKind.FireStack3Hit ? 36847u : (e.Kind == EntryKind.IceStack ? 36846u : 36845u);
+                            sink.SubmitHazard(HazardSpec.Circle(
+                                target.PosXZ, 5f, startSec, endSec,
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.5f, actionId: stackAid));
+                        }
+                        else if (!selfIsSpreadOrDefam)
+                        {
+                            var dSq = Vector2.DistanceSquared(world.Player.PosXZ, target.PosXZ);
+                            if (dSq < bestStackDistSq)
                             {
-                                Kind = GoalHintKind.StackOnAlly,
-                                TargetXZ = target.PosXZ,
-                                RadiusYalms = 4.2f,
-                                TargetEntityId = e.TargetEntityId,
-                                TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
-                                Weight = 4.5f,
-                                StartSec = e.StartSec,
-                                EndSec = e.EndSec,
-                                DeadbandYalms = 1.0f,
-                                IsMandatory = true
-                            });
+                                bestStackDistSq = dSq;
+                                bestStackTargetId = e.TargetEntityId;
+                                bestStackPos = target.PosXZ;
+                                bestStackStartSec = e.StartSec;
+                                bestStackEndSec = e.EndSec;
+                            }
                         }
                         break;
                 }
+            }
+
+            if (bestStackTargetId != 0UL)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = bestStackPos,
+                    RadiusYalms = 4.2f,
+                    TargetEntityId = bestStackTargetId,
+                    TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
+                    Weight = 4.5f,
+                    StartSec = bestStackStartSec,
+                    EndSec = bestStackEndSec,
+                    DeadbandYalms = 1.0f,
+                    IsMandatory = true
+                });
             }
         }
 
@@ -1879,7 +1974,6 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         private bool _breathActive;
         private Vector2 _breathOriginXZ;
         private float _breathFacingRad;
-        private float _breathStartSec;
         private float _breathEndSec;
         private readonly LineEntry[] _lines = new LineEntry[MaxLines];
         private int _lineCount;
@@ -1975,7 +2069,6 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                 _breathActive = true;
                 _breathOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _breathFacingRad = cast.RotationRad;
-                _breathStartSec = nowSec;
                 _breathEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7.9f;
             }
             else if (cast.ActionId == 39002u) // ArcaneLightning
@@ -2055,7 +2148,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _featherCount && emitted < 2; i++)
             {
                 ref readonly var f = ref _feathers[i];
-                var spec = HazardSpec.Circle(f.OriginXZ, 20f, f.StartSec, f.EndSec, id: f.Id, dangerWeight: 1.5f, actionId: 36831u);
+                var featherEnd = MathF.Max(f.EndSec, world.NowSec + 0.15f);
+                var featherStart = MathF.Max(world.NowSec, featherEnd - 0.35f);
+                var featherActionId = 36893u + (f.Id - 70900u);
+                var spec = HazardSpec.Circle(f.OriginXZ, 20f, featherStart, featherEnd, id: f.Id, dangerWeight: 1.5f, actionId: featherActionId);
                 if (emitted == 0)
                     sink.SubmitHazard(in spec);
                 else
@@ -2082,8 +2178,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     {
                         if (hasDead || _blightedCount < 6)
                         {
+                            var bEnd = MathF.Max(b.EndSec, world.NowSec + 0.15f);
+                            var bStart = MathF.Max(world.NowSec, bEnd - 0.35f);
                             sink.SubmitHazard(HazardSpec.Circle(
-                                feather.PosXZ, 8f, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 2.2f, actionId: 36833u));
+                                feather.PosXZ, 8f, bStart, bEnd, id: b.Id, dangerWeight: 2.2f, actionId: 36833u));
                         }
                         else
                         {
@@ -2102,17 +2200,21 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
 
             if (_breathActive)
             {
+                var brEnd = MathF.Max(_breathEndSec, world.NowSec + 0.15f);
+                var brStart = MathF.Max(world.NowSec, brEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Cone(
-                    _breathOriginXZ, _breathFacingRad, 50f, 67.5f * DegToRad, _breathStartSec, _breathEndSec,
-                    id: 70950u, dangerWeight: 2.5f, actionId: 36895u));
+                    _breathOriginXZ, _breathFacingRad, 50f, 67.5f * DegToRad, brStart, brEnd,
+                    id: 70950u, dangerWeight: 2.5f, actionId: 36835u));
             }
 
             for (var i = 0; i < _lineCount; i++)
             {
                 ref readonly var l = ref _lines[i];
+                var lEnd = MathF.Max(l.EndSec, world.NowSec + 0.15f);
+                var lStart = MathF.Max(world.NowSec, lEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    l.OriginXZ, l.FacingRad, 50f, 2.5f, l.StartSec, l.EndSec,
-                    backLengthYalms: 0f, id: l.Id, dangerWeight: 2.2f, actionId: 36835u));
+                    l.OriginXZ, l.FacingRad, 50f, 2.5f, lStart, lEnd,
+                    backLengthYalms: 0f, id: l.Id, dangerWeight: 2.2f, actionId: 39002u));
             }
         }
 
@@ -2319,7 +2421,9 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
-                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f, actionId: 36863u));
+                var pEnd = MathF.Max(p.EndSec, world.NowSec + 0.15f);
+                var pStart = MathF.Max(world.NowSec, pEnd - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, pStart, pEnd, id: p.Id, dangerWeight: 2.0f, actionId: 39130u));
             }
         }
     }
@@ -2338,7 +2442,6 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         private bool _echoActive;
         private Vector2 _echoOriginXZ;
         private float _echoFacingRad;
-        private float _echoStartSec;
         private float _echoEndSec;
 
         public BeaconsAndCalamitousCryComponent(EncounterModule module) : base(module) { }
@@ -2372,7 +2475,6 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                 _echoActive = true;
                 _echoOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _echoFacingRad = cast.RotationRad;
-                _echoStartSec = nowSec;
                 _echoEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.0f;
             }
             else if (cast.ActionId == 36866u || cast.ActionId == 36867u)
@@ -2497,8 +2599,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
 
             if (_echoActive)
             {
+                var echoEnd = MathF.Max(_echoEndSec, world.NowSec + 0.15f);
+                var echoStart = MathF.Max(world.NowSec, echoEnd - 0.35f);
                 sink.SubmitHazard(HazardSpec.Cone(
-                    _echoOriginXZ, _echoFacingRad, 40f, 10f * DegToRad, _echoStartSec, _echoEndSec,
+                    _echoOriginXZ, _echoFacingRad, 40f, 10f * DegToRad, echoStart, echoEnd,
                     id: 71100u, dangerWeight: 2.0f, actionId: 36870u));
             }
         }

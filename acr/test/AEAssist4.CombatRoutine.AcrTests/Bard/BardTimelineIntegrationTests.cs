@@ -5,6 +5,7 @@ using AEAssist.ACR.BardAI.Core;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Jobs.Bard;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
@@ -205,6 +206,7 @@ public sealed class BardTimelineIntegrationTests
         using var core = CoreEntry.Initialize(services, overrides =>
         {
             SimulatorEnvironment.Apply(overrides, world);
+            overrides.AddSingleton(TimelinePackTestFixture.CreateLayout(directory.Path));
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
@@ -264,6 +266,7 @@ public sealed class BardTimelineIntegrationTests
                 Path.Combine(jobDir, "bard-script-e2e.job.json"),
                 JobTimelineSerializer.Serialize(jobDoc));
             TimelinePackTestFixture.EnsureIndex(directory.Path);
+            App.Resolve<IContentPackRuntime>().Refresh();
 
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;
@@ -346,6 +349,7 @@ public sealed class BardTimelineIntegrationTests
         using var core = CoreEntry.Initialize(services, overrides =>
         {
             SimulatorEnvironment.Apply(overrides, world);
+            overrides.AddSingleton(TimelinePackTestFixture.CreateLayout(directory.Path));
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
@@ -442,6 +446,7 @@ public sealed class BardTimelineIntegrationTests
                 Path.Combine(jobDir, "bard-param-e2e.job.json"),
                 JobTimelineSerializer.Serialize(jobDoc));
             TimelinePackTestFixture.EnsureIndex(directory.Path);
+            App.Resolve<IContentPackRuntime>().Refresh();
 
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;

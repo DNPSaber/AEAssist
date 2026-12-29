@@ -199,14 +199,33 @@ public sealed class TimelineEncounterScriptingTests
     }
 
     [Theory]
-    [InlineData("using System.IO; public sealed class Good : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Observe(H); } private static void H(in CombatFrame f, ITimelineEncounterContext c) { _ = File.Exists(\"a\"); } }")]
-    [InlineData("public sealed class Good : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Observe(H); } private static unsafe void H(in CombatFrame f, ITimelineEncounterContext c) { int x = 0; int* ptr = &x; *ptr = 1; } }")]
-    [InlineData("public sealed class Good : ITimelineEncounterScript { private async void H() { await System.Threading.Tasks.Task.Yield(); } public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }")]
-    [InlineData("public class GoodNonSealed : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }")]
-    public void CompilerAllowsUnrestrictedApisInEncounterScripts(string body)
+    [InlineData("using System.IO; public sealed class Bad : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Observe(H); } private static void H(in CombatFrame f, ITimelineEncounterContext c) { _ = File.Exists(\"a\"); } }", "SSEC003")]
+    [InlineData("public sealed class Bad : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); p.OnPhaseEnter(\"*\").Observe(H); } private static unsafe void H(in CombatFrame f, ITimelineEncounterContext c) { int x = 0; int* ptr = &x; *ptr = 1; } }", "SSEC001")]
+    [InlineData("public sealed class Bad : ITimelineEncounterScript { private async void H() { await System.Threading.Tasks.Task.Yield(); } public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }", "SSEC003")]
+    public void CompilerRejectsDangerousApisInEncounterScripts(string body, string expectedCode)
     {
         using var temp = new TemporaryDirectory();
+        var cacheDir = Path.Combine(temp.Path, ".cache");
         var code = "using AEAssist4.CombatRoutine.Contracts;\n" + body;
+        var source = new TimelineScriptSource("BadEnc.cs", Path.Combine(temp.Path, "BadEnc.cs"), code);
+
+        var result = TimelineScriptCompiler.CompileOrLoadFromCache(
+            [source],
+            cacheDir,
+            TimelineScriptKind.Encounter,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Compiled);
+        Assert.Contains(result.Diagnostics, d => d.Severity == TimelineScriptDiagnosticSeverity.Error && d.Code == expectedCode);
+        Assert.False(Directory.Exists(cacheDir) && Directory.EnumerateFiles(cacheDir, "*.dll").Any());
+    }
+
+    [Fact]
+    public void CompilerAllowsSafeNonSealedEncounterScript()
+    {
+        using var temp = new TemporaryDirectory();
+        var code = "using AEAssist4.CombatRoutine.Contracts;\npublic class GoodNonSealed : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }";
         var source = new TimelineScriptSource("GoodEnc.cs", Path.Combine(temp.Path, "GoodEnc.cs"), code);
 
         var result = TimelineScriptCompiler.CompileOrLoadFromCache(

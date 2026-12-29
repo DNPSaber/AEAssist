@@ -14,7 +14,7 @@ internal sealed class DsrSanctityKnockback
     internal const uint GrinnauxDataId = 12602;
     internal const uint FaithUnmovingCastId = 25308;
     // 圣杖在 p1 约 94.8s 开始，旧预测约 136s，坚定信仰约 145s 结算。
-    // 覆盖 10s 的最大 BMR 提前量，并在骑神重新可选前结束守卫。
+    // 覆盖 10s 的最大击退提前量，并在骑神重新可选前结束守卫。
     private const long PhaseWindowStartMs = 125_000;
     private const long PhaseWindowEndMs = 152_000;
     private const long CastWindowStartMs = 30_000;

@@ -112,7 +112,7 @@ public sealed class IntentCommitmentP1BTests
         var mechChannel = new MechanicsWorldHintsChannel();
         var ctxNoDt = MechanicsSolverHintsContext.Create(sampledAtMs: 10_000L, isMovingToSafety: true) with { IsTurretMode = true };
         mechChannel.PublishFromSolver(in overlapping, in ctxNoDt);
-        var composite = new CompositeWorldHintsProvider(mechChannel, fallbackProvider: null);
+        var composite = new CompositeWorldHintsProvider(mechChannel);
         var frame = new CombatFrame
         {
             Header = new CombatFrameHeader { SampledAtMs = 10_000L },

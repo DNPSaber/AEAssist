@@ -102,6 +102,8 @@ public sealed class HazardGeometrySoa
     public readonly LoSMeta[] LoSMetas;
     /// <summary>精确击退逆像场地池（全槽仅含少量 GC 引用）。</summary>
     public readonly ArenaBounds[] PreImageArenaPool;
+    /// <summary>击退逆像扩展物理语义冷池（安全墙/停墙/最小距离/作用范围）。</summary>
+    public readonly KnockbackPreImageExtras[] PreImageExtrasPool;
 
     /// <summary>构造指定容量的平面 SOA 危险容器。</summary>
     public HazardGeometrySoa(int capacity, int polygonPoolCapacity = 8, int loSPoolCapacity = 4, int preImagePoolCapacity = 4)
@@ -138,6 +140,7 @@ public sealed class HazardGeometrySoa
         LoSPool = loSPoolCapacity > 0 ? new LineOfSightBlockerBuffer16[loSPoolCapacity] : [];
         LoSMetas = loSPoolCapacity > 0 ? new LoSMeta[loSPoolCapacity] : [];
         PreImageArenaPool = preImagePoolCapacity > 0 ? new ArenaBounds[preImagePoolCapacity] : [];
+        PreImageExtrasPool = preImagePoolCapacity > 0 ? new KnockbackPreImageExtras[preImagePoolCapacity] : [];
     }
 
     /// <summary>清空当前帧计数与冷池引用（O(冷池) 零堆分配）。</summary>
@@ -149,6 +152,7 @@ public sealed class HazardGeometrySoa
         if (PreImagePoolCount > 0)
         {
             Array.Clear(PreImageArenaPool, 0, PreImagePoolCount);
+            Array.Clear(PreImageExtrasPool, 0, PreImagePoolCount);
             PreImagePoolCount = 0;
         }
     }
@@ -176,6 +180,7 @@ public sealed class HazardGeometrySoa
         LoSMeta los = default;
         LineOfSightBlockerBuffer16 losBlockers = default;
         var preImageArena = default(ArenaBounds);
+        var preImageExtras = default(KnockbackPreImageExtras);
 
         if (aux != NoAux)
         {
@@ -192,6 +197,7 @@ public sealed class HazardGeometrySoa
             else if (kind == HazardKind.KnockbackPreImage && aux < PreImagePoolCount)
             {
                 preImageArena = PreImageArenaPool[aux];
+                preImageExtras = PreImageExtrasPool[aux];
             }
         }
 
@@ -219,6 +225,7 @@ public sealed class HazardGeometrySoa
             DangerWeight = DangerWeight[index],
             StateCondition = StateCond[index],
             PreImageArena = preImageArena,
+            KnockbackExtras = preImageExtras,
             SuppressSpatialPreemptionJitter = (Flags[index] & FlagSuppressSpatialPreemptionJitter) != 0,
             LoSMode = los.Mode,
             LoSBlockers = losBlockers,
@@ -291,6 +298,7 @@ public sealed class HazardGeometrySoa
         {
             aux = (ushort)PreImagePoolCount++;
             PreImageArenaPool[aux] = h.PreImageArena;
+            PreImageExtrasPool[aux] = h.KnockbackExtras;
         }
         AuxIndex[index] = aux;
     }

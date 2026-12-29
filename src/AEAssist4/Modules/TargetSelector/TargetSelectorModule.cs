@@ -236,6 +236,14 @@ internal sealed class TargetSelectorModule : IModule
             }
             UiTooltip.ForLast(App.Loc("target_selector.keep_current_target_hint")); // 当前有目标时不切换说明
 
+            var attackWhileTargetingAlly = settings.AttackEnemiesWhileTargetingAlly;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.attack_while_targeting_ally"), ref attackWhileTargetingAlly)) // 选中队友时仍自动对敌施法
+            {
+                settings.AttackEnemiesWhileTargetingAlly = attackWhileTargetingAlly;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("target_selector.attack_while_targeting_ally_hint")); // 选中队友时仍自动对敌施法说明
+
             var disableOnDeath = settings.DisableOnDeath;
             if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.disable_on_death"), ref disableOnDeath)) // 死亡时自动关闭
             {

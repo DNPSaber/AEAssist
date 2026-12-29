@@ -21,7 +21,7 @@ namespace AEAssist4.CombatRoutine.Tests.Hosting;
 
 /// <summary>
 /// Wave 2B-1 宿主跨模块接线回归测试：覆盖 DutyFlow 宿主反馈与生命周期、CombatRoutine 停手预测/异常隔离/外部抑制、
-/// TimelineFaceAway 经统一运动仲裁收口与去 BMR 误绑、StopFlush 临界帧防断条、CastHold 饥饿破锁及 MockMemApiMovement 停步惯性。
+/// TimelineFaceAway 经统一运动仲裁收口、StopFlush 临界帧防断条、CastHold 饥饿破锁及 MockMemApiMovement 停步惯性。
 /// </summary>
 public sealed class Wave2BHostIntegrationFixesTests : IDisposable
 {
@@ -432,13 +432,11 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
     }
 
     [Fact]
-    public void TimelineFaceAwayRoutesThroughMovementArbiterSuppressesFacingWithoutBmrAndRespectsPriorities()
+    public void TimelineFaceAwayRoutesThroughMovementArbiterSuppressesFacingAndRespectsPriorities()
     {
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
-        // 关闭 BMR、关闭 DutyFlow、关闭 Mechanics 自动移动：验证 FaceAway 仍可独立通过仲裁器生效且拦截面向技能。
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.DutyFlow.Enabled = false;
         config.Mechanics.Enabled = false;
         config.Mechanics.ControlMovement = false;
@@ -464,7 +462,7 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         var faceAway = Assert.IsAssignableFrom<IFaceAwayControl>(routine);
         Assert.True(faceAway.FaceAway(1500));
 
-        // 1. P5 执行后：FaceAway 不绕过仲裁器直写朝向；但面向目标技能在关闭 BMR 时仍被 SuppressTargetFacingActions 拦截！
+        // 1. P5 执行后：FaceAway 不绕过仲裁器直写朝向；面向目标技能仍被 SuppressTargetFacingActions 拦截。
         StepCombatFrame(provider, world, routine, advanceMs: 50);
         Assert.Equal(0f, world.Player.FacingRadians, 3);
         Assert.Empty(routine.Snapshot.Attempts);

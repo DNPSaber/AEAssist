@@ -232,6 +232,8 @@ public sealed class TacticalInputSlot
             var goalFlags = (Goal.RequiresExactOccupancy ? 1UL : 0UL)
                 | ((ulong)Goal.DesiredPositional << 1);
             h = (h ^ goalFlags) * prime;
+            if (Goal.IsPartyStack)
+                h = (h ^ Goal.TargetEntityId) * prime;
         }
         if (!HardConstraints.IsEmpty)
         {
@@ -243,6 +245,8 @@ public sealed class TacticalInputSlot
                 h = (h ^ (((ulong)e.Priority << 16) | ((ulong)e.Goal.Kind << 8) | (e.HasForbiddenFacingArc ? 1UL : 0UL) | (e.EnforcePositionOutsideFacingArc ? 2UL : 0UL))) * prime;
                 h = (h ^ PackQuantized2(e.Goal.TargetPosition.X, e.Goal.TargetPosition.Y, 2f)) * prime;
                 h = (h ^ PackQuantized2(e.Goal.MinRangeYalms, e.Goal.MaxRangeYalms, 2f)) * prime;
+                if (e.Goal.IsPartyStack)
+                    h = (h ^ e.Goal.TargetEntityId) * prime;
                 if (e.Goal.Kind == GoalKind.SoakCorridor)
                 {
                     h = (h ^ Quantize(e.Goal.TargetFacingRadians, 5f)) * prime;
@@ -437,6 +441,7 @@ public sealed class TacticalInputSlot
                 var item = basis;
                 item = (item ^ mob.ActionId) * prime;
                 item = (item ^ mob.TargetEntityId) * prime;
+                item = (item ^ mob.StackTargetId) * prime;
                 var mobFlags = (ulong)mob.TargetMode
                     | ((ulong)mob.KinematicsKind << 8)
                     | ((ulong)mob.UsageFlags << 16)

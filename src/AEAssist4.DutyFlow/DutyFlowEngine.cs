@@ -2985,7 +2985,7 @@ public sealed class DutyFlowEngine
         {
             var nudgeTarget = ComputeWalkThroughNudgeTarget(node, ctx.PlayerPosition, elapsed);
             var nudgeDirXZ = new Vector2(nudgeTarget.X - ctx.PlayerPosition.X, nudgeTarget.Z - ctx.PlayerPosition.Z);
-            var nudgeHeading = directWalkTransition && nudgeDirXZ.LengthSquared() > 1e-4f
+            var nudgeHeading = nudgeDirXZ.LengthSquared() > 1e-4f
                 ? Vector2.Normalize(nudgeDirXZ)
                 : Vector2.Zero;
             return IssueMoveWithWatchdog(
@@ -4125,7 +4125,8 @@ public sealed class DutyFlowEngine
             && _hasNodeEntryPos
             && (Vector3.DistanceSquared(ctx.PlayerPosition, _nodeEntryPos) >= minDispSq
                 || MathF.Abs(ctx.PlayerPosition.Y - _nodeEntryPos.Y) > CrossFloorDeltaYalms);
-        var singleTickJump = _hasLastNodePlayerPos
+        var singleTickJump = !ctx.WasMacroTeleportedLastFrame
+            && _hasLastNodePlayerPos
             && (MathF.Abs(ctx.PlayerPosition.Y - _lastNodePlayerPos.Y) > CrossFloorDeltaYalms
                 || (Vector3.DistanceSquared(ctx.PlayerPosition, _lastNodePlayerPos) >= minDispSq
                     && (node.ExpectedDestination is null || reachedDest)));

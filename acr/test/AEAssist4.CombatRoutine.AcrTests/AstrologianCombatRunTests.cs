@@ -2375,6 +2375,360 @@ public sealed class AstrologianCombatRunTests
         }
     }
 
+    [Fact]
+    public void EarthlyStarWallBossPrefersPartyCoveringSolidPosition()
+    {
+        var bossPos = new Vector3(100f, 0f, 78f);
+        var boss = default(EntitySnapshot) with
+        {
+            ObjectId = Enemy,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsBoss = true,
+            IsDead = false,
+            IsTargetable = true,
+            PositionYalms = bossPos,
+            HitboxRadiusYalms = 20f
+        };
+
+        // 1) 正常南侧站位：全队在 z=97..104，若仍放在 boss 中心 (100,0,78) 大部分队友吃不到。
+        var normalAllies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(99.7f, 0f, 98.0f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(101.2f, 0f, 101.3f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(101.3f, 0f, 103.9f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(97.8f, 0f, 103.3f)),
+            AllyAt(FirstAlly + 4, 6, 100, new Vector3(99.9f, 0f, 95.6f)),
+            AllyAt(FirstAlly + 5, 7, 100, new Vector3(114.7f, 0f, 90.8f)),
+            AllyAt(FirstAlly + 6, 8, 100, new Vector3(83.3f, 0f, 86.0f)),
+        };
+
+        // 2) AST 本身站在 (100,0,110)，距 boss 中心 32y > 30y 施法射程，但距 boss 判定圈仅 11.5y。
+        var southSelfPos = new Vector3(100f, 0f, 110f);
+        // 3) 全队整体北移 (z=88..93)，仍应选能舒适覆盖全队的地面队友坐标而非贴墙 boss 中心。
+        var northAllies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(96.3f, 0f, 92.8f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(91.8f, 0f, 91.3f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(110.8f, 0f, 88.6f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(103.7f, 0f, 92.5f)),
+            AllyAt(FirstAlly + 4, 6, 100, new Vector3(103.9f, 0f, 93.3f)),
+            AllyAt(FirstAlly + 5, 7, 100, new Vector3(92.4f, 0f, 93.6f)),
+            AllyAt(FirstAlly + 6, 8, 100, new Vector3(110.5f, 0f, 91.5f)),
+        };
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var pull = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var states = rotation.ActionCatalog.Entries
+                .Where(e => e.CanonicalId is EarthlyStarId or DivinationId)
+                .Select(e => default(ActionStateSnapshot) with
+                {
+                    ActionKey = e.Key,
+                    Availability = Availability.Available,
+                    CanonicalId = e.CanonicalId,
+                    ResolvedId = e.CanonicalId,
+                    IsUnlocked = true,
+                    IsUsable = true,
+                    CooldownRemainingMs = 0
+                }).ToArray();
+
+            var normalFrame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Player = default(PlayerSnapshot) with
+                {
+                    ObjectId = 1, JobId = JobId.Astrologian, Level = 100, IsDead = false,
+                    PositionYalms = new Vector3(104.3f, 0f, 97.1f), HitboxRadiusYalms = 0.5f,
+                    CurrentHp = 100, MaxHp = 100
+                },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 10_000, IsHighEndDuty = true, InBossBattle = true },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { boss },
+                Party = normalAllies,
+                ActionStates = states
+            };
+            var normalRes = rotation.Resolve(normalFrame, ogcd, epoch);
+            Assert.Equal("earthly-star", normalRes.Intent.ActionKey.Value);
+            var normalLoc = normalRes.Intent.Target.Location;
+            Assert.NotEqual(bossPos, normalLoc);
+            Assert.True(Vector3.Distance(normalFrame.Player.PositionYalms!.Value, normalLoc) <= 30f);
+            Assert.True(HorizontalDistance(normalLoc, bossPos) <= 20f + 20f);
+            Assert.All(normalAllies, a => Assert.True(HorizontalDistance(normalLoc, a.PositionYalms!.Value) - 0.5f <= 20f));
+            Assert.True(HorizontalDistance(normalLoc, normalFrame.Player.PositionYalms!.Value) - 0.5f <= 20f);
+
+            // 南侧超 30y（距 boss 中心 32y，距 hitbox 边缘 11.5y）仍能落在中场队友脚下覆盖全队。
+            var southFrame = normalFrame with
+            {
+                Header = new(2_000, 1, 1),
+                Player = normalFrame.Player with { PositionYalms = southSelfPos }
+            };
+            var southRes = rotation.Resolve(southFrame, ogcd, epoch);
+            Assert.Equal("earthly-star", southRes.Intent.ActionKey.Value);
+            var southLoc = southRes.Intent.Target.Location;
+            Assert.NotEqual(bossPos, southLoc);
+            Assert.True(Vector3.Distance(southSelfPos, southLoc) <= 30f);
+            Assert.True(HorizontalDistance(southLoc, bossPos) <= 20f + 20f);
+            Assert.All(normalAllies, a => Assert.True(HorizontalDistance(southLoc, a.PositionYalms!.Value) - 0.5f <= 20f));
+            Assert.True(HorizontalDistance(southLoc, southSelfPos) - 0.5f <= 20f);
+
+            // 全队北移时也应优先落在队友实心坐标而非墙体 boss 中心。
+            var northFrame = normalFrame with
+            {
+                Header = new(3_000, 1, 1),
+                Player = normalFrame.Player with { PositionYalms = new Vector3(100.2f, 0f, 92.0f) },
+                Party = northAllies
+            };
+            var northRes = rotation.Resolve(northFrame, ogcd, epoch);
+            Assert.Equal("earthly-star", northRes.Intent.ActionKey.Value);
+            var northLoc = northRes.Intent.Target.Location;
+            Assert.NotEqual(bossPos, northLoc);
+            Assert.True(HorizontalDistance(northLoc, bossPos) <= 20f + 20f);
+            Assert.All(northAllies, a => Assert.True(HorizontalDistance(northLoc, a.PositionYalms!.Value) - 0.5f <= 20f));
+
+            // 倒计时预放（占卜地星）也应复用该逻辑而非丢在 (100,0,78)。
+            var countdownFrame = normalFrame with
+            {
+                Header = new(4_000, 1, 1),
+                Encounter = default(EncounterSnapshot) with { InCombat = false, CountdownRemainingMs = 5_500, IsHighEndDuty = true }
+            };
+            var countdownRes = rotation.Resolve(countdownFrame, pull, epoch);
+            Assert.Equal("earthly-star", countdownRes.Intent.ActionKey.Value);
+            Assert.True(countdownRes.Intent.PrePull);
+            var countdownLoc = countdownRes.Intent.Target.Location;
+            Assert.NotEqual(bossPos, countdownLoc);
+            Assert.True(HorizontalDistance(countdownLoc, bossPos) <= 20f + 20f);
+            Assert.All(normalAllies, a => Assert.True(HorizontalDistance(countdownLoc, a.PositionYalms!.Value) - 0.5f <= 20f));
+            return true;
+        }, linked: true);
+    }
+
+    [Fact]
+    public void EarthlyStarSplitArenaStaysOnSolidAllyPositionAcrossGap()
+    {
+        var bossPos = new Vector3(100f, 0f, 78f);
+        var boss = default(EntitySnapshot) with
+        {
+            ObjectId = Enemy,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsBoss = true,
+            IsDead = false,
+            IsTargetable = true,
+            PositionYalms = bossPos,
+            HitboxRadiusYalms = 20f
+        };
+        var selfPos = new Vector3(92.5f, 0f, 98.4f);
+        var allies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(86.3f, 0f, 95.0f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(93.0f, 0f, 98.0f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(92.8f, 0f, 98.4f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(106.7f, 0f, 98.3f)),
+            AllyAt(FirstAlly + 4, 6, 100, new Vector3(113.5f, 0f, 93.5f)),
+            AllyAt(FirstAlly + 5, 7, 100, new Vector3(114.1f, 0f, 94.0f)),
+            AllyAt(FirstAlly + 6, 8, 100, new Vector3(108.0f, 0f, 96.0f)),
+        };
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var frame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Player = default(PlayerSnapshot) with
+                {
+                    ObjectId = 1, JobId = JobId.Astrologian, Level = 100, IsDead = false,
+                    PositionYalms = selfPos, HitboxRadiusYalms = 0.5f, CurrentHp = 100, MaxHp = 100
+                },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 78_000, IsHighEndDuty = true, InBossBattle = true },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { boss },
+                Party = allies,
+                ActionStates = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId == EarthlyStarId)
+                    .Select(e => default(ActionStateSnapshot) with
+                    {
+                        ActionKey = e.Key, Availability = Availability.Available, CanonicalId = e.CanonicalId,
+                        ResolvedId = e.CanonicalId, IsUnlocked = true, IsUsable = true
+                    }).ToArray()
+            };
+
+            var res = rotation.Resolve(frame, ogcd, combat.Snapshot.Epoch);
+            Assert.Equal("earthly-star", res.Intent.ActionKey.Value);
+            var loc = res.Intent.Target.Location;
+            // 必须是真实队友坐标，绝不落入 Memento Mori 中间裂谷 (94 < x < 106)。
+            Assert.False(loc.X is > 94f and < 106f, $"Star landed inside center pit at {loc}");
+            Assert.Contains(allies.Select(a => a.PositionYalms!.Value).Append(selfPos), p => p == loc);
+            Assert.True(HorizontalDistance(loc, bossPos) <= 20f + 20f);
+            var covered = allies.Count(a => HorizontalDistance(loc, a.PositionYalms!.Value) - 0.5f <= 19.5f)
+                + (HorizontalDistance(loc, selfPos) - 0.5f <= 19.5f ? 1 : 0);
+            Assert.Equal(7, covered);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void EarthlyStarPrisonIgnoresDistantAlliesOnOtherIslands()
+    {
+        var handPos = new Vector3(-100f, -410f, 92.5f);
+        var hand = default(EntitySnapshot) with
+        {
+            ObjectId = Enemy,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsBoss = true,
+            IsDead = false,
+            IsTargetable = true,
+            PositionYalms = handPos,
+            HitboxRadiusYalms = 3.6f
+        };
+        var selfPos = new Vector3(-99.6f, -410f, 102.9f);
+        var distantAllies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(100f, -410f, -92.5f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(300f, -410f, -92.5f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(300f, -410f, 102.2f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(300f, -410f, 306.5f)),
+            AllyAt(FirstAlly + 4, 6, 100, new Vector3(100f, -410f, 303.4f)),
+            AllyAt(FirstAlly + 5, 7, 100, new Vector3(-100f, -410f, 307.5f)),
+            AllyAt(FirstAlly + 6, 8, 100, new Vector3(-100f, -410f, -95.2f)),
+        };
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var frame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Player = default(PlayerSnapshot) with
+                {
+                    ObjectId = 1, JobId = JobId.Astrologian, Level = 100, IsDead = false,
+                    PositionYalms = selfPos, HitboxRadiusYalms = 0.5f, CurrentHp = 100, MaxHp = 100
+                },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 265_000, IsHighEndDuty = true, InBossBattle = true },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { hand },
+                Party = distantAllies,
+                ActionStates = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId == EarthlyStarId)
+                    .Select(e => default(ActionStateSnapshot) with
+                    {
+                        ActionKey = e.Key, Availability = Availability.Available, CanonicalId = e.CanonicalId,
+                        ResolvedId = e.CanonicalId, IsUnlocked = true, IsUsable = true
+                    }).ToArray()
+            };
+
+            var res = rotation.Resolve(frame, ogcd, combat.Snapshot.Epoch);
+            Assert.Equal("earthly-star", res.Intent.ActionKey.Value);
+            Assert.Equal(ActionTarget.ForLocation(handPos), res.Intent.Target);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void EarthlyStarNormalBossKeepsTargetAndMultiAddHitsBothAndParty()
+    {
+        var normalBossPos = new Vector3(100f, 0f, 100f);
+        var normalBoss = default(EntitySnapshot) with
+        {
+            ObjectId = Enemy,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsBoss = true,
+            IsDead = false,
+            IsTargetable = true,
+            PositionYalms = normalBossPos,
+            HitboxRadiusYalms = 2f
+        };
+        var tightAllies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(100f, 0f, 106f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(108f, 0f, 100f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(92f, 0f, 100f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(100f, 0f, 111f)),
+        };
+
+        var add1Pos = new Vector3(89f, 0f, 108f);
+        var add2Pos = new Vector3(114f, 0f, 106f);
+        var add1 = default(EntitySnapshot) with
+        {
+            ObjectId = Enemy,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsDead = false,
+            IsTargetable = true,
+            PositionYalms = add1Pos,
+            HitboxRadiusYalms = 3.3f
+        };
+        var add2 = add1 with { ObjectId = Enemy + 1, PositionYalms = add2Pos };
+        var centralAllies = new[]
+        {
+            AllyAt(FirstAlly, 2, 100, new Vector3(100.3f, 0f, 100.1f)),
+            AllyAt(FirstAlly + 1, 3, 100, new Vector3(101.2f, 0f, 101.7f)),
+            AllyAt(FirstAlly + 2, 4, 100, new Vector3(101.5f, 0f, 99.3f)),
+            AllyAt(FirstAlly + 3, 5, 100, new Vector3(103.4f, 0f, 96.8f)),
+            AllyAt(FirstAlly + 4, 6, 100, new Vector3(97.9f, 0f, 101.3f)),
+            AllyAt(FirstAlly + 5, 7, 100, new Vector3(99.0f, 0f, 101.3f)),
+            AllyAt(FirstAlly + 6, 8, 100, new Vector3(89.5f, 0f, 103.4f)),
+        };
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var states = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId == EarthlyStarId)
+                .Select(e => default(ActionStateSnapshot) with
+                {
+                    ActionKey = e.Key, Availability = Availability.Available, CanonicalId = e.CanonicalId,
+                    ResolvedId = e.CanonicalId, IsUnlocked = true, IsUsable = true
+                }).ToArray();
+
+            var normalFrame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Player = default(PlayerSnapshot) with
+                {
+                    ObjectId = 1, JobId = JobId.Astrologian, Level = 100, IsDead = false,
+                    PositionYalms = new Vector3(100f, 0f, 109f), HitboxRadiusYalms = 0.5f, CurrentHp = 100, MaxHp = 100
+                },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 30_000, IsHighEndDuty = true, InBossBattle = true },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { normalBoss },
+                Party = tightAllies,
+                ActionStates = states
+            };
+            var normalRes = rotation.Resolve(normalFrame, ogcd, epoch);
+            Assert.Equal("earthly-star", normalRes.Intent.ActionKey.Value);
+            Assert.Equal(ActionTarget.ForLocation(normalBossPos), normalRes.Intent.Target);
+
+            var multiAddFrame = normalFrame with
+            {
+                Header = new(2_000, 1, 1),
+                Player = normalFrame.Player with { PositionYalms = new Vector3(100.3f, 0f, 98.6f) },
+                Entities = new[] { add1, add2 },
+                Party = centralAllies
+            };
+            var multiAddRes = rotation.Resolve(multiAddFrame, ogcd, epoch);
+            Assert.Equal("earthly-star", multiAddRes.Intent.ActionKey.Value);
+            var loc = multiAddRes.Intent.Target.Location;
+            Assert.NotEqual(add1Pos, loc);
+            Assert.True(HorizontalDistance(loc, add1Pos) - 3.3f <= 20f);
+            Assert.True(HorizontalDistance(loc, add2Pos) - 3.3f <= 20f);
+            Assert.All(centralAllies, a => Assert.True(HorizontalDistance(loc, a.PositionYalms!.Value) - 0.5f <= 20f));
+            Assert.True(HorizontalDistance(loc, multiAddFrame.Player.PositionYalms!.Value) - 0.5f <= 20f);
+            return true;
+        });
+    }
+
+    private static float HorizontalDistance(Vector3 a, Vector3 b) =>
+        MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    private static PartyMemberSnapshot AllyAt(ulong id, byte slot, uint hp, Vector3 position,
+        JobId job = JobId.Paladin, JobRole role = JobRole.Tank) =>
+        new(slot, id, job, 100, hp, 100, 10_000, 10_000, hp == 0)
+        { IsTargetable = true, HitboxRadiusYalms = 0.5f, PositionYalms = position, Role = role };
+
     private static PartyMemberSnapshot Ally(ulong id, byte slot, uint hp, float x,
         JobId job = JobId.Paladin, JobRole role = JobRole.Tank) =>
         new(slot, id, job, 100, hp, 100, 10_000, 10_000, hp == 0)

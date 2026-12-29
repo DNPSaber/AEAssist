@@ -206,7 +206,6 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
@@ -520,7 +519,6 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
@@ -723,7 +721,6 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
@@ -877,7 +874,6 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var world = new SimulatedCombatWorld();
         var provider = BuildProvider(world, out var config);
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
@@ -1193,13 +1189,13 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
         var provider = BuildProvider(world, out var config, services =>
         {
+            services.AddSingleton(TimelinePackTestFixture.CreateLayout(_rootDir));
             services.AddSingleton<IPreTargetFrameConsumer>(preConsumer);
             services.AddSingleton<ICombatFrameConsumer>(postConsumer);
         });
         // RuntimePathLayout 在首次解析服务时读取该根目录；把真实时间轴放到 _rootDir/Timelines 供持久解释器加载。
         config.DataRootOverride = _rootDir;
         config.CombatRoutine.IsEnabled = true;
-        config.CombatRoutine.BossModIntegrationEnabled = false;
         config.Mechanics.Enabled = false;
 
         timelineSnapshot = provider.GetRequiredService<CombatTimelineService>();

@@ -38,7 +38,7 @@ sequenceDiagram
         end
 
         SVC->>SVC: 发布 BurstDisabled / AoeDisabled +<br/>EnemyAoeRecorder / TargetSelector 死亡关闭 / DamageMarkerTracker
-        SVC->>SVC: BossModRebornIpc.Read → 写入 WorldHints、HoldCasts、<br/>MaxCastTimeMs、ForceCancelCast、SuppressActions 与机制预测
+        SVC->>SVC: IWorldHintsProvider.Evaluate → 写入 WorldHints、HoldCasts、<br/>MaxCastTimeMs、ForceCancelCast、SuppressActions 与机制预测
         SVC->>SVC: 合并 NoCastingStatus.json 与 AEAssist4.TriggerNoCasting 停手状态；<br/>开启 AutoAutos 时在倒计时或停手抑制期抑制平 A
         SVC->>SVC: ObserveAndManageCast：跟踪读条、处理 ForceCancelCast /<br/>移动断条防抖（CastSettleHold）/ CancelCastOnDeadTarget
         SVC->>SVC: GcdCycleTracker.Advance + 组装 ExecutionHostState

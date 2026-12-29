@@ -375,8 +375,8 @@ public sealed class RuntimePathLayoutTests
         Assert.Contains(@"C:\Data\Packs", args);
         Assert.Contains("--bundled-packs-dir", args);
         Assert.Contains(@"C:\Install\Packs", args);
-        Assert.Contains("--pack-id", args);
-        Assert.Equal("local", args[args.IndexOf("--pack-id") + 1]);
+        Assert.Contains("--workspace-dir", args);
+        Assert.DoesNotContain("--pack-id", args);
         Assert.DoesNotContain("--duties-dir", args);
         Assert.DoesNotContain("--user-duties-dir", args);
         Assert.Contains("--acr-dir", args);

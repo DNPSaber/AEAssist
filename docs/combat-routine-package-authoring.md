@@ -33,15 +33,15 @@
 
 ### 自动 AoE 减伤与死刑减伤
 
-- **团伤减伤**：`rotation.Mitigation((frame, context, request) => action)`。开启宿主「自动减伤」后，框架按在线 `AoeActions.json`、已加载时间轴 `Events`（`Raidwide`/`MultiHit`/`Bleed`/`Stack`/`Spread`）识别副本敌方读条（3 秒前置窗），并按在线资源识别普通分摊、连续分摊（`MitigationRequest.MarkerKind == MultiHitStack`）与分散特效或 BossModReborn 预测。仅观察到特效时 `CasterObjectId` 与动作 ID 为 0，框架按观察时刻加 3 秒估算 `ImpactAtMs`。
+- **团伤减伤**：`rotation.Mitigation((frame, context, request) => action)`。开启宿主「自动减伤」后，框架按在线 `AoeActions.json`、已加载时间轴 `Events`（`Raidwide`/`MultiHit`/`Bleed`/`Stack`/`Spread`）识别副本敌方读条（3 秒前置窗），并按在线资源识别普通分摊、连续分摊（`MitigationRequest.MarkerKind == MultiHitStack`）与分散特效或世界机制提示预测。仅观察到特效时 `CasterObjectId` 与动作 ID 为 0，框架按观察时刻加 3 秒估算 `ImpactAtMs`。
   - 宿主会在 `MitigationRequest.Forecast` 上附带本地玩家的存活预测（`PredictedDamage` / `EffectiveHp` / `Lethal`，致死判定含 5% 伤害浮动余量）。基线来自同动作历史实际受伤（按观测时减伤还原），再按当前覆盖命中时刻的玩家减伤、施法者伤害下降与护盾折算；没有同动作样本或非本地目标时为 `null`。循环可用它在常规减伤之外决定是否补个人盾或无敌。
   - 回调返回 `new MitigationAction(key, ActionTarget.Self)` 或（`CasterObjectId` 有效时）`ActionTarget.ForObjectId(request.CasterObjectId)`；`key` 必须是当前目录已声明的 oGCD。不适用时返回 `null`。同一读条或同批标记成功提交后去重。
   - 需要连续施放时，将前置动作的 `IsPreparation` 设为 `true`，并在包上显式声明 `ContractVersion` 为 2 或更高版本（当前 `Current = 3`）。宿主等待该动作确认，随后可针对仍在有效窗口内的同一机制重新调用回调，例如先上个人盾再转团盾，或坦克先开长减再补短减。后续动作走常规插槽检查，成功提交后去重。
-- **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或 BossModReborn 预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑；仅靠特效标记或 BossMod 唯一读条反推的候选只保护坦克队友，非坦克队友需由死刑名单读条/时间轴或 BossMod 受击人位掩码明确点名才会触发。
+- **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或世界机制提示预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑；仅靠特效标记或唯一读条反推的候选只保护坦克队友，非坦克队友需由死刑名单读条/时间轴或受击人位掩码明确点名才会触发。
 - **循环内读取开关**：通过 `ICombatFrame.AutoMitigationEnabled` 读取本帧「自动减伤」状态；通过 `ICombatFrame.AutoPotionEnabled` 读取宿主「自动爆发药」（`CombatRoutineSettings.AutoPotion`，默认关闭，作为浮层第 5 个框架开关 `FrameworkCombatToggle.AutoPotion` 下发）状态；通过 `ICombatFrame.DungeonSaveBurstDisabled` 读取宿主「副本道中保留爆发」（`CombatRoutineSettings.DungeonSaveBurst`，默认开启）状态，全职业共用一份设置且不重复声明在各 ACR 中。
 - **停手状态**：ACR 处于运行或手动暂停时，命中以下任一条件即暂停动作提交与时间轴派发，并取消当前读条、原生队列动作与战斗动作（开启 `AutoAutos` 时同时抑制平 A），条件消失后恢复：
   - 在线 `AEAssistDev/Resources/main/NoCastingStatusV2.json` 停手规则表（旧版 `NoCastingStatus.json` 保留给未升级客户端），区分全程停手（`FullDuration`，如热病）与结束判定停手（`OnExpire`，如加速度炸弹、极度警戒）：前者在状态存在期间全程抑制，后者在剩余时间进入提前停手窗（默认 `1.5s`，可按规则覆盖 `leadMs`）或剩余时间未知时才触发抑制，并在倒计时期间收紧 `MaxCastTimeMs` 避免长读条跨过判定时刻。`OnExpire` 规则可带可选 `hazard`（`facingCone` / `selfCircle`，只有会波及队友时才停手）与 `holdMovement`；规则级 `holdMovement` 与顶层 `holdMovement` 数组在状态存在期间通过 `WorldHints.ImminentSpecialMode = NoMovement` 禁止 ACR 突进/位移技能，不停动作、不锁玩家手动移动；
-  - BossModReborn IPC：`BossModReborn.Hints.ForceCancelCastMechanic` / `ForceCancelCastMechanicAI`（兼容旧版 `BossMod.Hints.*`，`ForceCancelCast`）取消当前读条并拦截新读条；`BossModReborn.Hints.SpecialModeType` 为热病（`Pyretic = 1`）或冻结（`Freezing = 3`）且 `SpecialModeIn <= 1.0s` 时触发动作抑制（`SuppressActions`）；
+  - 世界机制提示（`IWorldHintsProvider`）：`ForceCancelCast` 取消当前读条并拦截新读条，`SuppressActions` 触发动作抑制；
   - 反向 IPC 端点 `AEAssist4.TriggerNoCasting`（定时抑制，上限 30 秒）与 `AEAssist4.EndNoCasting`（提前解除）。
 - **本地记录**：在「在线数据中心 → 本地记录」可记录未收录的副本敌方群体伤害技能至配置目录 `OnlineData/RecordedAoeActions.json`（要求同笔结算对至少 4 人小队全员造成伤害）。
 
@@ -55,7 +55,7 @@
 - **自动平 A 管理**（`AutoAutos`）：启用战斗调度后，在开怪倒计时或停手抑制期间自动关闭平 A。
 - **恢复与驱散**：自动康复（`AutoCleanse`，默认开启）使治疗职业在 PvE 战斗内外自动对持有可驱散负面状态的小队成员使用康复（H1 按小队列表从上到下，H2 从下到上，占星命运之轮引导期间跳过；内置 4 个治疗 ACR 已统一收归宿主管理，外部 ACR 若显式声明 `esuna` 设置则避让）；内丹血量阈值（默认 30%，0 关闭）、浴血血量阈值（默认 50%，0 关闭，仅近战且存在可攻击敌人时）与醒梦 MP 阈值（默认 80%，0 关闭）在 PvE 战斗中按职能与阈值自动施放。
 - **自动复活**：默认开启（允许读条复活默认关闭），范围可选仅小队 / 小队和团队 / 所有玩家，在 PvE 战斗内外按「治疗 → 坦克 → 其他职能」与「小队 → 团队 → 其他玩家」排序，跳过超距、视线阻挡或已有复活邀请的目标。
-- **移动与防击退**：远敏 PvE 非战斗移动中自动速行（`AutoPeloton`）；启用战斗调度且接入 BossModReborn 时，`AutoAntiKnockback` 在预测击退前（3 秒前置窗）自动使用亲疏自行或沉稳咏唱。
+- **移动与防击退**：远敏 PvE 非战斗移动中自动速行（`AutoPeloton`）；启用战斗调度后，`AutoAntiKnockback` 在内置机制或时间轴预测的击退前（3 秒前置窗）自动使用亲疏自行或沉稳咏唱。
 - **打断**：统一由宿主「自动打断读条」（`AutoInterrupt`，默认开启）控制，在 PvE 战斗中按职能使用伤头（远敏）或插言（坦克），优先打断射程内、视线可达的当前目标，其次选剩余读条最短者（保留当前目标），并自动跳过骑士武装戍卫、机工火焰喷射器与舞者跳舞/即兴表演期间；支持浮层快捷开关与时间轴 `interrupt.on`/`interrupt.off` 控制，若外部 ACR 显式声明了 `"auto-interrupt"` 设置则仍自动让权。
 - **读条保护**：`CastSettleHoldMs`（断条防抖窗口，默认 `500 ms`，范围 `0–2000 ms`，`0` 关闭）在战斗读条因移动被打断后暂缓新读条，期间仍允许瞬发与能力技；`CancelCastOnDeadTarget`（默认开启）在战斗读条期间若目标死亡，或复活目标已存活/已有复活状态（`148`/`1140`）时自动打断当前读条并清理待发队列（忽略坐骑与任务道具）。
 
@@ -134,7 +134,7 @@ Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战
 - **动作状态**：解析后 ID、解锁、可用、冷却、充能、复唱组、咏唱、射程、目标兼容性；需按游戏射程与视线实时判定时调用 `frame.IsActionTargetReachable(actionKey, targetObjectId)`（帧内缓存，返回 `null` 时回退距离筛选）。
 - 同一目标的同一常规 GCD 至少连续被本地拒绝 3 次，且首末拒绝间隔达到 40 毫秒时，宿主暂缓重试 500 毫秒。常规 GCD 回调可通过 `frame.IsGcdRetryDeferred(actionKey, targetObjectId)` 查询候选，返回 `true` 时继续评估其他动作或目标。该提示不改写动作采样和执行历史。手动、计划、预拉与前瞻不应将它视为技能冷却。未实现该查询的帧默认返回 `false`。
 - **遭遇**：战斗状态、`CombatElapsedMs`、倒计时、区域/内容、副本状态、天气、PvP、高难、等级同步与同步等级、Boss 战/副本任务/深层迷宫、读图过渡。
-- **调度开关与外部提示**：`AutoMitigationEnabled`（全局自动减伤）、`BurstDisabled`（禁止爆发与爆发药）、`AoeDisabled`（禁止范围伤害动作与 AoE 推荐）、`IsProactiveAttack`（脱战主动攻击授权）、`HoldCasts`（因移动断条防抖或外部机制禁止发起新读条）、`HasAnyDispellableStatus`（全场可驱散状态预聚合，`null` 表示未预聚合），以及 `WorldHints`（来自 BossModReborn 与内置机制的摘要：`IsAvailable`、`MaxCastTimeMs`（保守上限，不含滑步信用）、`MaxStationaryMs`（同源纯驻留上限，已扣可行行程/必要等待/一次退出余量；无硬截止且安全未知为 `null`；不含滑步信用）、下次停手/易伤窗口、`ImminentSpecialMode`、方向禁区、`ShouldCleansePlayers`、站位与位移安全标志）。`MovementPlan` 等未来停步意图不是当前可读条授权，当前约束以 `MaxStationaryMs`、实测移动与提交门为准。
+- **调度开关与外部提示**：`AutoMitigationEnabled`（全局自动减伤）、`BurstDisabled`（禁止爆发与爆发药）、`AoeDisabled`（禁止范围伤害动作与 AoE 推荐）、`IsProactiveAttack`（脱战主动攻击授权）、`HoldCasts`（因移动断条防抖或机制限制禁止发起新读条）、`HasAnyDispellableStatus`（全场可驱散状态预聚合，`null` 表示未预聚合），以及 `WorldHints`（来自内置机制提示的摘要：`IsAvailable`、`MaxCastTimeMs`（保守上限，不含滑步信用）、`MaxStationaryMs`（同源纯驻留上限，已扣可行行程/必要等待/一次退出余量；无硬截止且安全未知为 `null`；不含滑步信用）、下次停手/易伤窗口、`ImminentSpecialMode`、方向禁区、`ShouldCleansePlayers`、站位与位移安全标志）。`MovementPlan` 等未来停步意图不是当前可读条授权，当前约束以 `MaxStationaryMs`、实测移动与提交门为准。
 - **职业量谱（`frame.JobGauge`）**：覆盖除青魔外的全部战斗职业，按种类读取（如 `frame.JobGauge?.Dancer is { } gauge`），不匹配或缺失为 `null`。
 - **通用派生 helper（`FrameQuery`）**：`HpPercent` / `MpPercent`（分母缺失或 ≤0 返回 `null`）、`HitboxDistanceYalms`、`TryPartyEntity`、`HasDispellableDebuff`、`CodaCount`。
 

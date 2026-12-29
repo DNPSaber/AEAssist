@@ -20,22 +20,29 @@ internal sealed class StudioPathGuard
     private readonly HashSet<string> _allowedRoots = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _readOnlyRoots = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>使用用户可写 <paramref name="packsDir"/> 初始化路径白名单守卫；<paramref name="bundledPacksDir"/> 与用户 <c>_official</c> 只读。</summary>
-    public StudioPathGuard(string packsDir, string? bundledPacksDir = null)
+    /// <summary>使用 <paramref name="packsDir"/>（只读）、可选 <paramref name="bundledPacksDir"/>（只读）与可选 <paramref name="workspaceDir"/>（可写）初始化路径守卫。</summary>
+    public StudioPathGuard(string packsDir, string? bundledPacksDir = null, string? workspaceDir = null)
     {
         _packsDir = packsDir;
-        var userRoot = EnsureTrailingSeparator(packsDir);
-        _allowedRoots.Add(userRoot);
-        // 用户 Packs 下的官方包 _official 只读（开发布局中官方包位于用户 Packs 根内）。
-        _readOnlyRoots.Add(EnsureTrailingSeparator(Path.Combine(packsDir, StudioPackLayout.OfficialPackId)));
+        var packsRoot = EnsureTrailingSeparator(packsDir);
+        _allowedRoots.Add(packsRoot);
+        // 所有内容包（_official、受管包、local 草稿与内置 Packs）均为只读；仅 StudioWorkspace 允许原位编辑与备份。
+        _readOnlyRoots.Add(packsRoot);
         if (!string.IsNullOrWhiteSpace(bundledPacksDir))
         {
             var bundledWithSep = EnsureTrailingSeparator(bundledPacksDir);
-            if (!string.Equals(bundledWithSep, userRoot, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(bundledWithSep, packsRoot, StringComparison.OrdinalIgnoreCase))
             {
                 _allowedRoots.Add(bundledWithSep);
                 _readOnlyRoots.Add(bundledWithSep);
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(workspaceDir))
+        {
+            var workspaceWithSep = EnsureTrailingSeparator(workspaceDir);
+            _allowedRoots.Add(workspaceWithSep);
+            _readOnlyRoots.Remove(workspaceWithSep);
         }
     }
 

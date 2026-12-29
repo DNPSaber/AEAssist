@@ -18,6 +18,8 @@ public sealed class MovementDirectMacroTests
         public int MoveInDirectionCallCount { get; private set; }
         public Vector3? LastMoveInDirectionVector { get; private set; }
         public int JumpCallCount { get; private set; }
+        public int SetPositionCallCount { get; private set; }
+        public Vector3? LastSetPosition { get; private set; }
 
         public bool IsOverrideActive => Inner.IsOverrideActive;
         public Vector3? DesiredDirection => Inner.DesiredDirection;
@@ -48,6 +50,14 @@ public sealed class MovementDirectMacroTests
 
         public float? GetMovementSpeed() => Inner.GetMovementSpeed();
         public bool IsManualMovementActive() => Inner.IsManualMovementActive();
+        public bool IsMovementLocked() => Inner.IsMovementLocked();
+
+        public bool TrySetPosition(Vector3 worldPosition)
+        {
+            SetPositionCallCount++;
+            LastSetPosition = worldPosition;
+            return Inner.TrySetPosition(worldPosition);
+        }
     }
 
     [Fact]

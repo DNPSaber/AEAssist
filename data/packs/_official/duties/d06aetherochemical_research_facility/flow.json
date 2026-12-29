@@ -162,7 +162,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -49.926,
-        "y": 387.67,
+        "y": 387.163,
         "z": -238.805
       },
       "toleranceYalms": 2.5,
@@ -175,7 +175,7 @@
       "label": "auto_transition",
       "position": {
         "x": -49.926,
-        "y": 387.67,
+        "y": 387.163,
         "z": -238.805
       },
       "toleranceYalms": 2.5,
@@ -245,7 +245,7 @@
       "waypoints": [
         {
           "x": 170.508,
-          "y": 223.47,
+          "y": 222.237,
           "z": 271.943
         }
       ],
@@ -461,9 +461,9 @@
       "kind": "Transition",
       "label": "auto_transition",
       "position": {
-        "x": 226.862,
-        "y": -90.162,
-        "z": 42.121
+        "x": 227.436,
+        "y": -90.161,
+        "z": 43.507
       },
       "toleranceYalms": 2.5,
       "bypassNavmesh": true,

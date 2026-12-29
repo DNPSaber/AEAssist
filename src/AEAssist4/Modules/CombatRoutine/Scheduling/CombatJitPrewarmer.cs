@@ -13,7 +13,7 @@ namespace AEAssist4.CombatRoutine;
 /// <summary>
 /// 进本与切职业后台 Tier-0 JIT 预热服务：
 /// 在后台线程对核心战斗调度、减伤、选敌、机制管线及当前活跃 ACR 包的具体非泛型方法执行
-/// <see cref="RuntimeHelpers.PrepareMethod(RuntimeMethodHandle)"/>，并按需预热 BossModReborn 反射表达式委托；
+/// <see cref="RuntimeHelpers.PrepareMethod(RuntimeMethodHandle)"/>；
 /// 全程零副作用、零 Dalamud/MemApi 调用，且绝不跨任务保留对可回收 ACR 程序集上下文的强引用。
 /// </summary>
 [Service]
@@ -40,8 +40,7 @@ public sealed class CombatJitPrewarmer : IDisposable
         typeof(CombatObjectiveBuilder),
         typeof(TacticalPlannerRuntime),
         typeof(TacticalActuationBridge),
-        typeof(EncounterPerceptionPipeline),
-        typeof(BossModRebornReflectionFallback)
+        typeof(EncounterPerceptionPipeline)
     ];
 
     private readonly object _lock = new();
@@ -50,10 +49,8 @@ public sealed class CombatJitPrewarmer : IDisposable
     private int _corePrewarmStarted;
     private int _preparedCoreMethodCount;
     private int _preparedRotationMethodCount;
-    private int _bmrPrewarmCount;
     private Task? _lastCoreTask;
     private Task? _lastRotationTask;
-    private Task? _lastBmrTask;
     private int _disposed;
 
     /// <summary>已预热的核心战斗管线方法数量（仅供诊断与单测观测）。</summary>
@@ -62,17 +59,11 @@ public sealed class CombatJitPrewarmer : IDisposable
     /// <summary>已预热的 ACR 包方法数量（仅供诊断与单测观测）。</summary>
     internal int PreparedRotationMethodCount => Volatile.Read(ref _preparedRotationMethodCount);
 
-    /// <summary>已触发的 BossModReborn 反射兜底预热次数（仅供诊断与单测观测）。</summary>
-    internal int BmrPrewarmCount => Volatile.Read(ref _bmrPrewarmCount);
-
     /// <summary>最近一次核心方法 JIT 预热后台任务（仅供确定性单测等待）。</summary>
     internal Task? LastCoreWarmupTaskForTest => Volatile.Read(ref _lastCoreTask);
 
     /// <summary>最近一次 ACR 方法 JIT 预热后台任务（仅供确定性单测等待）。</summary>
     internal Task? LastRotationWarmupTaskForTest => Volatile.Read(ref _lastRotationTask);
-
-    /// <summary>最近一次 BMR 反射预热后台任务（仅供确定性单测等待）。</summary>
-    internal Task? LastBmrWarmupTaskForTest => Volatile.Read(ref _lastBmrTask);
 
     /// <summary>一次性在后台线程预热核心战斗调度、减伤、选敌与机制管线类型方法。</summary>
     public void PrewarmCoreAsync()
@@ -176,34 +167,6 @@ public sealed class CombatJitPrewarmer : IDisposable
             }
         });
         Volatile.Write(ref _lastRotationTask, task);
-    }
-
-    /// <summary>在后台线程提前绑定 <see cref="BossModRebornReflectionFallback"/> 表达式委托，避免首次进战斗才冷编译。</summary>
-    internal void PrewarmBmrFallbackAsync(BossModRebornReflectionFallback? fallback)
-    {
-        if (fallback is null || fallback.IsBound || Volatile.Read(ref _disposed) != 0)
-            return;
-
-        var token = GetOrCreateToken();
-        if (token.IsCancellationRequested)
-            return;
-
-        var task = Task.Run(() =>
-        {
-            try
-            {
-                if (token.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
-                    return;
-
-                fallback.Prewarm();
-                Interlocked.Increment(ref _bmrPrewarmCount);
-            }
-            catch (Exception ex)
-            {
-                CoreLogger.Warning($"BMR reflection fallback prewarm failed: {ex.Message}");
-            }
-        });
-        Volatile.Write(ref _lastBmrTask, task);
     }
 
     private CancellationToken GetOrCreateToken()

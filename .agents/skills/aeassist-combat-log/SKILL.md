@@ -52,7 +52,7 @@ node tools/combat-log-analyzer.mjs query <target> --fight 1 --ev "target.reject,
 
 ### 2. Encounter Timeline / Phase / Sensor Bugs (`--focus encounter`)
 
-Check `enc.load`, `enc.phase.*` transitions, large sync drifts (`|deltaMs| > 1000`), `enc.sensor.error` / `enc.sensor.trip`, and `enc.bmr.*`:
+Check `enc.load`, `enc.phase.*` transitions, large sync drifts (`|deltaMs| > 1000`), and `enc.sensor.error` / `enc.sensor.trip`:
 
 ```powershell
 # Automated Encounter triage
@@ -65,7 +65,7 @@ node tools/combat-log-analyzer.mjs timeline <target> --fight 1
 node tools/combat-log-analyzer.mjs timeline <target> --fight 1 --phase P2
 
 # Inspect sensor variables, watches, syncs, and errors
-node tools/combat-log-analyzer.mjs query <target> --fight 1 --cat enc --ev "enc.load,enc.phase.*,enc.sensor.*,enc.bmr.*"
+node tools/combat-log-analyzer.mjs query <target> --fight 1 --cat enc --ev "enc.load,enc.phase.*,enc.sensor.*"
 ```
 
 ### 3. Job Timeline / Script / Dispatch Bugs (`--focus job`)
@@ -135,7 +135,7 @@ node tools/combat-log-analyzer.mjs html <target> --fight 1 --out artifacts/comba
   - `req`: `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger`
   - `target`: `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch`
   - `frame`: `frame.skip`, `frame.event_loss`, `frame.gauge.drop`, `frame.gauge.anomaly`
-  - `enc`: `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.bmr.hint`, `enc.bmr.unavailable`
+  - `enc`: `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`
   - `job`: `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip`
   - `acr`: `acr.log` (`src = <acrFolder>`)
   - `trust`: `trust.context`, `trust.move.plan`, `trust.sprint.plan`, `trust.hit.unplanned`, `trust.arena_mismatch`, `trust.terrain.diff`, `trust.guard.fallback`, `trust.choreo.stage`, `trust.mobility.exec`, `trust.dutyflow.node`

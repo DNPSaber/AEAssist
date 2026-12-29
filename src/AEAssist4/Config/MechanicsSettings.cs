@@ -185,6 +185,17 @@ public sealed class MechanicsDebugOverlaySettings
     public bool ShowCorridorCells { get; set; }
 }
 
+/// <summary>野外遭遇脚本成熟度筛选策略。</summary>
+public enum OverworldMaturityPolicy : byte
+{
+    /// <summary>仅启用已验证（Verified）条目（默认）。</summary>
+    VerifiedOnly = 0,
+    /// <summary>启用已验证与社区贡献（Verified + Contributed）条目。</summary>
+    IncludeContributed = 1,
+    /// <summary>启用全部未移除条目（含 WIP）。</summary>
+    IncludeAllWip = 2
+}
+
 /// <summary>Top-level persistent configuration for the Mechanics avoidance solver and 2D tactical radar.</summary>
 [Serializable]
 public sealed class MechanicsSettings
@@ -237,6 +248,15 @@ public sealed class MechanicsSettings
     /// <summary>机制避险规划器调度职业位移技能的授权策略（默认保守：自动使用 Tier 0 纯位移与冲刺，Tier 2 带威力突进仅限有效租约或救命危局）。</summary>
     public MobilityExecutionPolicy MobilityPolicy { get; set; } = MobilityExecutionPolicy.Conservative;
 
+    /// <summary>是否启用野外遭遇机制脚本（FATE 首领 / 任务单人战 / 金碟 GATE / 狩猎回退）。</summary>
+    public bool EnableOverworldEncounters { get; set; } = true;
+
+    /// <summary>野外遭遇脚本成熟度筛选策略（默认仅启用 Verified）。</summary>
+    public OverworldMaturityPolicy OverworldMaturity { get; set; } = OverworldMaturityPolicy.VerifiedOnly;
+
+    /// <summary>狩猎恶名精英是否优先使用内置 <see cref="HuntEncounterModule"/>（默认开启，避免双触发与回归）。</summary>
+    public bool PreferBuiltInHunts { get; set; } = true;
+
     /// <summary>2D radar and minimal 3D ground projection UI settings.</summary>
     public RadarUiSettings Radar { get; set; } = new();
 
@@ -281,6 +301,9 @@ public sealed class MechanicsSettings
         MobilityPolicy = Enum.IsDefined(MobilityPolicy)
             ? MobilityPolicy
             : MobilityExecutionPolicy.Conservative;
+        OverworldMaturity = Enum.IsDefined(OverworldMaturity)
+            ? OverworldMaturity
+            : OverworldMaturityPolicy.VerifiedOnly;
         ActiveStrategyProfileId = NormalizeStrategyProfileId(ActiveStrategyProfileId);
         CustomDutiesDirectory ??= string.Empty;
 

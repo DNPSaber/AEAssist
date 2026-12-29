@@ -17,6 +17,8 @@ internal static class FacingGateEvaluator
     private const long CastUncertaintyThresholdMs = 50L;
     // 瞬发目标面向动作的小幅保守角度裕度（约 2.86°），避免 45°/135° 等边界弧在位置抖动下擦边放行。
     private const float InstantEntityAngularMarginRad = 0.05f;
+    // 凝视读条保护提前量（秒）。
+    private const float GazeCastMarginSeconds = 0.75f;
 
     /// <summary>判断目标面向动作是否应被方向门控阻断（候选预检与正式提交门共用）。</summary>
     internal static bool BlocksTargetFacing(
@@ -71,7 +73,7 @@ internal static class FacingGateEvaluator
         if (effectiveStartDelayMs <= 0L && castMs <= 0L)
             return false;
         // 排队 GCD/读条将在 nowMs + effectiveStartDelayMs (+ castMs) 真正触发自动转向，须提前与凝视锁向窗对齐。
-        var thresholdMs = (long)MathF.Ceiling(BossModRebornIpc.GazeCastMarginSeconds * 1000f) + effectiveStartDelayMs + castMs;
+        var thresholdMs = (long)MathF.Ceiling(GazeCastMarginSeconds * 1000f) + effectiveStartDelayMs + castMs;
         return nextDirMs <= thresholdMs;
     }
 

@@ -11,8 +11,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 
 /// <summary>
 /// 进本冷启动 JIT 预热回归测试：覆盖 <see cref="MechanicsSolveDispatcher.PrewarmSolverAsync"/>、
-/// <see cref="CombatJitPrewarmer"/>、<see cref="BossModRebornReflectionFallback.Prewarm"/>
-/// 以及 <see cref="DutyEntryPrewarmService"/> 切图事件协调触发。
+/// <see cref="CombatJitPrewarmer"/> 以及 <see cref="DutyEntryPrewarmService"/> 切图事件协调触发。
 /// </summary>
 public sealed class MechanicsSolveDispatcherWarmupTests
 {
@@ -31,25 +30,6 @@ public sealed class MechanicsSolveDispatcherWarmupTests
         public IReadOnlyDictionary<string, SettingValue>? SettingsValues { get; set; }
         public ResolverResult Resolve(ICombatFrame frame, string resolverKey, long epoch) => ResolverResult.NoDecision;
         public void Dispose() { }
-    }
-
-    private sealed class FakeWorldState
-    {
-        public DateTime CurrentTime { get; set; }
-    }
-
-    private sealed class FakeAIHints
-    {
-        public readonly List<(float Center, float HalfWidth, DateTime Activation)> ForbiddenDirections = [];
-    }
-
-    private sealed class FakePrewarmActionManagerEx(FakeAIHints hints, FakeWorldState ws)
-    {
-        private static FakePrewarmActionManagerEx? Instance;
-        private readonly FakeAIHints _hints = hints;
-        private readonly FakeWorldState _ws = ws;
-
-        public static void SetInstance(FakePrewarmActionManagerEx? value) => Instance = value;
     }
 
     [Fact]
@@ -127,37 +107,6 @@ public sealed class MechanicsSolveDispatcherWarmupTests
         {
             try { Directory.Delete(tempDir, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    [Fact]
-    public void BossModRebornReflectionFallbackPrewarmEagerlyBindsDelegatesBeforeCombat()
-    {
-        var now = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc);
-        var fakeWs = new FakeWorldState { CurrentTime = now };
-        var fakeHints = new FakeAIHints();
-        fakeHints.ForbiddenDirections.Add((0f, 0.75f, now.AddSeconds(1.25)));
-        FakePrewarmActionManagerEx.SetInstance(new FakePrewarmActionManagerEx(fakeHints, fakeWs));
-
-        try
-        {
-            var fallback = new BossModRebornReflectionFallback(
-                assemblyProvider: () => [typeof(FakePrewarmActionManagerEx).Assembly],
-                actionManagerExTypeName: typeof(FakePrewarmActionManagerEx).FullName!,
-                filterByBossModAssemblyName: false);
-
-            Assert.False(fallback.IsBound);
-
-            fallback.Prewarm();
-
-            Assert.True(fallback.IsBound);
-            var sec = fallback.TryReadForbiddenDirectionsNextActivation(1_000L);
-            Assert.NotNull(sec);
-            Assert.InRange(sec!.Value, 1.24f, 1.26f);
-        }
-        finally
-        {
-            FakePrewarmActionManagerEx.SetInstance(null);
         }
     }
 

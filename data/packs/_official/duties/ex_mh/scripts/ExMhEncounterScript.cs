@@ -1529,7 +1529,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     /// </summary>
     private sealed class ClamorousChaseComponent : EncounterComponent
     {
-        private readonly uint[] _order = new uint[8];
+        private readonly ulong[] _orderEntityIds = new ulong[8];
         private bool _active;
         private bool _isCcw;
         private int _numCasts;
@@ -1543,7 +1543,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
         public override void Reset()
         {
-            Array.Clear(_order, 0, _order.Length);
+            Array.Clear(_orderEntityIds, 0, _orderEntityIds.Length);
             _active = false;
             _isCcw = false;
             _numCasts = 0;
@@ -1596,9 +1596,24 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             if (iconId is < Icon1 or > Icon8)
                 return;
-            var slot = actor.PartySlot;
-            if ((uint)slot < 8u)
-                _order[slot] = iconId - Icon1 + 1u;
+            var recipientId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+            if (recipientId == 0UL)
+                return;
+            var orderIndex = iconId - Icon1;
+            if (orderIndex < (uint)_orderEntityIds.Length)
+                _orderEntityIds[orderIndex] = recipientId;
+        }
+
+        private uint FindOrder(ulong entityId)
+        {
+            if (entityId == 0UL)
+                return 0u;
+            for (var i = 0; i < _orderEntityIds.Length; i++)
+            {
+                if (_orderEntityIds[i] == entityId)
+                    return (uint)(i + 1);
+            }
+            return 0u;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1637,9 +1652,10 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 return;
 
             var selfSlot = world.PlayerSlot;
-            if ((uint)selfSlot < 8u)
+            var selfId = world.Player.EntityId;
+            if ((uint)selfSlot < 8u && selfId != 0UL)
             {
-                var myOrder = _order[selfSlot];
+                var myOrder = FindOrder(selfId);
                 if (myOrder > 0)
                 {
                     var spot = GetCircleSpot(myOrder, _numCasts, _isCcw);
@@ -1661,11 +1677,11 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             {
                 if (i == selfSlot)
                     continue;
-                var o = (uint)i < 8u ? _order[i] : 0u;
-                if (o == 0 || o <= (uint)_numCasts || o > (uint)(_numCasts + 4))
-                    continue;
                 ref readonly var p = ref world.Party[i];
                 if (p.IsDead)
+                    continue;
+                var o = FindOrder(p.EntityId);
+                if (o == 0 || o <= (uint)_numCasts || o > (uint)(_numCasts + 4))
                     continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     p.PosXZ, 6f, world.NowSec, world.NowSec + 3f,

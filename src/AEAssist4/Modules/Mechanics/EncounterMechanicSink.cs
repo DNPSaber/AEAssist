@@ -120,6 +120,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private int _futureHazardCount;
     private int _radarMarkerCount;
     private int _slotAssignmentCount;
+    private int _partySoakHintCount;
+    private ulong _observedPartyStackTarget;
+    private float _partyStackFirstSeenSec;
     private int _knockbackCount;
     private int _gazeCount;
     private int _forcedMarchCount;
@@ -231,6 +234,15 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>当前或刚结算完是否处于脚本声明的分摊/直线分摊/必踩塔目标承伤窗口内。</summary>
     public bool IsExpectedSoakActive(float nowSec) => nowSec <= _expectedSoakExpirySec;
 
+    /// <summary>扩展预期分摊/多塔踩塔承伤窗口（供槽位分配器在本地玩家确已分配到塔/双人分摊槽时调用）。</summary>
+    internal void RecordExpectedSoakUntil(float endSec)
+    {
+        var soakEnd = float.IsFinite(endSec) && endSec > 0f ? MathF.Max(endSec, _nowSec) : _nowSec;
+        var expiry = soakEnd + 1.0f;
+        if (expiry > _expectedSoakExpirySec)
+            _expectedSoakExpirySec = expiry;
+    }
+
     /// <summary>当前帧脚本已提交危险的归属实体 ID 切片（零堆分配，供自动传感抑制重复头标避让圈）。</summary>
     public ReadOnlySpan<ulong> ActiveScriptHazardOwnerIds => _activeScriptHazardOwnerIds.AsSpan(0, _activeScriptHazardOwnerCount);
 
@@ -313,6 +325,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
 
     /// <summary>Whether any explicit goal hint was submitted this frame.</summary>
     public bool HasGoal { get; private set; }
+
+    /// <summary>Tracks a party stack even if another assignment replaces or disqualifies it this frame.</summary>
+    internal bool HasPartyStackSubmission { get; private set; }
 
     /// <summary>Latest goal specification emitted this frame.</summary>
     public GoalSpec Goal { get; private set; } = GoalSpec.None();
@@ -446,8 +461,15 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     public void SetEncounterTimeOffset(float offsetSec) =>
         _timeOffsetSec = float.IsFinite(offsetSec) ? offsetSec : 0f;
 
-    private float ShiftTime(float timeSec) =>
-        float.IsFinite(timeSec) ? timeSec + _timeOffsetSec : timeSec;
+    private float ShiftTime(float timeSec)
+    {
+        if (!float.IsFinite(timeSec))
+            return timeSec;
+        var shifted = timeSec + _timeOffsetSec;
+        // 消除 world.NowSec（* 0.001f）与 coordinatorNowSec（/ 1000f）之间的浮点 1-ULP 舍入越界；
+        // 严格小于 1ms（< 1e-3f）才对齐至 _nowSec，避免影响任何 >= 1ms 的真实时间偏移。
+        return MathF.Abs(shifted - _nowSec) < 1e-3f ? _nowSec : shifted;
+    }
 
     private float ShiftOptionalTime(float timeSec) =>
         timeSec > 0f && float.IsFinite(timeSec) ? timeSec + _timeOffsetSec : timeSec;
@@ -703,12 +725,15 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
             }
         }
 
+        if (!HasPartyStackSubmission || nowSec < _nowSec)
+            _observedPartyStackTarget = 0UL;
         _nowSec = nowSec;
         _timeOffsetSec = 0f;
         _hazardCount = 0;
         _futureHazardCount = 0;
         _radarMarkerCount = 0;
         _slotAssignmentCount = 0;
+        _partySoakHintCount = 0;
         _knockbackCount = 0;
         _gazeCount = 0;
         _forcedMarchCount = 0;
@@ -743,6 +768,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         HasArenaBounds = false;
         ArenaBounds = ArenaBounds.CreateUnbounded();
         HasGoal = false;
+        HasPartyStackSubmission = false;
         Goal = GoalSpec.None();
         GoalDeadlineSec = float.PositiveInfinity;
         GoalIsMandatory = false;

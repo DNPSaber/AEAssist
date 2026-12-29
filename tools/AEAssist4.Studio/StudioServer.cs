@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.ContentPacks;
 using AEAssist4.Mechanics;
 using AEAssist4.CombatReplay;
 using AEAssist4.CombatReplay.Data;
@@ -262,6 +263,9 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     baseUri = BaseUri.ToString(),
                     packsDirectory = _workspace.PacksDirectory,
                     bundledPacksDirectory = _workspace.BundledPacksDirectory,
+                    workspaceDirectory = _workspace.WorkspaceDirectory,
+                    projectDirectory = _workspace.ProjectDirectory,
+                    projectId = _workspace.ProjectId,
                     officialPackDirectory = _workspace.OfficialPackDirectory,
                     userPackDirectory = _workspace.UserPackDirectory,
                     officialDutiesDirectory = _workspace.OfficialDutiesDirectory,
@@ -284,6 +288,14 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
             case "POST" when path == "/api/flow/save":
                 await HandleSaveFlowAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/publish-draft":
+                await HandlePublishDraftAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/export-pack":
+                await HandleExportPackAsync(ctx).ConfigureAwait(false);
                 return;
 
             case "GET" when path == "/api/encounter":
@@ -504,6 +516,146 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         {
             _compileGate.Release();
         }
+    }
+
+    private async Task HandlePublishDraftAsync(HttpListenerContext ctx)
+    {
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<PublishDraftRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        if (req is null)
+        {
+            await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
+            return;
+        }
+
+        var basePackId = string.IsNullOrWhiteSpace(req.BasePackId) ? OfficialPackTrustAnchor.OfficialPackId : req.BasePackId.Trim();
+        var draftId = req.DraftId?.Trim() ?? string.Empty;
+
+        var files = new List<(string RootAlias, string RelativePath, string Content)>();
+        if (req.Files is { Count: > 0 })
+        {
+            foreach (var item in req.Files)
+            {
+                var rootAlias = string.IsNullOrWhiteSpace(item.RootAlias) ? "bundle" : item.RootAlias.Trim();
+                var relPath = item.RelativePath?.Trim() ?? string.Empty;
+                if (item.Content is not null)
+                {
+                    files.Add((rootAlias, relPath, item.Content));
+                }
+                else if (ContentPackPathPolicy.TryResolveWithinRoot(_workspace.ProjectDirectory, relPath, out var fullPath, out _, out _)
+                    && File.Exists(fullPath))
+                {
+                    files.Add((rootAlias, relPath, await File.ReadAllTextAsync(fullPath, Encoding.UTF8, _cts.Token).ConfigureAwait(false)));
+                }
+                else
+                {
+                    files.Add((rootAlias, relPath, string.Empty));
+                }
+            }
+        }
+        else
+        {
+            files.AddRange(_workspace.CollectProjectFilesForDraft());
+        }
+
+        var officialPackDir = _workspace.OfficialPackDirectory;
+        var allowDevOfficial = !string.IsNullOrWhiteSpace(officialPackDir)
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(officialPackDir) ?? string.Empty),
+                Path.TrimEndingDirectorySeparator(_workspace.PacksDirectory),
+                StringComparison.OrdinalIgnoreCase);
+
+        using var lifecycle = new ContentPackLifecycleService(
+            _workspace.PacksDirectory,
+            officialPackDir,
+            allowDevLayoutOfficialInsidePacksRoot: allowDevOfficial);
+
+        var result = ContentPackWorkspacePublisher.PublishWorkspaceToDraft(lifecycle, basePackId, draftId, files);
+        var respStatus = result.Succeeded ? HttpStatusCode.OK : HttpStatusCode.BadRequest;
+        await WriteJsonAsync(ctx.Response, respStatus, new
+        {
+            ok = result.Succeeded,
+            draftId = result.DraftId,
+            basePackId = result.BasePackId,
+            baseVersion = result.BaseVersion,
+            baseHash = result.BaseHash,
+            draftDirectory = result.DraftDirectory,
+            status = result.DraftState?.Status.ToString(),
+            validationErrors = result.Succeeded || result.Error is null ? Array.Empty<string>() : new[] { result.Error },
+            error = result.Error,
+            notice = result.Succeeded
+                ? "Draft published. Explicit per-character authorization in Host UI is required before runtime activation."
+                : null,
+        }).ConfigureAwait(false);
+    }
+
+    private async Task HandleExportPackAsync(HttpListenerContext ctx)
+    {
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<ExportPackRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        if (req is null)
+        {
+            await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
+            return;
+        }
+
+        var packId = req.PackId?.Trim() ?? string.Empty;
+        var version = string.IsNullOrWhiteSpace(req.Version) ? "1.0.0" : req.Version.Trim();
+        var sourceId = string.IsNullOrWhiteSpace(req.SourceId) ? packId : req.SourceId.Trim();
+        var exportAsZip = req.ExportAsZip ?? false;
+        var outputPath = req.OutputPath?.Trim();
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            var defaultName = exportAsZip ? $"{packId}-{version}.zip" : packId;
+            outputPath = Path.Combine(_workspace.WorkspaceDirectory, "exports", defaultName);
+        }
+
+        var result = ContentPackWorkspacePublisher.ExportWorkspaceToPackBundle(
+            _workspace.ProjectDirectory,
+            packId,
+            version,
+            sourceId,
+            req.DisplayName,
+            outputPath,
+            exportAsZip);
+
+        var respStatus = result.Succeeded ? HttpStatusCode.OK : HttpStatusCode.BadRequest;
+        await WriteJsonAsync(ctx.Response, respStatus, new
+        {
+            ok = result.Succeeded,
+            packId = result.PackId,
+            version = result.Version,
+            outputPath = result.OutputPath,
+            entryCount = result.EntryCount,
+            packHash = result.PackHash,
+            validationErrors = result.ValidationErrors,
+            error = result.Error,
+            notice = result.Succeeded
+                ? "Pack bundle exported. Install and explicitly authorize per character in Host UI before runtime activation."
+                : null,
+        }).ConfigureAwait(false);
+    }
+
+    private sealed record PublishDraftRequest
+    {
+        public string? BasePackId { get; init; }
+        public string? DraftId { get; init; }
+        public IReadOnlyList<PublishDraftFileItem>? Files { get; init; }
+    }
+
+    private sealed record PublishDraftFileItem
+    {
+        public string? RootAlias { get; init; }
+        public string? RelativePath { get; init; }
+        public string? Content { get; init; }
+    }
+
+    private sealed record ExportPackRequest
+    {
+        public string? PackId { get; init; }
+        public string? Version { get; init; }
+        public string? SourceId { get; init; }
+        public string? DisplayName { get; init; }
+        public string? OutputPath { get; init; }
+        public bool? ExportAsZip { get; init; }
     }
 
     private async Task HandleGetEncounterAsync(HttpListenerContext ctx)

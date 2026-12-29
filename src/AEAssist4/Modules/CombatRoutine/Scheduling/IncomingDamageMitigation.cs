@@ -6,7 +6,7 @@ using AEAssist4.Jobs;
 namespace AEAssist4.CombatRoutine;
 
 // 调试 RPC 报告候选的触发依据；职业回调仍使用原有请求契约。
-internal enum MitigationHintSource : byte { EnemyCast, DamageMarker, BossModRaidwide, BossModTankBuster, TimelineEvent, BossCast }
+internal enum MitigationHintSource : byte { EnemyCast, DamageMarker, WorldRaidwide, WorldTankBuster, TimelineEvent, BossCast }
 
 // 候选保留已核验的目标、施法者以及用于去重的命中时间。
 internal readonly record struct IncomingMitigation(MitigationRequest Request, MitigationHintSource Source);
@@ -14,7 +14,7 @@ internal readonly record struct IncomingMitigation(MitigationRequest Request, Mi
 // 候选所属通道：脚本接管匹配按通道校验时间轴事件类别（团伤与死刑互不跨类）。
 internal enum MitigationChannel : byte { Aoe, TankBuster }
 
-// 从在线名单、副本时间轴事件、周边 Boss 读条、特效标记与 BMR 提示中选择团减及死刑候选，并跟踪提交与重试。
+// 从在线名单、副本时间轴事件、周边 Boss 读条、特效标记与世界机制提示中选择团减及死刑候选，并跟踪提交与重试。
 internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeActions, Func<IReadOnlySet<uint>?>? tankBusterActions,
     DamageMarkerTracker? damageMarkers, Func<IReadOnlyList<TimelineEncounterEvent>?>? timelineEvents = null,
     Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null,
@@ -36,7 +36,7 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
     public (IncomingMitigation? TankBuster, IncomingMitigation? Aoe, IncomingMitigation? AllyTankBuster) Find(
         in CombatFrame frame, bool allowAoe, bool allowTankBuster, bool includePartyTargets, long leadMs = LeadMs,
         long? raidwideAtMs = null, long? tankBusterAtMs = null, long tankBusterLeadMs = TankBusterLeadMs,
-        ulong tankBusterPlayersMask = 0, long? bmrRaidwideLeadMs = null, long? bmrTankBusterLeadMs = null)
+        ulong tankBusterPlayersMask = 0)
     {
         if (frame.Encounter.InCombat != true)
         {
@@ -93,11 +93,9 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         IncomingMitigation? earliestAllyTankBuster = null;
         IncomingMitigation? earliestAoe = null;
         var effectiveBusterLeadMs = canMitigateTankBuster ? Math.Max(leadMs, tankBusterLeadMs) : leadMs;
-        var effectiveBmrRaidwideLeadMs = bmrRaidwideLeadMs ?? leadMs;
-        var effectiveBmrBusterLeadMs = bmrTankBusterLeadMs ?? effectiveBusterLeadMs;
-        var observeBusterLeadMs = Math.Max(leadMs, Math.Max(effectiveBusterLeadMs, effectiveBmrBusterLeadMs));
-        var matchBmrBuster = observeThreats && tankBusterAtMs is { } bmrImpact
-            && bmrImpact - now > ApplicationMarginMs && bmrImpact - now <= observeBusterLeadMs;
+        var observeBusterLeadMs = Math.Max(leadMs, effectiveBusterLeadMs);
+        var matchWorldBuster = observeThreats && tankBusterAtMs is { } tbHintImpact
+            && tbHintImpact - now > ApplicationMarginMs && tbHintImpact - now <= observeBusterLeadMs;
         EntitySnapshot? matchingCast = null;
         var ambiguous = false;
         foreach (ref readonly var enemy in frame.Entities.Span)
@@ -124,16 +122,16 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             var hasMatchingPartyMarker = partyMarker is { } earlyOrActivePartyMarker
                 && MatchesPartyMarker(request, enemy.CastTargetObjectId, earlyOrActivePartyMarker);
             var hasMatchingTankMarker = HasMatchingTankMarker(request, enemy.CastTargetObjectId, hasExplicitTarget, tankMarkers);
-            var matchesBmrBusterOnly = tankBusterAtMs is { } bmrTb && SameImpact(impactAtMs, bmrTb)
-                && (raidwideAtMs is not { } bmrRw || !SameImpact(impactAtMs, bmrRw))
+            var matchesWorldBusterOnly = tankBusterAtMs is { } hintTb && SameImpact(impactAtMs, hintTb)
+                && (raidwideAtMs is not { } hintRw || !SameImpact(impactAtMs, hintRw))
                 && hasExplicitTarget
                 && DamageMarkerTracker.IsPartyRecipient(frame, explicitCastTarget);
-            var matchesBmrRaidwideOnly = raidwideAtMs is { } bmrRwOnly && SameImpact(impactAtMs, bmrRwOnly)
-                && (tankBusterAtMs is not { } bmrTbOnly || !SameImpact(impactAtMs, bmrTbOnly));
+            var matchesWorldRaidwideOnly = raidwideAtMs is { } hintRwOnly && SameImpact(impactAtMs, hintRwOnly)
+                && (tankBusterAtMs is not { } hintTbOnly || !SameImpact(impactAtMs, hintTbOnly));
             var isConfirmedTankBusterCast = timelineBuster
-                || (!timelineAoe && (listedBuster || hasMatchingTankMarker || matchesBmrBusterOnly));
+                || (!timelineAoe && (listedBuster || hasMatchingTankMarker || matchesWorldBusterOnly));
             var isTankBusterCast = isConfirmedTankBusterCast
-                || (!timelineAoe && targetsPartyTank && !hasMatchingPartyMarker && !matchesBmrRaidwideOnly);
+                || (!timelineAoe && targetsPartyTank && !hasMatchingPartyMarker && !matchesWorldRaidwideOnly);
             var isEffectiveAoe = timelineAoe || (listedAoe && !isTankBusterCast);
 
             if (isConfirmedTankBusterCast && withinBusterObserveWindow)
@@ -157,7 +155,7 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 };
             }
 
-            if (withinBusterObserveWindow && matchBmrBuster && SameImpact(request.ImpactAtMs, tankBusterAtMs!.Value))
+            if (withinBusterObserveWindow && matchWorldBuster && SameImpact(request.ImpactAtMs, tankBusterAtMs!.Value))
             {
                 ambiguous |= matchingCast.HasValue;
                 matchingCast = enemy;
@@ -175,7 +173,7 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
 
             var unlistedBossBuster = !listedBuster && !timelineBuster
                 && enemy.IsBoss == true && enemy.IsCastInterruptible != true && enemy.InCombat != false
-                && !timelineAoe && !hasMatchingPartyMarker && !matchesBmrRaidwideOnly;
+                && !timelineAoe && !hasMatchingPartyMarker && !matchesWorldRaidwideOnly;
 
             ulong? resolvedTarget = null;
             if (listedBuster || timelineBuster)
@@ -248,9 +246,9 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         }
         if (partyMarker is { } party)
             Consider(in scriptCoverage, party, ref earliestAoe, now, MitigationChannel.Aoe);
-        // 优先使用 BMR 提供的死刑受击人位掩码（支持无读条死刑精准识别）；无位掩码时回退到唯一敌方读条反推。
-        if (tankBusterPlayersMask != 0UL && tankBusterAtMs is { } bmrTbImpact
-            && bmrTbImpact - now > ApplicationMarginMs && bmrTbImpact - now <= effectiveBmrBusterLeadMs)
+        // 优先使用世界提示提供的死刑受击人位掩码（支持无读条死刑精准识别）；无位掩码时回退到唯一敌方读条反推。
+        if (tankBusterPlayersMask != 0UL && tankBusterAtMs is { } worldTbImpact
+            && worldTbImpact - now > ApplicationMarginMs && worldTbImpact - now <= effectiveBusterLeadMs)
         {
             var matchedAnyRecipient = false;
             var casterId = !ambiguous && matchingCast is { } mc ? mc.ObjectId : 0UL;
@@ -276,12 +274,12 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 matchedAnyRecipient = true;
                 if (canMitigateTankBuster)
                 {
-                    var selfBuster = new MitigationRequest(casterId, actionId, bmrTbImpact) { TargetObjectId = frame.Player.ObjectId };
+                    var selfBuster = new MitigationRequest(casterId, actionId, worldTbImpact) { TargetObjectId = frame.Player.ObjectId };
                     if (earliestTankBuster is not { } localSelfBuster
                         || localSelfBuster.Request.TargetObjectId != frame.Player.ObjectId
                         || !SameImpact(selfBuster.ImpactAtMs, localSelfBuster.Request.ImpactAtMs))
                         Consider(in scriptCoverage, selfBuster, ref earliestTankBuster, now, MitigationChannel.TankBuster,
-                            MitigationHintSource.BossModTankBuster);
+                            MitigationHintSource.WorldTankBuster);
                 }
             }
 
@@ -293,59 +291,59 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     || member.Slot is < 1 or > 64 || (tankBusterPlayersMask & (1UL << (member.Slot - 1))) == 0)
                     continue;
                 matchedAnyRecipient = true;
-                // BMR 死刑位掩码的队友保护与特效标记/读条反推一致，仅面向坦克队友，避免 4 人本或范围死刑误让非坦克队友吃到支援减。
+                // 死刑位掩码的队友保护与特效标记/读条反推一致，仅面向坦克队友，避免 4 人本或范围死刑误让非坦克队友吃到支援减。
                 if (IsTankMember(member.Role, member.JobId))
                 {
                     allyTargetId = member.ObjectId;
                     break;
                 }
             }
-            if (canMitigateTankBuster && includePartyTargets && allyTargetId is { } bmrAllyId)
+            if (canMitigateTankBuster && includePartyTargets && allyTargetId is { } worldAllyId)
             {
-                var allyBuster = new MitigationRequest(casterId, actionId, bmrTbImpact) { TargetObjectId = bmrAllyId };
+                var allyBuster = new MitigationRequest(casterId, actionId, worldTbImpact) { TargetObjectId = worldAllyId };
                 if (earliestAllyTankBuster is not { } localAllyBuster
-                    || localAllyBuster.Request.TargetObjectId != bmrAllyId
+                    || localAllyBuster.Request.TargetObjectId != worldAllyId
                     || !SameImpact(allyBuster.ImpactAtMs, localAllyBuster.Request.ImpactAtMs))
                     Consider(in scriptCoverage, allyBuster, ref earliestAllyTankBuster, now, MitigationChannel.TankBuster,
-                        MitigationHintSource.BossModTankBuster);
+                        MitigationHintSource.WorldTankBuster);
             }
 
             if (matchedAnyRecipient && (actionId == 0 || knownAoeActions?.Contains(actionId) != true))
-                AddObservedBuster(observedBusters, ref observedBusterCount, bmrTbImpact, isMarkerOnly: false);
+                AddObservedBuster(observedBusters, ref observedBusterCount, worldTbImpact, isMarkerOnly: false);
         }
-        else if (!ambiguous && matchingCast is { CastTargetObjectId: > 0 and var bmrTarget,
-                CastActionId: { } bmrAction, CastRemainingMs: { } bmrRemaining } caster
-            && bmrTarget != caster.ObjectId
-            && DamageMarkerTracker.IsPartyRecipient(frame, bmrTarget))
+        else if (!ambiguous && matchingCast is { CastTargetObjectId: > 0 and var hintTarget,
+                CastActionId: { } hintAction, CastRemainingMs: { } hintRemaining } caster
+            && hintTarget != caster.ObjectId
+            && DamageMarkerTracker.IsPartyRecipient(frame, hintTarget))
         {
-            var bmrCastImpactAtMs = now + bmrRemaining;
-            if (knownAoeActions?.Contains(bmrAction) != true || IsPartyTank(frame, bmrTarget))
-                AddObservedBuster(observedBusters, ref observedBusterCount, bmrCastImpactAtMs, isMarkerOnly: false);
+            var hintCastImpactAtMs = now + hintRemaining;
+            if (knownAoeActions?.Contains(hintAction) != true || IsPartyTank(frame, hintTarget))
+                AddObservedBuster(observedBusters, ref observedBusterCount, hintCastImpactAtMs, isMarkerOnly: false);
 
             if (canMitigateTankBuster
-                && bmrRemaining <= effectiveBmrBusterLeadMs
-                && tankBusterAtMs!.Value - now <= effectiveBmrBusterLeadMs
-                && knownTankBusters?.Contains(bmrAction) != true
-                && knownAoeActions?.Contains(bmrAction) != true
-                && (bmrTarget == frame.Player.ObjectId
-                    || includePartyTargets && IsPartyTank(frame, bmrTarget)))
+                && hintRemaining <= effectiveBusterLeadMs
+                && tankBusterAtMs!.Value - now <= effectiveBusterLeadMs
+                && knownTankBusters?.Contains(hintAction) != true
+                && knownAoeActions?.Contains(hintAction) != true
+                && (hintTarget == frame.Player.ObjectId
+                    || includePartyTargets && IsPartyTank(frame, hintTarget)))
             {
-                var buster = new MitigationRequest(caster.ObjectId, bmrAction, bmrCastImpactAtMs) { TargetObjectId = bmrTarget };
-                ref var earliest = ref (bmrTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
-                if (earliest is not { } localBuster || localBuster.Request.TargetObjectId != bmrTarget
+                var buster = new MitigationRequest(caster.ObjectId, hintAction, hintCastImpactAtMs) { TargetObjectId = hintTarget };
+                ref var earliest = ref (hintTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
+                if (earliest is not { } localBuster || localBuster.Request.TargetObjectId != hintTarget
                     || !SameImpact(buster.ImpactAtMs, localBuster.Request.ImpactAtMs))
                     Consider(in scriptCoverage, buster, ref earliest, now, MitigationChannel.TankBuster,
-                        MitigationHintSource.BossModTankBuster);
+                        MitigationHintSource.WorldTankBuster);
             }
         }
-        // BMR 只给出命中时间。相近的本地读条或标记保留其来源信息，供职业选择定向减伤。
+        // 世界提示只给出命中时间。相近的本地读条或标记保留其来源信息，供职业选择定向减伤。
         if (allowAoe && raidwideAtMs is { } impact
             && impact - now > ApplicationMarginMs
-            && impact - now <= effectiveBmrRaidwideLeadMs
+            && impact - now <= leadMs
             && (earliestAoe is not { } local || !SameImpact(impact, local.Request.ImpactAtMs))
             && !MatchesObservedBuster(impact, observedBusters[..observedBusterCount]))
             Consider(in scriptCoverage, new MitigationRequest(0, 0, impact), ref earliestAoe, now, MitigationChannel.Aoe,
-                MitigationHintSource.BossModRaidwide);
+                MitigationHintSource.WorldRaidwide);
         return (earliestTankBuster, earliestAoe, earliestAllyTankBuster);
     }
 

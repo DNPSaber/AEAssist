@@ -26,7 +26,9 @@ public sealed class KnockbackComponent : EncounterComponent
         bool stopAfterWall = false,
         float minDistanceYalms = 0f,
         bool isPerpendicularPull = false,
-        HazardSpec? scopeShape = null)
+        HazardSpec? scopeShape = null,
+        float scopeRectLengthYalms = 0f,
+        float scopeRectHalfWidthYalms = 0f)
         : base(module)
     {
         _inner = new Knockback(
@@ -44,7 +46,9 @@ public sealed class KnockbackComponent : EncounterComponent
             stopAfterWall,
             minDistanceYalms,
             isPerpendicularPull,
-            scopeShape);
+            scopeShape,
+            scopeRectLengthYalms,
+            scopeRectHalfWidthYalms);
     }
 
     /// <summary>兼容旧版 <c>hasSafeWall</c>/<c>safeWallDirectionRad</c> 参数的工厂方法。</summary>

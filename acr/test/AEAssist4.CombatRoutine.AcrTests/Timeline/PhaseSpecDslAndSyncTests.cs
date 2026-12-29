@@ -330,7 +330,8 @@ public sealed class PhaseSpecDslAndSyncTests
             var ioPath = Path.Combine(dir, "unrestricted.encounter.json");
             File.WriteAllText(ioPath, ioEnc);
             var ioReport = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = ioPath, Level = "L4" });
-            Assert.True(ioReport.Passed, ioReport.Summary + " | " + string.Join("; ", ioReport.Findings.Select(f => $"{f.Code}:{f.Message}")));
+            Assert.False(ioReport.Passed);
+            Assert.Contains(ioReport.Findings, static f => f.Level == ValidationLevel.L4 && f.Code == "L4-SCRIPT-COMPILE" && f.Message.Contains("SSEC003", StringComparison.Ordinal));
         }
         finally
         {

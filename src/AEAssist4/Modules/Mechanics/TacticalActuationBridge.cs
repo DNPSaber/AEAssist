@@ -556,11 +556,15 @@ public sealed class TacticalActuationBridge
                 takeoverActive,
                 isNonHazardApproachOrDrift,
                 stationDisplacedDurationMs,
-                Math.Max(3_000L, _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs),
-                Math.Max(5_000L, _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs),
-                Math.Max(5_000L, _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs),
-                _configuration.CombatRoutine.BossModSkipDashSafetyActionIds,
-                inPostManualTeleportWindow: inPostManualTeleportWindow);
+                3_000L,
+                5_000L,
+                5_000L,
+                null,
+                inPostManualTeleportWindow: inPostManualTeleportWindow,
+                allowPartyStackTeleport: settings.MobilityPolicy != MobilityExecutionPolicy.Disabled && !isCombatStopped && !isCombatPaused
+                    && (!objective.EffectiveGoal.IsPartyStack || _movementArbiter?.HasLiveManualInput() != true),
+                autoWalking: LatestMicroRequest.IsActive && _movementArbiter is
+                    { Owner: MovementOwner.MicroSolver, IsAutoDriving: true, LastDecision.LocalMovementActive: true });
 
             if (!_probesRegistered)
             {
@@ -688,7 +692,7 @@ public sealed class TacticalActuationBridge
                 playerState.HasObservedAntiKnockbackImmunity,
                 playerState.AntiKnockbackImmunityRemainingSec,
                 kbRemSec,
-                latencyBufferSec: 0f);
+                latencyBufferSec: 0.30f);
             if (state != KnockbackImmunityState.ImmuneCovered)
                 return true;
         }

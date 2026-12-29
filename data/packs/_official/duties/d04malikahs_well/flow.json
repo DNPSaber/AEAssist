@@ -141,7 +141,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 120.962,
-        "y": 121.418,
+        "y": 119.942,
         "z": -95.441
       },
       "toleranceYalms": 2.5,
@@ -154,16 +154,16 @@
       "label": "well_drop",
       "position": {
         "x": 120.962,
-        "y": 121.418,
+        "y": 119.942,
         "z": -95.441
       },
       "toleranceYalms": 2.5,
       "bypassNavmesh": true,
       "directMoveDurationSec": 2,
       "expectedDestination": {
-        "x": 326.727,
-        "y": 21.308,
-        "z": 230.484
+        "x": 328.575,
+        "y": 21.774,
+        "z": 231.249
       },
       "transitionMinDisplacementYalms": 12,
       "transitionTimeoutSec": 20
@@ -277,7 +277,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 138.062,
-        "y": -7.555,
+        "y": -11.598,
         "z": 224.155
       },
       "toleranceYalms": 2.5,
@@ -386,7 +386,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 195.51,
-        "y": -84,
+        "y": -85.011,
         "z": 122.302
       },
       "toleranceYalms": 2.5,

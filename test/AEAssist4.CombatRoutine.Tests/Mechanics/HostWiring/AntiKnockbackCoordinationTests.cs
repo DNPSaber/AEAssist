@@ -230,6 +230,118 @@ public sealed class AntiKnockbackCoordinationTests
         Assert.False(FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in frame, settings, actionsStub, kbRemainingSec: 3.0f));
     }
 
+    [Fact]
+    public void PraetoriumNeroAugmentedSuffering_SageWeaveFrame_TriggersPlanAAndSurecast()
+    {
+        const uint territoryId = 1044u;
+        const uint neroDataId = 0x3873u;
+        const uint augmentedSufferingActionId = 28476u;
+
+        var actionsStub = new AntiKnockbackActionStub(() => true, () => 0f);
+        var config = new Configuration();
+        config.CombatRoutine.AutoAntiKnockback = true;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = false;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.CustomDutiesDirectory = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties");
+
+        var clock = new ZeroClock();
+        var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-praetorium-cache-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cacheDir);
+        try
+        {
+            using var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: cacheDir);
+            Assert.True(host.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+            var channel = new MechanicsWorldHintsChannel();
+            using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+            using var coord = new MechanicsCoordinator(
+                config,
+                host,
+                new AutoHazardSensor(new EmptyGeometryData()),
+                dispatcher,
+                channel,
+                new MechanicsUnplannedHitTracker(),
+                actions: actionsStub);
+
+            var decision = new FrameworkActionDecision(config.CombatRoutine, actionsStub);
+
+            // Nero arena center (-164, 0), closed to 20y circle via MapEffect (0x00, 0x00020001).
+            // Sage stands ~6.19y from Nero on a weave frame (isCasting == false).
+            var startFrame = MakePraetoriumNeroFrame(
+                nowMs: 10_000L,
+                territoryId: territoryId,
+                neroDataId: neroDataId,
+                actionId: augmentedSufferingActionId,
+                castRemMs: 4_500L,
+                emitArenaAndCastStart: true);
+            coord.OnCombatFrame(in startFrame, isCombatPaused: false, isCombatStopped: false);
+
+            // Advance into the default 3s Surecast lead window (2.5s remaining, > 1.2s fallback threshold).
+            var weaveFrame = MakePraetoriumNeroFrame(
+                nowMs: 12_000L,
+                territoryId: territoryId,
+                neroDataId: neroDataId,
+                actionId: augmentedSufferingActionId,
+                castRemMs: 2_500L,
+                emitArenaAndCastStart: false);
+            coord.OnCombatFrame(in weaveFrame, isCombatPaused: false, isCombatStopped: false);
+
+            Assert.Equal(KnockbackArbitrationMode.PlanA_UseAntiKnockback, coord.LastKnockbackPlan.Mode);
+            Assert.Equal(AntiKnockbackPlanMode.PlanAUseAntiKnockback, coord.LastAntiKnockbackPlan);
+            Assert.NotNull(channel.LatestOutput.KnockbackAtMs);
+
+            var frameWithHints = weaveFrame with { WorldHints = channel.LatestOutput.WorldHints };
+            var choice = decision.Select(in frameWithHints, canUseOgcd: true, out _, knockbackAtMs: channel.LatestOutput.KnockbackAtMs);
+            Assert.NotNull(choice);
+            Assert.Equal(FrameworkActionDecision.SurecastId, choice.Value.ActionId);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDir))
+                Directory.Delete(cacheDir, recursive: true);
+        }
+    }
+
+    private static CombatFrame MakePraetoriumNeroFrame(
+        long nowMs,
+        uint territoryId,
+        uint neroDataId,
+        uint actionId,
+        long castRemMs,
+        bool emitArenaAndCastStart)
+    {
+        var nero = new EntitySnapshot(
+            BossId, neroDataId, CombatEntityCategory.Hostile, new Vector3(-164f, 0f, 0f), 4.0f, 0f,
+            false, true, actionId, castRemMs, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
+        {
+            IsBoss = true,
+            CastTotalMs = 4_500L
+        };
+        var events = emitArenaAndCastStart
+            ? new CombatEventBatch(nowMs - 16L, nowMs, new EventLoss(EventLossKind.Complete, null),
+                new CombatEvent[]
+                {
+                    new(CombatEventKind.MapEffect, 0UL, 0x00020001u, nowMs, 1, 1, AuxiliaryValue: 0x00u),
+                    new(CombatEventKind.CastStarted, BossId, actionId, nowMs, 1, 2)
+                })
+            : default;
+        return new CombatFrame
+        {
+            Header = new CombatFrameHeader(nowMs, territoryId, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = territoryId, DutyState = DutyState.InProgress, InCombat = true, IsPvp = false },
+            Player = new PlayerSnapshot(PlayerId, JobId.Sage, 50, new Vector3(-164f, 0f, 6.19f), 0f, 10_000u, 10_000u, 10_000u, 10_000u, InCombat: true, IsDead: false)
+            {
+                Role = JobRole.Healer,
+                CastActionId = null,
+                CastRemainingMs = null
+            },
+            CurrentTarget = new CurrentTargetSnapshot(BossId),
+            Entities = new[] { nero },
+            Events = events
+        };
+    }
+
     private static bool HasKnockbackPreImage(MechanicsCoordinator coord)
     {
         Span<HazardPrimitive> resolved = new HazardPrimitive[16];

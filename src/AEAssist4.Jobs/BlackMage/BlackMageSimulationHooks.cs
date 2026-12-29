@@ -8,6 +8,8 @@ namespace AEAssist4.Jobs.BlackMage;
 /// <summary>结算星极火/灵极冰属性倍率与魔力、星极魂、灵极心、通晓、云砧、火苗及三连咏唱。</summary>
 internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
 {
+    private const byte AspectMasteryIILevel = 20;
+
     public bool? EvaluateCondition(uint id, ISimulatedWorldView world)
     {
         var af = Read(world, AstralFireSlot);
@@ -103,6 +105,7 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
         var asoul = Read(world, AstralSoulSlot);
         var poly = Read(world, PolyglotSlot);
         var level = world.PlayerLevel;
+        var elementCap = level >= BlizzardIIILevel ? ElementStackCap : level >= AspectMasteryIILevel ? 2 : 1;
         var maxPoly = MaxPolyglotForLevel(level);
         var hadFirestarter = world.HasPlayerStatus(FirestarterStatus);
 
@@ -118,7 +121,7 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
                 mutator.RemovePlayerStatus(SwiftcastStatus);
         }
 
-        if (id == Fire.CanonicalId)
+        if (id == Fire.CanonicalId || (id == FireII.CanonicalId && level < FireIIILevel))
         {
             if (ui > 0)
             {
@@ -126,24 +129,12 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
             }
             else
             {
-                if (af > 0)
-                {
-                    if (uh > 0)
-                    {
-                        mutator.TryWriteCustomGaugeField(UmbralHeartsSlot, uh - 1);
-                        mutator.ModifyMp(-(long)FireMpCost);
-                    }
-                    else
-                    {
-                        mutator.ModifyMp(-(long)FireMpCost * 2);
-                    }
-                }
-                else
-                {
-                    mutator.ModifyMp(-(long)FireMpCost);
+                mutator.ModifyMp(-(long)RequiredMp(id, af, ui, uh, hadFirestarter));
+                if (af > 0 && uh > 0)
+                    mutator.TryWriteCustomGaugeField(UmbralHeartsSlot, uh - 1);
+                if (af == 0)
                     mutator.ApplyPlayerStatus(ThunderheadStatus, StatusDurationForeverMs);
-                }
-                SetElement(mutator, af: Math.Min(ElementStackCap, af + 1), ui: 0);
+                SetElement(mutator, af: Math.Min(elementCap, af + 1), ui: 0);
             }
         }
         else if (id == FireII.CanonicalId || id == HighFireII.CanonicalId)
@@ -249,7 +240,7 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
         {
             mutator.TryWriteCustomGaugeField(AstralSoulSlot, 0);
         }
-        else if (id == Blizzard.CanonicalId)
+        else if (id == Blizzard.CanonicalId || (id == BlizzardII.CanonicalId && level < BlizzardIIILevel))
         {
             if (af > 0)
             {
@@ -258,11 +249,11 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
             else if (ui > 0)
             {
                 mutator.ModifyMp(MpForUmbralIce(ui));
-                SetElement(mutator, af: 0, ui: Math.Min(ElementStackCap, ui + 1));
+                SetElement(mutator, af: 0, ui: Math.Min(elementCap, ui + 1));
             }
             else
             {
-                mutator.ModifyMp(-(long)BlizzardMpCost);
+                mutator.ModifyMp(-(long)RequiredMp(id, af, ui, uh, hadFirestarter));
                 mutator.ApplyPlayerStatus(ThunderheadStatus, StatusDurationForeverMs);
                 SetElement(mutator, af: 0, ui: 1);
             }
@@ -284,7 +275,7 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
             else
             {
                 if (world.InCombat)
-                    mutator.ModifyMp(-(long)BlizzardIIIMpCost);
+                    mutator.ModifyMp(-(long)RequiredMp(id, af, ui, uh, hadFirestarter));
                 mutator.ApplyPlayerStatus(ThunderheadStatus, StatusDurationForeverMs);
                 SetElement(mutator, af: 0, ui: ElementStackCap);
             }
@@ -332,7 +323,7 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
         else if (id == Manafont.CanonicalId)
         {
             mutator.ModifyMp((long)MaxMp);
-            SetElement(mutator, af: ElementStackCap, ui: 0);
+            SetElement(mutator, af: elementCap, ui: 0);
             if (level >= BlizzardIVLevel)
                 mutator.TryWriteCustomGaugeField(UmbralHeartsSlot, UmbralHeartCap);
             mutator.ApplyPlayerStatus(ThunderheadStatus, StatusDurationForeverMs);
@@ -424,7 +415,9 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
             return af > 0 ? ParadoxAfMpCost : 0u;
         if (id == Blizzard.CanonicalId)
             return af > 0 || ui > 0 ? 0u : BlizzardMpCost;
-        if (id == BlizzardII.CanonicalId || id == HighBlizzardII.CanonicalId || id == BlizzardIII.CanonicalId)
+        if (id == BlizzardII.CanonicalId)
+            return af > 0 || ui > 0 ? 0u : BlizzardIIMpCost;
+        if (id == HighBlizzardII.CanonicalId || id == BlizzardIII.CanonicalId)
             return af > 0 || ui > 0 ? 0u : BlizzardIIIMpCost;
         return 0u;
     }

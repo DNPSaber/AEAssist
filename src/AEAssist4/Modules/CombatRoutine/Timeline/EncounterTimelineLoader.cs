@@ -82,7 +82,11 @@ public sealed record TimelineCandidate(
     // 文档声明的副本 TerritoryId。
     uint? TerritoryId = null,
     // 来源显示名的多语言映射（保留给状态/UI 兼容；官方包不填充）。
-    IReadOnlyDictionary<string, string>? RepositoryDisplayNameI18n = null)
+    IReadOnlyDictionary<string, string>? RepositoryDisplayNameI18n = null,
+    // 内容包来源标识（供多源歧义消解与调试）。
+    string? SourceId = null,
+    // 内容包 id（供多源歧义消解与调试）。
+    string? PackId = null)
 {
     /// <summary>按指定界面语言解析展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="Name"/>；官方来源不加仓库后缀）。</summary>
     public string GetDisplayName(string? lang)
@@ -117,23 +121,28 @@ public sealed class EncounterTimelineLoader
 
     private readonly string? _pluginAssemblyDirectory;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly IContentPackRuntime? _contentPackRuntime;
 
     /// <summary>最近一次候选发现或加载时官方内容包的校验失败摘要（无问题为 null），供 UI 状态呈现。</summary>
     public string? LastPackLoadDiagnostic { get; private set; }
 
     /// <summary>无参构造（供离线校验器与单元测试直接使用）。</summary>
     public EncounterTimelineLoader()
-        : this(null, null)
+        : this(null, null, null)
     {
     }
 
-    /// <summary>DI 构造（从插件接口与运行时路径布局定位 Core 程序集目录以支持流式加载回退）。</summary>
+    /// <summary>DI 构造（从插件接口、运行时路径布局与统一内容包运行时解析时间轴）。</summary>
     [ActivatorUtilitiesConstructor]
-    public EncounterTimelineLoader(IDalamudPluginInterface? pluginInterface, RuntimePathLayout? pathLayout = null)
+    public EncounterTimelineLoader(
+        IDalamudPluginInterface? pluginInterface,
+        RuntimePathLayout? pathLayout = null,
+        IContentPackRuntime? contentPackRuntime = null)
     {
         // 在主线程构造期预先快照插件目录，确保后台预热线程绝不访问 Dalamud 接口对象。
         _pluginAssemblyDirectory = pluginInterface?.AssemblyLocation?.Directory?.FullName;
         _pathLayout = pathLayout;
+        _contentPackRuntime = contentPackRuntime;
     }
 
     /// <summary>
@@ -185,6 +194,9 @@ public sealed class EncounterTimelineLoader
         var candidates = new List<TimelineCandidate>();
         if (string.IsNullOrWhiteSpace(rotationId))
             return candidates;
+
+        if (_contentPackRuntime is not null && ShouldUseRuntimeSnapshotForCandidates(timelinesRoot, bundledTimelinesRoot))
+            return FindCandidatesFromRuntimeSnapshot(_contentPackRuntime.Current, territoryId, rotationId, out packLoadDiagnostic);
 
         string? packDirectory = null;
         if (ContentPackLocator.TryResolvePackDirectory(timelinesRoot, out var resolvedPack)
@@ -269,6 +281,207 @@ public sealed class EncounterTimelineLoader
             .OrderBy(c => c.Name, StringComparer.Ordinal)
             .ThenBy(c => c.FilePath, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private bool ShouldUseRuntimeSnapshotForCandidates(string timelinesRoot, string? bundledTimelinesRoot)
+    {
+        if (string.IsNullOrWhiteSpace(timelinesRoot))
+            return true;
+
+        // 调用方显式传入隔离临时包目录（自带 pack.json）时允许按该目录独立查询。
+        if (ContentPackLocator.TryResolvePackDirectory(timelinesRoot, out var explicitPack))
+        {
+            if (_pathLayout is not null
+                && (PathsMatch(explicitPack, _pathLayout.OfficialPackDirectory)
+                    || PathsMatch(explicitPack, _pathLayout.PacksDirectory)))
+            {
+                return true;
+            }
+
+            if (_contentPackRuntime?.Current.OfficialPackDirectory is { } officialDir
+                && PathsMatch(explicitPack, officialDir))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        return bundledTimelinesRoot is not null || _pathLayout is not null;
+    }
+
+    private static IReadOnlyList<TimelineCandidate> FindCandidatesFromRuntimeSnapshot(
+        ContentPackRuntimeSnapshot snapshot,
+        uint territoryId,
+        string rotationId,
+        out string? packLoadDiagnostic)
+    {
+        packLoadDiagnostic = snapshot.LoadIssues.Count > 0
+            ? snapshot.FormatLoadIssuesSummary()
+            : null;
+
+        var candidates = new List<TimelineCandidate>();
+        var coveredEncounters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. 叠加层职业轴（已授权受管包 / Active 本地稿 / 临时回放）
+        foreach (var entry in snapshot.JobAxisEntries)
+        {
+            if (!string.Equals(entry.AcrId, rotationId, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (territoryId != 0u && entry.TerritoryId is not (null or 0u) && entry.TerritoryId != territoryId)
+                continue;
+            if (string.IsNullOrWhiteSpace(entry.EncounterId) || string.IsNullOrWhiteSpace(entry.AbsolutePath))
+                continue;
+
+            var fileName = Path.GetFileName(entry.AbsolutePath);
+            var stem = fileName.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^".job.json".Length]
+                : Path.GetFileNameWithoutExtension(fileName);
+            TryReadPackJobMetadata(entry.AbsolutePath, out var title, out var titleI18n);
+            candidates.Add(new TimelineCandidate(
+                entry.AbsolutePath,
+                entry.AcrId!,
+                stem,
+                entry.IsOfficial ? OfficialRepositoryId : entry.SourceId,
+                entry.IsOfficial ? "AEAssist4" : entry.SourceId,
+                Title: title,
+                TitleI18n: titleI18n,
+                TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null),
+                SourceId: entry.SourceId,
+                PackId: entry.PackId));
+            coveredEncounters.Add(entry.EncounterId);
+        }
+
+        // 2. 官方包 Pack v2 惰性职业轴（仅加载匹配 rotationId + territoryId 的分片）
+        if (snapshot.OfficialResolver is { } officialResolver)
+        {
+            foreach (var entry in officialResolver.GetJobAxes(rotationId, territoryId))
+            {
+                if (string.IsNullOrWhiteSpace(entry.EncounterId))
+                    continue;
+                if (coveredEncounters.Contains(entry.EncounterId))
+                    continue;
+                if (!officialResolver.TryResolveJobAxis(entry.EncounterId, entry.AcrId!, OfficialPackTrustAnchor.OfficialPackId, out var resolution)
+                    || resolution.Kind != ContentPackResolutionKind.Pack
+                    || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileName(resolution.AbsolutePath);
+                var stem = fileName.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase)
+                    ? fileName[..^".job.json".Length]
+                    : Path.GetFileNameWithoutExtension(fileName);
+                TryReadPackJobMetadata(resolution.AbsolutePath, out var title, out var titleI18n);
+                candidates.Add(new TimelineCandidate(
+                    resolution.AbsolutePath,
+                    entry.AcrId!,
+                    stem,
+                    OfficialRepositoryId,
+                    "AEAssist4",
+                    Title: title,
+                    TitleI18n: titleI18n,
+                    TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null),
+                    SourceId: OfficialPackTrustAnchor.OfficialPackId,
+                    PackId: OfficialPackTrustAnchor.OfficialPackId));
+                coveredEncounters.Add(entry.EncounterId);
+            }
+        }
+
+        // 3. 叠加层独立副本轴
+        foreach (var entry in snapshot.EncounterAxisEntries)
+        {
+            if (territoryId != 0u && entry.TerritoryId is not (null or 0u) && entry.TerritoryId != territoryId)
+                continue;
+            var encounterId = entry.EncounterId ?? entry.Variant;
+            if (string.IsNullOrWhiteSpace(encounterId) || coveredEncounters.Contains(encounterId))
+                continue;
+            if (string.IsNullOrWhiteSpace(entry.AbsolutePath))
+                continue;
+
+            var fileName = Path.GetFileName(entry.AbsolutePath);
+            var stem = fileName.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^".encounter.json".Length]
+                : Path.GetFileNameWithoutExtension(fileName);
+            TryReadPackJobMetadata(entry.AbsolutePath, out var title, out var titleI18n);
+            candidates.Add(new TimelineCandidate(
+                entry.AbsolutePath,
+                rotationId,
+                stem,
+                entry.IsOfficial ? OfficialRepositoryId : entry.SourceId,
+                entry.IsOfficial ? "AEAssist4" : entry.SourceId,
+                Title: title,
+                TitleI18n: titleI18n,
+                TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null),
+                SourceId: entry.SourceId,
+                PackId: entry.PackId));
+            coveredEncounters.Add(encounterId);
+        }
+
+        // 4. 官方包 Pack v2 惰性独立副本轴
+        if (snapshot.OfficialResolver is { } officialEncResolver)
+        {
+            foreach (var entry in officialEncResolver.GetEncounterAxes(territoryId))
+            {
+                var encounterId = entry.EncounterId ?? entry.Variant;
+                if (string.IsNullOrWhiteSpace(encounterId) || coveredEncounters.Contains(encounterId))
+                    continue;
+                if (!officialEncResolver.TryResolveEncounterAxis(encounterId, OfficialPackTrustAnchor.OfficialPackId, out var resolution)
+                    || resolution.Kind != ContentPackResolutionKind.Pack
+                    || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                {
+                    continue;
+                }
+
+                var candidateName = !string.IsNullOrWhiteSpace(entry.EncounterId)
+                    ? entry.EncounterId
+                    : entry.DutyKey;
+                TryReadPackJobMetadata(resolution.AbsolutePath, out var title, out var titleI18n);
+                candidates.Add(new TimelineCandidate(
+                    resolution.AbsolutePath,
+                    rotationId,
+                    candidateName,
+                    OfficialRepositoryId,
+                    "AEAssist4",
+                    Title: title,
+                    TitleI18n: titleI18n,
+                    TerritoryId: entry.TerritoryId ?? (territoryId != 0u ? territoryId : null),
+                    SourceId: OfficialPackTrustAnchor.OfficialPackId,
+                    PackId: OfficialPackTrustAnchor.OfficialPackId));
+            }
+        }
+
+        return candidates
+            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .ThenBy(c => c.SourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.FilePath, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static bool PathsMatch(string left, string right)
+        => string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+            PathComparison);
+
+    private bool TryFindRuntimeEntryByFilePath(string filePath, out ResolvedPackEntry? entry)
+    {
+        entry = null;
+        if (_contentPackRuntime is null || string.IsNullOrWhiteSpace(filePath))
+            return false;
+
+        var full = Path.GetFullPath(filePath);
+        var entries = _contentPackRuntime.Current.AllEntries;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (string.Equals(Path.GetFullPath(entries[i].AbsolutePath), full, PathComparison))
+            {
+                entry = entries[i];
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void TryReadPackJobMetadata(string filePath, out string? title, out IReadOnlyDictionary<string, string>? titleI18n)
@@ -396,6 +609,8 @@ public sealed class EncounterTimelineLoader
         string? encounterId = null;
         string? resolvedEncounterDutyKey = null;
         ContentPackResolver? packResolver = null;
+        TryFindRuntimeEntryByFilePath(filePath, out var runtimeAxisEntry);
+        var isNonOfficialRuntimeAxis = runtimeAxisEntry is { IsOfficial: false };
         bool isEncounterOnly;
 
         using (document)
@@ -484,8 +699,8 @@ public sealed class EncounterTimelineLoader
             }
         }
 
-        // 同目录 `responses/<文件名>.json` 存在且尚未附带 ResponsePayload 时贴回。
-        if (schedule is { ResponsePayload: null } existingSchedule)
+        // 同目录 `responses/<文件名>.json` 存在且尚未附带 ResponsePayload 时贴回（仅官方或非受管直读路径；非官方包禁裸盘回退）。
+        if (!isNonOfficialRuntimeAxis && schedule is { ResponsePayload: null } existingSchedule)
         {
             var responsePath = Path.Combine(
                 Path.GetDirectoryName(filePath) ?? string.Empty,
@@ -541,12 +756,34 @@ public sealed class EncounterTimelineLoader
                     forecastManifestCandidates = [packForecast.AbsolutePath];
                 }
 
-                var forecastResult = new EncounterForecastLoader().LoadCompanion(
-                    encounterFilePath,
-                    schedule,
-                    encounterId,
-                    expectedDutyKey: canonicalDutyKey,
-                    manifestCandidates: forecastManifestCandidates);
+                EncounterForecastAttachResult forecastResult;
+                if (isNonOfficialRuntimeAxis)
+                {
+                    if (_contentPackRuntime is not null
+                        && _contentPackRuntime.TryResolve(canonicalDutyKey, ContentPackRoles.Forecast, variant: encounterId, sourceId: runtimeAxisEntry!.SourceId, out var forecastEntry, out _)
+                        && forecastEntry is not null
+                        && !string.IsNullOrWhiteSpace(forecastEntry.AbsolutePath))
+                    {
+                        forecastResult = new EncounterForecastLoader().BindCandidates(
+                            [forecastEntry.AbsolutePath],
+                            schedule,
+                            encounterId,
+                            canonicalDutyKey);
+                    }
+                    else
+                    {
+                        forecastResult = EncounterForecastAttachResult.Missing;
+                    }
+                }
+                else
+                {
+                    forecastResult = new EncounterForecastLoader().LoadCompanion(
+                        encounterFilePath,
+                        schedule,
+                        encounterId,
+                        expectedDutyKey: canonicalDutyKey,
+                        manifestCandidates: forecastManifestCandidates);
+                }
                 forecastAnnotation = forecastResult.Annotation;
                 forecastSourcePath = forecastResult.SourcePath;
                 forecastIsolationReason = forecastResult.IsolationReason;
@@ -803,6 +1040,8 @@ public sealed class EncounterTimelineLoader
             ContentPackLocator.TryCreate(timelineDir, out packResolver);
 
         var sources = new List<TimelineScriptSource>(scriptPaths.Length);
+        TryFindRuntimeEntryByFilePath(fullTimelinePath, out var runtimeAxisEntry);
+        var isNonOfficialRuntimeAxis = runtimeAxisEntry is { IsOfficial: false };
         for (var i = 0; i < scriptPaths.Length; i++)
         {
             var relPath = scriptPaths[i];
@@ -821,23 +1060,81 @@ public sealed class EncounterTimelineLoader
                 return false;
             }
 
-            // Pack v2：职业阶段脚本折叠在 jobAxis.files[] 中，优先经内容包索引解析并复核路径与 SHA-256；
-            // 仅包内完整性校验明确失败时拒绝，包外独立测试轴沿用相对路径。
+            // Pack v2 + B6 授权隔离：非官方受管/草稿条目的职业阶段脚本必须显式授权 jobAxisScripts 且经内容包索引与哈希复核，绝不回退裸盘。
             var effectivePath = candidatePath;
             string? packScriptPath = null;
             string? packScriptFailure = null;
-            var packResolved = kind == TimelineScriptKind.Job
-                && packResolver is not null
-                && TryResolvePackJobScriptPath(packResolver, timelineFilePath, normalizedRel, out packScriptPath, out packScriptFailure)
-                && !string.IsNullOrWhiteSpace(packScriptPath);
-            if (!packResolved && packScriptFailure is not null)
+            var packResolved = false;
+            if (isNonOfficialRuntimeAxis)
             {
-                failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
-                failureDiagnostic = $"Pack integrity check failed for timeline script '{normalizedRel}': {packScriptFailure}.";
-                return false;
+                if (kind == TimelineScriptKind.Job && !runtimeAxisEntry!.AllowJobAxisScripts)
+                {
+                    failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                    failureDiagnostic = $"Job axis script '{normalizedRel}' requires explicit '{ContentPackAuthorizationScopes.JobAxisScripts}' authorization for content pack '{runtimeAxisEntry!.PackId}'.";
+                    return false;
+                }
+
+                if (runtimeAxisEntry!.OriginKind == ContentPackOriginKind.ReplayOverride)
+                {
+                    // 会话临时回放覆写位于隔离临时目录：仍执行相对路径与符号链接防逃逸检查。
+                    if (kind == TimelineScriptKind.Job)
+                    {
+                        if (!File.Exists(candidatePath) || EscapesDirectoryViaLink(candidatePath, timelineDirWithSep))
+                        {
+                            failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                            failureDiagnostic = $"Replay override script '{normalizedRel}' missing or escapes directory.";
+                            return false;
+                        }
+                        effectivePath = candidatePath;
+                        packResolved = true;
+                    }
+                    else
+                    {
+                        if (_contentPackRuntime is null
+                            || !TryResolveRuntimeEncounterScriptPath(_contentPackRuntime.Current, runtimeAxisEntry, normalizedRel, out packScriptPath)
+                            || string.IsNullOrWhiteSpace(packScriptPath))
+                        {
+                            failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                            failureDiagnostic = $"Referenced replay encounter script '{normalizedRel}' is not staged.";
+                            return false;
+                        }
+                        effectivePath = packScriptPath!;
+                        packResolved = true;
+                    }
+                }
+                else
+                {
+                    var ok = kind == TimelineScriptKind.Job
+                        ? TryResolveRuntimeFoldedJobScriptPath(runtimeAxisEntry, normalizedRel, out packScriptPath, out packScriptFailure)
+                        : (_contentPackRuntime is not null
+                           && TryResolveRuntimeEncounterScriptPath(_contentPackRuntime.Current, runtimeAxisEntry, normalizedRel, out packScriptPath));
+                    if (!ok || string.IsNullOrWhiteSpace(packScriptPath))
+                    {
+                        failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                        failureDiagnostic = packScriptFailure is not null
+                            ? $"Pack integrity check failed for timeline script '{normalizedRel}': {packScriptFailure}."
+                            : $"Referenced timeline script '{normalizedRel}' is not authorized in content pack '{runtimeAxisEntry.PackId}'.";
+                        return false;
+                    }
+                    effectivePath = packScriptPath!;
+                    packResolved = true;
+                }
             }
-            if (packResolved)
-                effectivePath = packScriptPath!;
+            else
+            {
+                packResolved = kind == TimelineScriptKind.Job
+                    && packResolver is not null
+                    && TryResolvePackJobScriptPath(packResolver, timelineFilePath, normalizedRel, out packScriptPath, out packScriptFailure)
+                    && !string.IsNullOrWhiteSpace(packScriptPath);
+                if (!packResolved && packScriptFailure is not null)
+                {
+                    failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                    failureDiagnostic = $"Pack integrity check failed for timeline script '{normalizedRel}': {packScriptFailure}.";
+                    return false;
+                }
+                if (packResolved)
+                    effectivePath = packScriptPath!;
+            }
 
             if (!packResolved && !File.Exists(candidatePath))
             {
@@ -887,6 +1184,84 @@ public sealed class EncounterTimelineLoader
     }
 
     /// <summary>按 job JSON 内平铺相对路径（如 <c>P01_P1.cs</c>）在官方内容包折叠 <c>jobAxis.files[]</c> 中定位并复核 SHA-256。</summary>
+    private static bool TryResolveRuntimeFoldedJobScriptPath(
+        ResolvedPackEntry axisEntry,
+        string normalizedRel,
+        out string? resolvedPath,
+        out string? integrityFailure)
+    {
+        resolvedPath = null;
+        integrityFailure = null;
+        if (string.IsNullOrWhiteSpace(axisEntry.PackDirectory))
+            return false;
+
+        var normRel = normalizedRel.Replace('\\', '/');
+        var axisDir = Path.GetDirectoryName(axisEntry.RelativePath.Replace('\\', '/'))?.Replace('\\', '/') ?? string.Empty;
+        var expectedBundleRel = string.IsNullOrEmpty(axisDir) ? normRel : $"{axisDir}/{normRel}";
+
+        for (var i = 0; i < axisEntry.Files.Count; i++)
+        {
+            var f = axisEntry.Files[i];
+            var candidateRel = f.Path.Replace('\\', '/');
+            if (!string.Equals(candidateRel, expectedBundleRel, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!ContentPackPathPolicy.TryResolveWithinRoot(axisEntry.PackDirectory, candidateRel, out var fullPath, out var pathCode, out _))
+            {
+                integrityFailure = pathCode;
+                return false;
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                integrityFailure = "FILE_NOT_FOUND";
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(f.Sha256)
+                && !string.Equals(ContentPackPathPolicy.Sha256File(fullPath), f.Sha256, StringComparison.Ordinal))
+            {
+                integrityFailure = "hash-mismatch";
+                return false;
+            }
+
+            resolvedPath = fullPath;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryResolveRuntimeEncounterScriptPath(
+        ContentPackRuntimeSnapshot snapshot,
+        ResolvedPackEntry axisEntry,
+        string normalizedRel,
+        out string? resolvedPath)
+    {
+        resolvedPath = null;
+        var normRel = normalizedRel.Replace('\\', '/');
+        var axisDir = Path.GetDirectoryName(axisEntry.RelativePath.Replace('\\', '/'))?.Replace('\\', '/') ?? string.Empty;
+        var expectedBundleRel = string.IsNullOrEmpty(axisDir) ? normRel : $"{axisDir}/{normRel}";
+
+        var entries = snapshot.AllEntries;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            if (!string.Equals(e.Role, ContentPackRoles.EncounterScript, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!string.Equals(e.SourceId, axisEntry.SourceId, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var candidateRel = e.RelativePath.Replace('\\', '/');
+            if (string.Equals(candidateRel, expectedBundleRel, StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedPath = e.AbsolutePath;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool TryResolvePackJobScriptPath(
         ContentPackResolver resolver,
         string timelineFilePath,
@@ -1384,6 +1759,37 @@ public sealed class EncounterTimelineLoader
 
         if (!TryLocatePackRootFromJobPath(jobFilePath, out var packRoot, out _))
         {
+            if (_contentPackRuntime is not null
+                && _contentPackRuntime.TryResolveEncounterAxis(encounterId, out var runtimeEnc)
+                && runtimeEnc is not null
+                && !string.IsNullOrWhiteSpace(runtimeEnc.AbsolutePath))
+            {
+                try
+                {
+                    var runtimeEncJson = ReadTextBounded(runtimeEnc.AbsolutePath, MaxTimelineJsonBytes);
+                    using var runtimeDoc = JsonDocument.Parse(runtimeEncJson);
+                    var runtimeRoot = runtimeDoc.RootElement;
+                    if (runtimeRoot.ValueKind != JsonValueKind.Object)
+                    {
+                        outcome = EncounterTimelineLoadOutcome.InvalidJson;
+                        diagnostic = $"Schema error: encounter '{encounterId}' top-level JSON must be an object.";
+                        return false;
+                    }
+                    TimelineDocumentValidator.Validate(runtimeRoot, runtimeEnc.AbsolutePath, requireAcrId: false);
+                    schedule = TimelineScheduleReader.Read(runtimeRoot.GetProperty("schedule"), runtimeEnc.AbsolutePath);
+                    encounterFilePath = runtimeEnc.AbsolutePath;
+                    encounterScriptPaths = ReadScriptPaths(runtimeRoot);
+                    encounterDutyKey = runtimeEnc.DutyKey;
+                    return true;
+                }
+                catch (Exception ex) when (IsShapeError(ex) || ex is JsonException or IOException or UnauthorizedAccessException)
+                {
+                    outcome = EncounterTimelineLoadOutcome.InvalidJson;
+                    diagnostic = $"Encounter '{encounterId}' load failed: {ex.Message}";
+                    return false;
+                }
+            }
+
             outcome = EncounterTimelineLoadOutcome.InvalidReference;
             diagnostic = $"Referenced encounter '{encounterId}' is not inside the official content pack timeline layout.";
             return false;

@@ -16,7 +16,7 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
 
     public PlanDefinition Build() => PlanDefinition.Create("machinist-countdown", PlanKind.Opener, PlanActivationPolicy.Countdown)
         .WithSteps([
-            new(ReassembleStep, CountdownOffsetMs: ReassembleLeadMs),
+            new(ReassembleStep, FailurePolicy: PlanFailurePolicy.Skip, CountdownOffsetMs: ReassembleLeadMs),
             new(PotionStep, CountdownOffsetMs: PotionLeadMs),
             new("pull", CountdownOffsetMs: 0)
         ])
@@ -34,11 +34,11 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
 
         if (context.StepKey == ReassembleStep)
         {
-            if (frame.BurstDisabled || !policy.CanPreparePull(frame)
+            if (frame.BurstDisabled || !policy.CanPreparePullState(frame)
                 || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, MachinistJobFacts.Reassembled) > 0)
                 return PlanStepResult.Skip;
             if (FrameQuery.Action(frame, MachinistActions.Reassemble.Key) is not
-                { Availability: Availability.Available, IsUnlocked: true, IsUsable: true,
+                { Availability: Availability.Available, IsUnlocked: true,
                     ResolvedId: MachinistJobFacts.Reassemble } reassemble)
                 return PlanStepResult.Skip;
 
@@ -50,6 +50,15 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
                 + (frame.ExecutionWindow.SafetyMarginMs ?? 0);
             // 短倒计时宁可不补整备，也不让动画锁推迟首发战技。
             if (remainingMs is null || remainingMs <= minimumLeadMs)
+                return PlanStepResult.Skip;
+            if (reassemble.CooldownRemainingMs is { } cooldownMs && cooldownMs >= remainingMs - minimumLeadMs)
+                return PlanStepResult.Skip;
+            // 暂时被动画锁等原因挡住时等待就绪；步骤已设为 FailurePolicy.Skip，避免拖挂首发步骤。
+            if (reassemble.IsUsable != true)
+                return PlanStepResult.Wait;
+            // 整备是自身增益，副本倒计时期间即使尚未选中首领或暂未进射程也照常预拉。
+            if (frame.Encounter.DutyState != DutyState.InProgress
+                && !TargetQuery.TryAttackTarget(frame, out _, out _, MachinistJobFacts.WeaponRangeYalms))
                 return PlanStepResult.Skip;
             return PlanStepResult.Execute(new(MachinistActions.Reassemble.Key, ActionKind.Ogcd, ActionLane.Ogcd,
                 ActionTarget.Self, PrePull: true));

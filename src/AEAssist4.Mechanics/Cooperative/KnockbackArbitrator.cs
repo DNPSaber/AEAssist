@@ -132,7 +132,7 @@ public static class KnockbackArbitrator
             suppressPreImage = false;
             shouldFallback = mode == KnockbackArbitrationMode.PlanB_PrePositionMandatory;
         }
-        else if (planBFeasible && (!planAFeasible || planBCost < planACost))
+        else if (planBFeasible && (!planAFeasible || (planBCost < planACost && (planBLandsInTarget || planBTotalMove + 0.5f < planAMove))))
         {
             // Plan B 更优（例如击退直接顺推到 Boss 脚下或下一安全区，既省跑动又省防击退冷却）。
             mode = KnockbackArbitrationMode.PlanB_RideKnockback;
@@ -419,15 +419,23 @@ public static class KnockbackArbitrator
 
     private static bool IsLandingDirectlyBeneficial(in KnockbackArbitrationInput input, Vector2 landing)
     {
+        var self = input.PlayerPositionXZ;
+        var safeRadius = MathF.Max(0.5f, input.NextSafeZoneRadiusYalms) + 0.25f;
         var inNextSafe = input.HasNextSafeZoneTarget
-            && Vector2.Distance(landing, input.NextSafeZoneCenterXZ) <= MathF.Max(0.5f, input.NextSafeZoneRadiusYalms) + 0.25f;
-        var inAttack = input.CombatValue.IsActive
-            && input.CombatValue.HasCombatTarget
-            && input.CombatValue.IsWithinAttackRange(landing);
+            && Vector2.Distance(landing, input.NextSafeZoneCenterXZ) <= safeRadius;
+        var alreadyInNextSafe = input.HasNextSafeZoneTarget
+            && Vector2.Distance(self, input.NextSafeZoneCenterXZ) <= safeRadius;
+        var hasTarget = input.CombatValue.IsActive && input.CombatValue.HasCombatTarget;
+        var inAttack = hasTarget && input.CombatValue.IsWithinAttackRange(landing);
+        var alreadyInAttack = hasTarget && input.CombatValue.IsWithinAttackRange(self);
 
-        if (input.HasNextSafeZoneTarget && input.CombatValue.IsActive && input.CombatValue.HasCombatTarget)
-            return inNextSafe && inAttack;
-        return inNextSafe || inAttack;
+        if (input.HasNextSafeZoneTarget && hasTarget)
+            return inNextSafe && inAttack && (!alreadyInNextSafe || !alreadyInAttack);
+        if (input.HasNextSafeZoneTarget)
+            return inNextSafe && !alreadyInNextSafe;
+        if (hasTarget)
+            return inAttack && !alreadyInAttack;
+        return false;
     }
 
     private static float EstimateLostGcds(
@@ -447,6 +455,13 @@ public static class KnockbackArbitrator
             var slideReach = input.CombatValue.IsActive ? input.CombatValue.SlidecastReachYalms : 0f;
             if (isKnockedBack || (preMoveYalms > MathF.Max(0.15f, slideReach)))
                 lost += CastInterruptGcdEquivalent;
+        }
+        else if (isKnockedBack
+            && input.CombatValue.IsActive
+            && input.CombatValue.RangeProfile == CombatRangeProfile.Caster)
+        {
+            // 插入帧被强制击退飞行会推迟/打断后续读条，避免 isCasting 在真/假间抖动导致计划翻转。
+            lost += KnockbackFlightDurationSec / gcdSec;
         }
 
         // 2. 近战职业：脱出攻击环期间（含击退飞行与跑回）的停手时间折算 GCD 损失。

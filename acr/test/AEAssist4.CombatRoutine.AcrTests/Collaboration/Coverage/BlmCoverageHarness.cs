@@ -245,7 +245,7 @@ internal static class BlmCoverageHarness
         var result = scenario.Result;
         var context = scenario.Context;
         channel.PublishFromSolver(in result, in context);
-        var provider = new CompositeWorldHintsProvider(channel, externalFallback: null);
+        var provider = new CompositeWorldHintsProvider(channel);
         var active = provider.IsActiveFor(in frame);
         var output = active ? provider.Evaluate(in frame, new WorldHintsReadOptions()) : default;
         return new ProductionHintApplication(

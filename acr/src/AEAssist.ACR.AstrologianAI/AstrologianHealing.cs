@@ -199,7 +199,7 @@ internal static class AstrologianHealing
                 return IntentBuild.Ogcd(CelestialIntersection.Key, target: injured.Target(frame));
         }
 
-        // 普通模式下可为团伤预放，所有地星都落在当前敌人脚下。
+        // 普通模式下可为团伤预放，落点在命中目标的前提下兼顾全队治疗覆盖。
         if (heal && !holdDungeonBurst && !star.Linked && incomingParty && partyImpactMs is >= 3_500 and <= 12_000
             && AstrologianStar.CanPlace(frame) && AstrologianStar.TargetPosition(frame, star.WaitOnTrash, forHealing: true) is { } ground)
             return IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(ground));

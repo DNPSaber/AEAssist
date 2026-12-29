@@ -164,6 +164,6 @@ internal sealed class CombatActivityFeed
     private static bool IsUrgentStopKind(CombatActivityKind kind) =>
         kind is CombatActivityKind.HostNoCastingHold
             or CombatActivityKind.HostRaiseInvulnHold
-            or CombatActivityKind.HostBmrSuppressActions
+            or CombatActivityKind.HostMechanicSuppressActions
             or CombatActivityKind.HostExternalNoCasting;
 }

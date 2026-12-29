@@ -3,7 +3,7 @@ using Dalamud.Plugin.Ipc;
 
 namespace AEAssist4.CombatRoutine;
 
-/// <summary>向外部插件（如 BossModReborn）暴露 AEAssist4 自动循环状态、近战身位广播与定时停手控制 IPC 端点。</summary>
+/// <summary>向外部插件暴露 AEAssist4 自动循环状态、近战身位广播与定时停手控制 IPC 端点。</summary>
 internal sealed class CombatRoutineIpcProvider : IDisposable
 {
     internal const string AutorotationActiveChannel = "AEAssist4.AutorotationActive";

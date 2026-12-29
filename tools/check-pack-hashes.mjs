@@ -19,6 +19,7 @@ const VALID_ROLES = new Set([
   'static',
   'encounterAxis',
   'encounterScript',
+  'overworldScript',
   'jobAxis',
   'forecast',
   'flow',
@@ -154,7 +155,9 @@ let dutyIndexCount = 0
 let bucketCount = 0
 let jobShardCount = 0
 
-function verifyLeafEntry(entry, index, sourceLabel, allowedRoles) {
+const isOfficialPack = packId === '_official' && doc.origin === 'official'
+
+function verifyLeafEntry(entry, index, sourceLabel, allowedRoles, isOverworldBucket = false) {
   totalEntries++
   if (!entry || typeof entry !== 'object') {
     errors.push(`${sourceLabel} entries[${index}]: entry must be an object`)
@@ -162,6 +165,7 @@ function verifyLeafEntry(entry, index, sourceLabel, allowedRoles) {
   }
   const relPath = typeof entry.path === 'string' ? entry.path : ''
   const role = typeof entry.role === 'string' ? entry.role : ''
+  const dutyKey = typeof entry.dutyKey === 'string' ? entry.dutyKey : ''
   const lbl = formatEntry(sourceLabel, index, entry, relPath)
 
   if (!VALID_ROLES.has(role)) {
@@ -181,9 +185,24 @@ function verifyLeafEntry(entry, index, sourceLabel, allowedRoles) {
     return
   }
 
+  const isOfficialOverworldRegistry = isOfficialPack
+    && role === 'static'
+    && dutyKey === '@global'
+    && entry.variant === 'overworld/registry'
+    && relPath === 'global/overworld/overworld.json'
+  const isOfficialOverworldScript = isOfficialPack
+    && isOverworldBucket
+    && role === 'overworldScript'
+    && relPath === `global/overworld/scripts/${dutyKey}`
+
   if (role === 'static') {
-    if (!relPath.startsWith('global/') || relPath.startsWith('global/overworld/')) {
-      errors.push(`${lbl}: static path must be under 'global/' and not 'global/overworld/'`)
+    if (!relPath.startsWith('global/') || (relPath.startsWith('global/overworld/') && !isOfficialOverworldRegistry)) {
+      errors.push(`${lbl}: static path must be under 'global/' (only official static:overworld/registry may reference global/overworld/overworld.json)`)
+      return
+    }
+  } else if (role === 'overworldScript') {
+    if (!isOfficialOverworldScript) {
+      errors.push(`${lbl}: overworldScript is allowed only in official bucket-overworld at 'global/overworld/scripts/${dutyKey}'`)
       return
     }
   } else {
@@ -194,17 +213,17 @@ function verifyLeafEntry(entry, index, sourceLabel, allowedRoles) {
   }
 
   // Explicit 3-branch Pack v2 hash rule:
-  //   1. encounterScript -> directory + ComputeScriptGroupHash(files[])
-  //   2. jobAxis         -> .job.json file sha256 + per-file sha256 for folded files[]
-  //   3. all other roles -> single regular file sha256
-  if (role === 'encounterScript') {
+  //   1. encounterScript / overworldScript -> directory + ComputeScriptGroupHash(files[])
+  //   2. jobAxis                           -> .job.json file sha256 + per-file sha256 for folded files[]
+  //   3. all other roles                   -> single regular file sha256
+  if (role === 'encounterScript' || role === 'overworldScript') {
     const dirChecked = checkWithinRoot(opts.packDir, relPath, true)
     if (dirChecked.error) {
       errors.push(`${lbl}: ${dirChecked.error}`)
       return
     }
     if (!Array.isArray(entry.files) || entry.files.length === 0) {
-      errors.push(`${lbl}: encounterScript requires non-empty files[]`)
+      errors.push(`${lbl}: ${role} requires non-empty files[]`)
       return
     }
     let groupOk = true
@@ -353,6 +372,7 @@ function loadVerifiedJson(relPath, expectedSha, label) {
 const STATIC_ROLES = new Set(['static'])
 const L1_DUTY_ROLES = new Set(['encounterAxis', 'encounterScript', 'forecast', 'flow', 'flowScript', 'strategy', 'waymark'])
 const L1_BUCKET_ROLES = new Set(['encounterScript', 'flow', 'flowScript', 'strategy', 'waymark'])
+const L1_OVERWORLD_BUCKET_ROLES = new Set(['overworldScript'])
 const L2_JOB_ROLES = new Set(['jobAxis'])
 
 // 1. Verify L0 static[] entries.
@@ -613,9 +633,16 @@ for (let i = 0; i < doc.dutyBuckets.length; i++) {
     errors.push(`${label}: entryCount mismatch (declared ${entryCount}, actual ${bucket.entries.length})`)
   }
 
+  const isOverworldBucket = expansion === 'overworld'
+  if (isOverworldBucket && !isOfficialPack) {
+    errors.push(`${label}: bucket-overworld is only allowed in official '_official' pack`)
+    continue
+  }
+
   bucketCount++
+  const allowedBucketRoles = isOverworldBucket ? L1_OVERWORLD_BUCKET_ROLES : L1_BUCKET_ROLES
   for (let e = 0; e < bucket.entries.length; e++) {
-    verifyLeafEntry(bucket.entries[e], e, `bucket=${id}`, L1_BUCKET_ROLES)
+    verifyLeafEntry(bucket.entries[e], e, `bucket=${id}`, allowedBucketRoles, isOverworldBucket)
   }
 }
 

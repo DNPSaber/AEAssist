@@ -219,7 +219,7 @@
       "waypoints": [
         {
           "x": -297.5,
-          "y": -187.5,
+          "y": -188.846,
           "z": 222
         },
         {
@@ -265,7 +265,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -285.523,
-        "y": -175.168,
+        "y": -175.852,
         "z": 74.236
       },
       "toleranceYalms": 2.5,
@@ -324,9 +324,9 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -264.974,
-        "y": -165.377,
-        "z": -96.113
+        "x": -264.512,
+        "y": -165.358,
+        "z": -95.922
       },
       "toleranceYalms": 1.5,
       "expectedDestination": {
@@ -415,8 +415,8 @@
       "id": "pull_17",
       "kind": "PullAnchor",
       "position": {
-        "x": -23.479,
-        "y": 538.42,
+        "x": -23.979,
+        "y": 538.431,
         "z": -127.309
       },
       "toleranceYalms": 2.5,

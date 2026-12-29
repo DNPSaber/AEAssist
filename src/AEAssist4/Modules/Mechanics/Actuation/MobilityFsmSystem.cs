@@ -185,11 +185,32 @@ internal static class MobilityFsmSystem
 
         var hasSpec = JobMobilityProfile.TryGetAbility(planned.ActionId, out var abilitySpec);
         var tier = hasSpec ? abilitySpec.Tier : MobilityTier.Tier0PureUtility;
-        var usage = MapEdgeKindToUsage(planned.EdgeKind, hasSpec ? abilitySpec.Usage : MobilityUsageFlags.Evade);
+        var stackDash = planned.StackTargetId != 0UL;
+        var usage = stackDash ? MobilityUsageFlags.AllySnap | MobilityUsageFlags.Evade
+            : MapEdgeKindToUsage(planned.EdgeKind, hasSpec ? abilitySpec.Usage : MobilityUsageFlags.Evade);
         var hasMatchingLease = objective.HasActiveMobilityLease
             && objective.ActiveMobilityLease.MatchesAction(planned.ActionId)
             && tier <= objective.ActiveMobilityLease.MaxAllowedTier
             && objective.ActiveMobilityLease.MatchesUsage(usage);
+
+        var stackWindowSec = 0f;
+        if (stackDash)
+        {
+            var goal = objective.EffectiveGoal;
+            stackWindowSec = MathF.Min(goal.DeadlineSec, objective.GoalDeadlineSec) - nowSec - PartyStackLanding.ArrivalSec;
+            if (!hasSpec || abilitySpec.Job is not (JobId.Monk or JobId.Viper) || abilitySpec.Job != frame.Player.JobId
+                || planned.IsSurvivalMandatory || planned.EdgeKind != PlannedMobilityEdgeKind.Evade
+                || !result.PlanNeedsMove || !result.MovePermittedNow || objective.HasRecentMobilityAction
+                || !objective.GoalIsMandatory || !goal.IsPartyStack || goal.TargetEntityId != planned.StackTargetId
+                || goal.IsSatisfiedAt(perception.PlayerXZ) || !float.IsFinite(stackWindowSec) || stackWindowSec <= 0f
+                || inPostManualSettle || !forbiddenArcs.IsEmpty || objective.MisdirectionActive
+                || objective.EffectiveStillness.IsActive || objective.IsMovementCancellingChannelActive
+                || gate.EffectiveSpecialMode != WorldSpecialMode.None)
+            {
+                CancelAll(ref state, actuationCoordinator, combatScheduler);
+                return;
+            }
+        }
 
         // 保守默认策略终审：Tier 2 带威力突进无租约且非救命危局严禁下发。
         if (settings.MobilityPolicy == MobilityExecutionPolicy.Conservative
@@ -257,8 +278,8 @@ internal static class MobilityFsmSystem
         }
 
         if (requireFreeWeave && (gate.MovementProhibited || gate.SprintBlockedBySpecialMode || effectiveLockedFacingRad.HasValue
-            || !CanStillEscapeToAlly(in frame, in objective, in domain, activeHazards, futureHazards,
-                perception.PlayerXZ, planned.TargetEntityId, landing, abilitySpec.CastRangeYalms, nowSec,
+            || !CanStillDashToAlly(in frame, in objective, in domain, activeHazards, futureHazards,
+                perception.PlayerXZ, planned.TargetEntityId, landing, stackDash, result.TargetPoint, abilitySpec.CastRangeYalms, nowSec,
                 nowSec + mobSolverCfg.L0HorizonSafeSec, settings.Coop.SafetyMarginYalms, mobSolverCfg.SnapshotCushionSec)))
         {
             CancelAll(ref state, actuationCoordinator, combatScheduler);
@@ -357,12 +378,17 @@ internal static class MobilityFsmSystem
 
         var ponrMs = planned.IsSurvivalMandatory ? nowMs : checked(nowMs + 800L);
         var deadlineMs = planned.IsSurvivalMandatory ? checked(nowMs + 1_500L) : checked(nowMs + 2_000L);
+        if (stackDash)
+        {
+            deadlineMs = nowMs + (long)(MathF.Min(2f, stackWindowSec) * 1000f);
+            ponrMs = Math.Min(ponrMs, deadlineMs);
+        }
         var minReserve = hasMatchingLease
             ? objective.ActiveMobilityLease.MinChargesToReserve
             : (hasSpec ? abilitySpec.DefaultMinReserveCharges : (byte)0);
         if (requireFreeWeave)
             minReserve = Math.Max(minReserve, (byte)1);
-        var allowLast = planned.IsSurvivalMandatory || (hasMatchingLease && objective.ActiveMobilityLease.AllowLastCharge);
+        var allowLast = planned.IsSurvivalMandatory || (!stackDash && hasMatchingLease && objective.ActiveMobilityLease.AllowLastCharge);
         var maxConsume = hasMatchingLease ? objective.ActiveMobilityLease.MaxChargesToConsume : (byte)1;
         var animLockMs = hasSpec && abilitySpec.AnimationLockMs > 0 ? abilitySpec.AnimationLockMs : 600;
 
@@ -419,9 +445,12 @@ internal static class MobilityFsmSystem
 
             if (option.TargetMode == MobilityEdgeTargetMode.TargetEnemy && planned.TargetEntityId != currentTargetId)
                 return false;
-            if ((option.IsSurvivalOnly && !planned.IsSurvivalMandatory) || !option.TryGetTargetLanding(player, out landing))
+            // The same ally can be an escape option after a stack changes or ends.
+            if (!planned.IsSurvivalMandatory && (option.IsSurvivalOnly || option.StackTargetId != planned.StackTargetId))
                 return false;
-            requireFreeWeave = option.PreferMeleeUptime && !planned.IsSurvivalMandatory;
+            if (!option.TryGetTargetLanding(player, out landing))
+                return false;
+            requireFreeWeave = (option.PreferMeleeUptime || option.StackTargetId != 0UL) && !planned.IsSurvivalMandatory;
 
             // 目标移动后，后跳仍须落在计划的逃生方向一侧。
             return (option.UsageFlags & MobilityEdgeUsageFlags.Backstep) == 0
@@ -430,7 +459,7 @@ internal static class MobilityFsmSystem
         return false;
     }
 
-    private static bool CanStillEscapeToAlly(
+    private static bool CanStillDashToAlly(
         in CombatFrame frame,
         in CombatObjectiveFrameOutput objective,
         in WalkableDomain domain,
@@ -439,14 +468,22 @@ internal static class MobilityFsmSystem
         Vector2 player,
         ulong allyId,
         Vector2 predictedLanding,
+        bool stackDash,
+        Vector2 walkTarget,
         float maxRange,
         float now,
         float until,
         float margin,
         float cushion)
     {
-        if (objective.GoalIsMandatory || !objective.HardConstraints.IsEmpty || objective.ChoreographyBranchMask != 0
-            || objective.HasActiveUnexemptLocalKnockback || objective.FacingPreLockActive
+        if (objective.ChoreographyBranchMask != 0 || objective.HasActiveUnexemptLocalKnockback || objective.FacingPreLockActive)
+            return false;
+        if (stackDash)
+        {
+            if (!IsStackLandingValid(in objective, predictedLanding, walkTarget, now))
+                return false;
+        }
+        else if (objective.GoalIsMandatory || !objective.HardConstraints.IsEmpty
             || !MobilityEdgeOption.CanMaintainMelee(objective.EffectiveCombatValue, predictedLanding)
             || (WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(hazards, player, now, until, margin, cushion) >= 0f
                 && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(future, player, now, until, margin, cushion) >= 0f))
@@ -456,13 +493,24 @@ internal static class MobilityFsmSystem
         {
             if (member.ObjectId != allyId)
                 continue;
-            return member.IsDead != true && member.IsTargetable != false && member.PositionYalms is { } pos
+            return member.IsDead != true && (!stackDash || member.CurrentHp != 0) && member.IsTargetable != false && member.PositionYalms is { } pos
                 && WorldHintsAndEdgeLogSystem.TryGetSafeEscapeLanding(in domain, hazards, [], future,
                     player, new Vector2(pos.X, pos.Z), member.HitboxRadiusYalms ?? 0.5f, maxRange, now, until, margin, cushion, out var actual,
                     allowOccupiedStart: true)
-                && MobilityEdgeOption.CanMaintainMelee(objective.EffectiveCombatValue, actual);
+                && (stackDash
+                    ? IsStackLandingValid(in objective, actual, walkTarget, now)
+                    : MobilityEdgeOption.CanMaintainMelee(objective.EffectiveCombatValue, actual));
         }
         return false;
+    }
+
+    private static bool IsStackLandingValid(in CombatObjectiveFrameOutput objective, Vector2 landing, Vector2 walkTarget, float now)
+    {
+        var combat = objective.EffectiveCombatValue;
+        return objective.EffectiveGoal.IsSatisfiedAt(landing)
+            && objective.HardConstraints.IsAllSatisfiedAt(landing, false, now + PartyStackLanding.ArrivalSec)
+            && !combat.IsInsideDirectionalParry(landing)
+            && (!combat.IsWithinAttackRange(walkTarget) || combat.IsWithinAttackRange(landing));
     }
 
     /// <summary>取消仅在途调度（保留延迟计划与预转向状态）。</summary>

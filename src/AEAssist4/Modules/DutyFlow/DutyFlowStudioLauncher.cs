@@ -95,7 +95,8 @@ public sealed class DutyFlowStudioLauncher
                 acrDir,
                 uiLanguage,
                 openDutyKeyOrTerritoryId,
-                userAcrDir);
+                userAcrDir,
+                _pathLayout?.StudioWorkspaceDirectory);
             using var proc = Process.Start(startInfo);
             return new DutyFlowStudioLaunchResult(true, string.Empty);
         }
@@ -115,7 +116,7 @@ public sealed class DutyFlowStudioLauncher
         return $"http://127.0.0.1:{port}/#tab=flow&duty={Uri.EscapeDataString(openDuty.Trim())}";
     }
 
-    /// <summary>按约定拼装 Studio CLI 的 Packs 布局参数（用户可写 Packs 根 + 可选只读内置 Packs 根 + 写入 packId=local）。</summary>
+    /// <summary>按约定拼装 Studio CLI 的工作区与 Packs 布局参数（可写工作区 + 只读 Packs 基线）。</summary>
     internal static void AppendStudioArguments(
         IList<string> args,
         string? packsDir,
@@ -124,15 +125,24 @@ public sealed class DutyFlowStudioLauncher
         string? acrDir,
         string? uiLanguage,
         string? openDuty,
-        string? userAcrDir = null)
+        string? userAcrDir = null,
+        string? workspaceDir = null)
     {
         if (!string.IsNullOrWhiteSpace(packsDir))
         {
             args.Add("--packs-dir");
             args.Add(packsDir);
-            // Studio 保存/覆写落到用户可写 local 包；官方 _official 只读，不能作为写入目标。
-            args.Add("--pack-id");
-            args.Add("local");
+        }
+
+        var effectiveWorkspaceDir = !string.IsNullOrWhiteSpace(workspaceDir)
+            ? workspaceDir
+            : !string.IsNullOrWhiteSpace(packsDir)
+                ? ResolveSiblingWorkspaceDirectory(packsDir)
+                : null;
+        if (!string.IsNullOrWhiteSpace(effectiveWorkspaceDir))
+        {
+            args.Add("--workspace-dir");
+            args.Add(effectiveWorkspaceDir);
         }
 
         if (!string.IsNullOrWhiteSpace(bundledPacksDir))
@@ -175,6 +185,15 @@ public sealed class DutyFlowStudioLauncher
             args.Add("--open-duty");
             args.Add(openDuty.Trim());
         }
+    }
+
+    private static string ResolveSiblingWorkspaceDirectory(string packsDir)
+    {
+        var trimmed = packsDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(trimmed);
+        return !string.IsNullOrEmpty(parent)
+            ? Path.Combine(parent, "StudioWorkspace")
+            : Path.Combine(trimmed, "..", "StudioWorkspace");
     }
 
     private (string Path, bool IsDll)? ResolveLauncherCandidate()

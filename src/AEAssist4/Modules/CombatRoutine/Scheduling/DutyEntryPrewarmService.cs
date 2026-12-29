@@ -14,8 +14,7 @@ namespace AEAssist4.CombatRoutine;
 /// 进本瞬间异步预热协调服务：
 /// 作为顶层 <see cref="IFrameworkUpdate"/> 服务随宿主自动实例化并订阅 <see cref="IClientState.TerritoryChanged"/>，
 /// 在切入副本的第一时刻（无需等待读图、过场动画或 <c>LocalPlayer != null</c>）统一触发机制脚本预编译、
-/// 战术求解器 JIT 预热、时间轴发现/编译/计划提取、DutyFlow 流程脚本预编译、核心/ACR Tier-0 JIT 预热
-/// 与 BossModReborn 反射委托预绑定。
+/// 战术求解器 JIT 预热、时间轴发现/编译/计划提取、DutyFlow 流程脚本预编译与核心/ACR Tier-0 JIT 预热。
 /// </summary>
 [Service]
 public sealed class DutyEntryPrewarmService : IFrameworkUpdate, IDisposable
@@ -122,11 +121,6 @@ public sealed class DutyEntryPrewarmService : IFrameworkUpdate, IDisposable
         _jitPrewarmer.PrewarmCoreAsync();
         if (currentRotation is not null)
             _jitPrewarmer.PrewarmRotationAsync(currentRotation);
-
-        var bmrIpc = ResolveBossModRebornIpc();
-        var bmrFallback = BossModRebornReflectionFallback.TryGetFromIpc(bmrIpc);
-        if (bmrFallback is not null)
-            _jitPrewarmer.PrewarmBmrFallbackAsync(bmrFallback);
     }
 
     private void OnTerritoryChanged(uint territoryId)
@@ -141,18 +135,6 @@ public sealed class DutyEntryPrewarmService : IFrameworkUpdate, IDisposable
         try
         {
             return _services?.GetService<RotationManager>()?.Snapshot.CurrentRotation;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    private BossModRebornIpc? ResolveBossModRebornIpc()
-    {
-        try
-        {
-            return _services?.GetService<BossModRebornIpc>();
         }
         catch (Exception)
         {

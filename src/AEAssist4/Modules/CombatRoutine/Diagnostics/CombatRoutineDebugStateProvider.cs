@@ -34,7 +34,7 @@ internal sealed class CombatRoutineDebugStateProvider(
     [
         new(IdentitySection, "Which rotation is selected, which job, and whether diagnostics are recording."),
         new(FrameSection, "The last published frame: header, player, target, encounter, and capped party/aura/entity tables."),
-        new(StateSection, "The host state the scheduler last ran with: GCD, animation lock, casting, weave budget and BossMod hints."),
+        new(StateSection, "The host state the scheduler last ran with: GCD, animation lock, casting, weave budget and world mechanic hints."),
         new(WindowSection, "The execution window the scheduler last computed: what could be submitted right now."),
         new(SchedulerSection, "Plan state, last result, attempt count and the diagnostic ring buffer."),
         new(VerdictsSection, "The last verdict of each kind. Not published when diagnostics are off."),
@@ -167,7 +167,7 @@ internal sealed class CombatRoutineDebugStateProvider(
         target["actionsSuppressed"] = state.ActionsSuppressed;
         target["raiseInvulnHold"] = state.RaiseInvulnHold;
         target["desiredPositional"] = snapshot.DesiredPositional;
-        target["bossMod"] = new JsonObject
+        target["worldHints"] = new JsonObject
         {
             ["holdCasts"] = state.HoldCasts,
             ["forceCancelCast"] = state.ForceCancelCast,
@@ -264,10 +264,10 @@ internal sealed class CombatRoutineDebugStateProvider(
         target["lastCastBlock"] = verdicts.LastCastBlock is { } block
             ? new JsonObject
             {
-                ["reason"] = block.ForceCancelCast ? "BossModForceCancelCast"
+                ["reason"] = block.ForceCancelCast ? "MechanicForceCancelCast"
                     : block.CastSettleHold ? "CastSettleHold"
-                    : block.Movement ? "BossModMovement"
-                    : "BossModCastTimeLimit",
+                    : block.Movement ? "MechanicMovement"
+                    : "MechanicCastTimeLimit",
                 ["actionKey"] = block.ActionKey.Value,
                 ["actualId"] = block.ActualId,
                 ["castTimeMs"] = block.CastTimeMs,

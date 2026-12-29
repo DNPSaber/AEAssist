@@ -52,7 +52,8 @@ public sealed partial class CombatObjectiveBuilder
         in GoalSpec effectiveGoal = default,
         bool goalIsMandatory = false,
         in HardConstraintBuffer hardConstraints = default,
-        PartyPosition selfPartyPosition = PartyPosition.None)
+        PartyPosition selfPartyPosition = PartyPosition.None,
+        bool suppressPartyStack = false)
     {
         if (policy == MobilityExecutionPolicy.Disabled
             || frame.Player.JobId is not { } job
@@ -108,7 +109,7 @@ public sealed partial class CombatObjectiveBuilder
         for (var i = 0; i < normalCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in normalBuf[i],
                 isSurvivalOnly: false, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
-                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, ref buffer);
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, ref buffer);
 
         for (var i = 0; i < emergencyCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
         {
@@ -117,7 +118,7 @@ public sealed partial class CombatObjectiveBuilder
                 continue;
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in cand,
                 isSurvivalOnly: true, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
-                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, ref buffer);
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, ref buffer);
         }
 
         return buffer;
@@ -145,6 +146,7 @@ public sealed partial class CombatObjectiveBuilder
         bool goalIsMandatory,
         in HardConstraintBuffer hardConstraints,
         PartyPosition selfPartyPosition,
+        bool suppressPartyStack,
         ref MobilityOptionBuffer buffer)
     {
         var spec = candidate.Spec;
@@ -266,7 +268,8 @@ public sealed partial class CombatObjectiveBuilder
                 var explicitAllyLease = lease.IsActive
                     && (lease.ActionId == 0u || lease.ActionId == spec.ActionId)
                     && (lease.AllowedUsage & (MobilityUsageFlags.Evade | MobilityUsageFlags.AllySnap)) != 0;
-                var effectiveSurvivalOnly = isSurvivalOnly || (spec.ActionId == 155u && !explicitAllyLease);
+                var effectiveSurvivalOnly = isSurvivalOnly || (spec.ActionId == 155u && !explicitAllyLease)
+                    || sink is { HasPartyStackSubmission: true, Goal.IsPartyStack: false };
                 var minAllyDist = effectiveSurvivalOnly ? 1.5f : 5.0f;
                 var raw = rawHazards.IsEmpty ? activeHazards : rawHazards;
                 var future = sink is null ? default : sink.FutureHazards;
@@ -325,10 +328,13 @@ public sealed partial class CombatObjectiveBuilder
                 var hasAttackableTargetForMeleeUptime = spec.Job == JobId.Monk
                     && combatValue.IsActive
                     && TryGetCurrentAttackableTarget(in frame, out _, out _, out _, sink, rejectInvincible: true);
-                if ((spec.Job == JobId.Viper || hasAttackableTargetForMeleeUptime) && !(candidate.Authorization.UsedLease
-                    && lease.MatchesUsage(MobilityUsageFlags.Evade | MobilityUsageFlags.AllySnap)))
+                // A pending stack must not fall through to unrestricted ally options, even without a boss target.
+                var meleeStack = (effectiveGoal.IsPartyStack || sink?.HasPartyStackSubmission == true)
+                    && goalIsMandatory && spec.Job is JobId.Viper or JobId.Monk;
+                var allyLease = candidate.Authorization.UsedLease && lease.MatchesUsage(MobilityUsageFlags.Evade | MobilityUsageFlags.AllySnap);
+                if (meleeStack || ((spec.Job == JobId.Viper || hasAttackableTargetForMeleeUptime) && !allyLease))
                 {
-                    if (!hasAvoidanceContext && !hasRequiredPosition)
+                    if (!hasAvoidanceContext && !hasRequiredPosition && !meleeStack)
                         break;
                     var future = sink is null ? default : sink.FutureHazards;
                     var raw = rawHazards.IsEmpty ? activeHazards : rawHazards;
@@ -343,7 +349,16 @@ public sealed partial class CombatObjectiveBuilder
                         || WorldHintsAndEdgeLogSystem.HasEscapeMarker(sink, raw, frame.Player.ObjectId, playerXZ, nowSec, until, safetyMargin))
                         break;
 
-                    var survivalOnly = isSurvivalOnly || candidate.AvailableCharges <= 1 || hasRequiredPosition || alreadyActiveUnderfoot
+                    var selected = default(PartyStackLanding);
+                    var canStack = meleeStack && !suppressPartyStack && !isSurvivalOnly && !alreadyActiveUnderfoot
+                        && candidate.AvailableCharges > 1 && (!candidate.Authorization.UsedLease || allyLease)
+                        && (frame.Player.InCombat ?? frame.Encounter.InCombat) == true && frame.Encounter.IsPvp != true
+                        && !frame.WorldHints.ForbiddenDirectionsActive && frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.None
+                        && sink?.ImminentSpecialMode == WorldSpecialMode.None
+                        && PartyStackLanding.TrySelect(in frame, in domain, in effectiveGoal, goalIsMandatory, in hardConstraints,
+                            sink, allyKinematics, activeHazards, raw, future, playerXZ, maxRange, nowSec, nowSec + effectiveHorizon,
+                            safetyMargin, snapshotCushionSec, out selected);
+                    var survivalOnly = meleeStack || isSurvivalOnly || candidate.AvailableCharges <= 1 || hasRequiredPosition || alreadyActiveUnderfoot
                         || sink is { GoalIsMandatory: true } or { ActiveBranchMask: not 0 } or { ForbiddenDirectionsActive: true }
                         || (!hasAttackableTargetForMeleeUptime
                             && !TryGetCurrentAttackableTarget(in frame, out _, out _, out _, sink, rejectInvincible: true));
@@ -356,21 +371,35 @@ public sealed partial class CombatObjectiveBuilder
                             || member.IsTargetable == false || member.PositionYalms is not { } pos)
                             continue;
 
+                        // Reuse the ally's slot so a full party retains every emergency destination.
+                        var stackLanding = canStack && member.ObjectId == selected.AllyId;
                         var center = new Vector2(pos.X, pos.Z);
                         var predicted = center;
-                        if (allyKinematics is not null && allyKinematics.TryGetKinematics(member.ObjectId, out var kin)
-                            && kin.HasValidVelocity && !kin.IsIncapacitated)
-                            predicted += kin.Velocity * animLockSec;
                         var hitbox = member.HitboxRadiusYalms ?? 0.5f;
-                        if (Vector2.DistanceSquared(playerXZ, predicted) < 1.5f * 1.5f
-                            || WorldHintsAndEdgeLogSystem.HasEscapeMarker(sink, raw, member.ObjectId, center, nowSec, until, safetyMargin)
-                            || !WorldHintsAndEdgeLogSystem.TryGetSafeEscapeLanding(in domain, activeHazards, raw, future,
-                                playerXZ, center, hitbox, maxRange, nowSec, until, safetyMargin, snapshotCushionSec, out var currentLanding, urgent))
-                            continue;
-                        var landing = currentLanding;
-                        if (predicted != center && !WorldHintsAndEdgeLogSystem.TryGetSafeEscapeLanding(in domain, activeHazards, raw, future,
-                            playerXZ, predicted, hitbox, maxRange, nowSec, until, safetyMargin, snapshotCushionSec, out landing, urgent))
-                            continue;
+                        var rescueOnly = false;
+                        if (stackLanding)
+                        {
+                            predicted = selected.PredictedCenter;
+                            hitbox = selected.Hitbox;
+                        }
+                        else
+                        {
+                            if (allyKinematics is not null && allyKinematics.TryGetKinematics(member.ObjectId, out var kin)
+                                && kin.HasValidVelocity && !kin.IsIncapacitated)
+                                predicted += kin.Velocity * animLockSec;
+                            if (Vector2.DistanceSquared(playerXZ, predicted) < 1.5f * 1.5f
+                                || WorldHintsAndEdgeLogSystem.HasEscapeMarker(sink, raw, member.ObjectId, center, nowSec, until, safetyMargin)
+                                || !WorldHintsAndEdgeLogSystem.TryGetSafeEscapeLanding(in domain, activeHazards, raw, future,
+                                    playerXZ, center, hitbox, maxRange, nowSec, until, safetyMargin, snapshotCushionSec, out var currentLanding, urgent))
+                                continue;
+                            var landing = currentLanding;
+                            if (predicted != center && !WorldHintsAndEdgeLogSystem.TryGetSafeEscapeLanding(in domain, activeHazards, raw, future,
+                                    playerXZ, predicted, hitbox, maxRange, nowSec, until, safetyMargin, snapshotCushionSec, out landing, urgent))
+                                continue;
+                            rescueOnly = survivalOnly || Vector2.DistanceSquared(playerXZ, predicted) < 5f * 5f
+                                || !MobilityEdgeOption.CanMaintainMelee(in combatValue, currentLanding)
+                                || !MobilityEdgeOption.CanMaintainMelee(in combatValue, landing);
+                        }
 
                         buffer.TryAdd(new MobilityEdgeOption
                         {
@@ -383,11 +412,10 @@ public sealed partial class CombatObjectiveBuilder
                             MaxRangeYalms = maxRange,
                             AnimationLockSec = animLockSec,
                             UsageCostPenaltyYalms = costPenalty,
-                            PreferMeleeUptime = true,
-                            IsSurvivalOnly = survivalOnly || Vector2.DistanceSquared(playerXZ, predicted) < 5f * 5f
-                                || !MobilityEdgeOption.CanMaintainMelee(in combatValue, currentLanding)
-                                || !MobilityEdgeOption.CanMaintainMelee(in combatValue, landing),
-                            UsageFlags = usageFlags
+                            StackTargetId = stackLanding ? effectiveGoal.TargetEntityId : 0UL,
+                            PreferMeleeUptime = !stackLanding,
+                            IsSurvivalOnly = rescueOnly,
+                            UsageFlags = stackLanding ? usageFlags & ~MobilityEdgeUsageFlags.ReEngage : usageFlags
                         });
                     }
                     break;

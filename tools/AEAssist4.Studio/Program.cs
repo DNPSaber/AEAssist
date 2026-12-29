@@ -19,7 +19,8 @@ public static class Program
         var port = StudioOptions.DefaultCliPort;
         string? packsDir = null;
         string? bundledPacksDir = null;
-        var packId = "local";
+        string? workspaceDir = null;
+        var projectId = "default";
         string? overridesDir = null;
         string? logsDir = null;
         string? cacheDir = null;
@@ -54,9 +55,13 @@ public static class Program
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     bundledPacksDir = args[++i];
                     break;
-                case "--pack-id":
+                case "--workspace-dir":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
-                    packId = args[++i];
+                    workspaceDir = args[++i];
+                    break;
+                case "--project-id":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
+                    projectId = args[++i];
                     break;
                 case "--overrides-dir":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
@@ -106,6 +111,13 @@ public static class Program
         {
             if (string.IsNullOrWhiteSpace(packsDir) && !string.IsNullOrWhiteSpace(pointer.PacksDir))
                 packsDir = pointer.PacksDir;
+            if (string.IsNullOrWhiteSpace(workspaceDir))
+            {
+                if (!string.IsNullOrWhiteSpace(pointer.StudioWorkspaceDir))
+                    workspaceDir = pointer.StudioWorkspaceDir;
+                else if (!string.IsNullOrWhiteSpace(pointer.DataRootDir))
+                    workspaceDir = Path.Combine(pointer.DataRootDir, "StudioWorkspace");
+            }
             if (string.IsNullOrWhiteSpace(bundledPacksDir) && !string.IsNullOrWhiteSpace(pointer.BundledPacksDir) && Directory.Exists(pointer.BundledPacksDir))
                 bundledPacksDir = pointer.BundledPacksDir;
             if (string.IsNullOrWhiteSpace(acrDir) && !string.IsNullOrWhiteSpace(pointer.BundledAcrDir) && Directory.Exists(pointer.BundledAcrDir))
@@ -130,9 +142,9 @@ public static class Program
             allowedAcrDirs.TryAdd("default", fullUserAcr);
         }
 
-        if (!StudioWorkspace.TryValidateUserPackId(packId, out var packIdError))
+        if (!StudioWorkspace.TryValidateProjectId(projectId, out var projectIdError))
         {
-            Console.Error.WriteLine($"[Studio] Invalid --pack-id: {packIdError}");
+            Console.Error.WriteLine($"[Studio] Invalid --project-id: {projectIdError}");
             return 2;
         }
 
@@ -141,7 +153,8 @@ public static class Program
             Port = port,
             PacksDirectory = packsDir,
             BundledPacksDirectory = bundledPacksDir,
-            PackId = packId,
+            WorkspaceDirectory = workspaceDir,
+            ProjectId = projectId,
             OverridesDirectory = overridesDir,
             CombatLogsDirectory = logsDir,
             CacheDirectory = cacheDir,
@@ -165,7 +178,7 @@ public static class Program
         Console.WriteLine($"[Studio] Packs    : {server.Workspace.PacksDirectory}");
         if (!string.IsNullOrWhiteSpace(server.Workspace.BundledPacksDirectory))
             Console.WriteLine($"[Studio] Bundled  : {server.Workspace.BundledPacksDirectory}");
-        Console.WriteLine($"[Studio] UserPack : {server.Workspace.UserDutiesDirectory}");
+        Console.WriteLine($"[Studio] Workspace: {server.Workspace.ProjectDirectory}");
         Console.WriteLine($"[Studio] Official : {server.Workspace.OfficialDutiesDirectory}");
         Console.WriteLine($"[Studio] Overrides: {server.Workspace.OverridesDirectory}");
         Console.WriteLine($"[Studio] Indexed  : {server.Workspace.DutyCatalog.Count} duties, {server.Workspace.FlowCatalog.Documents.Count} flows loaded.");
@@ -193,9 +206,10 @@ public static class Program
         Console.WriteLine("AEAssist4 Studio (Loopback Pure-JSON Duty / Flow / 2D Replay Tool)");
         Console.WriteLine("Usage: dotnet AEAssist4.Studio.dll [options]");
         Console.WriteLine("  --port <0..65535>       Loopback port (default: 39480, 0 = auto)");
-        Console.WriteLine("  --packs-dir <path>          Writable user Packs root (packs at <packsDir>/<packId>/{duties,timeline})");
+        Console.WriteLine("  --packs-dir <path>          Packs root (read-only _official baseline and publish destination)");
         Console.WriteLine("  --bundled-packs-dir <path>  Read-only bundled Packs root (production install; default: auto)");
-        Console.WriteLine("  --pack-id <id>              Writable user pack id for saved flows/overrides (default: local; _official is read-only)");
+        Console.WriteLine("  --workspace-dir <path>      Writable Studio workspace root (default: <DataRoot>/StudioWorkspace)");
+        Console.WriteLine("  --project-id <id>           Workspace project subdirectory (default: default)");
         Console.WriteLine("  --overrides-dir <path>   Directory for user script/waymark overrides");
         Console.WriteLine("  --logs-dir <path>       Allowed directory for local combat-log-v1 .jsonl files");
         Console.WriteLine("  --cache-dir <path>      Roslyn compile cache directory for optional .cs overrides");
@@ -232,8 +246,8 @@ public static class Program
                     var pointer = System.Text.Json.JsonSerializer.Deserialize<RuntimePathsPointer>(
                         File.ReadAllText(candidate),
                         PointerJsonOptions);
-                    // 全量迁移：只接受 v2 指针（packsDir/bundledPacksDir）。
-                    return pointer is { SchemaVersion: 2 } ? pointer : null;
+                    // 兼容读取 v2 与 v3 指针（v3 新增 studioWorkspaceDir）。
+                    return pointer is { SchemaVersion: 2 or 3 } ? pointer : null;
                 }
 
                 var next = Path.GetDirectoryName(cursor);
@@ -256,9 +270,10 @@ public static class Program
 
     internal sealed record RuntimePathsPointer
     {
-        public int SchemaVersion { get; init; } = 2;
+        public int SchemaVersion { get; init; } = 3;
         public string? InstallDir { get; init; }
         public string? DataRootDir { get; init; }
+        public string? StudioWorkspaceDir { get; init; }
         public string? PacksDir { get; init; }
         public string? BundledPacksDir { get; init; }
         public string? BundledAcrDir { get; init; }

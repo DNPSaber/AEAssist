@@ -211,45 +211,17 @@ public readonly struct KnockbackPreImage
             return KnockbackLandingSafety.AmbiguousOrigin;
         }
 
-        var rawLanding = preImage.ComputeLandingPoint(originPlayerPos);
+        var rawLanding = ComputeEffectiveLandingPoint(
+            in preImage,
+            originPlayerPos,
+            in arena,
+            out var clampedBySafeWall,
+            out var clampedByArenaWall);
         if (!float.IsFinite(rawLanding.X) || !float.IsFinite(rawLanding.Y))
         {
             predictedLanding = rawLanding;
             clampedLanding = rawLanding;
             return KnockbackLandingSafety.AmbiguousOrigin;
-        }
-
-        var moveVec = rawLanding - originPlayerPos;
-        var moveDist = moveVec.Length();
-        var clampedBySafeWall = false;
-        var clampedByArenaWall = false;
-
-        if (moveDist > 1e-5f)
-        {
-            var moveDir = moveVec / moveDist;
-            if (preImage.SafeWallCount > 0 && TryRaycastSafeWalls(originPlayerPos, moveDir, moveDist, in preImage, out var wallHitDist))
-            {
-                var stopDist = preImage.StopAfterWall
-                    ? MathF.Min(moveDist, wallHitDist)
-                    : MathF.Max(0f, wallHitDist - MathF.Min(ArenaBounds.DefaultPlayerEdgeInsetYalms, wallHitDist));
-                rawLanding = originPlayerPos + (moveDir * stopDist);
-                moveDist = stopDist;
-                clampedBySafeWall = true;
-            }
-
-            if ((preImage.StopAtWall || preImage.StopAfterWall) && !arena.IsUnbounded && moveDist > 1e-5f)
-            {
-                if (arena.TryRaycastExit(originPlayerPos, moveDir, moveDist, out var exitDist, out var exitPt, applyPlayerInset: true))
-                {
-                    rawLanding = exitPt;
-                    clampedByArenaWall = true;
-                }
-                else if (arena.SignedDistanceInside(rawLanding, applyPlayerInset: true) < 0f)
-                {
-                    rawLanding = arena.ClampInside(rawLanding, applyPlayerInset: true);
-                    clampedByArenaWall = true;
-                }
-            }
         }
 
         predictedLanding = rawLanding;
@@ -287,20 +259,67 @@ public readonly struct KnockbackPreImage
         return KnockbackLandingSafety.Safe;
     }
 
-    /// <summary>从 <see cref="HazardKind.KnockbackPreImage"/> 原语直接计算击退落点（供求解器与前瞻规划复用）。</summary>
+    /// <summary>统一计算考虑 <see cref="ScopeShape"/>、<see cref="MinDistanceYalms"/>、<see cref="SafeWalls"/> 与 <see cref="StopAtWall"/>/<see cref="StopAfterWall"/> 的有效击退落点（零堆分配）。</summary>
+    internal static Vector2 ComputeEffectiveLandingPoint(
+        in KnockbackPreImage preImage,
+        Vector2 originPlayerPos,
+        in ArenaBounds arena,
+        out bool clampedBySafeWall,
+        out bool clampedByArenaWall)
+    {
+        clampedBySafeWall = false;
+        clampedByArenaWall = false;
+        if (preImage.ScopeShape is { } scope && scope.ToPrimitive().SignedDistance(originPlayerPos) > 0f)
+            return originPlayerPos;
+
+        var rawLanding = preImage.ComputeLandingPoint(originPlayerPos);
+        if (!float.IsFinite(rawLanding.X) || !float.IsFinite(rawLanding.Y))
+            return rawLanding;
+
+        var moveVec = rawLanding - originPlayerPos;
+        var moveDist = moveVec.Length();
+        if (moveDist > 1e-5f)
+        {
+            var moveDir = moveVec / moveDist;
+            if (preImage.SafeWallCount > 0 && TryRaycastSafeWalls(originPlayerPos, moveDir, moveDist, in preImage, out var wallHitDist))
+            {
+                var stopDist = preImage.StopAfterWall
+                    ? MathF.Min(moveDist, wallHitDist)
+                    : MathF.Max(0f, wallHitDist - MathF.Min(ArenaBounds.DefaultPlayerEdgeInsetYalms, wallHitDist));
+                rawLanding = originPlayerPos + (moveDir * stopDist);
+                moveDist = stopDist;
+                clampedBySafeWall = true;
+            }
+
+            if ((preImage.StopAtWall || preImage.StopAfterWall) && !arena.IsUnbounded && moveDist > 1e-5f)
+            {
+                if (arena.TryRaycastExit(originPlayerPos, moveDir, moveDist, out _, out var exitPt, applyPlayerInset: true))
+                {
+                    rawLanding = exitPt;
+                    clampedByArenaWall = true;
+                }
+                else if (arena.SignedDistanceInside(rawLanding, applyPlayerInset: true) < 0f)
+                {
+                    rawLanding = arena.ClampInside(rawLanding, applyPlayerInset: true);
+                    clampedByArenaWall = true;
+                }
+            }
+        }
+
+        return rawLanding;
+    }
+
+    /// <summary>从 <see cref="HazardKind.KnockbackPreImage"/> 原语直接计算击退落点（保留安全墙、停墙与作用范围，供求解器与前瞻规划复用）。</summary>
     public static Vector2 ComputeLandingPointFromPrimitive(in HazardPrimitive kbHazard, Vector2 launchPoint)
     {
         if (kbHazard.Kind != HazardKind.KnockbackPreImage)
             return launchPoint;
 
-        return kbHazard.KnockbackMode switch
-        {
-            KnockbackPreImageMode.DirectionalInCircle or KnockbackPreImageMode.DirectionalInRect
-                => CreateDirectional(kbHazard.Origin, kbHazard.Param1, kbHazard.StartSec).ComputeLandingPoint(launchPoint),
-            KnockbackPreImageMode.SplitLeftRight
-                => CreateSplitLeftRight(kbHazard.Origin, kbHazard.FacingRadians, kbHazard.Param1, kbHazard.StartSec).ComputeLandingPoint(launchPoint),
-            _ => CreateRadial(kbHazard.Origin, kbHazard.Param1, kbHazard.StartSec).ComputeLandingPoint(launchPoint)
-        };
+        var preImage = kbHazard.ToKnockbackPreImage();
+        var arena = kbHazard.PreImageArena;
+        if (!arena.IsUnbounded && kbHazard.KnockbackExtras.HasAny)
+            return ComputeEffectiveLandingPoint(in preImage, launchPoint, in arena, out _, out _);
+        return preImage.ComputeLandingPoint(launchPoint);
     }
 
     /// <summary>严格免疫门控：仅当真实观测到免疫 Buff 上身且覆盖结算时刻才豁免。</summary>
@@ -435,6 +454,12 @@ public readonly struct KnockbackPreImage
         var delta = launchPoint - OriginOrPushDirection;
         var len = delta.Length();
         var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
+        if (HazardPrimitive.IsDisjointMultiPartArena(in arena))
+        {
+            var effArena = arena.WithInset(arena.PlayerEdgeInsetYalms).WithPlayerEdgeInset(0f);
+            return HazardPrimitive.ProjectDisjointMultiPartRadialKnockback(
+                launchPoint, OriginOrPushDirection, dir, DistanceYalms, in effArena, safetyMarginYalms);
+        }
         var maxRayDist = HazardPrimitive.ComputeRaycastMaxDistance(in arena, OriginOrPushDirection, DistanceYalms);
         if (!arena.TryRaycastExit(OriginOrPushDirection, dir, maxRayDist, out var exitDist, out _, applyPlayerInset: true, extraMargin: safetyMarginYalms))
             return arena.ClampInside(OriginOrPushDirection, applyPlayerInset: true, extraMargin: safetyMarginYalms);
@@ -456,13 +481,22 @@ public readonly struct KnockbackPreImage
             };
 
         var facing = Kind == KnockbackKind.SplitLeftRight ? ReferenceFacingRad : arena.RotationRadians;
-        var hasExactArena = arena.Kind is ArenaBoundsKind.Composite or ArenaBoundsKind.ConvexPolygon;
+        var hasExactArena = arena.Kind is ArenaBoundsKind.Composite or ArenaBoundsKind.ConvexPolygon or ArenaBoundsKind.ComplexPolygon;
         var prim = HazardPrimitive.CreateKnockbackPreImage(mode, OriginOrPushDirection, arena.Center,
             DistanceYalms, MathF.Max(0f, arena.Param1 - arena.PlayerEdgeInsetYalms),
             MathF.Max(0f, arena.Param2 - arena.PlayerEdgeInsetYalms), facing,
             ImpactSec, EndSec, id, dangerWeight);
-        return hasExactArena || Kind == KnockbackKind.SplitLeftRight
-            ? prim with { PreImageArena = arena }
+        var extras = new KnockbackPreImageExtras
+        {
+            SafeWalls = SafeWalls,
+            SafeWallCount = Math.Min(SafeWallCount, (byte)8),
+            StopAtWall = StopAtWall,
+            StopAfterWall = StopAfterWall,
+            MinDistanceYalms = MathF.Max(0f, MinDistanceYalms),
+            ScopeShape = ScopeShape
+        };
+        return hasExactArena || Kind == KnockbackKind.SplitLeftRight || extras.HasAny
+            ? prim with { PreImageArena = arena, KnockbackExtras = extras }
             : prim;
     }
 }

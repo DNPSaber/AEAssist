@@ -488,7 +488,10 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 return;
             _active = true;
             _sourceId = caster.EntityId;
-            _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.TargetId;
+            // 44592/44594 are self-targeted casts on the boss; never treat the boss itself as the tankbuster target.
+            _targetId = cast.TargetEntityId != 0UL && cast.TargetEntityId != caster.EntityId
+                ? cast.TargetEntityId
+                : (caster.TargetId != caster.EntityId ? caster.TargetId : 0UL);
             _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f) + 1.2f;
             _hitsRemaining = 2;
         }
@@ -510,7 +513,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     _endSec = nowSec + 4.1f;
                 }
             }
-            else if (cast.ActionId == AidBlueShockwaveVisual2 && cast.TargetEntityId != 0UL)
+            else if (cast.ActionId == AidBlueShockwaveVisual2 && cast.TargetEntityId != 0UL && cast.TargetEntityId != _sourceId)
             {
                 _targetId = cast.TargetEntityId;
             }
@@ -525,7 +528,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 _active = false;
                 return;
             }
-            if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var boss) && boss.TargetId != 0UL)
+            if (_targetId == _sourceId)
+                _targetId = 0UL;
+            if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var boss) && boss.TargetId != 0UL && boss.TargetId != _sourceId)
                 _targetId = boss.TargetId;
             if (_targetId != 0UL && world.TryFindActor(_targetId, out var tgt))
             {
@@ -971,7 +976,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     {
                         _entries[dreadIdx].OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                         _entries[dreadIdx].FacingRad = cast.RotationRad;
-                        _entries[dreadIdx].EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
+                        // 700ms cast resolves on server ~0.3s after cast.EndSec; keep alive until OnCastFinished removes it.
+                        _entries[dreadIdx].EndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f) + 0.35f;
                     }
                     else if (_count < 3)
                     {
@@ -980,7 +986,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                             OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                             FacingRad = cast.RotationRad,
                             HalfWidth = 12f,
-                            EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f,
+                            EndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f) + 0.35f,
                             ActionId = AidExistentialDread
                         };
                     }
@@ -1419,7 +1425,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 return;
 
             var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.5f;
+            // Short 700ms Aetherblight casts land ~0.26-0.31s after cast.EndSec; keep alive until OnCastFinished removes it.
+            var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.5f) + 0.35f;
 
             // Pick nearest PendingCast entry (prevents alternating steal-match on double rects),
             // otherwise match closest active wave within 3s.
@@ -1707,6 +1714,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             KindOut => HazardSpec.Circle(a.OriginXZ, 20f, startSec, endSec, id: id, dangerWeight: 3f, actionId: AidAetherblightCircle),
             KindIn => HazardSpec.Donut(a.OriginXZ, 16f, 60f, startSec, endSec, id: id, dangerWeight: 3f, actionId: AidAetherblightDonut),
+            KindSides => HazardSpec.Rect(a.OriginXZ, a.FacingRad, 100f, 6f, startSec, endSec, id: id, dangerWeight: 3f, actionId: AidAetherblightRect2),
             _ => HazardSpec.Rect(a.OriginXZ, a.FacingRad, 100f, 6f, startSec, endSec, id: id, dangerWeight: 3f, actionId: AidAetherblightRect1)
         };
 
@@ -2811,7 +2819,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                             Weight = 9f,
                             StartSec = world.NowSec,
                             EndSec = world.NowSec + 10f,
-                            IsMandatory = true
+                            IsMandatory = true,
+                            RequiredIslandId = 3
                         });
                     }
                     break;

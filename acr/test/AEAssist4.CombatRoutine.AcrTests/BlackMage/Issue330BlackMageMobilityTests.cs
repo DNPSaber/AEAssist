@@ -387,6 +387,22 @@ public sealed class Issue330BlackMageMobilityTests
                 actionOverride: BlockHigherOgcds);
             Assert.NotEqual(BlackMageActions.AetherialManipulation.Key, blm.InvokeOgcd(blm.CreatePolicy(), movingAmFrame).Intent.ActionKey);
 
+            var approach = MovementPlanIntent.Create(-1, 0, 5_000, TargetabilityFlags.None,
+                MovementIntentFlags.IsAvailable | MovementIntentFlags.IsAutoStackApproach, []);
+            var stackWalk = BuildFrame(5_000, gauge, moving: true, statuses: [],
+                worldHints: amHints with { MovementPlan = approach }, actionOverride: BlockHigherOgcds);
+            var autoAm = blm.InvokeOgcd(blm.CreatePolicy(), stackWalk);
+            Assert.Equal(BlackMageActions.AetherialManipulation.Key, autoAm.Intent.ActionKey);
+            Assert.Equal(AllyId, autoAm.Intent.Target.Value);
+
+            var unsafeWalk = BuildFrame(5_000, gauge, moving: true, statuses: [],
+                worldHints: amHints with
+                {
+                    MovementPlan = approach,
+                    CasterMobility = amHints.CasterMobility with { Flags = CasterMobilityFlags.IsAvailable }
+                }, actionOverride: BlockHigherOgcds);
+            Assert.NotEqual(BlackMageActions.AetherialManipulation.Key, blm.InvokeOgcd(blm.CreatePolicy(), unsafeWalk).Intent.ActionKey);
+
             // 2. Actively moving manually even in EmergencyBreak (e.g. manual chasing-AoE kite) -> AM suppressed in Auto mode.
             var movingEmergencyFrame = BuildFrame(
                 nowMs: 5_000,

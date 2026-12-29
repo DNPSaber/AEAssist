@@ -7,8 +7,8 @@ namespace AEAssist4.Scripting;
 
 /// <summary>
 /// 可回收的时间轴脚本加载上下文：
-/// 共享宿主当前已加载的契约、Core、Dalamud 及运行期程序集，保证跨 ALC 类型身份一致；
-/// 其余运行时程序集交回默认上下文，脚本卸载时可被 GC 完整回收。
+/// 仅共享受控契约程序集（<c>AEAssist4.CombatRoutine.Contracts</c>、<c>AEAssist4.Jobs</c>、<c>AEAssist4.Scripting</c>），
+/// 显式拒绝 <c>AEAssist4</c> Core、<c>Dalamud</c> 与 <c>FFXIVClientStructs</c>；脚本卸载时可被 GC 完整回收。
 /// </summary>
 public sealed class TimelineScriptLoadContext : AssemblyLoadContext
 {
@@ -22,6 +22,16 @@ public sealed class TimelineScriptLoadContext : AssemblyLoadContext
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         var name = assemblyName.Name;
+        if (string.IsNullOrEmpty(name))
+            return null;
+
+        if (string.Equals(name, CollectibleScriptLoadContext.CoreAssemblySimpleName, StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Dalamud", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("FFXIVClientStructs", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         if (string.Equals(name, "AEAssist4.CombatRoutine.Contracts", StringComparison.Ordinal))
             return typeof(ITimelineJobScript).Assembly;
 
@@ -31,39 +41,6 @@ public sealed class TimelineScriptLoadContext : AssemblyLoadContext
         if (string.Equals(name, "AEAssist4.Scripting", StringComparison.Ordinal))
             return typeof(TimelineScriptLoadContext).Assembly;
 
-        if (GetLoadContext(typeof(TimelineScriptLoadContext).Assembly) is { } hostContext
-            && !ReferenceEquals(hostContext, Default)
-            && !ReferenceEquals(hostContext, this))
-        {
-            try
-            {
-                return hostContext.LoadFromAssemblyName(assemblyName);
-            }
-            catch (FileNotFoundException)
-            {
-            }
-            catch (FileLoadException)
-            {
-            }
-        }
-
-        if (!string.IsNullOrEmpty(name))
-        {
-            var loaded = AppDomain.CurrentDomain.GetAssemblies();
-            for (var i = 0; i < loaded.Length; i++)
-            {
-                var candidate = loaded[i];
-                if (candidate.IsDynamic || IsIsolatedScriptOrPackageContext(GetLoadContext(candidate)))
-                    continue;
-
-                if (string.Equals(candidate.GetName().Name, name, StringComparison.Ordinal))
-                    return candidate;
-            }
-        }
-
         return null;
     }
-
-    private static bool IsIsolatedScriptOrPackageContext(AssemblyLoadContext? context)
-        => ScriptSharedHelpers.IsIsolatedOrCollectibleContext(context);
 }

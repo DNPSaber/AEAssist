@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
@@ -290,7 +291,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void SchedulerMitigationBmrTargetAndEncounterEventsEmitWithoutPerFrameSpam()
+    public void SchedulerMitigationTargetAndEncounterEventsEmitWithoutPerFrameSpam()
     {
         var clock = new FakeClock(1_000);
         using var session = new CombatLogSession(_tempDir, "1.0.0-test", clock);
@@ -333,9 +334,12 @@ public sealed class CombatLogIntegrationTests : IDisposable
             SimulatedActionSpec.Ogcd(vengeanceId, recastMs: 120_000, rangeYalms: 0)
         ]);
 
-        var bmrMoving = false;
-        var bmrRaidwide = 4.0f;
-        var plugins = CreateBmrPluginInterface(() => bmrMoving, () => bmrRaidwide);
+        var holdCasts = false;
+        var raidwideAtMs = 5_000L;
+        var hintsProvider = new DelegateHintsProvider((CombatFrame f) => new WorldHintsFrameOutput(
+            WorldHints: new WorldHints { IsAvailable = true },
+            HoldCasts: holdCasts,
+            RaidwideAtMs: raidwideAtMs));
 
         var mitInvocations = 0;
         var catalog = new ActionCatalog(
@@ -426,10 +430,11 @@ public sealed class CombatLogIntegrationTests : IDisposable
             CombatRoutineServiceStubs.Client(),
             partialLossSource,
             config,
-            plugins,
+            CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(),
             null,
             new WorldProbe(config, world, auras),
+            worldHintsProvider: hintsProvider,
             targetSelector: targetSelector);
         service.IsEnabled = true;
         ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("test-war", "test-war.dll", proxy, ui, metadata.Identity, sessionKey));
@@ -439,7 +444,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         var timeline = new TimelineInterpreter();
 
         // Frame 1 (t=1100): Boss casts Raidwide + Headmarker + partial EventLoss; target selector switches from null to boss;
-        // BMR hints logged once; mitigation skipped once; GCD heavy_swing submitted ok.
+        // mitigation skipped once; GCD heavy_swing submitted ok.
         world.SetCurrentTarget(null);
         partialLossSource.SupportsEnemyListOverride = false;
         partialLossSource.PendingLoss = new EventLoss(EventLossKind.Partial, "SequenceGap");
@@ -449,27 +454,26 @@ public sealed class CombatLogIntegrationTests : IDisposable
         // Player auto-attack (id 7) should be filtered out of enc.event.
         partialLossSource.PendingEvents.Add(new CombatEvent(CombatEventKind.ActionEffect, player.ObjectId, 7, world.MonotonicTimeMs, 4, 13, bossId));
 
-        // Frame 1 with BMR raidwide=2.0s (impact=3100ms, within LeadMs=3000) and raidwide hint active.
-        bmrRaidwide = 2.0f;
+        // Frame 1 with raidwide impact at 3100ms (within LeadMs=3000).
+        raidwideAtMs = 3_100L;
         Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
 
-        // Frame 2 (t=1800, +700ms): animation lock cleared while GCD still rolling; same BMR impact (1800+1300=3100ms, no duplicate hint);
+        // Frame 2 (t=1800, +700ms): animation lock cleared while GCD still rolling; same raidwide impact;
         // confirm heavy_swing and emit Vengeance mitigation!
-        bmrRaidwide = 1.3f;
         partialLossSource.PendingLoss = new EventLoss(EventLossKind.Complete, null);
         partialLossSource.PendingEvents.Add(new CombatEvent(CombatEventKind.ActionEffect, player.ObjectId, heavySwingId, world.MonotonicTimeMs, 1, 14, bossId));
         Step(world, clock, 700, service, hotkeys, timeline, dispatcher);
 
-        // Frame 3 (t=3700, +1900ms): Toggle BMR HoldCasts=true -> new enc.bmr.hint; after GCD finishes, heavy_swing targets friendly -> target.reject + sched.submit.fail.
+        // Frame 3 (t=3700, +1900ms): Toggle HoldCasts=true; after GCD finishes, heavy_swing targets friendly -> target.reject + sched.submit.fail.
         emitStep = 1;
-        bmrMoving = true;
+        holdCasts = true;
         Step(world, clock, 1_900, service, hotkeys, timeline, dispatcher);
 
         // Frame 4 (t=3800, +100ms): bad_potion fails ValidateLive -> sched.exec.not_usable + sched.submit.fail.
         emitStep = 2;
         Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
 
-        // End combat cleanly (Frame 5: out of combat clears BMR hints -> enc.bmr.hint #3 + combat.end).
+        // End combat cleanly.
         world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
         {
             TerritoryId = 1234,
@@ -496,13 +500,6 @@ public sealed class CombatLogIntegrationTests : IDisposable
         Assert.Contains("req.mit.skip", eventIds);
         Assert.Contains("req.mit.trigger", eventIds);
 
-        // BMR hints: Frame 1 emitted once, Frame 2 (same hint) did NOT emit duplicate, Frame 3 (HoldCasts=true) emitted, Frame 4 (same) did NOT emit, Frame 5 (out of combat) cleared raidwideAtMs.
-        var bmrHints = records.Where(r => r.GetProperty("ev").GetString() == "enc.bmr.hint").ToArray();
-        Assert.Equal(3, bmrHints.Length);
-        Assert.False(bmrHints[0].GetProperty("d").GetProperty("holdCasts").GetBoolean());
-        Assert.True(bmrHints[1].GetProperty("d").GetProperty("holdCasts").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, bmrHints[2].GetProperty("d").GetProperty("raidwideAtMs").ValueKind);
-
         // Encounter events: CastStarted, Headmarker, MapEffect present; player auto-attack ActionEffect (id=7) filtered out.
         var encEvents = records.Where(r => r.GetProperty("ev").GetString() == "enc.event").ToArray();
         var encKinds = encEvents.Select(e => e.GetProperty("d").GetProperty("kind").GetString()).ToArray();
@@ -510,61 +507,6 @@ public sealed class CombatLogIntegrationTests : IDisposable
         Assert.Contains("Headmarker", encKinds);
         Assert.Contains("MapEffect", encKinds);
         Assert.DoesNotContain(encEvents, e => e.GetProperty("d").GetProperty("actionId").GetUInt32() == 7);
-    }
-
-    [Fact]
-    public void MissingBmrPluginEmitsBmrUnavailableOncePerFight()
-    {
-        var clock = new FakeClock(1_000);
-        using var session = new CombatLogSession(_tempDir, "1.0.0-test", clock);
-        CombatLog.SetCurrent(session);
-
-        var world = new SimulatedCombatWorld();
-        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
-        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
-        world.SetEntities([new(player, "Player")]);
-        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
-        {
-            TerritoryId = 1234,
-            InCombat = true,
-            CombatElapsedMs = 100,
-            IsPvp = false,
-            DutyState = DutyState.InProgress
-        });
-
-        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
-        var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
-            world,
-            auras,
-            CombatRoutineServiceStubs.Client(),
-            world,
-            config,
-            CombatRoutineServiceStubs.PluginInterface(),
-            new EncounterTimelineLoader(),
-            null,
-            new WorldProbe(config, world, auras));
-
-        var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((_, _) => null);
-        var hotkeys = CreateHotkeys(dispatcher);
-        var timeline = new TimelineInterpreter();
-
-        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
-        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
-        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
-
-        var path = session.ActiveFilePath!;
-        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
-        {
-            TerritoryId = 1234,
-            InCombat = false,
-            IsPvp = false,
-            DutyState = DutyState.InProgress
-        });
-        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
-
-        var records = ReadAllRecords(path);
-        Assert.Single(records, r => r.GetProperty("ev").GetString() == "enc.bmr.unavailable");
     }
 
     [Fact]
@@ -1289,51 +1231,10 @@ public sealed class CombatLogIntegrationTests : IDisposable
         return records[^1].GetProperty("d").GetProperty("endReason").GetString();
     }
 
-    private static IDalamudPluginInterface CreateBmrPluginInterface(Func<bool> isMoving, Func<float> nextRaidwide)
+    private sealed class DelegateHintsProvider(Func<CombatFrame, WorldHintsFrameOutput> evaluate) : IWorldHintsProvider
     {
-        var bmrPlugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
-        {
-            "get_InternalName" => "BossModReborn",
-            "get_IsLoaded" => true,
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var movingGate = DispatchProxyStub.Create<ICallGateSubscriber<bool>>((method, _) => method.Name switch
-        {
-            "get_HasFunction" => true,
-            nameof(ICallGateSubscriber<bool>.InvokeFunc) => isMoving(),
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var raidwideGate = DispatchProxyStub.Create<ICallGateSubscriber<float>>((method, _) => method.Name switch
-        {
-            "get_HasFunction" => true,
-            nameof(ICallGateSubscriber<float>.InvokeFunc) => nextRaidwide(),
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var maxCastGate = DispatchProxyStub.Create<ICallGateSubscriber<float>>((method, _) => method.Name switch
-        {
-            "get_HasFunction" => true,
-            nameof(ICallGateSubscriber<float>.InvokeFunc) => float.MaxValue,
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
-        var defaultFloatGate = DispatchProxyStub.Create<ICallGateSubscriber<float>>((method, _) => DispatchProxyStub.Default(method.ReturnType));
-        var defaultBoolGate = DispatchProxyStub.Create<ICallGateSubscriber<bool>>((method, _) => DispatchProxyStub.Default(method.ReturnType));
-        var defaultIntGate = DispatchProxyStub.Create<ICallGateSubscriber<int>>((method, _) => DispatchProxyStub.Default(method.ReturnType));
-
-        return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
-        {
-            nameof(IDalamudPluginInterface.GetPluginConfigDirectory) => Path.GetTempPath(),
-            "get_InstalledPlugins" => new[] { bmrPlugin },
-            nameof(IDalamudPluginInterface.GetIpcSubscriber) when args is [string channel] => channel switch
-            {
-                "BossMod.Movement.IsMoving" => movingGate,
-                "BossMod.Hints.NextRaidwideDamageIn" => raidwideGate,
-                "BossMod.Hints.MaxCastTime" => maxCastGate,
-                _ when method.ReturnType == typeof(ICallGateSubscriber<bool>) => defaultBoolGate,
-                _ when method.ReturnType == typeof(ICallGateSubscriber<int>) => defaultIntGate,
-                _ => defaultFloatGate
-            },
-            _ => DispatchProxyStub.Default(method.ReturnType)
-        });
+        public bool IsActiveFor(in CombatFrame frame) => frame.Encounter is { DutyState: DutyState.InProgress, IsPvp: false };
+        public WorldHintsFrameOutput Evaluate(in CombatFrame frame, in WorldHintsReadOptions options) => evaluate(frame);
     }
 
     private sealed class EventOverrideSource(SimulatedCombatWorld inner) : ICombatFrameSnapshotSource

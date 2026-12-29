@@ -1274,7 +1274,7 @@
       'STUDIO-INVALID-SAVE-MODE': '无效的保存模式',
       'STUDIO-MISSING-SAVE-TARGET': '缺少待保存的目标文件',
       'STUDIO-SAVE-VALIDATION-FAILED': '部署前校验未通过，请查看校验报告',
-      'STUDIO-READONLY-PACK': '只读内容包（内置 Packs 或官方 _official）禁止原位覆盖，请使用「部署」保存到 local 包'
+      'STUDIO-READONLY-PACK': '只读内容包（内置 Packs、官方 _official 或受管包）禁止原位覆盖，请保存到工作区并显式发布草稿或导出内容包'
     },
     'en': {
       'STUDIO-FORBIDDEN-HOST': 'Forbidden host header',
@@ -1309,7 +1309,7 @@
       'STUDIO-INVALID-SAVE-MODE': 'Invalid save mode',
       'STUDIO-MISSING-SAVE-TARGET': 'No target file specified to save',
       'STUDIO-SAVE-VALIDATION-FAILED': 'Pre-deploy validation failed — see the Validation tab',
-      'STUDIO-READONLY-PACK': 'Read-only content packs (bundled Packs or official _official) cannot be overwritten in place; deploy to the "local" pack instead'
+      'STUDIO-READONLY-PACK': 'Read-only content packs (bundled Packs, official _official, or managed packs) cannot be overwritten in place; save to your Studio workspace and publish a draft or export a pack instead'
     },
     'ja': {
       'STUDIO-FORBIDDEN-HOST': '許可されていないホストです',
@@ -1344,7 +1344,7 @@
       'STUDIO-INVALID-SAVE-MODE': '無効な保存モードです',
       'STUDIO-MISSING-SAVE-TARGET': '保存対象ファイルが指定されていません',
       'STUDIO-SAVE-VALIDATION-FAILED': '配備前の検証に失敗しました。検証タブを確認してください',
-      'STUDIO-READONLY-PACK': '読み取り専用の内容パック（同梱 Packs または公式 _official）は上書きできません。「local」パックへ配備してください'
+      'STUDIO-READONLY-PACK': '読み取り専用の内容パック（同梱 Packs、公式 _official、管理パック）は上書きできません。ワークスペースに保存し、下書き公開またはパック出力を使用してください'
     }
   };
 

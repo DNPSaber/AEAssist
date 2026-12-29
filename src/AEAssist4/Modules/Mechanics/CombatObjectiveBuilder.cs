@@ -107,6 +107,7 @@ public readonly struct CombatObjectiveFrameOutput
     public bool IsCombatRangeApproach { get; init; }
     /// <summary>当前帧是否因阶段编排软漂移开启求解价值场（无活跃机制威胁与硬约束）。</summary>
     public bool IsSoftChoreographyDrift { get; init; }
+    internal bool AllowDungeonExitIdle { get; init; }
     /// <summary>当前帧阶段编排规划评估结果。</summary>
     public PhaseChoreographyEvaluation Choreography { get; init; }
     /// <summary>当前帧是否由阶段编排提供了分支极小极大安全区。</summary>
@@ -543,7 +544,8 @@ public sealed partial class CombatObjectiveBuilder
             out var slotGoalDeadlineSec,
             _nextStageSlotAnchors,
             _nextStageSlotDeadlines,
-            out var nextStageSlotCount);
+            out var nextStageSlotCount,
+            sink);
         _nextStageSlotCount = nextStageSlotCount;
 
         // 3. 多槽并存空间价值区集合（直接继承感知层通用采集的自身驻留锚点与友方增益阵，彻底消除单槽覆盖）。
@@ -668,8 +670,8 @@ public sealed partial class CombatObjectiveBuilder
                     ObservedImmunityRemainingSec = perception.AntiKnockbackRemainingSec,
                     IsAntiKnockbackSkillReady = planAAvailable || antiKbInFlightOrReadyBelowThreshold,
                     IsAntiKnockbackScheduled = planAAvailable || antiKbInFlightOrReadyBelowThreshold,
-                    IsCasting = isCasting,
-                    RemainingCastSec = remainingCastSec,
+                    IsCasting = effectiveIsCasting,
+                    RemainingCastSec = effectiveRemainingCastSec,
                     CombatValue = effectiveCombatValue,
                     HasNextSafeZoneTarget = hasNextSafeZone,
                     NextSafeZoneCenterXZ = nextSafeZoneCenter,
@@ -950,13 +952,36 @@ public sealed partial class CombatObjectiveBuilder
         if (hasSlotGoal)
         {
             var slotPriority = slotGoalMandatory ? HardConstraintPriority.Critical : HardConstraintPriority.Normal;
-            hardConstraints.TryAddGoal(in slotGoal, slotPriority, id: 2u);
-
-            if (!sink.HasGoal || !sink.GoalIsMandatory)
+            var bothMandatory = hasEffectiveSinkGoal && sink.GoalIsMandatory && slotGoalMandatory;
+            if (bothMandatory && AreSpatialGoalsDisjoint(in goal, in slotGoal))
             {
-                goal = slotGoal;
-                goalIsMandatory = slotGoalMandatory;
-                goalDeadlineSec = slotGoalDeadlineSec;
+                // 两个强制空间目标互不相交（如并发双 TowerComponent 分别提交 SubmitGoal 与 SubmitSlotAssignment）时，
+                // 避免同时以 Critical 注入导致交集无解：先结算者保持 Critical，后结算（或并列时的槽位）降为 Normal。
+                if (float.IsFinite(slotGoalDeadlineSec)
+                    && (!float.IsFinite(goalDeadlineSec) || slotGoalDeadlineSec + 0.15f < goalDeadlineSec))
+                {
+                    hardConstraints.Clear();
+                    hardConstraints.TryAddGoal(in slotGoal, HardConstraintPriority.Critical, id: 2u);
+                    hardConstraints.TryAddGoal(in goal, HardConstraintPriority.Normal, id: 1u);
+                    goal = slotGoal;
+                    goalIsMandatory = slotGoalMandatory;
+                    goalDeadlineSec = slotGoalDeadlineSec;
+                }
+                else
+                {
+                    hardConstraints.TryAddGoal(in slotGoal, HardConstraintPriority.Normal, id: 2u);
+                }
+            }
+            else
+            {
+                hardConstraints.TryAddGoal(in slotGoal, slotPriority, id: 2u);
+
+                if (!sink.HasGoal || !sink.GoalIsMandatory)
+                {
+                    goal = slotGoal;
+                    goalIsMandatory = slotGoalMandatory;
+                    goalDeadlineSec = slotGoalDeadlineSec;
+                }
             }
         }
 
@@ -1400,7 +1425,10 @@ public sealed partial class CombatObjectiveBuilder
                 effectiveGoal: goal,
                 goalIsMandatory: goalIsMandatory,
                 hardConstraints: hardConstraints,
-                selfPartyPosition: perception.LocalPartyPosition);
+                selfPartyPosition: perception.LocalPartyPosition,
+                suppressPartyStack: isCombatPaused || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0
+                    || isUserManualOverride || inPostManualSettle || isCastingOutsideSlidecast || isMovementCancellingChannelActive
+                    || effectiveStillness.IsActive || misdirectionActive || forbiddenArcCount != 0 || hasRecentMobilityAction);
 
         var needsReEngageMobility = effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee
@@ -1568,8 +1596,15 @@ public sealed partial class CombatObjectiveBuilder
             _mergedFutureHazardsScratch);
         var centerDriftFutureHazards = _mergedFutureHazardsScratch.AsSpan(0, centerDriftFutureCount);
         var activeBranchMaskForCenterDrift = (byte)(sink.ActiveBranchMask | choreographyBranchMask);
+        var leavingDungeonArena = !hasValidTarget
+            && goal.Kind == GoalKind.None
+            && !sink.HasGoal && !hasSlotGoal && !goalIsMandatory
+            && !hasActiveUnexemptLocalKb && !movementSuppressedNow
+            && !facingPreLockActive && !sink.ForbiddenDirectionsActive
+            && IsPartyLeavingDungeonArena(in frame, in arena, playerXZ, requireBossGone: !playerWithinArena);
         if (!hasValidTarget
             && playerWithinArena
+            && !leavingDungeonArena
             && goal.Kind == GoalKind.None
             && settings.Enabled
             && settings.ControlMovement
@@ -1745,6 +1780,7 @@ public sealed partial class CombatObjectiveBuilder
             ActiveMobilityLease = mobilityLease,
             IsCombatRangeApproach = needsCombatRangeApproach,
             IsSoftChoreographyDrift = isSoftChoreographyDrift,
+            AllowDungeonExitIdle = !playerWithinArena && leavingDungeonArena,
             Choreography = choreography,
             HasChoreographyBranchRegions = hasChoreographyBranchRegions,
             ChoreographyBranchRegions = choreographyBranchRegions,

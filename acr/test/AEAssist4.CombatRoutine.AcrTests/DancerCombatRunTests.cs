@@ -3430,6 +3430,8 @@ public sealed class DancerCombatRunTests
         using var core = CoreEntry.Initialize(services, overrides =>
         {
             SimulatorEnvironment.Apply(overrides, world);
+            if (prepareTimeline is not null)
+                overrides.AddSingleton(TimelinePackTestFixture.CreateLayout(directory.Path));
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
             if (timeline is not null)
             {

@@ -483,10 +483,21 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
         // Dalamud 给的是 GameObjectId，战斗帧中的 ObjectId 用的是 EntityId。
         if (cast is not { IsCasting: true } value || (ulong)value.TargetId is 0 or 0xE0000000)
             return null;
+        var rawTargetId = (ulong)value.TargetId;
         if (useFrameMap)
-            return ResolveEntityIdFromMap(value.TargetId);
-        return objectTable.SearchById(value.TargetId) is { EntityId: > 0 and not 0xE0000000 and var entityId }
-            ? entityId : null;
+        {
+            if (ResolveEntityIdFromMap(value.TargetId) is { } mappedId)
+                return mappedId;
+            if (rawTargetId <= uint.MaxValue && _entityIdToBattleChara.ContainsKey((uint)rawTargetId))
+                return rawTargetId;
+            return null;
+        }
+        if (objectTable.SearchById(value.TargetId) is { EntityId: > 0 and not 0xE0000000 and var entityId })
+            return entityId;
+        if (rawTargetId <= uint.MaxValue
+            && objectTable.SearchByEntityId((uint)rawTargetId) is { EntityId: > 0 and not 0xE0000000 and var fallbackId })
+            return fallbackId;
+        return null;
     }
 
     // 非本地角色额外加 0.3s（游戏上报的 NPC 读条剩余固定短约 0.3s），玩家自身不加以免偏移滑步窗口。

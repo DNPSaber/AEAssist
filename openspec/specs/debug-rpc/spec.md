@@ -111,5 +111,5 @@ Debug RPC 状态投影与裁决寄存器（`verdicts`）SHALL 暴露最近一次
 - **THEN** 响应中包含最近一次断条事件及其明确归因类别与发生时刻
 
 #### Scenario: 外部机制触发停手时查询状态与日志
-- **WHEN** 宿主因 BMR 热病/特殊机制或禁咏唱状态激活了 `ActionsSuppressed`
+- **WHEN** 宿主因热病/特殊机制或禁咏唱状态激活了 `ActionsSuppressed`
 - **THEN** 调度状态变更日志（`ACR state:`）与 Debug RPC 状态投影均如实反映 `suppressed=true`（`actionsSuppressed: true`），不会误判为未知卡死

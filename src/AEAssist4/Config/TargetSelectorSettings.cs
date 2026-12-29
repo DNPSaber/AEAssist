@@ -12,5 +12,7 @@ public sealed class TargetSelectorSettings
     public bool ExcludeTrainingDummies { get; set; }
     public bool AllowUnengagedInDeepDungeon { get; set; }
     public bool KeepCurrentTarget { get; set; }
+    // 硬目标为队友或友方时，在不切换硬目标的前提下为战斗循环提供自动选中的敌对目标。
+    public bool AttackEnemiesWhileTargetingAlly { get; set; }
     public TargetSelectorPriority Priority { get; set; } = TargetSelectorPriority.Nearest;
 }

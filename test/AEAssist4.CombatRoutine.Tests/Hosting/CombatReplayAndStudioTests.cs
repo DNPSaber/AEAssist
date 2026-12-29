@@ -371,7 +371,7 @@ public sealed class CombatReplayAndStudioTests
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, badResp.StatusCode);
                 Assert.Contains("DF_TERRITORY_ID", badBody);
             }
-            Assert.False(File.Exists(Path.Combine(packsDir, "local", "duties", "unit_test_flow", "flow.json")));
+            Assert.False(File.Exists(Path.Combine(tempRoot, "StudioWorkspace", "default", "duties", "unit_test_flow", "flow.json")));
 
             // 3) Valid flow saves atomically and reloads into FlowCatalog.
             using (var okResp = await PostJsonAsync(client, server, "/api/flow/save", JsonSerializer.Serialize(new { territoryId = 9992, sourceText = validFlow })))
@@ -380,8 +380,9 @@ public sealed class CombatReplayAndStudioTests
                 Assert.True(okResp.StatusCode == HttpStatusCode.OK, $"Unexpected {okResp.StatusCode}: {okBody}");
                 Assert.Contains("flow.json", okBody);
             }
-            var savedPath = Path.Combine(packsDir, "local", "duties", "unit_test_flow", "flow.json");
+            var savedPath = Path.Combine(tempRoot, "StudioWorkspace", "default", "duties", "unit_test_flow", "flow.json");
             Assert.True(File.Exists(savedPath));
+            Assert.False(Directory.Exists(Path.Combine(packsDir, "local")));
             Assert.True(server.Workspace.FlowCatalog.TryGetByTerritory(9992u, out var loadedDoc));
             Assert.Equal("unit_test_flow", loadedDoc.DutyKey);
         }
@@ -569,7 +570,7 @@ public sealed class CombatReplayAndStudioTests
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_dual_{Guid.NewGuid():N}");
         var packsDir = Path.Combine(tempRoot, "Packs");
         var baselinePack = Path.Combine(packsDir, "_official");
-        var userDir = Path.Combine(packsDir, "local", "duties");
+        var userDir = Path.Combine(tempRoot, "StudioWorkspace", "default", "duties");
         var logsDir = Path.Combine(tempRoot, "logs");
         var cacheDir = Path.Combine(tempRoot, "cache");
         Directory.CreateDirectory(Path.Combine(baselinePack, "duties", "d06haukke"));

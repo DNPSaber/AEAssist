@@ -210,7 +210,7 @@
       "kind": "BossArena",
       "position": {
         "x": -15.213,
-        "y": 3,
+        "y": 0,
         "z": -0.155
       },
       "toleranceYalms": 3,
@@ -407,7 +407,7 @@
       "kind": "BossArena",
       "position": {
         "x": 177.817,
-        "y": -7.435,
+        "y": -8,
         "z": 46.077
       },
       "toleranceYalms": 3,

@@ -60,9 +60,16 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         {
             private bool _active;
             private float _facingRad;
+            private uint _actionId = 15500u;
             private float _endSec;
 
-            public override void Reset() => _active = false;
+            public override void Reset()
+            {
+                _active = false;
+                _facingRad = 0f;
+                _actionId = 15500u;
+                _endSec = 0f;
+            }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
@@ -75,8 +82,13 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
                 var state = ((uint)param1 << 16) | param2;
                 if (state != 0x00040008u)
                     return;
+                var dx = actor.PosXZ.X - ArenaCenter.X;
+                var dz = actor.PosXZ.Y - ArenaCenter.Y;
+                if (MathF.Abs(dx) < 5f || MathF.Abs(dx) > 25f || MathF.Abs(dz) > 25f)
+                    return;
                 _active = true;
-                _facingRad = MathF.Abs(actor.PosXZ.X - 10f) < 1f ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
+                _facingRad = dx > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
+                _actionId = dx > 0f ? 15500u : 15725u;
                 _endSec = nowSec + 8f;
             }
 
@@ -90,7 +102,12 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Rect(ArenaCenter, _facingRad, 60f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15500u, actionId: 15500u);
+                if (world.NowSec > _endSec + 1.5f)
+                {
+                    _active = false;
+                    return;
+                }
+                var spec = HazardSpec.Rect(ArenaCenter, _facingRad, 60f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: _actionId, actionId: _actionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -127,6 +144,81 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15507u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15506u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+            ActivatePersistentComponent(new SubsonicsRaidwideComponent(this));
+        }
+
+        private sealed class SubsonicsRaidwideComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint AidSubsonicsCast = 15507u;
+            private const uint AidSubsonicsTick = 15508u;
+            private bool _active;
+            private ulong _sourceId;
+            private float _castEndSec;
+            private float _endSec;
+
+            public override void Reset()
+            {
+                _active = false;
+                _sourceId = 0UL;
+                _castEndSec = 0f;
+                _endSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) =>
+                sink.RegisterOwnedActionId(AidSubsonicsTick);
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidSubsonicsCast)
+                    return;
+                var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+                _active = true;
+                _sourceId = caster.EntityId;
+                _castEndSec = castEnd;
+                _endSec = MathF.Max(_endSec, castEnd + 9f);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidSubsonicsCast)
+                {
+                    _active = true;
+                    _sourceId = caster.EntityId;
+                    _castEndSec = nowSec;
+                    _endSec = MathF.Max(_endSec, nowSec + 9f);
+                }
+                else if (cast.ActionId == AidSubsonicsTick)
+                {
+                    _active = true;
+                    _sourceId = caster.EntityId;
+                    if (_castEndSec <= 0f || _castEndSec > nowSec)
+                        _castEndSec = nowSec - 0.1f;
+                    _endSec = MathF.Max(_endSec, nowSec + 2.5f);
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+
+                var triggerAtSec = world.NowSec >= _castEndSec ? world.NowSec - 0.1f : _castEndSec;
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.Raidwide,
+                    SourceEntityId = _sourceId,
+                    ActionOrStatusId = AidSubsonicsTick,
+                    TriggerAtSec = triggerAtSec,
+                    Severity = 3,
+                    HintCode = "raidwide"
+                });
+            }
         }
 
         private sealed class TowerfallComponent(EncounterModule module) : EncounterComponent(module)

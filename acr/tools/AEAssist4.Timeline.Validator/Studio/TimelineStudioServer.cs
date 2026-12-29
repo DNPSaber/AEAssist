@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.ContentPacks;
 using AEAssist4.Scripting;
 using AEAssist4.Timeline.Validator.Generation.Job;
 using AEAssist4.Timeline.Validator.Validation;
@@ -78,7 +79,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         }
 
         _discovery = new StudioWorkspaceDiscovery(_options);
-        _pathGuard = new StudioPathGuard(_discovery.PacksDir, _discovery.BundledPacksDir);
+        _pathGuard = new StudioPathGuard(_discovery.PacksDir, _discovery.BundledPacksDir, _discovery.WorkspaceDir);
 
         if (!string.IsNullOrWhiteSpace(_options.EncounterPath))
         {
@@ -334,6 +335,18 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         if (method == "POST" && path == "/api/save")
         {
             await HandleSaveAsync(ctx.Request, ctx.Response).ConfigureAwait(false);
+            return;
+        }
+
+        if (method == "POST" && path == "/api/publish-draft")
+        {
+            await HandlePublishDraftAsync(ctx.Request, ctx.Response).ConfigureAwait(false);
+            return;
+        }
+
+        if (method == "POST" && path == "/api/export-pack")
+        {
+            await HandleExportPackAsync(ctx.Request, ctx.Response).ConfigureAwait(false);
             return;
         }
 
@@ -1008,37 +1021,67 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                 else
                 {
                     deployTempDir = StudioPathGuard.CreateIsolatedTempDir();
-                    string? encTempPath = null;
-                    if (body.EncounterJson is not null)
+
+                    // 显式部署/发布：通过宿主 ContentPackWorkspacePublisher 写合法 local 草稿或带 Pack v2 pack.json 的受管包。
+                    if (!string.IsNullOrWhiteSpace(body.DraftId))
                     {
-                        encTempPath = Path.Combine(deployTempDir, "draft.encounter.json");
-                        await File.WriteAllTextAsync(encTempPath, body.EncounterJson, Encoding.UTF8).ConfigureAwait(false);
+                        var draftFiles = BuildPackV2TimelineFilesForPublish(body.EncounterJson, effectiveJobJson, normalizedScripts);
+                        var basePackId = string.IsNullOrWhiteSpace(body.BasePackId) ? StudioPackLayout.OfficialPackId : body.BasePackId.Trim();
+                        var officialPackDir = ResolveOfficialPackDirectory();
+                        var allowDevOfficial = !string.IsNullOrWhiteSpace(officialPackDir)
+                            && string.Equals(
+                                Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(officialPackDir) ?? string.Empty),
+                                Path.TrimEndingDirectorySeparator(_discovery.PacksDir),
+                                StringComparison.OrdinalIgnoreCase);
+
+                        using var lifecycle = new ContentPackLifecycleService(
+                            _discovery.PacksDir,
+                            officialPackDir,
+                            allowDevLayoutOfficialInsidePacksRoot: allowDevOfficial);
+                        var draftResult = ContentPackWorkspacePublisher.PublishWorkspaceToDraft(lifecycle, basePackId, body.DraftId.Trim(), draftFiles);
+                        if (!draftResult.Succeeded)
+                            throw new InvalidDataException(draftResult.Error ?? "Failed to publish draft.");
+                        if (draftResult.DraftDirectory is not null)
+                            savedPaths.Add(Path.Combine(draftResult.DraftDirectory, "draft.json"));
                     }
-
-                    string? jobTempPath = null;
-                    if (effectiveJobJson is not null)
+                    else
                     {
-                        jobTempPath = Path.Combine(deployTempDir, "draft.job.json");
-                        await File.WriteAllTextAsync(jobTempPath, effectiveJobJson, Encoding.UTF8).ConfigureAwait(false);
+                        if (string.IsNullOrWhiteSpace(body.PackId))
+                            throw new ArgumentException("Explicit non-reserved packId or draftId is required for deploy (cannot default to 'local').");
+
+                        var packId = body.PackId.Trim();
+                        if (!StudioPackLayout.TryValidateUserPackId(packId, out var packIdError))
+                            throw new ArgumentException(packIdError);
+
+                        var packFiles = BuildPackV2TimelineFilesForPublish(body.EncounterJson, effectiveJobJson, normalizedScripts);
+                        foreach (var (_, relPath, content) in packFiles)
+                        {
+                            var fullFile = Path.Combine(deployTempDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                            StudioPathGuard.EnsureParentDir(fullFile);
+                            await File.WriteAllTextAsync(fullFile, content, Encoding.UTF8).ConfigureAwait(false);
+                        }
+
+                        var exportAsZip = body.ExportAsZip ?? false;
+                        var version = string.IsNullOrWhiteSpace(body.Version) ? "1.0.0" : body.Version.Trim();
+                        var outputPath = !string.IsNullOrWhiteSpace(body.OutputPath)
+                            ? Path.GetFullPath(body.OutputPath.Trim())
+                            : exportAsZip
+                                ? Path.Combine(_discovery.WorkspaceDir, "exports", $"{packId}-{version}.zip")
+                                : Path.Combine(_discovery.PacksDir, packId);
+
+                        var exportResult = ContentPackWorkspacePublisher.ExportWorkspaceToPackBundle(
+                            deployTempDir,
+                            packId,
+                            version,
+                            packId,
+                            displayName: null,
+                            outputPath,
+                            exportAsZip);
+                        if (!exportResult.Succeeded)
+                            throw new InvalidDataException(exportResult.Error ?? "Failed to export pack bundle.");
+                        if (exportResult.OutputPath is not null)
+                            savedPaths.Add(exportResult.OutputPath);
                     }
-
-                    await StudioPathGuard.WriteScriptsToDirectoryAsync(deployTempDir, normalizedScripts).ConfigureAwait(false);
-                    if (normalizedScripts.Count == 0 && effectiveJobJson is not null)
-                        StageExistingReferencedScripts(effectiveJobJson, targetJobPath ?? currentJob, deployTempDir);
-
-                    var deployResult = TimelineDeployer.Deploy(new TimelineDeployOptions
-                    {
-                        EncounterPath = encTempPath,
-                        JobPath = jobTempPath,
-                        PacksDir = _discovery.PacksDir,
-                        ScriptsBaseDir = deployTempDir,
-                        Backup = doBackup,
-                        CliConfigPath = _options.CliConfigPath,
-                        PackId = body.PackId,
-                    });
-
-                    savedPaths.AddRange(deployResult.DeployedFiles);
-                    backupPaths.AddRange(deployResult.BackupFiles);
                 }
 
                 // 保存/部署落盘后立即自动重载并确定性解析最新脚本与投影，省去用户再手动点重载/重新解析。
@@ -1367,6 +1410,157 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
     {
         var json = JsonSerializer.Serialize(payload, ApiJsonOptions);
         await WriteRawJsonAsync(response, status, json).ConfigureAwait(false);
+    }
+
+    private async Task HandlePublishDraftAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        var (body, status, err, errCode, errArgs) = await ReadJsonBodyAsync<TimelinePublishDraftRequest>(request, _cts.Token).ConfigureAwait(false);
+        if (body is null)
+        {
+            await WriteJsonAsync(response, status, new ApiErrorResponse(false, err ?? "Invalid JSON request body.", errCode ?? "STUDIO-INVALID-JSON", errArgs))
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var normalizedScripts = new List<(string RelativePath, string Content)>();
+        if (body.Scripts is { Count: > 0 })
+        {
+            foreach (var s in body.Scripts)
+            {
+                if (!string.IsNullOrWhiteSpace(s.RelativePath))
+                    normalizedScripts.Add((s.RelativePath.Replace('\\', '/'), s.Content ?? string.Empty));
+            }
+        }
+
+        var draftFiles = BuildPackV2TimelineFilesForPublish(body.EncounterJson, body.JobJson, normalizedScripts);
+        var basePackId = string.IsNullOrWhiteSpace(body.BasePackId) ? StudioPackLayout.OfficialPackId : body.BasePackId.Trim();
+        var officialPackDir = ResolveOfficialPackDirectory();
+        var allowDevOfficial = !string.IsNullOrWhiteSpace(officialPackDir)
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(officialPackDir) ?? string.Empty),
+                Path.TrimEndingDirectorySeparator(_discovery.PacksDir),
+                StringComparison.OrdinalIgnoreCase);
+
+        using var lifecycle = new ContentPackLifecycleService(
+            _discovery.PacksDir,
+            officialPackDir,
+            allowDevLayoutOfficialInsidePacksRoot: allowDevOfficial);
+        var result = ContentPackWorkspacePublisher.PublishWorkspaceToDraft(lifecycle, basePackId, body.DraftId?.Trim() ?? string.Empty, draftFiles);
+
+        var respStatus = result.Succeeded ? HttpStatusCode.OK : HttpStatusCode.BadRequest;
+        await WriteJsonAsync(response, respStatus, new
+        {
+            ok = result.Succeeded,
+            draftId = result.DraftId,
+            basePackId = result.BasePackId,
+            baseVersion = result.BaseVersion,
+            baseHash = result.BaseHash,
+            draftDirectory = result.DraftDirectory,
+            status = result.DraftState?.Status.ToString(),
+            validationErrors = result.Succeeded || result.Error is null ? Array.Empty<string>() : new[] { result.Error },
+            error = result.Error,
+            notice = result.Succeeded
+                ? "Draft published. Explicit per-character authorization in Host UI is required before runtime activation."
+                : null,
+        }).ConfigureAwait(false);
+    }
+
+    private async Task HandleExportPackAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        var (body, status, err, errCode, errArgs) = await ReadJsonBodyAsync<TimelineExportPackRequest>(request, _cts.Token).ConfigureAwait(false);
+        if (body is null)
+        {
+            await WriteJsonAsync(response, status, new ApiErrorResponse(false, err ?? "Invalid JSON request body.", errCode ?? "STUDIO-INVALID-JSON", errArgs))
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var packId = body.PackId?.Trim() ?? string.Empty;
+        var version = string.IsNullOrWhiteSpace(body.Version) ? "1.0.0" : body.Version.Trim();
+        var sourceId = string.IsNullOrWhiteSpace(body.SourceId) ? packId : body.SourceId.Trim();
+        var exportAsZip = body.ExportAsZip ?? false;
+        var outputPath = !string.IsNullOrWhiteSpace(body.OutputPath)
+            ? Path.GetFullPath(body.OutputPath.Trim())
+            : Path.Combine(_discovery.WorkspaceDir, "exports", exportAsZip ? $"{packId}-{version}.zip" : packId);
+
+        var result = ContentPackWorkspacePublisher.ExportWorkspaceToPackBundle(
+            _discovery.WorkspaceDir,
+            packId,
+            version,
+            sourceId,
+            body.DisplayName,
+            outputPath,
+            exportAsZip);
+
+        var respStatus = result.Succeeded ? HttpStatusCode.OK : HttpStatusCode.BadRequest;
+        await WriteJsonAsync(response, respStatus, new
+        {
+            ok = result.Succeeded,
+            packId = result.PackId,
+            version = result.Version,
+            outputPath = result.OutputPath,
+            entryCount = result.EntryCount,
+            packHash = result.PackHash,
+            validationErrors = result.ValidationErrors,
+            error = result.Error,
+            notice = result.Succeeded
+                ? "Pack bundle exported. Install and explicitly authorize per character in Host UI before runtime activation."
+                : null,
+        }).ConfigureAwait(false);
+    }
+
+    private string? ResolveOfficialPackDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(_discovery.BundledPacksDir))
+        {
+            var bundledOfficial = Path.Combine(_discovery.BundledPacksDir, StudioPackLayout.OfficialPackId);
+            if (File.Exists(Path.Combine(bundledOfficial, StudioPackLayout.PackManifestFileName)))
+                return bundledOfficial;
+        }
+
+        var userOfficial = Path.Combine(_discovery.PacksDir, StudioPackLayout.OfficialPackId);
+        return File.Exists(Path.Combine(userOfficial, StudioPackLayout.PackManifestFileName))
+            ? userOfficial
+            : null;
+    }
+
+    private static List<(string RootAlias, string RelativePath, string Content)> BuildPackV2TimelineFilesForPublish(
+        string? encounterJson,
+        string? jobJson,
+        IReadOnlyList<(string RelativePath, string Content)> scripts)
+    {
+        var files = new List<(string RootAlias, string RelativePath, string Content)>();
+        if (encounterJson is not null)
+        {
+            var encMeta = ReadTimelineIdentityForPublish(encounterJson, isJob: false);
+            files.Add(("bundle", $"duties/{encMeta.DutyKey}/timeline/encounter.json", encounterJson));
+        }
+
+        if (jobJson is not null)
+        {
+            var jobMeta = ReadTimelineIdentityForPublish(jobJson, isJob: true);
+            var jobDirRel = $"duties/{jobMeta.DutyKey}/timeline/jobs/{jobMeta.AcrId}";
+            files.Add(("bundle", $"{jobDirRel}/{jobMeta.DutyKey}.job.json", jobJson));
+            foreach (var (rel, content) in scripts)
+                files.Add(("bundle", $"{jobDirRel}/{rel.Replace('\\', '/')}", content));
+        }
+
+        return files;
+    }
+
+    private static (string DutyKey, string AcrId) ReadTimelineIdentityForPublish(string json, bool isJob)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var acrId = isJob && root.TryGetProperty("acrId", out var acrEl) && acrEl.ValueKind == JsonValueKind.String
+            ? acrEl.GetString()?.Trim() ?? "unknown"
+            : "unknown";
+        var rawDutyKey = isJob
+            ? (root.TryGetProperty("encounterId", out var jeEl) && jeEl.ValueKind == JsonValueKind.String ? jeEl.GetString()?.Trim() : null)
+            : (root.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString()?.Trim() : null);
+
+        var dutyKey = string.IsNullOrWhiteSpace(rawDutyKey) ? "timeline" : rawDutyKey.ToLowerInvariant();
+        return (dutyKey, acrId);
     }
 
     private static async Task WriteRawJsonAsync(HttpListenerResponse response, HttpStatusCode status, string json)

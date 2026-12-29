@@ -16,11 +16,6 @@ public sealed class CombatRoutineSettings
     internal const int MaximumLucidDreamingMpThresholdPercent = 100;
     internal const int DefaultCastSettleHoldMs = 500;
     internal const int MaximumCastSettleHoldMs = 2_000;
-    internal const float DefaultBossModRaidwideLeadSeconds = 3.0f;
-    internal const float DefaultBossModTankbusterLeadSeconds = 4.5f;
-    internal const float DefaultBossModKnockbackLeadSeconds = 3.0f;
-    internal const float MinimumBossModLeadSeconds = 0.8f;
-    internal const float MaximumBossModLeadSeconds = 10.0f;
     internal const float DefaultDamageDashMaxRangeYalms = 5.0f;
     internal const float MeleeDamageDashRangeMarginYalms = 2.0f;
     internal const float MaximumDamageDashMaxRangeYalms = 30.0f;
@@ -46,27 +41,8 @@ public sealed class CombatRoutineSettings
 
     // 允许手动插队的固定方向位移技能卡 GCD。
     public bool ClipGcdOnManualMovement { get; set; }
-    // 是否启用 BossModReborn 实时联动（走位停手、减伤与防击退预测、位移安全与凝视保护）。
-    public bool BossModIntegrationEnabled { get; set; } = true;
-    // BMR 团伤预测提前触发减伤窗口（秒）；未设置时使用默认值 3.0。
-    public float? BossModRaidwideLeadSeconds { get; set; }
-    // BMR 死刑预测提前触发减伤窗口（秒）；未设置时使用默认值 4.5。
-    public float? BossModTankbusterLeadSeconds { get; set; }
-    // BMR 防击退预测提前触发窗口（秒）；未设置时使用默认值 3.0。
-    public float? BossModKnockbackLeadSeconds { get; set; }
-    // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
-    public bool BossModManualDashSafety { get; set; }
     // 有伤害的目标突进技能自动释放时允许的最大位移距离（雅尔姆）；0 表示不限制，未设置时使用默认值 5。
     public float? DamageDashMaxRangeYalms { get; set; }
-    // 通过 BossModReborn 当前预设的「移动至指定身位」模块驱动自动身位（官方版 BMR 不读取 AE4 身位广播时使用）。
-    public bool BossModPresetPositionalBridge { get; set; }
-    private HashSet<uint> _bossModSkipDashSafetyActionIds = [];
-    // 允许用户按技能 ID 跳过 BossModReborn 位移安全检查（显式置 null 按空集合处理）。
-    public HashSet<uint> BossModSkipDashSafetyActionIds
-    {
-        get => _bossModSkipDashSafetyActionIds;
-        set => _bossModSkipDashSafetyActionIds = value ?? [];
-    }
     // 自动释放或排入队列的技能是否在游戏原生热键栏上播放模拟按压动画（默认开启）。
     public bool SimulateHotbarPress { get; set; } = true;
     // 所有 ACR 共用的自动爆发开关。
@@ -108,7 +84,7 @@ public sealed class CombatRoutineSettings
     public bool PauseOnRaiseDanger { get; set; }
     // 在非战斗移动时自动使用速行。
     public bool AutoPeloton { get; set; }
-    // 在副本战斗中收到 BMR 击退预测时自动使用亲疏自行或沉稳咏唱。
+    // 在副本战斗中收到机制或时间轴击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
     // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
     public bool AutoTrueNorth { get; set; } = true;
@@ -127,6 +103,8 @@ public sealed class CombatRoutineSettings
     public int? CastSettleHoldMs { get; set; }
     // 读条期间目标死亡、或复活目标已存活/已有复活状态（148/1140）时自动打断当前读条。
     public bool CancelCastOnDeadTarget { get; set; } = true;
+    // 战斗读条期间（进入滑步窗口前）屏蔽键盘与手柄移动输入，防止误触打断读条；进入滑步窗口、跳跃、取消读条或紧急机制断条时自动解除。
+    public bool LockMovementWhileCasting { get; set; } = true;
     // 战斗浮层布局设置独立持久化在 overlay-layout.json（见 Framework/Windows/OverlayLayout.cs）。
     // 用户为每种主属性选定的爆发药物品 id（0 或缺失表示还没选）。这是全局偏好，与具体 ACR 无关；
     // 具体职业该看哪一项由 PotionItemResolver 的职业表决定，作者侧不参与。
@@ -162,15 +140,6 @@ public sealed class CombatRoutineSettings
         LucidDreamingMpThresholdPercent ?? DefaultLucidDreamingMpThresholdPercent, 0, MaximumLucidDreamingMpThresholdPercent);
     internal int EffectiveCastSettleHoldMs => Math.Clamp(
         CastSettleHoldMs ?? DefaultCastSettleHoldMs, 0, MaximumCastSettleHoldMs);
-    internal float EffectiveBossModRaidwideLeadSeconds => ClampBossModLead(
-        BossModRaidwideLeadSeconds, DefaultBossModRaidwideLeadSeconds);
-    internal float EffectiveBossModTankbusterLeadSeconds => ClampBossModLead(
-        BossModTankbusterLeadSeconds, DefaultBossModTankbusterLeadSeconds);
-    internal float EffectiveBossModKnockbackLeadSeconds => ClampBossModLead(
-        BossModKnockbackLeadSeconds, DefaultBossModKnockbackLeadSeconds);
-    internal long EffectiveBossModRaidwideLeadMs => (long)Math.Round(EffectiveBossModRaidwideLeadSeconds * 1000f);
-    internal long EffectiveBossModTankbusterLeadMs => (long)Math.Round(EffectiveBossModTankbusterLeadSeconds * 1000f);
-    internal long EffectiveBossModKnockbackLeadMs => (long)Math.Round(EffectiveBossModKnockbackLeadSeconds * 1000f);
     // 自动突进伤害技能距离上限：显式配置优先（0 表示不限制）；非有限值或未设置时按职业基础攻击射程（坦克/近战 3 码 + 2 码容差 = 5，其余 25，未知按 5）。
     internal float EffectiveDamageDashMaxRangeYalms(JobRole? role)
     {
@@ -184,14 +153,6 @@ public sealed class CombatRoutineSettings
             : roleRange;
     }
 
-    private static float ClampBossModLead(float? configured, float fallback)
-    {
-        var value = configured ?? fallback;
-        return float.IsFinite(value)
-            ? Math.Clamp(value, MinimumBossModLeadSeconds, MaximumBossModLeadSeconds)
-            : fallback;
-    }
-
     internal RaiseTargetScope EffectiveRaiseScope => RaiseScope is RaiseTargetScope.PartyAndAlliance or RaiseTargetScope.AllPlayers
         ? RaiseScope : RaiseTargetScope.PartyOnly;
 
@@ -202,12 +163,6 @@ public sealed class CombatRoutineSettings
     internal AcrSelectionMode EffectiveNormalAcrSelectionMode => Enum.IsDefined(NormalAcrSelectionMode)
         ? NormalAcrSelectionMode
         : AcrSelectionMode.Preferred;
-
-    internal bool IsDashSafetySkipped(uint actionId) => _bossModSkipDashSafetyActionIds.Contains(actionId);
-
-    internal bool SetDashSafetySkipped(uint actionId, bool skipped) => skipped
-        ? _bossModSkipDashSafetyActionIds.Add(actionId)
-        : _bossModSkipDashSafetyActionIds.Remove(actionId);
 
     internal string? GetJobRotationKey(JobId? job) =>
         job is { } current && SelectedRotationKeysByJob.TryGetValue(current, out var key) && !string.IsNullOrWhiteSpace(key)

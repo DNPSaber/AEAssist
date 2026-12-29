@@ -1158,7 +1158,7 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, unknownCastingResult.Outcome);
         Assert.Equal("gyoten", unknownCastingResult.Intent.ActionKey.Value);
 
-        // 宿主接入 BMR 后：突进落点不安全或处于禁移动机制时不得自动晓天。
+        // 宿主接入机制提示后：突进落点不安全或处于禁移动机制时不得自动晓天。
         var unsafeDash = stationaryOutOfMelee with
         {
             WorldHints = new WorldHints { IsDashSafe = false }

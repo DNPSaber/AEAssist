@@ -25,14 +25,14 @@ public enum CombatActivityKind : byte
     // 宿主持续约束与预警
     HostNoCastingHold,
     HostRaiseInvulnHold,
-    HostBmrSuppressActions,
+    HostMechanicSuppressActions,
     HostExternalNoCasting,
-    HostBmrHoldCasts,
-    HostBmrSuppressFacing,
-    HostBmrDashUnsafe,
-    HostBmrKnockbackWarn,
-    HostBmrRaidwideWarn,
-    HostBmrTankBusterWarn,
+    HostMechanicHoldCasts,
+    HostMechanicSuppressFacing,
+    HostMechanicDashUnsafe,
+    HostMechanicKnockbackWarn,
+    HostMechanicRaidwideWarn,
+    HostMechanicTankBusterWarn,
 
     // 宿主控制介入
     HostCastCancel,

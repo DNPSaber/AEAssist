@@ -688,7 +688,7 @@ internal sealed class BlackMageTracker
                 && !IsLatestActionFailed(frame, castKey, completedCastId))
             {
                 ApplyCompletedCast(
-                    nowMs,
+                    frame,
                     completedCastId,
                     castKey,
                     inUi,
@@ -1661,7 +1661,7 @@ internal sealed class BlackMageTracker
                 continue;
 
             ApplyCompletedCast(
-                nowMs,
+                frame,
                 e.ActionId,
                 key,
                 inUi,
@@ -1723,7 +1723,7 @@ internal sealed class BlackMageTracker
 
             _handledInstantSequence = Math.Max(_handledInstantSequence, entry.Sequence);
             ApplyCompletedCast(
-                nowMs,
+                frame,
                 actionId,
                 entry.ActionKey,
                 inUi,
@@ -1738,7 +1738,7 @@ internal sealed class BlackMageTracker
     }
 
     private void ApplyCompletedCast(
-        long nowMs,
+        ICombatFrame frame,
         uint actionId,
         ActionCatalogKey key,
         bool inUi,
@@ -1750,6 +1750,7 @@ internal sealed class BlackMageTracker
         uint currentMp,
         byte currentUh)
     {
+        var nowMs = frame.Header.SampledAtMs;
         if ((actionId == BlizzardIV.CanonicalId || actionId == Freeze.CanonicalId) && inUi)
         {
             SetIceHeartAndMpPending(nowMs, actionId, key, currentUh, currentMp);
@@ -1765,7 +1766,10 @@ internal sealed class BlackMageTracker
             SetPendingIceMpGain(nowMs, actionId, key, uiStacks, baselineMp);
         }
 
-        if ((actionId == BlizzardIII.CanonicalId || actionId == HighBlizzardII.CanonicalId) && inAf && startedInAf)
+        // Below Aspect Mastery III, Blizzard II ends in neutral. The pending state clears as soon as fire drops.
+        if (inAf && startedInAf
+            && (actionId == BlizzardIII.CanonicalId || actionId == HighBlizzardII.CanonicalId
+                || (actionId == BlizzardII.CanonicalId && RoutineGuard.EffectiveLevel(frame) is >= FireIILevel and < BlizzardIIILevel)))
         {
             SetElementTransition(nowMs, BlackMageElementTransition.ToUmbralIce, actionId, key);
         }

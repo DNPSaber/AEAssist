@@ -186,16 +186,16 @@
       "id": "lgb_wp_floor2_mid1",
       "kind": "PullAnchor",
       "position": {
-        "x": -81.437,
-        "y": -5.448,
-        "z": -171.344
+        "x": -80.73,
+        "y": -5.365,
+        "z": -170.637
       },
       "toleranceYalms": 2.5,
       "waypoints": [
         {
-          "x": -148.187,
-          "y": -6.628,
-          "z": -191.091
+          "x": -142.187,
+          "y": -7.64,
+          "z": -195.091
         }
       ],
       "clearRadiusYalms": 16,
@@ -205,9 +205,9 @@
       "id": "lgb_wp_floor2_mid2",
       "kind": "PullAnchor",
       "position": {
-        "x": 22.369,
-        "y": -8.206,
-        "z": -148.373
+        "x": 20.248,
+        "y": -9.549,
+        "z": -146.252
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -297,7 +297,7 @@
       "kind": "BossArena",
       "position": {
         "x": 43.028,
-        "y": -9.925,
+        "y": -12.057,
         "z": -88.332
       },
       "toleranceYalms": 3,
@@ -320,7 +320,7 @@
       "kind": "Interactable",
       "position": {
         "x": 42.904,
-        "y": -9.979,
+        "y": -12.664,
         "z": -69.087
       },
       "toleranceYalms": 2.5,
@@ -339,7 +339,7 @@
       "label": "Sealed Door 2",
       "position": {
         "x": 43.377,
-        "y": -9.11,
+        "y": -13.966,
         "z": -58.134
       },
       "toleranceYalms": 2.5,
@@ -355,9 +355,9 @@
       "id": "lgb_wp_lift2_approach",
       "kind": "PullAnchor",
       "position": {
-        "x": 59.78,
-        "y": -9.126,
-        "z": -4.204
+        "x": 60.242,
+        "y": -10.622,
+        "z": -4.013
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -413,7 +413,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 61.119,
-        "y": -37.912,
+        "y": -39.956,
         "z": 13.439
       },
       "toleranceYalms": 2.5,
@@ -617,7 +617,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -53.945,
-        "y": -43.637,
+        "y": -40.465,
         "z": 112.041
       },
       "toleranceYalms": 2.5,
@@ -629,7 +629,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -92.553,
-        "y": -54.57,
+        "y": -58.125,
         "z": 51.276
       },
       "toleranceYalms": 2.5,

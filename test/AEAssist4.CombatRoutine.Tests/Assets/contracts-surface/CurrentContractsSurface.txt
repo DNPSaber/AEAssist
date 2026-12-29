@@ -618,6 +618,7 @@ enumval|AEAssist4.CombatRoutine.Contracts.MonkNadi|Lunar = 1
 enumval|AEAssist4.CombatRoutine.Contracts.MonkNadi|None = 0
 enumval|AEAssist4.CombatRoutine.Contracts.MonkNadi|Solar = 2
 enumval|AEAssist4.CombatRoutine.Contracts.MovementIntentFlags|HasStochasticBranches = 2
+enumval|AEAssist4.CombatRoutine.Contracts.MovementIntentFlags|IsAutoStackApproach = 4
 enumval|AEAssist4.CombatRoutine.Contracts.MovementIntentFlags|IsAvailable = 1
 enumval|AEAssist4.CombatRoutine.Contracts.MovementIntentFlags|None = 0
 enumval|AEAssist4.CombatRoutine.Contracts.MovementSegmentFlags|ContinuousRequired = 1

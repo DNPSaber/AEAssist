@@ -1,14 +1,16 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
+using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.Studio;
 
 /// <summary>
-/// Studio 工作区发现与 Pack v2 内容包 <c>Packs/&lt;packId&gt;/{global,duties}</c> + 极少数覆写 <c>overrides/&lt;dutyKey&gt;/*.cs</c> 目录解析器：
-/// 只读基线取官方包 <c>_official</c>（优先内置 Packs，其次用户 Packs），用户保存写入 <c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/flow.json</c>（默认 <c>local</c>）。
+/// Studio 工作区发现与 Pack v2 目录解析器：
+/// 只读基线取官方包 <c>_official</c>（优先内置 Packs，其次用户 Packs），
+/// WIP 流程与覆写写入独立可写工作区 <c>&lt;WorkspaceDirectory&gt;/&lt;ProjectId&gt;/duties/</c>（绝不直写 <c>Packs/local</c> 或 <c>_official</c>）。
 /// </summary>
 [SuppressMessage(
     "AEAssist4",
@@ -32,12 +34,14 @@ public sealed class StudioWorkspace
         RepoRoot = DiscoverRepoRoot();
         PacksDirectory = ResolvePacksDirectory(options.PacksDirectory, RepoRoot);
         BundledPacksDirectory = ResolveBundledPacksDirectory(options.BundledPacksDirectory, PacksDirectory);
-        PackId = ResolvePackId(options.PackId);
+        WorkspaceDirectory = ResolveWorkspaceDirectory(options.WorkspaceDirectory, PacksDirectory);
+        ProjectId = ResolveProjectId(options.ProjectId);
+        ProjectDirectory = Path.GetFullPath(Path.Combine(WorkspaceDirectory, ProjectId));
         OfficialPackDirectory = ResolveOfficialPackDirectory(BundledPacksDirectory, PacksDirectory);
-        UserPackDirectory = Path.GetFullPath(Path.Combine(PacksDirectory, PackId));
+        UserPackDirectory = ProjectDirectory;
         OfficialDutiesDirectory = Path.GetFullPath(Path.Combine(OfficialPackDirectory, "duties"));
-        UserDutiesDirectory = Path.GetFullPath(Path.Combine(UserPackDirectory, "duties"));
-        OverridesDirectory = ResolveOverridesDirectory(options.OverridesDirectory, UserPackDirectory);
+        UserDutiesDirectory = Path.GetFullPath(Path.Combine(ProjectDirectory, "duties"));
+        OverridesDirectory = ResolveOverridesDirectory(options.OverridesDirectory, ProjectDirectory);
         CacheDirectory = ResolveCacheDirectory(options.CacheDirectory);
         CombatLogsDirectory = ResolveCombatLogsDirectory(options.CombatLogsDirectory, RepoRoot);
         CoreAssemblyDirectory = string.IsNullOrWhiteSpace(options.CoreAssemblyDirectory)
@@ -56,19 +60,25 @@ public sealed class StudioWorkspace
     /// <summary>可选的只读内置 <c>Packs/</c> 根目录（与 <see cref="PacksDirectory"/> 相同时为 null）。</summary>
     public string? BundledPacksDirectory { get; }
 
-    /// <summary>用户包 id（流程写入 <c>&lt;PacksDirectory&gt;/&lt;PackId&gt;/duties/&lt;dutyKey&gt;/flow.json</c>）。</summary>
-    public string PackId { get; }
+    /// <summary>可写 Studio 工作区根目录（<c>{DataRoot}/StudioWorkspace</c>）。</summary>
+    public string WorkspaceDirectory { get; }
+
+    /// <summary>当前工作区项目 id（默认 <c>default</c>）。</summary>
+    public string ProjectId { get; }
+
+    /// <summary>当前工作区项目目录（<c>&lt;WorkspaceDirectory&gt;/&lt;ProjectId&gt;</c>）。</summary>
+    public string ProjectDirectory { get; }
 
     /// <summary>只读官方包根目录（<c>Packs/_official</c>，优先内置 Packs 根）。</summary>
     public string OfficialPackDirectory { get; }
 
-    /// <summary>用户包根目录（<c>Packs/&lt;PackId&gt;</c>，默认 <c>local</c>）。</summary>
+    /// <summary>当前可写工作区项目根目录（兼容属性，等同于 <see cref="ProjectDirectory"/>）。</summary>
     public string UserPackDirectory { get; }
 
     /// <summary>只读官方包 duties 目录（<c>Packs/_official/duties</c>）。</summary>
     public string OfficialDutiesDirectory { get; }
 
-    /// <summary>用户包可写 duties 目录（<c>Packs/&lt;PackId&gt;/duties</c>，默认 <c>local</c>）。</summary>
+    /// <summary>工作区可写 duties 目录（<c>&lt;WorkspaceDirectory&gt;/&lt;ProjectId&gt;/duties</c>）。</summary>
     public string UserDutiesDirectory { get; }
 
     /// <summary>流程文件保存目标根目录（始终为用户包 duties 目录）。</summary>
@@ -473,40 +483,89 @@ public sealed class StudioWorkspace
         return string.Equals(fullBundled, fullUser, StringComparison.OrdinalIgnoreCase) ? null : fullBundled;
     }
 
-    private static string ResolvePackId(string? packId)
+    /// <summary>收集当前工作区项目下的全部纯净内容文件（排除备份/临时/录制样本/隐藏文件），用于显式发布本地稿。</summary>
+    public List<(string RootAlias, string RelativePath, string Content)> CollectProjectFilesForDraft()
     {
-        var resolved = string.IsNullOrWhiteSpace(packId) ? "local" : packId.Trim();
-        if (!TryValidateUserPackId(resolved, out var error))
-            throw new ArgumentException(error, nameof(packId));
+        var files = new List<(string RootAlias, string RelativePath, string Content)>();
+        foreach (var rootFolder in new[] { "global", "duties" })
+        {
+            var rootPath = Path.Combine(ProjectDirectory, rootFolder);
+            if (!Directory.Exists(rootPath) || OfficialPackTrustAnchor.IsReparsePoint(rootPath))
+                continue;
+
+            CollectCleanFilesRecursive(ProjectDirectory, rootPath, files);
+        }
+
+        files.Sort(static (a, b) => string.Compare(a.RelativePath, b.RelativePath, StringComparison.Ordinal));
+        return files;
+    }
+
+    private static void CollectCleanFilesRecursive(
+        string projectRoot,
+        string currentDir,
+        List<(string RootAlias, string RelativePath, string Content)> results)
+    {
+        if (OfficialPackTrustAnchor.IsReparsePoint(currentDir))
+            return;
+
+        foreach (var file in Directory.EnumerateFiles(currentDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            if (OfficialPackTrustAnchor.IsReparsePoint(file) || ContentPackWorkspacePublisher.IsExcludedWorkspaceArtifact(file))
+                continue;
+
+            var rel = Path.GetRelativePath(projectRoot, file).Replace('\\', '/');
+            results.Add(("bundle", rel, File.ReadAllText(file, Encoding.UTF8)));
+        }
+
+        foreach (var subDir in Directory.EnumerateDirectories(currentDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(subDir);
+            if (name.StartsWith('.') || string.Equals(name, "overworld", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            CollectCleanFilesRecursive(projectRoot, subDir, results);
+        }
+    }
+
+    private static string ResolveWorkspaceDirectory(string? explicitDir, string packsDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitDir))
+            return Path.GetFullPath(explicitDir);
+
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(packsDirectory));
+        return !string.IsNullOrEmpty(parent)
+            ? Path.GetFullPath(Path.Combine(parent, "StudioWorkspace"))
+            : Path.GetFullPath(Path.Combine(packsDirectory, "StudioWorkspace"));
+    }
+
+    private static string ResolveProjectId(string? projectId)
+    {
+        var resolved = string.IsNullOrWhiteSpace(projectId) ? "default" : projectId.Trim();
+        if (!TryValidateProjectId(resolved, out var error))
+            throw new ArgumentException(error, nameof(projectId));
         return resolved;
     }
 
-    /// <summary>校验用户包 id：ASCII 字母或数字起始、≤64、仅 <c>[A-Za-z0-9._-]</c>，禁止官方只读 <c>_official</c>。</summary>
-    public static bool TryValidateUserPackId(string? raw, out string error)
+    /// <summary>校验工作区项目 id（仅允许 ASCII 字母数字开头、≤64、`[A-Za-z0-9._-]`，禁止 `_official` 与 `local`）。</summary>
+    public static bool TryValidateProjectId(string? raw, out string error)
     {
-        error = string.Empty;
         if (string.IsNullOrWhiteSpace(raw))
         {
-            error = "pack id cannot be empty";
+            error = "project id cannot be empty";
             return false;
         }
 
         var id = raw.Trim();
-        if (string.Equals(id, "_official", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(id, "_official", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "local", StringComparison.OrdinalIgnoreCase))
         {
-            error = "'_official' is reserved for the read-only official content pack; use a user pack such as 'local'";
+            error = $"project id '{id}' is reserved";
             return false;
         }
 
-        if (id.Length > 64)
+        if (id.Length > 64 || id is "." or ".." || !char.IsAsciiLetterOrDigit(id[0]))
         {
-            error = "pack id is longer than 64 characters";
-            return false;
-        }
-
-        if (id is "." or ".." || !char.IsAsciiLetterOrDigit(id[0]))
-        {
-            error = "pack id must start with an ASCII letter or digit";
+            error = "project id must start with an ASCII letter or digit and be at most 64 characters";
             return false;
         }
 
@@ -514,13 +573,18 @@ public sealed class StudioWorkspace
         {
             if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-'))
             {
-                error = "pack id may only contain ASCII letters, digits, '.', '_' and '-'";
+                error = "project id may only contain ASCII letters, digits, '.', '_' and '-'";
                 return false;
             }
         }
 
+        error = string.Empty;
         return true;
     }
+
+    /// <summary>校验可导出/发布的用户包 id：与 <see cref="ContentPackPathPolicy.IsValidPackId"/> 同口径，拒绝 <c>_official</c> 与 <c>local</c>。</summary>
+    public static bool TryValidateUserPackId(string? raw, out string error)
+        => ContentPackWorkspacePublisher.TryValidateWritablePackOrDraftId(raw, "packId", out error);
 
     private static string ResolveOfficialPackDirectory(string? bundledPacksDirectory, string packsDirectory)
     {

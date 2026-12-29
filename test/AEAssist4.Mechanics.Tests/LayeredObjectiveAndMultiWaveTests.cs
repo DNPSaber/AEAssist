@@ -793,4 +793,99 @@ public sealed class LayeredObjectiveAndMultiWaveTests
         Assert.True(donut.SignedDistance(checkPt) >= cfg.SafetyMarginYalms - 0.02f,
             $"Legacy reflex path stepped into Donut: tier={res.Tier}, checkPt={checkPt}, sdf={donut.SignedDistance(checkPt):F3}");
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KnockbackArbitrator_CasterAtCloseRangeInCircleArena_ChoosesPlanAOnWeaveAndCastFrames(bool isCasting)
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var kb = KnockbackPreImage.CreateRadial(Vector2.Zero, distanceYalms: 12f, impactSec: 3.0f, canBePreventedByAntiKnockback: true);
+        var casterValue = CombatValueField.CreateCaster(
+            Vector2.Zero,
+            targetHitboxRadiusYalms: 3.0f,
+            isCasting: isCasting,
+            remainingCastSec: isCasting ? 1.5f : 0f,
+            slidecastReachYalms: 2.7f);
+
+        var input = new KnockbackArbitrationInput
+        {
+            Knockback = kb,
+            PlayerPositionXZ = new Vector2(0f, 6.19f),
+            PlayerMoveSpeedYps = 6.0f,
+            EffectiveGcdSec = 2.5f,
+            NowSec = 0f,
+            IsAntiKnockbackSkillReady = true,
+            IsCasting = isCasting,
+            RemainingCastSec = isCasting ? 1.5f : 0f,
+            CombatValue = casterValue
+        };
+
+        var plan = KnockbackArbitrator.Evaluate(in input, in arena, ReadOnlySpan<HazardPrimitive>.Empty);
+
+        Assert.Equal(KnockbackArbitrationMode.PlanA_UseAntiKnockback, plan.Mode);
+        Assert.True(plan.ShouldRequestAntiKnockback);
+        Assert.True(plan.SuppressKnockbackPreImage);
+        Assert.False(plan.PlanBLandsInTargetOrNextSafeZone);
+    }
+
+    [Fact]
+    public void KnockbackArbitrator_RangedAtCloseRangeInCircleArena_ChoosesPlanA()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var kb = KnockbackPreImage.CreateRadial(Vector2.Zero, distanceYalms: 12f, impactSec: 3.0f, canBePreventedByAntiKnockback: true);
+        var rangedValue = CombatValueField.CreateRanged(Vector2.Zero, targetHitboxRadiusYalms: 3.0f);
+
+        var input = new KnockbackArbitrationInput
+        {
+            Knockback = kb,
+            PlayerPositionXZ = new Vector2(0f, 6.19f),
+            PlayerMoveSpeedYps = 6.0f,
+            EffectiveGcdSec = 2.5f,
+            NowSec = 0f,
+            IsAntiKnockbackSkillReady = true,
+            CombatValue = rangedValue
+        };
+
+        var plan = KnockbackArbitrator.Evaluate(in input, in arena, ReadOnlySpan<HazardPrimitive>.Empty);
+
+        Assert.Equal(KnockbackArbitrationMode.PlanA_UseAntiKnockback, plan.Mode);
+        Assert.True(plan.ShouldRequestAntiKnockback);
+        Assert.True(plan.SuppressKnockbackPreImage);
+        Assert.False(plan.PlanBLandsInTargetOrNextSafeZone);
+    }
+
+    [Fact]
+    public void KnockbackArbitrator_CasterOutsideNextSafeZone_RidesDirectionalKnockbackIntoNextSafeZone()
+    {
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, 18f, 18f);
+        var kb = KnockbackPreImage.CreateDirectional(new Vector2(0f, 1f), distanceYalms: 12f, impactSec: 3.0f, canBePreventedByAntiKnockback: true);
+        var casterValue = CombatValueField.CreateCaster(
+            new Vector2(0f, 2f),
+            targetHitboxRadiusYalms: 2.0f,
+            isCasting: false,
+            remainingCastSec: 0f,
+            slidecastReachYalms: 2.7f);
+
+        var input = new KnockbackArbitrationInput
+        {
+            Knockback = kb,
+            PlayerPositionXZ = new Vector2(0f, -10f),
+            PlayerMoveSpeedYps = 6.0f,
+            EffectiveGcdSec = 2.5f,
+            NowSec = 0f,
+            IsAntiKnockbackSkillReady = true,
+            CombatValue = casterValue,
+            HasNextSafeZoneTarget = true,
+            NextSafeZoneCenterXZ = new Vector2(0f, 2f),
+            NextSafeZoneRadiusYalms = 3.0f
+        };
+
+        var plan = KnockbackArbitrator.Evaluate(in input, in arena, ReadOnlySpan<HazardPrimitive>.Empty);
+
+        Assert.Equal(KnockbackArbitrationMode.PlanB_RideKnockback, plan.Mode);
+        Assert.True(plan.PlanBLandsInTargetOrNextSafeZone);
+        Assert.False(plan.ShouldRequestAntiKnockback);
+        Assert.False(plan.SuppressKnockbackPreImage);
+    }
 }

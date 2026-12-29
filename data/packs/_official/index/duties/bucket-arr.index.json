@@ -80,7 +80,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d01sastasha/flow.json",
-      "sha256": "e1819c138661499ebb383fb58f1fab3adaab459419ce18f7bd22d3028e2e55f5",
+      "sha256": "eb85d000dbee052c2324e31ec231b5b70f0af73656d9e3489cd3f9041e244330",
       "sourceId": "_official",
       "territoryId": 1036,
       "cfcId": 4,
@@ -167,7 +167,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d09cutters_cry/flow.json",
-      "sha256": "43b666368c4a855e388c408d0cd0e8be93131e68cfed85e05e2a1d8288b2d0f6",
+      "sha256": "4c70675d39cb1d3f83dd63a444322c83b7f3e9e21e52ce0007e51399eb667277",
       "sourceId": "_official",
       "territoryId": 1303,
       "cfcId": 12
@@ -195,7 +195,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d10stone_vigil/flow.json",
-      "sha256": "4501bbded236a60684de4e4fb8c4d471678c5f3681e93aab1959e93391e1d5e1",
+      "sha256": "d476edaaf0364a26fe0f58233242cdfbf8f8ddfa063ebe013f51c78fe38d6e56",
       "sourceId": "_official",
       "territoryId": 1042,
       "cfcId": 11
@@ -251,7 +251,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d12aurum_vale/flow.json",
-      "sha256": "b07d8ba3818466cbc5162c8765e6afb7e0af4bc428f0a548436a419e39f273fb",
+      "sha256": "c1bb44afa51f3d35569ba65c59257c00de39ca0c5b55f804c6f099c0fbed35df",
       "sourceId": "_official",
       "territoryId": 1331,
       "cfcId": 5
@@ -279,7 +279,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d14praetorium/flow.json",
-      "sha256": "b7cc66004db0e30bcc01da1c7f02ba12d4896bbc975ec34047fa74a967b9ceab",
+      "sha256": "e805f5da3a8259e73be2ceb8d5407b527b5f72860478d5a11f2bf2b35a7f3d51",
       "sourceId": "_official",
       "territoryId": 1044,
       "cfcId": 16
@@ -494,7 +494,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d26snowcloak/flow.json",
-      "sha256": "6d8dd11ff059d269cb9ede909d4b9fdc0e38d0f8ca7d14c0b2175daadde3af8c",
+      "sha256": "44e36febe846ba706684160f9dad46069749260d09d560786f3decca61d063e5",
       "sourceId": "_official",
       "territoryId": 1062,
       "cfcId": 27,
@@ -594,7 +594,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d29keeper_of_the_lake/flow.json",
-      "sha256": "7280ea06f2b120efe48be4e4f5346a73c3b468f8bbac093865e5efd4e644e58f",
+      "sha256": "006921fba43bc2565e3d3b6692921b892c4e120e94d069ca772f7ecb2ce9e144",
       "sourceId": "_official",
       "territoryId": 1063,
       "cfcId": 32
@@ -656,7 +656,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_f1d1_1037/flow.json",
-      "sha256": "3bca6a8423a5c6a14297e368d71b92785997818b8c704734cefa354dac17d32f",
+      "sha256": "321020804eeeedbafe36ab10ba9bef08e17227d2654178b944ee7e3c1265d1db",
       "sourceId": "_official",
       "territoryId": 1037,
       "cfcId": 2
@@ -684,7 +684,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_f1r1_1039/flow.json",
-      "sha256": "8cf53668a05c74bb73b653d6e58bd06bc24366844aa7eef08433279381ad329d",
+      "sha256": "5ec7588f3b528684e97fb64d1855154a1549e5e2de0f796a7cd4c9d972c5e2a4",
       "sourceId": "_official",
       "territoryId": 1039,
       "cfcId": 1
@@ -712,7 +712,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_s1d2_1041/flow.json",
-      "sha256": "44ce833f810c03b96860af8a8b1fbc38610f41814d6378bd88453dc935f0df13",
+      "sha256": "d1136bc330cf218c119f3f59f9f1baec0f99f1847cc56b0d99201493d99f80d4",
       "sourceId": "_official",
       "territoryId": 1041,
       "cfcId": 8
@@ -740,7 +740,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_w1d1_1038/flow.json",
-      "sha256": "00ea94891fd79c78f3456f6c08264a47a0f401181380984de2b1960e79dc1b6d",
+      "sha256": "2c61ec5f5a2273deb0e7085e8e8aea27e3f13e7ecdf8461a5d3739315900bc7c",
       "sourceId": "_official",
       "territoryId": 1038,
       "cfcId": 3
@@ -796,7 +796,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_w1d3_1267/flow.json",
-      "sha256": "c93fe11d2c0c7974d4ee850768a0b13ac15ad79305c1ff89c1779462e02cc9d2",
+      "sha256": "562b741d9ca53fbaf4c01ba295d00ee1263ccccef96499c3176ff25e0381081b",
       "sourceId": "_official",
       "territoryId": 1267,
       "cfcId": 9
@@ -824,7 +824,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_w1d4_1043/flow.json",
-      "sha256": "685d037530aa37dd8f9a3a6c19137b4e29ec0af69f90f8bd17111955686a8a8a",
+      "sha256": "8ae2a51fa5cdc2d72528920c4c794d64758426051a1e03ad15513e3294fc113f",
       "sourceId": "_official",
       "territoryId": 1043,
       "cfcId": 15

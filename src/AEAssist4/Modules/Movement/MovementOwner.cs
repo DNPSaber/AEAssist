@@ -93,6 +93,8 @@ public readonly record struct MicroMovementRequest(
 /// <param name="DeflectDirection3D">Sidestep direction applied during macro movement (both Navex waypoint following and degraded straight-line mode).</param>
 /// <param name="BypassNavmesh">是否跳过 Navex 寻路规划，直接执行本地直行或方向脱离移动。</param>
 /// <param name="DirectMoveDirection3D">直行脱离模式下的世界空间移动方向（非零时优先于 Destination3D 直行）。</param>
+/// <param name="UseSetPos">是否以直接坐标传送（SetPos）方式驱动副本流程宏观移动（仅在副本内且无显式方向向量时生效）。</param>
+/// <param name="SetPosCooldownSec">SetPos 两次传送之间的最小冷却秒数。</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
@@ -101,7 +103,9 @@ public readonly record struct MacroMovementRequest(
     bool ShouldJump = false,
     Vector3 DeflectDirection3D = default,
     bool BypassNavmesh = false,
-    Vector3 DirectMoveDirection3D = default)
+    Vector3 DirectMoveDirection3D = default,
+    bool UseSetPos = false,
+    float SetPosCooldownSec = 0.25f)
 {
     /// <summary>Empty macro movement request.</summary>
     public static MacroMovementRequest None => default;
@@ -148,7 +152,8 @@ public readonly record struct MovementMacroFeedback(
     bool IsMacroArrivedShort,
     int MacroConsecutiveFailures,
     bool WasMacroDrivingMovement,
-    bool ShouldHoldCastsForMovement);
+    bool ShouldHoldCastsForMovement,
+    bool WasMacroTeleported = false);
 
 /// <summary>Single-frame summary produced by <see cref="MovementArbiter"/>.</summary>
 public readonly record struct MovementArbiterDecision(
@@ -157,4 +162,5 @@ public readonly record struct MovementArbiterDecision(
     bool WithinArrivalDeadband,
     float RemainingHysteresisSec,
     bool FacingApplied = false,
-    bool StopFlushActive = false);
+    bool StopFlushActive = false,
+    bool TeleportApplied = false);

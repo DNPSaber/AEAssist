@@ -183,7 +183,18 @@ internal static class MobilityEdgePlanner
             if (opt.IsSurvivalOnly && !isSurvivalMandatory)
                 continue;
 
-            var meleeEscape = opt.PreferMeleeUptime && !isSurvivalMandatory;
+            var stackDash = opt.StackTargetId != 0UL && !isSurvivalMandatory;
+            if (stackDash && (opt.TargetMode != MobilityEdgeTargetMode.TargetAlly
+                || !legacyGoal.IsPartyStack || legacyGoal.Kind != GoalKind.SoakDisk
+                || legacyGoal.TargetEntityId != opt.StackTargetId
+                || !float.IsFinite(legacyGoal.DeadlineSec) || legacyGoal.DeadlineSec <= nowSec
+                || legacyGoal.IsSatisfiedAt(startPos) || walkDist < EvadeTargetAllyMinWalkDistanceYalms
+                || (player.IsCasting && !player.SlidecastWindowActive)))
+            {
+                continue;
+            }
+
+            var meleeEscape = opt.PreferMeleeUptime && !isSurvivalMandatory && !stackDash;
             if (meleeEscape && (!isPlayerThreatenedAtHardMargin || !walkResult.PlanNeedsMove))
                 continue;
 
@@ -223,6 +234,12 @@ internal static class MobilityEdgePlanner
                 var landing = cands[ci];
                 if (meleeEscape && !MobilityEdgeOption.CanMaintainMelee(in combatValue, landing))
                     continue;
+                if (stackDash && (!legacyGoal.IsSatisfiedAt(landing)
+                    || combatValue.IsInsideDirectionalParry(landing)
+                    || (combatValue.IsWithinAttackRange(walkResult.TargetPoint) && !combatValue.IsWithinAttackRange(landing))))
+                {
+                    continue;
+                }
                 var dispDist = Vector2.Distance(startPos, landing);
                 if (dispDist <= 0.25f)
                     continue;
@@ -255,7 +272,7 @@ internal static class MobilityEdgePlanner
                     continue;
                 }
 
-                if (isSurvivalMandatory
+                if ((isSurvivalMandatory || stackDash)
                     && !MeetsDashDeadlines(in player, landing, nowSec, actDelay, dashDurSec, opt.KinematicsKind,
                         in legacyGoal, in hardConstraints, useLayeredObjective))
                 {
@@ -270,7 +287,7 @@ internal static class MobilityEdgePlanner
                     : (legacyGoal.Kind != GoalKind.None && !legacyGoal.IsSatisfiedAt(landing, inActiveStationAnchor: false));
                 if (landingViolatesHard)
                 {
-                    if (meleeEscape || !walkViolatesHard)
+                    if (stackDash || meleeEscape || !walkViolatesHard)
                         continue;
 
                     if (opt.TargetMode is MobilityEdgeTargetMode.TargetAlly or MobilityEdgeTargetMode.AnchorReturn)
@@ -316,10 +333,12 @@ internal static class MobilityEdgePlanner
                 {
                     continue;
                 }
-                var savedGcds = meleeEscape
+                var savedGcds = meleeEscape || stackDash
                     ? EstimateMeleeDowntimeSaved(in combatValue, startPos, walkResult.TargetPoint, walkDist, speed,
                         actDelay + MathF.Max(dashDurSec, animLock), effectiveGcdSec)
                     : EstimateEvadeSavedGcds(in walkResult, in combatValue, landing, savedWalk, dashDurSec, speed, effectiveGcdSec, isSurvivalMandatory);
+                if (stackDash && !MobilityEdgeOption.CanMaintainMelee(in combatValue, landing))
+                    savedGcds = 0f;
                 if (meleeEscape && walkDist < EvadeTargetAllyMinWalkDistanceYalms && savedGcds <= 0f)
                     continue;
 
@@ -336,6 +355,7 @@ internal static class MobilityEdgePlanner
                     RequiredPreFacingRad = preFacingRad,
                     RequiresPreFacing = reqFacing,
                     TargetEntityId = opt.TargetEntityId,
+                    StackTargetId = stackDash ? opt.StackTargetId : 0UL,
                     ExecuteAtSec = nowSec,
                     NetSavedWalkYalms = savedWalk,
                     NetSavedGcds = savedGcds,

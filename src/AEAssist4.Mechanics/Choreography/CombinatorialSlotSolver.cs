@@ -12,6 +12,8 @@ public sealed class CombinatorialSlotSolver
 {
     /// <summary>最大并发隔离阶段槽数。</summary>
     public const int MaxStages = 8;
+    /// <summary>最大并发追踪规则状态槽数（支持同 StageIndex 多条不同 RuleId 规则并行不互相清空）。</summary>
+    public const int MaxTrackedRules = 16;
     /// <summary>最大成员/槽位数。</summary>
     public const int MaxSize = 8;
     /// <summary>启动保护期最短持续时长（秒）。</summary>
@@ -42,6 +44,7 @@ public sealed class CombinatorialSlotSolver
 
     private sealed class StageState
     {
+        public byte StageIndex;
         public uint ActiveRuleId;
         public bool Initialized;
         public float RuleStartSec;
@@ -61,6 +64,7 @@ public sealed class CombinatorialSlotSolver
 
         public void Reset()
         {
+            StageIndex = 0;
             ActiveRuleId = 0u;
             Initialized = false;
             RuleStartSec = 0f;
@@ -145,29 +149,34 @@ public sealed class CombinatorialSlotSolver
 
     private readonly StageState[] _stages;
 
-    /// <summary>构造阶段隔离的组合槽位求解器。</summary>
+    /// <summary>构造阶段与规则隔离的组合槽位求解器。</summary>
     public CombinatorialSlotSolver()
     {
-        _stages = new StageState[MaxStages];
-        for (var i = 0; i < MaxStages; i++)
+        _stages = new StageState[MaxTrackedRules];
+        for (var i = 0; i < MaxTrackedRules; i++)
             _stages[i] = new StageState();
     }
 
-    /// <summary>重置全部 8 个隔离阶段状态槽。</summary>
+    /// <summary>重置全部追踪状态槽。</summary>
     public void ResetAllStages()
     {
-        for (var i = 0; i < MaxStages; i++)
+        for (var i = 0; i < _stages.Length; i++)
             _stages[i].Reset();
     }
 
-    /// <summary>仅重置指定阶段索引的状态槽（不影响其余阶段）。</summary>
+    /// <summary>仅重置指定阶段索引的全部状态槽（不影响其余阶段）。</summary>
     public void ResetStage(int stageIndex)
     {
-        if ((uint)stageIndex < MaxStages)
-            _stages[stageIndex].Reset();
+        if ((uint)stageIndex >= MaxStages)
+            return;
+        for (var i = 0; i < _stages.Length; i++)
+        {
+            if (_stages[i].Initialized && _stages[i].StageIndex == stageIndex)
+                _stages[i].Reset();
+        }
     }
 
-    /// <summary>读取指定阶段槽位的只读调试快照（零分配）。</summary>
+    /// <summary>读取指定阶段槽位的只读调试快照（零分配；同阶段多规则时返回最近更新者）。</summary>
     public bool TryGetStageDebugState(
         int stageIndex,
         float nowSec,
@@ -176,9 +185,37 @@ public sealed class CombinatorialSlotSolver
         out int standardSelfSlot,
         out bool selfLocked,
         out int totalSelfRebinds,
+        out byte tabuMask) =>
+        TryGetStageDebugState(stageIndex, 0u, nowSec, out ruleId, out selfSlot, out standardSelfSlot, out selfLocked, out totalSelfRebinds, out tabuMask);
+
+    /// <summary>按 <c>(stageIndex, ruleId)</c> 读取指定规则槽位的只读调试快照（零分配；<paramref name="ruleIdFilter"/> 为 0 时匹配该阶段最近更新规则）。</summary>
+    public bool TryGetStageDebugState(
+        int stageIndex,
+        uint ruleIdFilter,
+        float nowSec,
+        out uint ruleId,
+        out int selfSlot,
+        out int standardSelfSlot,
+        out bool selfLocked,
+        out int totalSelfRebinds,
         out byte tabuMask)
     {
-        if ((uint)stageIndex >= MaxStages || !_stages[stageIndex].Initialized)
+        StageState? matched = null;
+        if ((uint)stageIndex < MaxStages)
+        {
+            for (var i = 0; i < _stages.Length; i++)
+            {
+                var cand = _stages[i];
+                if (!cand.Initialized || cand.StageIndex != stageIndex)
+                    continue;
+                if (ruleIdFilter != 0u && cand.ActiveRuleId != ruleIdFilter)
+                    continue;
+                if (matched is null || cand.LastUpdateSec >= matched.LastUpdateSec)
+                    matched = cand;
+            }
+        }
+
+        if (matched is null)
         {
             ruleId = 0u;
             selfSlot = -1;
@@ -189,16 +226,15 @@ public sealed class CombinatorialSlotSolver
             return false;
         }
 
-        var st = _stages[stageIndex];
-        ruleId = st.ActiveRuleId;
-        selfSlot = st.CommittedSelfSlot;
-        standardSelfSlot = st.StandardSelfSlot;
-        selfLocked = st.SelfLocked;
-        totalSelfRebinds = st.TotalSelfRebinds;
+        ruleId = matched.ActiveRuleId;
+        selfSlot = matched.CommittedSelfSlot;
+        standardSelfSlot = matched.StandardSelfSlot;
+        selfLocked = matched.SelfLocked;
+        totalSelfRebinds = matched.TotalSelfRebinds;
         byte mask = 0;
         for (var i = 0; i < MaxSize; i++)
         {
-            if (nowSec < st.TabuUntilSec[i])
+            if (nowSec < matched.TabuUntilSec[i])
                 mask |= (byte)(1 << i);
         }
 
@@ -206,7 +242,48 @@ public sealed class CombinatorialSlotSolver
         return true;
     }
 
-    /// <summary>求解单个规则的 8 人槽位分配（按 <see cref="SlotAssignmentSpec.StageIndex"/> 严格隔离运行态）。</summary>
+    private StageState FindOrAllocateStageState(byte stageIdx, uint ruleId, float nowSec)
+    {
+        var freeIdx = -1;
+        var staleSameStageIdx = -1;
+        var staleSameStageSec = float.PositiveInfinity;
+        var lruIdx = 0;
+        var lruSec = float.PositiveInfinity;
+
+        for (var i = 0; i < _stages.Length; i++)
+        {
+            var st = _stages[i];
+            if (st.Initialized && st.StageIndex == stageIdx && st.ActiveRuleId == ruleId)
+                return st;
+
+            if (!st.Initialized)
+            {
+                if (freeIdx < 0)
+                    freeIdx = i;
+                continue;
+            }
+
+            if (st.StageIndex == stageIdx && (nowSec - st.LastUpdateSec) > 0.05f && st.LastUpdateSec < staleSameStageSec)
+            {
+                staleSameStageSec = st.LastUpdateSec;
+                staleSameStageIdx = i;
+            }
+
+            if (st.LastUpdateSec < lruSec)
+            {
+                lruSec = st.LastUpdateSec;
+                lruIdx = i;
+            }
+        }
+
+        if (freeIdx >= 0)
+            return _stages[freeIdx];
+        if (staleSameStageIdx >= 0)
+            return _stages[staleSameStageIdx];
+        return _stages[lruIdx];
+    }
+
+    /// <summary>求解单个规则的 8 人槽位分配（按 <c>(StageIndex, RuleId)</c> 严格隔离运行态）。</summary>
     public SlotSolveResult Solve(
         in SlotAssignmentSpec rule,
         DutyStrategyRuntime strategy,
@@ -215,7 +292,7 @@ public sealed class CombinatorialSlotSolver
         float exitMarginSec = 0.2f)
     {
         var stageIdx = Math.Clamp((int)rule.StageIndex, 0, MaxStages - 1);
-        var state = _stages[stageIdx];
+        var state = FindOrAllocateStageState((byte)stageIdx, rule.RuleId, nowSec);
         var slotCount = Math.Min((int)rule.SlotCount, MaxSize);
         var memberCount = Math.Min(members.Length, MaxSize);
         var n = Math.Min(slotCount, memberCount);
@@ -226,13 +303,14 @@ public sealed class CombinatorialSlotSolver
         // An authored slot-level position commitment keeps its original commitments; otherwise single-soaker towers use live occupancy.
         var singleSoakers = rule.IsSingleSoakerTowerSet && !HasAuthoredSlotAssignments(in rule, slotCount);
         var towerResolveAt = singleSoakers ? rule.ResolveAtSec : 0f;
-        // 规则切换、时间回退或承诺槽超出当前分配范围时，只重置本阶段。
-        if (!state.Initialized || state.ActiveRuleId != rule.RuleId || nowSec < state.LastUpdateSec - 0.5f
+        // 规则切换、时间回退或承诺槽超出当前分配范围时，只重置本追踪槽。
+        if (!state.Initialized || state.StageIndex != stageIdx || state.ActiveRuleId != rule.RuleId || nowSec < state.LastUpdateSec - 0.5f
             || singleSoakers != (state.TowerCount > 0)
             || (!singleSoakers && state.CommittedSelfSlot >= slotCount)
             || MathF.Abs(state.TowerResolveAtSec - towerResolveAt) > 0.15f)
         {
             state.Reset();
+            state.StageIndex = (byte)stageIdx;
             state.ActiveRuleId = rule.RuleId;
             state.TowerResolveAtSec = towerResolveAt;
             state.Initialized = true;

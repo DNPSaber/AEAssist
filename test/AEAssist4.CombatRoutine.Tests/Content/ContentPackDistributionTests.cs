@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -62,10 +63,10 @@ public sealed class ContentPackDistributionTests
         Assert.True(File.Exists(Path.Combine(configRoot, "Timelines", "third", "keep.txt")), "non-build-owned third-party dir must be preserved");
 
         var sourceEntries = ReadPackEntryCount(Path.Combine(sourcePack, "pack.json"));
-        Assert.Equal(870, sourceEntries);
-        Assert.Equal(8, ReadStaticEntryCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(1065, sourceEntries);
+        Assert.Equal(9, ReadStaticEntryCount(Path.Combine(sourcePack, "pack.json")));
         Assert.Equal(13, ReadDutyIndexCount(Path.Combine(sourcePack, "pack.json")));
-        Assert.Equal(7, ReadBucketCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(8, ReadBucketCount(Path.Combine(sourcePack, "pack.json")));
         Assert.Equal(sourceEntries, ReadPackEntryCount(Path.Combine(stagedPack, "pack.json")));
         Assert.All(ReadPackRoots(Path.Combine(stagedPack, "pack.json")), root => Assert.Equal("bundle", root));
 
@@ -81,9 +82,9 @@ public sealed class ContentPackDistributionTests
         ContentPackLocator.InvalidateCache();
         Assert.True(ContentPackLocator.TryCreate(Path.Combine(configRoot, "Packs"), out var resolver));
         Assert.Equal(13, resolver.DeclaredDutyIndexCount);
-        Assert.Equal(7, resolver.DeclaredBucketCount);
+        Assert.Equal(8, resolver.DeclaredBucketCount);
         Assert.Equal(273, resolver.DeclaredJobShardCount);
-        Assert.Equal(293, resolver.DeclaredShardCount);
+        Assert.Equal(294, resolver.DeclaredShardCount);
         Assert.Equal(0, resolver.LoadedShardCount);
         Assert.True(resolver.TryResolveEncounterAxis("m10s", out var axis));
         Assert.Equal(Path.Combine(stagedPack, "duties", "m10s", "timeline", "encounter.json"), axis.AbsolutePath);
@@ -97,8 +98,136 @@ public sealed class ContentPackDistributionTests
         Assert.Equal(Path.Combine(stagedPack, "duties", "d26snowcloak", "flow-script.cs"), flow.AbsolutePath);
         Assert.Equal(1, resolver.LoadedBucketCount);
         Assert.Equal(sourceEntries, resolver.Entries.Count);
-        Assert.Equal(293, resolver.LoadedShardCount);
+        Assert.Equal(294, resolver.LoadedShardCount);
         Assert.All(resolver.Entries, entry => Assert.Equal("bundle", entry.RootAlias));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void StageDevScriptMirrorsOfficialPackWithoutRobocopy(bool linkedSource, bool linkedOutput)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("mirror");
+        var source = ContentPackTestFixtures.CreateRoots(temp, "workspace/source ").BundleRoot;
+        const string timeline = "duties/trial/timeline";
+        const string encounter = timeline + "/encounter.json";
+        const string job = timeline + "/jobs/ai.sam/trial.job.json";
+        var encounterSha = ContentPackTestFixtures.WriteFile(source, encounter, """{"version":2}""");
+        var jobSha = ContentPackTestFixtures.WriteFile(source, job, "{}");
+        ContentPackTestFixtures.WritePackV2(source, "_official", "official", "_official",
+        [
+            ContentPackTestFixtures.Entry("trial", ContentPackRoles.EncounterAxis, "trial", "bundle", encounter, encounterSha),
+            ContentPackTestFixtures.Entry("trial", ContentPackRoles.JobAxis, "ai.sam", "bundle", job, jobSha),
+        ]);
+        ContentPackTestFixtures.WriteFile(source, timeline + "/.cache/local.bin", "cache");
+        ContentPackTestFixtures.WriteFile(source, encounter + ".tmp-123", "partial");
+
+        var workspace = Path.Combine(temp.Path, "workspace");
+        var config = Path.Combine(workspace, "output");
+        var staged = Path.Combine(config, "Packs", "_official");
+        ContentPackTestFixtures.WriteFile(staged, encounter, """{"version":1}""");
+        ContentPackTestFixtures.WriteFile(staged, timeline + "/removed.json", "stale");
+        ContentPackTestFixtures.WriteFile(staged, timeline + "/obsolete/nested/file", "stale");
+        ContentPackTestFixtures.WriteFile(staged, timeline + "/jobs", "was a file");
+        ContentPackTestFixtures.WriteFile(staged, "pack.json/old", "was a directory");
+        ContentPackTestFixtures.WriteFile(config, "Packs/third/keep.txt", "user pack");
+        ContentPackTestFixtures.WriteFile(config, "Timelines/third/keep.txt", "user timeline");
+
+        var alias = Path.Combine(temp.Path, "alias");
+        if (linkedSource || linkedOutput)
+            Assert.True(ContentPackTestFixtures.TryCreateDirectoryLink(alias, workspace));
+        var result = StageWithoutRobocopy(temp,
+            linkedSource ? Path.Combine(alias, "source pack") : source,
+            linkedOutput ? Path.Combine(alias, "output") : config);
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(2, ReadPackEntryCount(Path.Combine(staged, "pack.json")));
+        Assert.Equal(encounterSha, ContentPackPathPolicy.Sha256File(Path.Combine(staged, encounter)));
+        Assert.Equal(jobSha, ContentPackPathPolicy.Sha256File(Path.Combine(staged, job)));
+        Assert.True(Directory.Exists(Path.Combine(staged, "global")));
+        Assert.False(Path.Exists(Path.Combine(staged, timeline, "removed.json")));
+        Assert.False(Path.Exists(Path.Combine(staged, timeline, "obsolete")));
+        Assert.False(Path.Exists(Path.Combine(staged, timeline, ".cache")));
+        Assert.False(Path.Exists(Path.Combine(staged, encounter + ".tmp-123")));
+        Assert.Equal("user pack", File.ReadAllText(Path.Combine(config, "Packs", "third", "keep.txt")));
+        Assert.Equal("user timeline", File.ReadAllText(Path.Combine(config, "Timelines", "third", "keep.txt")));
+    }
+
+    [Theory]
+    [InlineData("Packs/_official", "")]
+    [InlineData("Packs/_official/source", "")]
+    // Exclude the nested output from copying even if the overlap guard regresses.
+    [InlineData("source", "source/.cache/output")]
+    [InlineData("Duties/source", "")]
+    [InlineData("Timelines/_baseline/source", "")]
+    public void StageDevScriptRejectsOverlappingPathsBeforeWriting(string sourcePath, string outputPath)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("overlap");
+        var source = Path.Combine(temp.Path, sourcePath);
+        var config = Path.Combine(temp.Path, outputPath);
+        ContentPackTestFixtures.WritePackV2(source, "_official", "official", "_official", []);
+        var index = Path.Combine(source, "pack.json");
+        var indexSha = ContentPackPathPolicy.Sha256File(index);
+        ContentPackTestFixtures.WriteFile(source, ".cache/original.txt", "original");
+        ContentPackTestFixtures.WriteFile(config, "Packs/_official/keep.txt", "previous");
+
+        var result = StageWithoutRobocopy(temp, source, config);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("paths overlap", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(indexSha, ContentPackPathPolicy.Sha256File(index));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(source, ".cache", "original.txt")));
+        Assert.Equal("previous", File.ReadAllText(Path.Combine(config, "Packs", "_official", "keep.txt")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StageDevScriptPreservesSourceInsideOldPackThroughLinkedParent(bool linkedOutput)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("linked-source");
+        var config = Path.Combine(temp.Path, "output");
+        var staged = Path.Combine(config, "Packs", "_official");
+        var source = Path.Combine(staged, "source");
+        ContentPackTestFixtures.WritePackV2(source, "_official", "official", "_official", []);
+        var index = Path.Combine(source, "pack.json");
+        var indexSha = ContentPackPathPolicy.Sha256File(index);
+        var alias = Path.Combine(temp.Path, "alias");
+        Assert.True(ContentPackTestFixtures.TryCreateDirectoryLink(alias, linkedOutput ? config : staged));
+
+        var result = StageWithoutRobocopy(temp,
+            linkedOutput ? source : Path.Combine(alias, "source"),
+            linkedOutput ? alias : config);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("paths overlap", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(index), result.Output);
+        Assert.Equal(indexSha, ContentPackPathPolicy.Sha256File(index));
+        Assert.False(File.Exists(Path.Combine(staged, "pack.json")));
+    }
+
+    [Theory]
+    [InlineData("Packs")]
+    [InlineData("Packs/_official")]
+    [InlineData("Duties")]
+    [InlineData("Timelines")]
+    [InlineData("Timelines/_baseline")]
+    public void StageDevScriptRejectsLinksInManagedOutput(string relativePath)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("linked-output");
+        var source = ContentPackTestFixtures.CreateRoots(temp).BundleRoot;
+        ContentPackTestFixtures.WritePackV2(source, "_official", "official", "_official", []);
+        var config = Path.Combine(temp.Path, "output");
+        var link = Path.Combine(config, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        var outside = Path.Combine(temp.Path, "user");
+        ContentPackTestFixtures.WriteFile(outside, "keep.txt", "original");
+        Assert.True(ContentPackTestFixtures.TryCreateDirectoryLink(link, outside));
+
+        var result = StageWithoutRobocopy(temp, source, config);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("linked output directory", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("original", File.ReadAllText(Path.Combine(outside, "keep.txt")));
+        Assert.False(File.Exists(Path.Combine(config, "Packs", "_official", "pack.json")));
     }
 
     [Fact]
@@ -109,7 +238,7 @@ public sealed class ContentPackDistributionTests
         var configDir = Path.Combine(temp.Path, "build-output");
         WriteFakeBuildArtifacts(configDir);
         var sourceEntries = ReadPackEntryCount(Path.Combine(repoRoot, "data", "packs", "_official", "pack.json"));
-        Assert.Equal(870, sourceEntries);
+        Assert.Equal(1065, sourceEntries);
 
         // 真实 staging 脚本铺官方 Packs 到隔离输出；不创建任何旧 Duties/Timelines 根。
         var stage = RunPowerShell(repoRoot, StageScript, "-Configuration", "Release", "-DestinationRoot", configDir);
@@ -181,7 +310,8 @@ public sealed class ContentPackDistributionTests
         Assert.Equal(2, resolver.Entries.Count(e => e.Role == ContentPackRoles.FlowScript));
         Assert.Equal(273, resolver.Entries.Count(e => e.Role == ContentPackRoles.JobAxis));
         Assert.Equal(1576, resolver.Entries.Where(e => e.Role == ContentPackRoles.JobAxis).Sum(e => e.Files.Count));
-        Assert.Equal(8, resolver.Entries.Count(e => e.Role == ContentPackRoles.Static));
+        Assert.Equal(194, resolver.Entries.Count(e => e.Role == ContentPackRoles.OverworldScript));
+        Assert.Equal(9, resolver.Entries.Count(e => e.Role == ContentPackRoles.Static));
         Assert.Equal(39, resolver.Entries.Count(e => e.Role == ContentPackRoles.Strategy));
         Assert.Equal(39, resolver.Entries.Count(e => e.Role == ContentPackRoles.Waymark));
 
@@ -367,6 +497,11 @@ public sealed class ContentPackDistributionTests
         File.WriteAllText(Path.Combine(packDir, "pack.json"), json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
+    private static (int ExitCode, string Output) StageWithoutRobocopy(
+        ContentPackTestFixtures.TempDirectory temp, string source, string config) =>
+        RunPowerShell(FindRepoRoot(), StageScript, ["-SourceDir", source, "-DestinationRoot", config],
+            pathOverride: Directory.CreateDirectory(Path.Combine(temp.Path, "empty")).FullName);
+
     private static (int ExitCode, string Output) RunPackage(string repoRoot, string configDir, string outZip, string outPluginMaster) =>
         RunPowerShell(
             repoRoot,
@@ -377,7 +512,11 @@ public sealed class ContentPackDistributionTests
             "-Version", "1.0.0",
             "-Force");
 
-    private static (int ExitCode, string Output) RunPowerShell(string repoRoot, string scriptRelativePath, params string[] arguments)
+    private static (int ExitCode, string Output) RunPowerShell(string repoRoot, string scriptRelativePath, params string[] arguments) =>
+        RunPowerShell(repoRoot, scriptRelativePath, arguments, pathOverride: null);
+
+    private static (int ExitCode, string Output) RunPowerShell(
+        string repoRoot, string scriptRelativePath, string[] arguments, string? pathOverride)
     {
         var shellExecutable = ResolvePowerShellExecutable();
         if (shellExecutable is null)
@@ -392,6 +531,9 @@ public sealed class ContentPackDistributionTests
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
+        startInfo.Environment["NO_COLOR"] = "1";
+        if (pathOverride is not null)
+            startInfo.Environment["PATH"] = pathOverride;
         startInfo.ArgumentList.Add("-NoProfile");
         if (OperatingSystem.IsWindows())
         {
@@ -412,6 +554,9 @@ public sealed class ContentPackDistributionTests
             throw new TimeoutException($"PowerShell script timed out: {scriptRelativePath}");
         }
         process.WaitForExit();
+        // PowerShell 7 prefixes wrapped diagnostics with a gutter on narrow terminals.
+        if (process.ExitCode != 0)
+            stderr = Regex.Replace(stderr, @"\r?\n[ \t]+\|[ \t]+", " ");
         return (process.ExitCode, stdout + stderr);
     }
 

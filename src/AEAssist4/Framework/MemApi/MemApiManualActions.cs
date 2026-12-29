@@ -13,7 +13,8 @@ using ActionSheet = Lumina.Excel.Sheets.Action;
 
 namespace AEAssist4.Framework.MemApi;
 
-// ExecuteSlot 只标记调用来源；UseAction 提供游戏为该次按键解析出的目标和动作参数。
+// ExecuteSlot / ExecuteSlotById 标记热栏调用来源（覆盖键鼠普通栏与手柄十字栏）；UseAction 提供游戏解析出的目标与动作参数，
+// 并在热栏钩子不可用或宏/点击直达 UseAction 时经宿主重入闸门安全兜底捕获手动输入。
 [Service(typeof(IMemApiManualActions))]
 internal sealed unsafe class MemApiManualActions(
     IGameInteropProvider interop, IFramework framework, IClientState clientState, IObjectTable objects,
@@ -23,6 +24,7 @@ internal sealed unsafe class MemApiManualActions(
     private const ulong NoTarget = 0xE000_0000;
     private const int GcdRecastGroup = MemApiAction.GcdCooldownGroup - 1;
     private Hook<RaptureHotbarModule.Delegates.ExecuteSlot>? _executeSlot;
+    private Hook<RaptureHotbarModule.Delegates.ExecuteSlotById>? _executeSlotById;
     private Hook<ActionManager.Delegates.UseAction>? _useAction;
     private Func<ManualActionPress, bool>? _capture;
     private bool _installAttempted;
@@ -41,14 +43,31 @@ internal sealed unsafe class MemApiManualActions(
         _installAttempted = true;
         try
         {
-            var slotAddress = ResolveExecuteSlot();
             var useAddress = (nint)ActionManager.MemberFunctionPointers.UseAction;
-            if (!NativeCaptureMemory.IsExecutable(slotAddress) || !NativeCaptureMemory.IsExecutable(useAddress))
-                throw new InvalidOperationException("The SDK hotbar or action entry point is unavailable.");
+            if (!NativeCaptureMemory.IsExecutable(useAddress))
+                throw new InvalidOperationException("The SDK action entry point is unavailable.");
             _useAction = interop.HookFromAddress<ActionManager.Delegates.UseAction>(useAddress, UseAction);
-            _executeSlot = interop.HookFromAddress<RaptureHotbarModule.Delegates.ExecuteSlot>(slotAddress, ExecuteSlot);
             _useAction.Enable();
-            _executeSlot.Enable();
+
+            // 优先挂载 ExecuteSlot；国服 SDK 签名重叠且包装序言变化时，直接回退挂载 ExecuteSlotById
+            //（覆盖普通键鼠热栏 0-9 与手柄十字热键栏/W 十字栏 10-17），绝不因此销毁 UseAction 钩子。
+            var slotAddress = ResolveExecuteSlot();
+            var byIdAddress = (nint)RaptureHotbarModule.MemberFunctionPointers.ExecuteSlotById;
+            if (NativeCaptureMemory.IsExecutable(slotAddress))
+            {
+                _executeSlot = interop.HookFromAddress<RaptureHotbarModule.Delegates.ExecuteSlot>(slotAddress, ExecuteSlot);
+                _executeSlot.Enable();
+            }
+            else if (NativeCaptureMemory.IsExecutable(byIdAddress))
+            {
+                _executeSlotById = interop.HookFromAddress<RaptureHotbarModule.Delegates.ExecuteSlotById>(byIdAddress, ExecuteSlotById);
+                _executeSlotById.Enable();
+                CoreLogger.Info("Manual action interception: using ExecuteSlotById + UseAction fallback hook.");
+            }
+            else
+            {
+                CoreLogger.Warning("Manual action interception: hotbar slot hook unavailable; using UseAction fallback.");
+            }
         }
         catch (Exception exception)
         {
@@ -90,6 +109,8 @@ internal sealed unsafe class MemApiManualActions(
     {
         _executeSlot?.Dispose();
         Volatile.Write(ref _executeSlot, null);
+        _executeSlotById?.Dispose();
+        Volatile.Write(ref _executeSlotById, null);
         _useAction?.Dispose();
         Volatile.Write(ref _useAction, null);
     }
@@ -111,9 +132,7 @@ internal sealed unsafe class MemApiManualActions(
             return original(self, slot);
 
         var previous = _slotActionId;
-        Span<RaptureHotbarModule.HotbarSlot> copy = stackalloc RaptureHotbarModule.HotbarSlot[1];
-        _slotActionId = NativeCaptureMemory.TryCopy(slot, copy)
-            && copy[0].CommandType == RaptureHotbarModule.HotbarSlotType.Action ? copy[0].CommandId : 0;
+        _slotActionId = ReadSlotActionId(slot);
         try
         {
             return original(self, slot);
@@ -124,6 +143,73 @@ internal sealed unsafe class MemApiManualActions(
         }
     }
 
+    private byte ExecuteSlotById(RaptureHotbarModule* self, uint barId, uint slotId)
+    {
+        var hook = Volatile.Read(ref _executeSlotById);
+        if (hook is null)
+            return 0;
+        var original = hook.Original;
+        if (Volatile.Read(ref _capture) is null || !framework.IsInFrameworkUpdateThread)
+            return original(self, barId, slotId);
+
+        var previous = _slotActionId;
+        var slot = self != null ? self->GetSlotById(barId, slotId) : null;
+        _slotActionId = ReadSlotActionId(slot);
+        try
+        {
+            return original(self, barId, slotId);
+        }
+        finally
+        {
+            _slotActionId = previous;
+        }
+    }
+
+    private static uint ReadSlotActionId(RaptureHotbarModule.HotbarSlot* slot)
+    {
+        if (slot == null)
+            return 0;
+        Span<RaptureHotbarModule.HotbarSlot> copy = stackalloc RaptureHotbarModule.HotbarSlot[1];
+        return NativeCaptureMemory.TryCopy(slot, copy)
+            && copy[0].CommandType == RaptureHotbarModule.HotbarSlotType.Action
+            ? copy[0].CommandId
+            : 0;
+    }
+
+    /// <summary>
+    /// 判定一次原生 <c>ActionManager.UseAction</c> 调用是否属于可拦截的手动输入：
+    /// 严格排除宿主内部提交、游戏原生队列回放（<c>UseActionMode.Queue</c>）及非普通技能路径，
+    /// 优先使用热栏槽位原始 ID，在点击/宏/十字栏兜底路径下安全回退为 <paramref name="actionId"/>。
+    /// </summary>
+    internal static bool ShouldInterceptUseAction(
+        ActionType type,
+        ActionManager.UseActionMode mode,
+        uint comboRouteId,
+        uint extraParam,
+        uint actionId,
+        bool isFrameworkThread,
+        bool isInternalDispatch,
+        uint slotActionId,
+        out uint baseActionId)
+    {
+        baseActionId = 0;
+        if (type != ActionType.Action
+            || mode != ActionManager.UseActionMode.None
+            || comboRouteId != 0
+            || extraParam != 0
+            || actionId == 0
+            || !isFrameworkThread
+            || isInternalDispatch)
+        {
+            return false;
+        }
+
+        baseActionId = slotActionId != 0 ? slotActionId : actionId;
+        return true;
+    }
+
+    internal bool IsInternalActionDispatchActive => actions is MemApiAction { IsInternalDispatchActive: true };
+
     private bool UseAction(ActionManager* self, ActionType type, uint actionId, ulong targetId, uint extraParam,
         ActionManager.UseActionMode mode, uint comboRouteId, bool* outAreaTargeted)
     {
@@ -131,12 +217,22 @@ internal sealed unsafe class MemApiManualActions(
         if (hook is null)
             return false;
         var original = hook.Original;
-        if (type == ActionType.Action && mode == ActionManager.UseActionMode.None && comboRouteId == 0
-            && extraParam == 0 && actionId != 0 && framework.IsInFrameworkUpdateThread && _slotActionId != 0)
+        if (ShouldInterceptUseAction(
+                type,
+                mode,
+                comboRouteId,
+                extraParam,
+                actionId,
+                framework.IsInFrameworkUpdateThread,
+                IsInternalActionDispatchActive,
+                _slotActionId,
+                out var baseActionId))
         {
             try
             {
-                if (Volatile.Read(ref _capture) is { } capture && TryReadPress(self, actionId, targetId, out var press) && capture(press))
+                if (Volatile.Read(ref _capture) is { } capture
+                    && TryReadPress(self, baseActionId, actionId, targetId, out var press)
+                    && capture(press))
                 {
                     if (outAreaTargeted != null)
                         *outAreaTargeted = false;
@@ -151,7 +247,7 @@ internal sealed unsafe class MemApiManualActions(
         return original(self, type, actionId, targetId, extraParam, mode, comboRouteId, outAreaTargeted);
     }
 
-    private bool TryReadPress(ActionManager* manager, uint actionId, ulong targetId, out ManualActionPress press)
+    private bool TryReadPress(ActionManager* manager, uint baseActionId, uint actionId, ulong targetId, out ManualActionPress press)
     {
         press = default;
         if (manager == null || !clientState.IsLoggedIn || auras.IsBetweenAreas()
@@ -159,8 +255,8 @@ internal sealed unsafe class MemApiManualActions(
             || duty.IsPvP() || objects.LocalPlayer is not { IsDead: false } player)
             return false;
 
-        var actual = manager->GetAdjustedActionId(_slotActionId);
-        if (_slotActionId != actionId && actual != actionId)
+        var actual = manager->GetAdjustedActionId(baseActionId);
+        if (baseActionId != actionId && actual != actionId)
             return false;
         // ActionCategory 2/3/4 分别为魔法、战技、能力。
         if (data.GetExcelSheet<ActionSheet>() is not { } sheet || !sheet.TryGetRow(actual, out var row)
@@ -180,20 +276,45 @@ internal sealed unsafe class MemApiManualActions(
 
         var isGcd = manager->GetRecastGroup((int)ActionType.Action, actual) == GcdRecastGroup
             || manager->GetAdditionalRecastGroup(ActionType.Action, actual) == GcdRecastGroup;
-        press = new(_slotActionId, actual, isGcd,
+        press = new(baseActionId, actual, isGcd,
             ResolvedActionTarget.ForObjectId(target.EntityId) with { FrozenDataId = target.BaseId },
             player.EntityId, clientState.TerritoryType, jobId, clock.ElapsedMs);
         return true;
     }
 
+    /// <summary>
+    /// 按游戏原生目标解析语义选择手动按键目标：保留有效队友/敌对硬目标与手柄软目标；
+    /// 当动作允许以自身为目标（如治疗单奶）且传入目标不可用（例如选中 Boss）时，回退至玩家自身。
+    /// </summary>
+    internal static TTarget? ResolveManualTarget<TTarget>(
+        ulong targetId,
+        TTarget player,
+        bool canTargetSelf,
+        bool canTargetOther,
+        Func<ulong, TTarget?> lookupTarget,
+        Func<TTarget, bool> canUseOnTarget)
+        where TTarget : class
+    {
+        if (canTargetSelf && (targetId is 0 or NoTarget || !canTargetOther))
+            return player;
+        var target = lookupTarget(targetId);
+        if (target is not null && canUseOnTarget(target))
+            return target;
+        return canTargetSelf && canUseOnTarget(player) ? player : null;
+    }
+
     private IGameObject? FindTarget(ulong id, IPlayerCharacter player, ActionSheet row, uint actual)
     {
-        if (row.CanTargetSelf && (id is 0 or NoTarget || !(row.CanTargetHostile || row.CanTargetParty
-            || row.CanTargetAlly || row.CanTargetAlliance || row.CanTargetOwnPet || row.CanTargetPartyPet)))
-            return player;
-        var target = objects.SearchById(id) ?? (id is > 0 and < NoTarget ? objects.SearchByEntityId((uint)id) : null);
-        return target is { IsTargetable: true, Address: not 0 }
-            && ActionManager.CanUseActionOnTarget(actual, (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)target.Address)
-            ? target : null;
+        var canTargetOther = row.CanTargetHostile || row.CanTargetParty || row.CanTargetAlly
+            || row.CanTargetAlliance || row.CanTargetOwnPet || row.CanTargetPartyPet;
+        return ResolveManualTarget<IGameObject>(
+            id,
+            player,
+            row.CanTargetSelf,
+            canTargetOther,
+            targetId => objects.SearchById(targetId)
+                ?? (targetId is > 0 and < NoTarget ? objects.SearchByEntityId((uint)targetId) : null),
+            candidate => candidate is { IsTargetable: true, Address: not 0 }
+                && ActionManager.CanUseActionOnTarget(actual, (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)candidate.Address));
     }
 }

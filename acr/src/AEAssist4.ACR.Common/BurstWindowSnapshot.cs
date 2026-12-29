@@ -573,7 +573,7 @@ public readonly record struct BurstWindowSnapshot(
             OwnBurstCount: cadence.OwnBurstCount);
     }
 
-    /// <summary>读取 BMR/世界易伤窗口提示：正在易伤期返回剩余时长，临近开启返回倒计时（零堆分配）。</summary>
+    /// <summary>读取世界易伤窗口提示：正在易伤期返回剩余时长，临近开启返回倒计时（零堆分配）。</summary>
     internal static (long ActiveRemainingMs, long? ExpectedInMs) ReadWorldVulnerability(
         in WorldHints hints,
         long effectiveLeadMs,

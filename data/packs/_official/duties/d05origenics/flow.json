@@ -316,7 +316,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 18.47,
-        "y": -111.574,
+        "y": -120,
         "z": -121.76
       },
       "toleranceYalms": 2.5,
@@ -328,7 +328,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 32.718,
-        "y": -100.634,
+        "y": -120,
         "z": -74.144
       },
       "toleranceYalms": 2.5,
@@ -340,7 +340,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -27.074,
-        "y": -91.9,
+        "y": -94,
         "z": -79.931
       },
       "toleranceYalms": 2.5,
@@ -497,7 +497,7 @@
       "waypoints": [
         {
           "x": -172,
-          "y": -91.5,
+          "y": -92.415,
           "z": -224
         }
       ]
@@ -627,7 +627,7 @@
       "kind": "BossArena",
       "position": {
         "x": 190.215,
-        "y": -1.06,
+        "y": 0,
         "z": -4.232
       },
       "toleranceYalms": 3,

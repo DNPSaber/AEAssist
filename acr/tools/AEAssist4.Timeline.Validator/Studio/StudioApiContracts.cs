@@ -44,8 +44,39 @@ internal sealed record SaveRequest
     public string? JobPath { get; init; }
     public IReadOnlyList<ScriptDraftItem>? Scripts { get; init; }
     public bool? Backup { get; init; }
-    /// <summary>部署目标用户包 id（&lt;packsDir&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...）；缺省写入 <c>local</c>，<c>_official</c> 只读不可用。</summary>
+    /// <summary>部署目标受管包 id（导出带 Pack v2 <c>pack.json</c> 的包；禁止 <c>local</c> 与 <c>_official</c>）。</summary>
     public string? PackId { get; init; }
+    /// <summary>可选部署目标草稿 id（发布到 <c>Packs/local/&lt;draftId&gt;/draft.json</c>）。</summary>
+    public string? DraftId { get; init; }
+    /// <summary>可选基包 id（发布草稿时默认为 <c>_official</c>）。</summary>
+    public string? BasePackId { get; init; }
+    /// <summary>可选包版本号（导出受管包时默认为 <c>1.0.0</c>）。</summary>
+    public string? Version { get; init; }
+    /// <summary>可选导出目录或 <c>.zip</c> 路径。</summary>
+    public string? OutputPath { get; init; }
+    /// <summary>是否导出为 <c>.zip</c>。</summary>
+    public bool? ExportAsZip { get; init; }
+}
+
+/// <summary>Studio 显式发布工作区为本地稿请求载荷。</summary>
+internal sealed record TimelinePublishDraftRequest
+{
+    public string? BasePackId { get; init; }
+    public string? DraftId { get; init; }
+    public string? EncounterJson { get; init; }
+    public string? JobJson { get; init; }
+    public IReadOnlyList<ScriptDraftItem>? Scripts { get; init; }
+}
+
+/// <summary>Studio 显式导出工作区为受管内容包请求载荷。</summary>
+internal sealed record TimelineExportPackRequest
+{
+    public string? PackId { get; init; }
+    public string? Version { get; init; }
+    public string? SourceId { get; init; }
+    public string? DisplayName { get; init; }
+    public string? OutputPath { get; init; }
+    public bool? ExportAsZip { get; init; }
 }
 
 /// <summary>Studio 草稿附带的 C# 脚本条目。</summary>

@@ -585,7 +585,7 @@ try {
             $EntryContext = "'$($packEntry.dutyKey)/$($packEntry.role)/$($packEntry.variant)'"
             $expected = [string]$packEntry.sha256
             $role = [string]$packEntry.role
-            if ($role -eq "encounterScript") {
+            if ($role -in @("encounterScript", "overworldScript")) {
                 $packFiles = @($packEntry.files)
                 if ($packFiles.Count -eq 0) {
                     throw "ZIP validation failed: content pack entry $EntryContext has no files[]."

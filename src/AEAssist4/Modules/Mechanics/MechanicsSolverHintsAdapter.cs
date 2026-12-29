@@ -118,6 +118,8 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Whether the recommended teleport target landing is safe.</summary>
     public bool IsTeleportLandingSafe { get; init; }
 
+    internal bool IsAutoStackApproach { get; init; }
+
     /// <summary>Whether an active player station anchor center is known.</summary>
     public bool HasActiveStationAnchor { get; init; }
 
@@ -526,6 +528,8 @@ public static class MechanicsSolverHintsAdapter
         var intentFlags = MovementIntentFlags.IsAvailable;
         if (hasStochastic)
             intentFlags |= MovementIntentFlags.HasStochasticBranches;
+        if (context.IsAutoStackApproach)
+            intentFlags |= MovementIntentFlags.IsAutoStackApproach;
 
         Span<MovementSegment> segments = stackalloc MovementSegment[MovementPlanIntent.MaxSegments];
         Span<float> dirRadians = stackalloc float[MovementPlanIntent.MaxSegments];

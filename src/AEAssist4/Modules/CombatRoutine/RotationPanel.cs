@@ -1022,7 +1022,8 @@ internal sealed partial class RotationPanel
                 !string.IsNullOrWhiteSpace(bundledAcrDir) && Directory.Exists(bundledAcrDir) ? bundledAcrDir : null,
                 !string.IsNullOrWhiteSpace(encounterPath) && File.Exists(encounterPath) ? encounterPath : null,
                 !string.IsNullOrWhiteSpace(jobPath) && File.Exists(jobPath) ? jobPath : null,
-                CurrentUiLanguage);
+                CurrentUiLanguage,
+                _pathLayout?.StudioWorkspaceDirectory);
 
             using var _ = Process.Start(startInfo);
         }
@@ -1041,9 +1042,9 @@ internal sealed partial class RotationPanel
         string? encounterPath,
         string? jobPath,
         string? uiLanguage)
-        => AppendTimelineStudioArguments(args, packsDir, bundledPacksDir: null, acrDir, bundledAcrDir: null, encounterPath, jobPath, uiLanguage);
+        => AppendTimelineStudioArguments(args, packsDir, bundledPacksDir: null, acrDir, bundledAcrDir: null, encounterPath, jobPath, uiLanguage, workspaceDir: null);
 
-    // 纯函数：拼装传给 Timeline Studio CLI 的双根目录命令行参数（含当前宿主语言 `--lang`），供无头单元测试直接验证。
+    // 纯函数：拼装传给 Timeline Studio CLI 的双根目录命令行参数（含当前宿主语言 `--lang` 与可选 `--workspace-dir`），供无头单元测试直接验证。
     internal static void AppendTimelineStudioArguments(
         IList<string> args,
         string? packsDir,
@@ -1052,7 +1053,8 @@ internal sealed partial class RotationPanel
         string? bundledAcrDir,
         string? encounterPath,
         string? jobPath,
-        string? uiLanguage)
+        string? uiLanguage,
+        string? workspaceDir = null)
     {
         args.Add("--lang");
         args.Add(TimelineLocale.Normalize(uiLanguage));
@@ -1061,6 +1063,12 @@ internal sealed partial class RotationPanel
         {
             args.Add("--packs-dir");
             args.Add(packsDir);
+        }
+
+        if (!string.IsNullOrWhiteSpace(workspaceDir))
+        {
+            args.Add("--workspace-dir");
+            args.Add(workspaceDir);
         }
 
         if (!string.IsNullOrWhiteSpace(bundledPacksDir))

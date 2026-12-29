@@ -147,7 +147,7 @@ public sealed class LineStackComponent : EncounterComponent
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_active && world.NowSec > _endSec + 0.25f)
+        if (_active && world.NowSec > _endSec + 0.50f)
             _active = false;
     }
 

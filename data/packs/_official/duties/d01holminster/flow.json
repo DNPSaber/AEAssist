@@ -206,7 +206,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -14.716,
-        "y": 1.85,
+        "y": 0.243,
         "z": 195.504
       },
       "toleranceYalms": 2.5,
@@ -218,7 +218,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -9.813,
-        "y": 2.55,
+        "y": 1.883,
         "z": 129.159
       },
       "toleranceYalms": 2.5,
@@ -530,7 +530,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 77.989,
-        "y": 0.72,
+        "y": 0.074,
         "z": -309.083
       },
       "toleranceYalms": 2.5,
@@ -559,7 +559,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 95.556,
-        "y": 11.49,
+        "y": 9.522,
         "z": -372.67
       },
       "toleranceYalms": 2.5,

@@ -92,9 +92,9 @@
       "id": "lgb_wp_2",
       "kind": "PullAnchor",
       "position": {
-        "x": 245.504,
-        "y": 66.532,
-        "z": 104.401
+        "x": 245.042,
+        "y": 60.01,
+        "z": 104.21
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -129,7 +129,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 326.834,
-        "y": 81.044,
+        "y": 77.074,
         "z": -65.898
       },
       "toleranceYalms": 2.5,
@@ -201,7 +201,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 210.438,
-        "y": 9.586,
+        "y": 5.949,
         "z": -121.965
       },
       "toleranceYalms": 2.5,
@@ -210,24 +210,29 @@
       "label": "Cliff descent to caves",
       "waypoints": [
         {
-          "x": 283.77,
-          "y": 75,
-          "z": -181.5
+          "x": 284.232,
+          "y": 81.89,
+          "z": -181.309
         },
         {
-          "x": 263.93,
-          "y": 55.5,
-          "z": -183.183
+          "x": 271,
+          "y": 65.529,
+          "z": -193
+        },
+        {
+          "x": 255,
+          "y": 50.149,
+          "z": -188
         },
         {
           "x": 253.83,
-          "y": 48.387,
+          "y": 43.923,
           "z": -173.113
         },
         {
-          "x": 232.13,
-          "y": 29,
-          "z": -147.54
+          "x": 245,
+          "y": 29.199,
+          "z": -153
         }
       ]
     },
@@ -248,7 +253,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 115.405,
-        "y": 28.249,
+        "y": 22.07,
         "z": -36.68
       },
       "toleranceYalms": 2.5,
@@ -260,7 +265,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 138.542,
-        "y": 39.366,
+        "y": 36.551,
         "z": 12.018
       },
       "toleranceYalms": 2.5,
@@ -310,7 +315,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -18.111,
-        "y": 63.543,
+        "y": 64.07,
         "z": 50.814
       },
       "toleranceYalms": 2.5,
@@ -321,9 +326,9 @@
       "id": "lgb_wp_16",
       "kind": "PullAnchor",
       "position": {
-        "x": -77.757,
-        "y": 91.482,
-        "z": -15.425
+        "x": -79.143,
+        "y": 91.521,
+        "z": -14.851
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -334,7 +339,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -37.247,
-        "y": 111.919,
+        "y": 108.255,
         "z": -39.073
       },
       "toleranceYalms": 2.5,
@@ -370,7 +375,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 38.01,
-        "y": 143.166,
+        "y": 129.82,
         "z": -148.053
       },
       "toleranceYalms": 2.5,

@@ -196,6 +196,33 @@ public sealed partial class HybridAvoidanceSolver
             return 0;
 
         var count = 0;
+        var extras = kbHazard.KnockbackExtras;
+        if (extras.ScopeShape is { } scope)
+        {
+            var scopePrim = scope.ToPrimitive();
+            if (scopePrim.SignedDistance(selfPos) <= 0f)
+                count += scopePrim.EmitEscapeProjections(selfPos, escapeMargin, dest[count..]);
+        }
+
+        if (extras.SafeWallCount > 0 && count < dest.Length)
+        {
+            var walls = extras.SafeWalls;
+            var wallCount = Math.Min(extras.SafeWallCount, (byte)8);
+            for (var i = 0; i < wallCount && count < dest.Length; i++)
+            {
+                var seg = walls[i];
+                var mid = (seg.A + seg.B) * 0.5f;
+                var pushDir = kbHazard.KnockbackMode == KnockbackPreImageMode.SplitLeftRight
+                    ? KnockbackPreImage.ResolveSplitLeftRightDirection(kbHazard.Origin, kbHazard.FacingRadians, mid)
+                    : (kbHazard.KnockbackMode is KnockbackPreImageMode.DirectionalInCircle or KnockbackPreImageMode.DirectionalInRect
+                        ? kbHazard.Origin
+                        : Vector2.Normalize(mid - kbHazard.Origin));
+                if (!float.IsFinite(pushDir.X) || !float.IsFinite(pushDir.Y) || pushDir.LengthSquared() < 1e-6f)
+                    continue;
+                dest[count++] = domain.ClampWalkable(mid - (pushDir * MathF.Max(escapeMargin + 1.0f, 1.5f)), kbHazard.StartSec);
+            }
+        }
+
         if (kbHazard.KnockbackMode == KnockbackPreImageMode.SplitLeftRight)
         {
             var dirPlus = MechanicsMath.DirectionFromFacing(kbHazard.FacingRadians + (MathF.PI * 0.5f));

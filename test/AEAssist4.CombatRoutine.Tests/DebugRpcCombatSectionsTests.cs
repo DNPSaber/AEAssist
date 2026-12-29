@@ -64,7 +64,7 @@ public sealed class DebugRpcCombatSectionsTests
     }
 
     [Fact]
-    public void BossModDiagnosticsExposeTheCurrentHintsAndTheReasonACastWaited()
+    public void WorldHintsDiagnosticsExposeTheCurrentHintsAndTheReasonACastWaited()
     {
         var scheduler = new CombatScheduler();
         var cast = SchedulerScaffold.Intent(10, ActionLane.Gcd);
@@ -75,15 +75,15 @@ public sealed class DebugRpcCombatSectionsTests
             new Host(), rotation, true, false));
 
         var projector = new DebugProjector([Provider(scheduler)]);
-        Assert.Equal(500L, projector.Query("state.bossMod.maxCastTimeMs").Node!.GetValue<long>());
-        Assert.Equal(1500L, projector.Query("state.bossMod.tankBusterAtMs").Node!.GetValue<long>());
-        Assert.False(projector.Query("state.bossMod.forceCancelCast").Node!.GetValue<bool>());
-        Assert.False(projector.Query("state.bossMod.suppressActions").Node!.GetValue<bool>());
-        Assert.False(projector.Query("state.bossMod.externalNoCasting").Node!.GetValue<bool>());
-        Assert.Equal(2500L, projector.Query("state.bossMod.knockbackAtMs").Node!.GetValue<long>());
+        Assert.Equal(500L, projector.Query("state.worldHints.maxCastTimeMs").Node!.GetValue<long>());
+        Assert.Equal(1500L, projector.Query("state.worldHints.tankBusterAtMs").Node!.GetValue<long>());
+        Assert.False(projector.Query("state.worldHints.forceCancelCast").Node!.GetValue<bool>());
+        Assert.False(projector.Query("state.worldHints.suppressActions").Node!.GetValue<bool>());
+        Assert.False(projector.Query("state.worldHints.externalNoCasting").Node!.GetValue<bool>());
+        Assert.Equal(2500L, projector.Query("state.worldHints.knockbackAtMs").Node!.GetValue<long>());
         Assert.False(projector.Query("state.actionsSuppressed").Node!.GetValue<bool>());
         Assert.Equal((byte)0, projector.Query("state.desiredPositional").Node!.GetValue<byte>());
-        Assert.Equal("BossModCastTimeLimit", projector.Query("verdicts.lastCastBlock.reason").Node!.GetValue<string>());
+        Assert.Equal("MechanicCastTimeLimit", projector.Query("verdicts.lastCastBlock.reason").Node!.GetValue<string>());
         Assert.Equal(1500L, projector.Query("verdicts.lastCastBlock.castTimeMs").Node!.GetValue<long>());
     }
 
