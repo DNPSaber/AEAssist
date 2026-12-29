@@ -1,0 +1,249 @@
+{
+  "schema": "aeassist4-content-pack-duty-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ucob",
+  "territoryId": 733,
+  "cfcId": 280,
+  "encounterId": "ucob",
+  "entries": [
+    {
+      "dutyKey": "ucob",
+      "role": "encounterAxis",
+      "variant": "ucob",
+      "root": "bundle",
+      "path": "duties/ucob/timeline/encounter.json",
+      "sha256": "e99fd55dadad742323dbbb95c733062fdd360a422b8254fea6842e8d7faec8b3",
+      "sourceId": "_official",
+      "territoryId": 733,
+      "cfcId": 280,
+      "encounterId": "ucob",
+      "phaseIds": [
+        "p1",
+        "p1-end",
+        "p2",
+        "p2-end",
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "branchTargets": [
+        "p1-end",
+        "p2",
+        "p2-end",
+        "p3",
+        "p4",
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ucob/scripts",
+      "sha256": "83cc1651b52cad5c76794bada3dd3497c675769e9df8ea32c959a7bea1713d24",
+      "sourceId": "_official",
+      "territoryId": 733,
+      "scriptDirectory": "duties/ucob/scripts",
+      "files": [
+        {
+          "path": "duties/ucob/scripts/UcobEncounterScript.cs",
+          "sha256": "86c935ef2876d993bee15af72766746b017c895e581ce82f8be3a298240d74c1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "strategy",
+      "variant": "cn-pug",
+      "root": "bundle",
+      "path": "duties/ucob/strategies.json",
+      "sha256": "380cddb777d2317466582ee457200b46bc18cb0cceb87f9d6bb9c4e498c3fe9c",
+      "sourceId": "_official",
+      "strategyId": "cn-pug"
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "strategy",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/ucob/strategies.json",
+      "sha256": "380cddb777d2317466582ee457200b46bc18cb0cceb87f9d6bb9c4e498c3fe9c",
+      "sourceId": "_official",
+      "strategyId": "default"
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "strategy",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/ucob/strategies.json",
+      "sha256": "380cddb777d2317466582ee457200b46bc18cb0cceb87f9d6bb9c4e498c3fe9c",
+      "sourceId": "_official",
+      "strategyId": "game8"
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "waymark",
+      "variant": "cn-pug",
+      "root": "bundle",
+      "path": "duties/ucob/waymarks.json",
+      "sha256": "7e24d5fb06e4923470f2a3ff7f34527adc93e5f8e017d5f666a74fed76c35b18",
+      "sourceId": "_official",
+      "strategyId": "cn-pug",
+      "mapId": 280
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "waymark",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/ucob/waymarks.json",
+      "sha256": "7e24d5fb06e4923470f2a3ff7f34527adc93e5f8e017d5f666a74fed76c35b18",
+      "sourceId": "_official",
+      "strategyId": "default",
+      "mapId": 280
+    },
+    {
+      "dutyKey": "ucob",
+      "role": "waymark",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/ucob/waymarks.json",
+      "sha256": "7e24d5fb06e4923470f2a3ff7f34527adc93e5f8e017d5f666a74fed76c35b18",
+      "sourceId": "_official",
+      "strategyId": "game8",
+      "mapId": 280
+    }
+  ],
+  "jobShards": [
+    {
+      "acrId": "ai.ast",
+      "path": "index/timeline/ucob/ai.ast.shard.json",
+      "sha256": "1e5bfaee03b515ef64f35a68ec47d53b293ccf54e4d698969af46482436e79f4",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.bard",
+      "path": "index/timeline/ucob/ai.bard.shard.json",
+      "sha256": "84136e117cab46c4b54fc84e989f7a00f0cce1886e62905b5278ba6c57c0b88b",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.blm",
+      "path": "index/timeline/ucob/ai.blm.shard.json",
+      "sha256": "468bb2eb0896d0771ee410e42bb6db5603a9569594163880f27ea36146c55d23",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.dnc",
+      "path": "index/timeline/ucob/ai.dnc.shard.json",
+      "sha256": "8ead96bde667fe1b728be467972b5a48fa82b38165bd3fef91e70ca4c951602f",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drg",
+      "path": "index/timeline/ucob/ai.drg.shard.json",
+      "sha256": "096aad3490306884481f18ba9874bb97908e0d07e62fc83f2bcb74cfd676df6a",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drk",
+      "path": "index/timeline/ucob/ai.drk.shard.json",
+      "sha256": "3dfc06c4b02b82534e75ece595756e05e1beedca15a79cf1db8894642302e639",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.gnb",
+      "path": "index/timeline/ucob/ai.gnb.shard.json",
+      "sha256": "46225121fb03309f084f04d21fa36d1c4e2c05dfd07422ed6ba473c1ebdd69b1",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mch",
+      "path": "index/timeline/ucob/ai.mch.shard.json",
+      "sha256": "eb0616ccb0348723fce385d09d8c7e892c6c4b8a5b0860e244a6e432dc2fb741",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mnk",
+      "path": "index/timeline/ucob/ai.mnk.shard.json",
+      "sha256": "34e7a1e7d461e97e2ce7f1c7e86ba6e3e2db448357f9eb6eef1c724285aba9f8",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.nin",
+      "path": "index/timeline/ucob/ai.nin.shard.json",
+      "sha256": "00ebf5436e72ab5fe0702c2664d2569c85994e04d3cb854b735bff454854f690",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pct",
+      "path": "index/timeline/ucob/ai.pct.shard.json",
+      "sha256": "5822b1cc979658f83be1967306aa449118b6a3216c726925596708786762987d",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pld",
+      "path": "index/timeline/ucob/ai.pld.shard.json",
+      "sha256": "36826f5b719c77f1e1d53151313a2ea90d96f28a40f021e7a84d868f58d08821",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rdm",
+      "path": "index/timeline/ucob/ai.rdm.shard.json",
+      "sha256": "ba517471846c66a8b840e87e008e4539c97ce86f73c951f74c080721f3cc1378",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rpr",
+      "path": "index/timeline/ucob/ai.rpr.shard.json",
+      "sha256": "97ca494b882dec0a7851e0a774151e0318bc27df09d3f4dff5c2b3f90b4c6e8e",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sam",
+      "path": "index/timeline/ucob/ai.sam.shard.json",
+      "sha256": "deb140e6bcdd4ec995c5ecf77eba62df05f5dcc56daff5aa189ff14e50d8f3fc",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sch",
+      "path": "index/timeline/ucob/ai.sch.shard.json",
+      "sha256": "21867de546e2b3dfc4954ae72b57e6da7af20ce32205309ae3443f7b0727df00",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sge",
+      "path": "index/timeline/ucob/ai.sge.shard.json",
+      "sha256": "49a52e8da523e305bb2f8fc25cd2fe00472a055f83441d16a430d460ca0596e2",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.smn",
+      "path": "index/timeline/ucob/ai.smn.shard.json",
+      "sha256": "1151edf1fd7f8d42c3dc10ea10c2a60341331bd465284e15ad6d212c118f78ba",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.vpr",
+      "path": "index/timeline/ucob/ai.vpr.shard.json",
+      "sha256": "fd4315a752564110a620098385182c90fea44103d4e2955a87011cc4339ec1ef",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.war",
+      "path": "index/timeline/ucob/ai.war.shard.json",
+      "sha256": "4334d4212f12ee9aac93ffc3ffc15903b0055b1de836b8809e892a2dfcd16f34",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.whm",
+      "path": "index/timeline/ucob/ai.whm.shard.json",
+      "sha256": "27080916371b0a6ef5c34c4e96eeee8066ea141d6b796a0fcf84a126938182e3",
+      "entryCount": 1
+    }
+  ]
+}

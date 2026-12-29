@@ -6,27 +6,27 @@ using Xunit;
 
 namespace AEAssist4.Mechanics.Tests;
 
-// Integration tests against the real repository data/packs/_official/duties/ catalog (eager index + lazy asset load),
+// Integration tests against the real repository data/packs/_official/ catalog (eager index + lazy asset load),
 // localized names, dual-directory overrides, and 150ms position packet quantization model tests.
 public sealed class DutyDataAndDeclarativeEngineTests
 {
-    private static string FindRepoDataDutiesDirectory()
+    private static string FindRepoPackRootDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
-            if (File.Exists(Path.Combine(candidate, "manifest.json")))
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official");
+            if (File.Exists(Path.Combine(candidate, "global", "duties", "manifest.json")))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Unable to locate repository data/packs/_official/duties/manifest.json.");
+        throw new DirectoryNotFoundException("Unable to locate repository data/packs/_official/global/duties/manifest.json.");
     }
 
     [Fact]
     public void RealDataDutiesCatalogLoadsIndexLazilyWithZeroConflictsAndAlignedUltimates()
     {
-        var root = FindRepoDataDutiesDirectory();
+        var root = FindRepoPackRootDirectory();
         var catalog = new DutyDataCatalog();
         var report = catalog.LoadFromDirectory(root);
 
@@ -70,7 +70,7 @@ public sealed class DutyDataAndDeclarativeEngineTests
             foreach (var preset in bundle.Waymarks.Presets)
                 Assert.Equal(expectedMapId, preset.MapId);
 
-            var scriptDir = Path.Combine(root, "scripts", key);
+            var scriptDir = Path.Combine(root, "duties", key, "scripts");
             Assert.True(Directory.Exists(scriptDir), $"Missing script dir for '{key}'.");
             Assert.NotEmpty(Directory.GetFiles(scriptDir, "*.cs"));
         }
@@ -100,7 +100,7 @@ public sealed class DutyDataAndDeclarativeEngineTests
     [Fact]
     public void RealDataDutiesCatalogPopulatesAuthoritativeLocalizedNamesForAllDuties()
     {
-        var root = FindRepoDataDutiesDirectory();
+        var root = FindRepoPackRootDirectory();
         var catalog = new DutyDataCatalog();
         var report = catalog.LoadFromDirectory(root);
 
@@ -207,21 +207,22 @@ public sealed class DutyDataAndDeclarativeEngineTests
         var tempRoot = Path.Combine(Path.GetTempPath(), "ae4-mech-dual-" + Guid.NewGuid().ToString("N"));
         var bundledDir = Path.Combine(tempRoot, "bundled");
         var userDir = Path.Combine(tempRoot, "user");
-        Directory.CreateDirectory(Path.Combine(bundledDir, "metadata"));
-        Directory.CreateDirectory(Path.Combine(bundledDir, "strategies"));
-        Directory.CreateDirectory(Path.Combine(userDir, "strategies"));
+        Directory.CreateDirectory(Path.Combine(bundledDir, "global", "duties"));
+        Directory.CreateDirectory(Path.Combine(bundledDir, "duties", "demo"));
+        Directory.CreateDirectory(Path.Combine(userDir, "global", "duties"));
+        Directory.CreateDirectory(Path.Combine(userDir, "duties", "demo"));
         try
         {
-            File.WriteAllText(Path.Combine(bundledDir, "manifest.json"), """
+            File.WriteAllText(Path.Combine(bundledDir, "global", "duties", "manifest.json"), """
                 {
                   "schemaVersion": 1,
-                  "dutiesFile": "metadata/duties.json",
+                  "dutiesFile": "global/duties/metadata.json",
                   "entries": [
-                    { "dutyKey": "demo", "territoryId": 999, "strategiesFile": "strategies/demo.json" }
+                    { "dutyKey": "demo", "territoryId": 999, "strategiesFile": "duties/demo/strategies.json" }
                   ]
                 }
                 """);
-            File.WriteAllText(Path.Combine(bundledDir, "metadata", "duties.json"), """
+            File.WriteAllText(Path.Combine(bundledDir, "global", "duties", "metadata.json"), """
                 {
                   "schemaVersion": 1,
                   "duties": [
@@ -229,7 +230,7 @@ public sealed class DutyDataAndDeclarativeEngineTests
                   ]
                 }
                 """);
-            File.WriteAllText(Path.Combine(bundledDir, "strategies", "demo.json"), """
+            File.WriteAllText(Path.Combine(bundledDir, "duties", "demo", "strategies.json"), """
                 {
                   "schemaVersion": 1,
                   "strategies": [
@@ -237,7 +238,7 @@ public sealed class DutyDataAndDeclarativeEngineTests
                   ]
                 }
                 """);
-            File.WriteAllText(Path.Combine(userDir, "strategies", "demo.json"), """
+            File.WriteAllText(Path.Combine(userDir, "duties", "demo", "strategies.json"), """
                 {
                   "schemaVersion": 1,
                   "strategies": [
@@ -256,7 +257,7 @@ public sealed class DutyDataAndDeclarativeEngineTests
 
             foreach (var entries in new[] { "null", "[null]" })
             {
-                File.WriteAllText(Path.Combine(userDir, "manifest.json"), $$"""{"schemaVersion":1,"entries":{{entries}}}""");
+                File.WriteAllText(Path.Combine(userDir, "global", "duties", "manifest.json"), $$"""{"schemaVersion":1,"entries":{{entries}}}""");
                 var invalid = catalog.LoadFromDirectories(bundledDir, userDir);
 
                 Assert.False(invalid.IsSuccess);

@@ -1,16 +1,14 @@
 namespace AEAssist4.ContentPacks;
 
-/// <summary>内容包角色常量（与 content-packs.md §3 的角色表一致）。</summary>
+/// <summary>内容包角色常量（Pack v2 固定 9 种角色；旧 <c>jobScript</c> 已折叠进 <c>jobAxis.files[]</c> 并移除）。</summary>
 public static class ContentPackRoles
 {
     /// <summary>机制脚本编译组（一组文件一个条目）。</summary>
     public const string EncounterScript = "encounterScript";
     /// <summary>副本轴 v4。</summary>
     public const string EncounterAxis = "encounterAxis";
-    /// <summary>职业对策轴 v4。</summary>
+    /// <summary>职业对策轴 v4（含折叠阶段脚本清单 <c>files[]</c>）。</summary>
     public const string JobAxis = "jobAxis";
-    /// <summary>职业阶段脚本 C#。</summary>
-    public const string JobScript = "jobScript";
     /// <summary>可选预报伴随文件。</summary>
     public const string Forecast = "forecast";
     /// <summary>DutyFlow 流程 JSON。</summary>
@@ -24,16 +22,20 @@ public static class ContentPackRoles
     /// <summary>全局静态表（保留作用域 @global）。</summary>
     public const string Static = "static";
 
-    /// <summary>全部已知角色。</summary>
+    /// <summary>全部已知角色（9 项）。</summary>
     public static IReadOnlyList<string> All { get; } =
-        [EncounterScript, EncounterAxis, JobAxis, JobScript, Forecast, Flow, FlowScript, Strategy, Waymark, Static];
+        [EncounterScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static];
 
     /// <summary>判断角色名是否为已知角色。</summary>
     public static bool IsKnown(string? role) => role is not null && All.Contains(role, StringComparer.Ordinal);
 }
 
-/// <summary>多文件编译组内的单个文件（根内相对路径 + 小写 SHA-256）。</summary>
-public sealed record ContentPackFile(string Path, string Sha256);
+/// <summary>多文件编译组（<c>encounterScript</c>）或职业轴折叠脚本（<c>jobAxis</c>）内的单个文件（根内相对路径 + 小写 SHA-256 + 可选阶段集合）。</summary>
+public sealed record ContentPackFile(string Path, string Sha256, IReadOnlyList<string>? PhaseIds = null)
+{
+    /// <summary>该文件声明覆盖的阶段集合（<c>encounterScript</c> 为空；<c>jobAxis</c> 折叠脚本可含阶段名）。</summary>
+    public IReadOnlyList<string> EffectivePhaseIds => PhaseIds ?? [];
+}
 
 /// <summary>流程 Script 节点绑定（步骤、脚本键与超时秒数）。</summary>
 public sealed record ContentPackFlowScriptNode(
@@ -49,7 +51,7 @@ public sealed class ContentPackEntry
     public required string SourceId { get; init; }
     /// <summary>所属包 id。</summary>
     public required string PackId { get; init; }
-    /// <summary>规范副本键（dsr 轴/职业轴归一到 dsw2）。</summary>
+    /// <summary>规范副本键（与目录/encounterId 一致，全局静态表为 <c>@global</c>）。</summary>
     public required string DutyKey { get; init; }
     /// <summary>条目角色。</summary>
     public required string Role { get; init; }
@@ -59,18 +61,18 @@ public sealed class ContentPackEntry
     public required string RootAlias { get; init; }
     /// <summary>根内相对路径（encounterScript 为编译组目录，其他角色为文件）。</summary>
     public required string Path { get; init; }
-    /// <summary>文件哈希或编译组聚合哈希（小写 SHA-256）。</summary>
+    /// <summary>文件哈希（含 jobAxis 的 .job.json 文件哈希）或 encounterScript 编译组聚合哈希（小写 SHA-256）。</summary>
     public required string Sha256 { get; init; }
 
-    /// <summary>TerritoryId（副本轴/流程）。</summary>
+    /// <summary>TerritoryId（副本轴/职业轴/机制脚本/流程/流程脚本）。</summary>
     public uint? TerritoryId { get; init; }
     /// <summary>ContentFinderConditionId（副本轴/流程/标点）。</summary>
     public uint? CfcId { get; init; }
-    /// <summary>副本轴 encounterId（职业轴/职业脚本/预报的绑定键）。</summary>
+    /// <summary>副本轴 encounterId（职业轴/预报的绑定键）。</summary>
     public string? EncounterId { get; init; }
-    /// <summary>ACR 包 id（如 ai.sam）。</summary>
+    /// <summary>ACR 包 id（如 ai.bard）。</summary>
     public string? AcrId { get; init; }
-    /// <summary>职业轴自身稳定 id（如 samurai-m10s）。</summary>
+    /// <summary>职业轴自身稳定 id（如 bard-m10s）。</summary>
     public string? AxisId { get; init; }
     /// <summary>副本轴语义哈希（职业轴/预报绑定）。</summary>
     public string? EncounterHash { get; init; }
@@ -90,46 +92,90 @@ public sealed class ContentPackEntry
     public string? UnknownStepResult { get; init; }
     /// <summary>流程 Script 节点绑定的全部步骤（按流程顺序）。</summary>
     public IReadOnlyList<string> ScriptSteps { get; init; } = [];
-    /// <summary>职业轴 scripts[] 的相对路径列表（根内，供交叉校验 jobScript）。</summary>
-    public IReadOnlyList<string> Scripts { get; init; } = [];
-    /// <summary>已声明的阶段集合（副本轴 phaseIds / 职业脚本 phases）。</summary>
+    /// <summary>已声明的阶段集合（副本轴 phaseIds）。</summary>
     public IReadOnlyList<string> PhaseIds { get; init; } = [];
     /// <summary>副本轴阶段转场的目标阶段集合（去重排序）。</summary>
     public IReadOnlyList<string> BranchTargets { get; init; } = [];
     /// <summary>流程 Script 节点（含 scriptTimeoutSec）。</summary>
     public IReadOnlyList<ContentPackFlowScriptNode> ScriptNodes { get; init; } = [];
-    /// <summary>多文件编译组文件清单（按路径排序）。</summary>
+    /// <summary>多文件编译组（encounterScript）或职业轴折叠阶段脚本（jobAxis）文件清单（按路径排序）。</summary>
     public IReadOnlyList<ContentPackFile> Files { get; init; } = [];
 
     /// <summary>角色/变体身份键（用于诊断）。</summary>
     public string IdentityLabel => $"(dutyKey={DutyKey}, role={Role}, variant={Variant})";
 }
 
-/// <summary>根 <c>pack.json</c> 中声明的单个分片路由描述符（含哈希与角色/副本/职业索引）。</summary>
-public sealed class ContentPackShardDescriptor
+/// <summary>L0 <c>pack.json</c> 中声明的高难副本 L1 索引描述符（<c>index/duties/&lt;dutyKey&gt;.index.json</c>）。</summary>
+public sealed class ContentPackDutyIndexDescriptor
 {
     /// <summary>所属包 id。</summary>
     public required string PackId { get; init; }
     /// <summary>所属来源标识。</summary>
     public required string SourceId { get; init; }
-    /// <summary>分片唯一 id（包内唯一，如 <c>timeline/uwu</c>）。</summary>
-    public required string Id { get; init; }
-    /// <summary>分片相对路径（位于包根 <c>shards/</c> 下）。</summary>
+    /// <summary>规范副本键。</summary>
+    public required string DutyKey { get; init; }
+    /// <summary>副本 TerritoryId（可选）。</summary>
+    public uint? TerritoryId { get; init; }
+    /// <summary>副本 ContentFinderConditionId（可选）。</summary>
+    public uint? CfcId { get; init; }
+    /// <summary>副本轴 encounterId（可选）。</summary>
+    public string? EncounterId { get; init; }
+    /// <summary>L1 副本索引相对包根路径（<c>index/duties/&lt;dutyKey&gt;.index.json</c>）。</summary>
     public required string Path { get; init; }
-    /// <summary>分片文件字节的小写 SHA-256。</summary>
+    /// <summary>L1 文件字节的小写 SHA-256。</summary>
     public required string Sha256 { get; init; }
-    /// <summary>分片声明的条目数量。</summary>
+    /// <summary>L1 文件直接包含的非职业轴条目数量。</summary>
     public required int EntryCount { get; init; }
-    /// <summary>分片包含的角色集合。</summary>
+    /// <summary>L1 文件引用的 L2 职业轴分片数量。</summary>
+    public required int JobShardCount { get; init; }
+    /// <summary>该副本在 L1 与其 L2 分片中包含的全部角色并集。</summary>
     public IReadOnlyList<string> Roles { get; init; } = [];
-    /// <summary>分片覆盖的规范 <c>dutyKey</c> 集合（空表示通配多副本）。</summary>
-    public IReadOnlyList<string> DutyKeys { get; init; } = [];
-    /// <summary>分片覆盖的 <c>territoryId</c> 集合（空表示通配）。</summary>
+}
+
+/// <summary>L0 <c>pack.json</c> 中声明的常规副本资料片分桶 L1 索引描述符（<c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
+public sealed class ContentPackBucketDescriptor
+{
+    /// <summary>所属包 id。</summary>
+    public required string PackId { get; init; }
+    /// <summary>所属来源标识。</summary>
+    public required string SourceId { get; init; }
+    /// <summary>分桶唯一 id（<c>duties/bucket-&lt;exp&gt;</c>）。</summary>
+    public required string Id { get; init; }
+    /// <summary>资料片短名（arr/hw/sb/shb/ew/dt/global）。</summary>
+    public required string Expansion { get; init; }
+    /// <summary>L1 分桶文件相对包根路径（<c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
+    public required string Path { get; init; }
+    /// <summary>L1 分桶文件字节的小写 SHA-256。</summary>
+    public required string Sha256 { get; init; }
+    /// <summary>L1 分桶声明的条目数量。</summary>
+    public required int EntryCount { get; init; }
+    /// <summary>分桶包含的角色集合。</summary>
+    public IReadOnlyList<string> Roles { get; init; } = [];
+    /// <summary>分桶覆盖的 TerritoryId 集合。</summary>
     public IReadOnlyList<uint> TerritoryIds { get; init; } = [];
-    /// <summary>分片覆盖的 <c>encounterId</c> 集合（空表示通配）。</summary>
-    public IReadOnlyList<string> EncounterIds { get; init; } = [];
-    /// <summary>分片覆盖的 <c>acrId</c> 集合（空表示通配）。</summary>
-    public IReadOnlyList<string> AcrIds { get; init; } = [];
+    /// <summary>分桶覆盖的规范 <c>dutyKey</c> 集合。</summary>
+    public IReadOnlyList<string> DutyKeys { get; init; } = [];
+    /// <summary>分桶覆盖的 <c>flowScript</c> 脚本键集合（无流程脚本时为空）。</summary>
+    public IReadOnlyList<string> ScriptKeys { get; init; } = [];
+}
+
+/// <summary>L1 高难副本索引中声明的 L2 职业轴分片描述符（<c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>）。</summary>
+public sealed class ContentPackJobShardDescriptor
+{
+    /// <summary>所属包 id。</summary>
+    public required string PackId { get; init; }
+    /// <summary>所属来源标识。</summary>
+    public required string SourceId { get; init; }
+    /// <summary>所属副本规范键。</summary>
+    public required string DutyKey { get; init; }
+    /// <summary>ACR 包 id（如 ai.bard）。</summary>
+    public required string AcrId { get; init; }
+    /// <summary>L2 职业分片相对包根路径（<c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>）。</summary>
+    public required string Path { get; init; }
+    /// <summary>L2 文件字节的小写 SHA-256。</summary>
+    public required string Sha256 { get; init; }
+    /// <summary>L2 分片声明的职业轴条目数量。</summary>
+    public required int EntryCount { get; init; }
 }
 
 /// <summary>单条校验问题（带条目定位信息，CLI 与宿主错误信息共用同一格式）。</summary>
@@ -169,7 +215,7 @@ public sealed record ContentPackValidationIssue(
     public override string ToString() => Format();
 }
 
-/// <summary>一份 pack.json 的校验结果（条目按声明顺序返回，即使存在错误也保留供定位）。</summary>
+/// <summary>一份 Pack v2 <c>pack.json</c> 的校验结果（含 L0 静态表、L1 副本索引/分桶与 Full 模式下展开的全部 L2 职业分片与条目）。</summary>
 public sealed class ContentPackValidationResult
 {
     /// <summary>构造校验结果。</summary>
@@ -183,7 +229,10 @@ public sealed class ContentPackValidationResult
         int? priority,
         IReadOnlyList<ContentPackEntry> entries,
         IReadOnlyList<ContentPackValidationIssue> issues,
-        IReadOnlyList<ContentPackShardDescriptor>? shards = null)
+        IReadOnlyList<ContentPackEntry>? staticEntries = null,
+        IReadOnlyList<ContentPackDutyIndexDescriptor>? dutyIndexes = null,
+        IReadOnlyList<ContentPackBucketDescriptor>? dutyBuckets = null,
+        IReadOnlyList<ContentPackJobShardDescriptor>? jobShards = null)
     {
         Schema = schema;
         SchemaVersion = schemaVersion;
@@ -194,7 +243,10 @@ public sealed class ContentPackValidationResult
         Priority = priority;
         Entries = entries;
         Issues = issues;
-        Shards = shards ?? [];
+        StaticEntries = staticEntries ?? [];
+        DutyIndexes = dutyIndexes ?? [];
+        DutyBuckets = dutyBuckets ?? [];
+        JobShards = jobShards ?? [];
     }
 
     /// <summary>清单 schema 字符串。</summary>
@@ -211,9 +263,15 @@ public sealed class ContentPackValidationResult
     public string? Version { get; }
     /// <summary>优先级（仅同来源展示提示，不参与生效裁决）。</summary>
     public int? Priority { get; }
-    /// <summary>已声明的分片路由描述符列表。</summary>
-    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; }
-    /// <summary>已解析条目（组内顺序保持 pack.json 顺序；IndexOnly 模式下仅含根条目）。</summary>
+    /// <summary>L0 根声明的全局静态表条目。</summary>
+    public IReadOnlyList<ContentPackEntry> StaticEntries { get; }
+    /// <summary>L0 根声明的高难副本 L1 索引描述符集合。</summary>
+    public IReadOnlyList<ContentPackDutyIndexDescriptor> DutyIndexes { get; }
+    /// <summary>L0 根声明的常规副本资料片分桶 L1 索引描述符集合。</summary>
+    public IReadOnlyList<ContentPackBucketDescriptor> DutyBuckets { get; }
+    /// <summary>已校验的 L2 职业轴分片描述符集合（<see cref="ContentPackValidationMode.IndexOnly"/> 模式下为空）。</summary>
+    public IReadOnlyList<ContentPackJobShardDescriptor> JobShards { get; }
+    /// <summary>已解析条目（<see cref="ContentPackValidationMode.IndexOnly"/> 模式下仅含 L0 <see cref="StaticEntries"/>；<see cref="ContentPackValidationMode.Full"/> 下含全部 L0+L1+L2 条目）。</summary>
     public IReadOnlyList<ContentPackEntry> Entries { get; }
     /// <summary>校验问题列表。</summary>
     public IReadOnlyList<ContentPackValidationIssue> Issues { get; }
@@ -221,17 +279,17 @@ public sealed class ContentPackValidationResult
     public bool IsValid => Issues.Count == 0;
 }
 
-/// <summary>内容包加载校验模式：全量物理文件校验或运行期仅校验索引结构（命中条目时按需校验磁盘文件与哈希）。</summary>
+/// <summary>内容包加载校验模式：全量物理文件校验或运行期仅校验 L0 根索引结构（命中条目时按需校验 L1/L2 与磁盘文件哈希）。</summary>
 public enum ContentPackValidationMode : byte
 {
-    /// <summary>全量严格校验：校验 pack.json 结构、交叉引用及全部磁盘文件存在性、重解析点与 SHA-256（安装、工具与离线自检默认模式）。</summary>
+    /// <summary>全量严格校验：校验 L0→L1→L2 Merkle 树、交叉引用及全部磁盘文件存在性、重解析点与 SHA-256（安装、工具与离线自检默认模式）。</summary>
     Full = 0,
 
-    /// <summary>运行期索引校验：校验 pack.json 结构、词法路径越界、野外拒绝、声明聚合哈希与交叉引用；跳过启动期全量磁盘文件扫盘，在查询命中时再复核目标文件。</summary>
+    /// <summary>运行期索引校验：启动仅校验 L0 <c>pack.json</c> 结构与描述符词法边界（零 L1/L2 读盘），在查询命中时按需校验目标 L1/L2 与叶子文件。</summary>
     IndexOnly = 1,
 }
 
-    /// <summary>解析结果类别：包内命中或未解析（无旧根回退）。</summary>
+/// <summary>解析结果类别：包内命中或未解析（无旧根回退）。</summary>
 public enum ContentPackResolutionKind : byte
 {
     /// <summary>未解析（含野外不可经包激活、包条目失效、来源歧义等）。</summary>

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
@@ -217,10 +217,10 @@ function Invoke-CliBundleSmoke {
     )
 
     $CliDll = Join-Path $CliDir "AEAssist4.Timeline.Validator.dll"
-    $UwuEnc = Join-Path $RepoRoot "data\packs\_official\timeline\encounters\ultimate\uwu.encounter.json"
-    $UwuJob = Join-Path $RepoRoot "data\packs\_official\timeline\jobs\ultimate\ai.bard\uwu.job.json"
-    $M10sEnc = Join-Path $RepoRoot "data\packs\_official\timeline\encounters\savage\m10s.encounter.json"
-    $M10sJob = Join-Path $RepoRoot "data\packs\_official\timeline\jobs\savage\ai.mch\m10s.job.json"
+    $UwuEnc = Join-Path $RepoRoot "data\packs\_official\duties\uwu\timeline\encounter.json"
+    $UwuJob = Join-Path $RepoRoot "data\packs\_official\duties\uwu\timeline\jobs\ai.bard\uwu.job.json"
+    $M10sEnc = Join-Path $RepoRoot "data\packs\_official\duties\m10s\timeline\encounter.json"
+    $M10sJob = Join-Path $RepoRoot "data\packs\_official\duties\m10s\timeline\jobs\ai.mch\m10s.job.json"
 
     $Encounter = $null
     $Job = $null
@@ -247,7 +247,7 @@ function Invoke-CliBundleSmoke {
         # 基准文件缺失必须硬失败：旧 v4 作者产物（encounter/job 轴）是打包 smoke 的回读样本，
         # 缺失时不能仅告警跳过而让打包误判通过。
         if ($null -eq $Encounter -or $null -eq $Job) {
-            throw "CLI smoke failed: baseline encounter/job not found under data\packs\_official\timeline (expected uwu or m10s encounter/job axis). Packaging smoke cannot pass unverified."
+            throw "CLI smoke failed: baseline encounter/job not found under data\packs\_official\duties (expected uwu or m10s timeline encounter/job axis). Packaging smoke cannot pass unverified."
         }
         & dotnet $CliDll parse-job --encounter $Encounter --job $Job --capabilities $CapabilitiesDir --acr-dir $AcrDir | Out-Null
         if ($LASTEXITCODE -ne 0) {

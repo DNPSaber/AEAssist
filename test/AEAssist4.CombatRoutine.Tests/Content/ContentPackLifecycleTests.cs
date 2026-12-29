@@ -9,9 +9,10 @@ namespace AEAssist4.CombatRoutine.Tests.Content;
 /// 升级/撤销失效）、本地稿独立写并绑定基包（升级/卸载禁用保稿、不自动重绑、重启保留）、
 /// 临时回放覆写不落盘、未授权不生效。
 /// </summary>
+[Collection(ContentPackLocatorCollection.Name)]
 public sealed class ContentPackLifecycleTests
 {
-    private const string StrategyRelativePath = "strategies/m10s.strategies.json";
+    private const string StrategyRelativePath = "m10s/strategies.json";
     private const string StrategyBundlePath = "duties/" + StrategyRelativePath;
 
     private static string CreatePackSource(
@@ -24,9 +25,7 @@ public sealed class ContentPackLifecycleTests
     {
         var sourceDir = Path.Combine(temp.Path, directoryName);
         var dutiesRoot = Path.Combine(sourceDir, "duties");
-        var timelineRoot = Path.Combine(sourceDir, "timeline");
         Directory.CreateDirectory(dutiesRoot);
-        Directory.CreateDirectory(timelineRoot);
 
         var entries = new List<JsonObject>();
         var strategySha = ContentPackTestFixtures.WriteFile(dutiesRoot, StrategyRelativePath, strategyContent);
@@ -34,24 +33,24 @@ public sealed class ContentPackLifecycleTests
 
         if (waymarkContent is not null)
         {
-            var waymarkPath = "waymarks/m10s.waymarks.json";
+            var waymarkPath = "m10s/waymarks.json";
             var waymarkSha = ContentPackTestFixtures.WriteFile(dutiesRoot, waymarkPath, waymarkContent);
-            entries.Add(ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Waymark, "default", "duties", waymarkPath, waymarkSha, e =>
+            entries.Add(ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Waymark, "default", "bundle", "duties/" + waymarkPath, waymarkSha, e =>
             {
                 e["strategyId"] = "default";
                 e["mapId"] = 1071;
             }));
         }
 
-        ContentPackTestFixtures.WritePackFile(sourceDir, ContentPackTestFixtures.PackDocument(packId, "managed", packId, entries, version));
+        ContentPackTestFixtures.WritePackV2(sourceDir, packId, "managed", packId, entries, version);
         return sourceDir;
     }
 
     private static string StrategyFile(string packsRoot, string packId) =>
-        Path.Combine(packsRoot, packId, "duties", "strategies", "m10s.strategies.json");
+        Path.Combine(packsRoot, packId, "duties", "m10s", "strategies.json");
 
     private static string DraftFile(string packsRoot, string draftId) =>
-        Path.Combine(packsRoot, "local", draftId, "files", "bundle", "duties", "strategies", "m10s.strategies.json");
+        Path.Combine(packsRoot, "local", draftId, "files", "bundle", "duties", "m10s", "strategies.json");
 
     // 1. 安装/更新/卸载：整组原子、失败（源损坏/提交中断）回滚且旧包完整
     [Fact]
@@ -78,7 +77,7 @@ public sealed class ContentPackLifecycleTests
         // 源包损坏（文件哈希失配）：安装失败且既有包不变。
         var brokenSource = Path.Combine(temp.Path, "src-alpha-broken");
         CopyDirectory(sourceV1, brokenSource);
-        File.WriteAllText(Path.Combine(brokenSource, "duties", "strategies", "m10s.strategies.json"), "tampered");
+        File.WriteAllText(Path.Combine(brokenSource, "duties", "m10s", "strategies.json"), "tampered");
         var brokenInstall = service.InstallPack(brokenSource);
         Assert.False(brokenInstall.Succeeded);
         Assert.Contains("invalid", brokenInstall.Error);
@@ -161,7 +160,7 @@ public sealed class ContentPackLifecycleTests
 
             Assert.NotNull(service.AuthorizePack("beta", [ContentPackRoles.Strategy, ContentPackRoles.Waymark]));
             Assert.True(service.TryResolveAuthorized("m10s", ContentPackRoles.Waymark, "default", out var waymarkResolved));
-            Assert.EndsWith("waymarks/m10s.waymarks.json", waymarkResolved.AbsolutePath!.Replace('\\', '/'));
+            Assert.EndsWith("duties/m10s/waymarks.json", waymarkResolved.AbsolutePath!.Replace('\\', '/'));
         }
 
         // 重启（新服务实例）：授权记录从磁盘读回并仍生效。
@@ -366,7 +365,7 @@ public sealed class ContentPackLifecycleTests
         Assert.True(service.InstallPack(source).Succeeded);
 
         // 非基包文件、越界路径、非法草稿 id、未安装基包均拒绝。
-        Assert.Null(service.SaveLocalDraft("zeta", "draft-z", "bundle", "duties/strategies/not-in-base.json", "{}"));
+        Assert.Null(service.SaveLocalDraft("zeta", "draft-z", "bundle", "duties/m10s/not-in-base.json", "{}"));
         Assert.Null(service.SaveLocalDraft("zeta", "draft-z", "bundle", "../escape.json", "{}"));
         Assert.Null(service.SaveLocalDraft("zeta", "../bad", "bundle", StrategyBundlePath, "{}"));
         Assert.Null(service.SaveLocalDraft("missing-base", "draft-z", "bundle", StrategyBundlePath, "{}"));
@@ -389,71 +388,43 @@ public sealed class ContentPackLifecycleTests
         Assert.Contains("\"base\"", File.ReadAllText(StrategyFile(packsRoot, "zeta")));
     }
 
-    // 7. 分片受管包可整组安装，且本地稿可引用位于分片内的基包文件。
+    // 7. 分片受管包（Pack v2 L0→L1→L2）可整组安装，且本地稿可引用位于 L1 副本索引与 L2 职业分片内的基包文件。
     [Fact]
     public void ShardedManagedPackInstallsAndSupportsDraftingShardEntry()
     {
         using var temp = new ContentPackTestFixtures.TempDirectory("sharded-lifecycle");
         var sourceDir = Path.Combine(temp.Path, "src-sharded");
         var dutiesDir = Path.Combine(sourceDir, "duties");
-        var timelineDir = Path.Combine(sourceDir, "timeline");
         Directory.CreateDirectory(dutiesDir);
-        Directory.CreateDirectory(timelineDir);
 
         var strategySha = ContentPackTestFixtures.WriteFile(dutiesDir, StrategyRelativePath, "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"root\"}]}");
-        var scriptSha = ContentPackTestFixtures.WriteFile(sourceDir, "duties/scripts/m10s/M10sEncounterScript.cs", "// original");
-        var groupSha = ContentPackPathPolicy.ComputeScriptGroupHash([new ContentPackFile("duties/scripts/m10s/M10sEncounterScript.cs", scriptSha)]);
+        var scriptSha = ContentPackTestFixtures.WriteFile(sourceDir, "duties/m10s/scripts/M10sEncounterScript.cs", "// original");
+        var groupSha = ContentPackPathPolicy.ComputeScriptGroupHash([new ContentPackFile("duties/m10s/scripts/M10sEncounterScript.cs", scriptSha)]);
 
-        var shardDoc = new JsonObject
-        {
-            ["schema"] = ContentPackValidator.ExpectedShardSchema,
-            ["schemaVersion"] = ContentPackValidator.ExpectedShardSchemaVersion,
-            ["packId"] = "shardedpack",
-            ["sourceId"] = "shardedpack",
-            ["shardId"] = "duties/encounter-scripts",
-            ["entries"] = new JsonArray
-            {
-                ContentPackTestFixtures.Entry("m10s", ContentPackRoles.EncounterScript, "main", "bundle", "duties/scripts/m10s", groupSha, e =>
-                {
-                    e["scriptDirectory"] = "duties/scripts/m10s";
-                    e["files"] = new JsonArray
-                    {
-                        new JsonObject
-                        {
-                            ["path"] = "duties/scripts/m10s/M10sEncounterScript.cs",
-                            ["sha256"] = scriptSha,
-                        },
-                    };
-                }),
-            },
-        };
-        var shardJson = shardDoc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
-        var shardSha = ContentPackTestFixtures.WriteFile(sourceDir, "shards/duties/encounter-scripts.shard.json", shardJson);
-
-        var rootDoc = ContentPackTestFixtures.PackDocument("shardedpack", "managed", "shardedpack",
+        ContentPackTestFixtures.WritePackV2(sourceDir, "shardedpack", "managed", "shardedpack",
         [
             ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Strategy, "default", "bundle", StrategyBundlePath, strategySha, e => e["strategyId"] = "default"),
-        ]);
-        rootDoc["shards"] = new JsonArray
-        {
-            new JsonObject
+            ContentPackTestFixtures.Entry("m10s", ContentPackRoles.EncounterScript, "main", "bundle", "duties/m10s/scripts", groupSha, e =>
             {
-                ["id"] = "duties/encounter-scripts",
-                ["path"] = "shards/duties/encounter-scripts.shard.json",
-                ["sha256"] = shardSha,
-                ["entryCount"] = 1,
-                ["roles"] = new JsonArray(ContentPackRoles.EncounterScript),
-            },
-        };
-        ContentPackTestFixtures.WritePackFile(sourceDir, rootDoc);
+                e["scriptDirectory"] = "duties/m10s/scripts";
+                e["files"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["path"] = "duties/m10s/scripts/M10sEncounterScript.cs",
+                        ["sha256"] = scriptSha,
+                    },
+                };
+            }),
+        ], forceDutyIndex: true);
 
         var packsRoot = Path.Combine(temp.Path, "packs");
         using var service = new ContentPackLifecycleService(packsRoot);
         var installed = service.InstallPack(sourceDir);
         Assert.True(installed.Succeeded, installed.Error);
-        Assert.True(File.Exists(Path.Combine(packsRoot, "shardedpack", "shards", "duties", "encounter-scripts.shard.json")));
+        Assert.True(File.Exists(Path.Combine(packsRoot, "shardedpack", "index", "duties", "m10s.index.json")));
 
-        var draft = service.SaveLocalDraft("shardedpack", "draft-enc", "bundle", "duties/scripts/m10s/M10sEncounterScript.cs", "// edited");
+        var draft = service.SaveLocalDraft("shardedpack", "draft-enc", "bundle", "duties/m10s/scripts/M10sEncounterScript.cs", "// edited");
         Assert.NotNull(draft);
         Assert.Equal(ContentPackDraftStatus.Active, draft!.Status);
     }

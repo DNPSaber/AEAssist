@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.ast",
+  "id": "astrologian-ex74",
+  "title": "格莱杨拉波尔歼殛战 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "格莱杨拉波尔歼殛战 · 占星术士 (ai.ast)",
+    "en": "Hell on Rails (Extreme) · Astrologian (ai.ast)"
+  },
+  "territoryId": 1308,
+  "encounterId": "ex74",
+  "encounterHash": "0adc56a8fbc17a21",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (H1/H2) with 31 watches aligned to FFLogs v2 (n=9), mainstream EX74 Doomtrain guides, damage-type rules, and zero-overlap staggered party mitigations. EX74 has no mandatory tank swaps; P5 Derailment Siege invuln cheese is documented in notes only.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/extreme/ex74.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex74.pos-plan.json",
+        "artifacts/pos-evidence/ex74.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 31,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "fflogsSampleCount": 9
+      }
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "uncovered-p1_45670_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行' (p1@20945ms) 距 p1_45677_1 (FFLogs 100% 防击退) 仅 19s，120s util.anti_kb CD 留给 p1_45677_1。",
+      "currentDefault": "p1_45670_1 依赖背靠围栏/走位处理；p1_45677_1 自动派发 util.anti_kb。"
+    },
+    {
+      "id": "uncovered-p3_45677_1",
+      "kind": "uncovered-cd-limit",
+      "detail": "Medium Knockback '超增压急行/超增压抽雾' (p3@108335ms) 距 p1_45677_1 仅 68s，120s util.anti_kb 仍在冷却中。",
+      "currentDefault": "留由场内箱子/围栏阻挡或手动位移处理。"
+    }
+  ]
+}

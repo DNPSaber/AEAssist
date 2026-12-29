@@ -461,7 +461,9 @@ public sealed class PhaseChoreographyHostIntegrationTests : IDisposable
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(_rootDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(_rootDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
         var waymarks = new DutyWaymarksDocument
         {

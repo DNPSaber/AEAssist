@@ -28,13 +28,13 @@ public static class ReplayActionGeometryFactory
 
     private static volatile Dictionary<ushort, float>? _lastOmenConeHalfAngles;
 
-    /// <summary>解析官方内容包 duties 根（&lt;root&gt;/Packs/_official/duties 或仓库 data/packs/_official/duties）。</summary>
+    /// <summary>解析官方内容包根（&lt;root&gt;/Packs/_official 或仓库 data/packs/_official，含 global/duties/manifest.json）。</summary>
     public static string? ResolveDutiesDirectory(string? explicitDir = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitDir))
         {
             var full = Path.GetFullPath(explicitDir);
-            // 显式传入包目录/Packs 根时经包内 static manifest/metadata 解析为 duties 根；否则视为已给定的 duties 根。
+            // 显式传入包目录/Packs 根或包内子目录时经包内 static manifest/metadata 解析为包根；否则视为已给定的数据根。
             return ContentPackLocator.TryResolveDutiesRootFromPack(full, out var packDutiesRoot)
                 ? packDutiesRoot
                 : full;
@@ -53,10 +53,9 @@ public static class ReplayActionGeometryFactory
                              Path.Combine(cursor.FullName, "_official"),
                          })
                 {
-                    var dutiesCandidate = Path.Combine(packDirectory, "duties");
                     if (File.Exists(Path.Combine(packDirectory, "pack.json"))
-                        && File.Exists(Path.Combine(dutiesCandidate, "manifest.json")))
-                        return dutiesCandidate;
+                        && File.Exists(Path.Combine(packDirectory, "global", "duties", "manifest.json")))
+                        return packDirectory;
                 }
             }
         }

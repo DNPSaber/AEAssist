@@ -308,7 +308,7 @@ jobs:
         run: dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
 
       # 内容包分层校验（ACR 侧）：索引 L1-L3（含 forecast L1/L2/L3、timeline 轴哈希绑定）+ encounter 轴 L1/L2 + job 轴 L1。
-      # 输入覆盖：data/packs/**（含 timeline/encounters、timeline/jobs、*.forecast.json、timeline/i18n/game-dict.json）。
+      # 输入覆盖：data/packs/**（Pack v2：duties/<dutyKey>/timeline/{encounter,forecast}.json、jobs/<acrId>/、global/i18n/game-dict.json）。
       # 只读校验，不改写；旧独立 Duties/Timelines 运行时根已退役。
       - name: Timeline content pack validate
         shell: powershell

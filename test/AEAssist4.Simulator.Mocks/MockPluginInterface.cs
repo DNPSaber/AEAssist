@@ -151,8 +151,17 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
     public DateTime LoadTimeUTC => DateTime.UtcNow;
     public TimeSpan LoadTimeDelta => TimeSpan.Zero;
     public XivChatType GeneralChatType => XivChatType.Echo;
-    public IEnumerable<IExposedPlugin> InstalledPlugins => [];
+    private IReadOnlyList<IExposedPlugin> _installedPlugins = [];
+    public IEnumerable<IExposedPlugin> InstalledPlugins => _installedPlugins;
     public ISanitizer Sanitizer => new MockSanitizer();
+
+    /// <summary>设置模拟的已安装插件列表，并可选触发 <see cref="ActivePluginsChanged"/> 事件。</summary>
+    public void SetInstalledPlugins(IReadOnlyList<IExposedPlugin>? plugins, bool notify = true)
+    {
+        _installedPlugins = plugins ?? [];
+        if (notify)
+            ActivePluginsChanged?.Invoke(null!);
+    }
 
     public event IDalamudPluginInterface.ActivePluginsChangedDelegate? ActivePluginsChanged;
     public event IDalamudPluginInterface.LanguageChangedDelegate? LanguageChanged;

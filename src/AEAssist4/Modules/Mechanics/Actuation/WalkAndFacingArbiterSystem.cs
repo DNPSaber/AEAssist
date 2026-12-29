@@ -32,7 +32,7 @@ internal static class WalkAndFacingArbiterSystem
         float? effectiveLockedFacingRad,
         float safetyMarginYalms)
     {
-        var preferredDir = Vector2.Zero;
+        var orbitState = default(FreezingOrbitState);
         return BuildMicroRequest(
             in perception,
             in objective,
@@ -51,10 +51,10 @@ internal static class WalkAndFacingArbiterSystem
             holdPositionForPreFacing,
             effectiveLockedFacingRad,
             safetyMarginYalms,
-            ref preferredDir);
+            ref orbitState);
     }
 
-    /// <summary>计算单帧微移动与朝向锁定请求（支持持久化冻结防冻移动方向）。</summary>
+    /// <summary>计算单帧微移动与朝向锁定请求（支持持久化冻结防冻移动方向兼容重载）。</summary>
     public static MicroMovementRequest BuildMicroRequest(
         in PerceptionFrameSnapshot perception,
         in CombatObjectiveFrameOutput objective,
@@ -74,6 +74,51 @@ internal static class WalkAndFacingArbiterSystem
         float? effectiveLockedFacingRad,
         float safetyMarginYalms,
         ref Vector2 preferredDir)
+    {
+        var orbitState = new FreezingOrbitState { PreferredDir = preferredDir };
+        var req = BuildMicroRequest(
+            in perception,
+            in objective,
+            in solveOut,
+            in domain,
+            activeHazards,
+            forbiddenArcs,
+            in latencyBudget,
+            in gate,
+            in actuationOut,
+            controlMove,
+            takeoverActive,
+            hasActiveHazardOrBranch,
+            hasActiveBranchMask,
+            mobilityRequestedPreFacing,
+            holdPositionForPreFacing,
+            effectiveLockedFacingRad,
+            safetyMarginYalms,
+            ref orbitState);
+        preferredDir = orbitState.PreferredDir;
+        return req;
+    }
+
+    /// <summary>计算单帧微移动与朝向锁定请求（支持持久化冻结防冻局部绕圈状态）。</summary>
+    public static MicroMovementRequest BuildMicroRequest(
+        in PerceptionFrameSnapshot perception,
+        in CombatObjectiveFrameOutput objective,
+        in TacticalSolveFrameOutput solveOut,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        in LatencyBudgetModel latencyBudget,
+        in GuardGateOutput gate,
+        in MechanicsActuationOutput actuationOut,
+        bool controlMove,
+        bool takeoverActive,
+        bool hasActiveHazardOrBranch,
+        bool hasActiveBranchMask,
+        bool mobilityRequestedPreFacing,
+        bool holdPositionForPreFacing,
+        float? effectiveLockedFacingRad,
+        float safetyMarginYalms,
+        ref FreezingOrbitState orbitState)
     {
         if (!controlMove)
             return MicroMovementRequest.None;
@@ -156,7 +201,7 @@ internal static class WalkAndFacingArbiterSystem
                 playerXZ,
                 nowSec,
                 safetyMarginYalms,
-                ref preferredDir,
+                ref orbitState,
                 out var freezeMoveTarget,
                 hasCombatTarget: objective.EffectiveCombatValue.IsActive && objective.EffectiveCombatValue.HasCombatTarget,
                 combatTargetXZ: objective.EffectiveCombatValue.TargetPositionXZ,
@@ -254,6 +299,16 @@ internal static class WalkAndFacingArbiterSystem
             // 仅对无危险平静身位/贴近/软漂移保持冻结。
             if (objective.IsMovementCancellingChannelActive && !isNonHazardApproachOrDrift && willMoveThisFrame)
                 microRequest = microRequest with { AllowEmergencyBreak = true };
+            if (microRequest.IsActive && !microRequest.AllowEmergencyBreak
+                && objective.IsTurretMode && objective.IsCasting
+                && gate.EffectiveSpecialMode != WorldSpecialMode.Freezing
+                && (domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(playerXZ))
+                && CanFinishCastBeforeWalk(objective.PlayerState, in result, activeHazards, nowSec,
+                    safetyMarginYalms + solveOut.EffectiveExtraClearanceYalms, in latencyBudget))
+            {
+                // Keep ownership so the arbiter stops a walk left over from the previous frame.
+                microRequest = microRequest with { IsActive = false, AllowMoveWhileCasting = false, HoldPosition = true };
+            }
             return microRequest;
         }
 
@@ -298,6 +353,32 @@ internal static class WalkAndFacingArbiterSystem
         }
 
         return MicroMovementRequest.None;
+    }
+
+    private static bool CanFinishCastBeforeWalk(
+        in SolverPlayerState player, in SolverResult result, ReadOnlySpan<HazardPrimitive> hazards,
+        float nowSec, float margin, in LatencyBudgetModel latencyBudget)
+    {
+        var remaining = player.RemainingCastSec;
+        if (!player.SlidecastWindowActive || !(remaining > 0f) || !(player.CurrentCastTotalSec >= remaining)
+            || !(player.MoveSpeedYalmsPerSec > 0f) || result.SlidecastStepsPlanned > 1
+            || !(result.SlackToDeadlineSec > remaining) || !(result.TimeUntilMandatoryMoveSec > remaining))
+            return false;
+
+        // Spend only the gap after the cast. Longer routes still need the slidecast window.
+        var stopMargin = MathF.Max(player.StopFlushMarginSec, MovementArbiter.DefaultStopFlushMarginMs * 0.001f);
+        var gap = player.EffectiveGcdSec - player.CurrentCastTotalSec - stopMargin;
+        var distance = MathF.Max(result.PathLengthYalms, Vector2.Distance(player.Position, result.TargetPoint));
+        var travel = MathF.Max(result.EstimatedTravelSec, distance / player.MoveSpeedYalmsPerSec);
+        if (!(travel <= gap))
+            return false;
+
+        // Solver slack already includes travel. Check fresh hazards independently through arrival.
+        var exitMargin = latencyBudget.ComputeExitMarginSec(willStopAtGoal: true);
+        if (result.EarliestThreatSec <= nowSec + remaining + travel + exitMargin)
+            return false;
+        return !CombatObjectiveBuilder.IsPointInsideAnyHazard(hazards, player.Position, nowSec, margin,
+            horizonSec: remaining + travel, snapshotCushionSec: exitMargin);
     }
 
     private static bool IsIdleCorridorFloorConflict(in WalkableDomain domain, Vector2 playerXZ, float nowSec) =>

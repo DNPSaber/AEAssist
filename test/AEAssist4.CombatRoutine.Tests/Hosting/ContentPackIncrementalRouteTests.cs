@@ -17,7 +17,7 @@ public sealed class ContentPackIncrementalRouteTests
     {
         using var temp = new ContentPackTestFixtures.TempDirectory("s2-revoke");
         var packsRoot = Path.Combine(temp.Path, "packs");
-        const string relative = "strategies/m10s.strategies.json";
+        const string relative = "m10s/strategies.json";
 
         var alphaSource = CreateStrategyPackSource(temp, "src-alpha", "alpha", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"alpha\"}]}");
         var betaSource = CreateStrategyPackSource(temp, "src-beta", "beta", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"beta\"}]}");
@@ -95,13 +95,14 @@ public sealed class ContentPackIncrementalRouteTests
             Assert.Contains("Timeline tools unit tests", script, StringComparison.Ordinal);
             Assert.Contains("ContentPack validate-pack", script, StringComparison.Ordinal);
             Assert.Contains("Timeline pack validate --level=all", script, StringComparison.Ordinal);
-            Assert.Contains("data/packs/_official/timeline/encounters/", script, StringComparison.Ordinal);
-            Assert.Contains("data/packs/_official/timeline/jobs/", script, StringComparison.Ordinal);
             Assert.Contains("DutyDataGen validate (cached)", script, StringComparison.Ordinal);
             // 旧运行时根不再进入路由/校验命令。
             Assert.DoesNotContain("data/duties", script, StringComparison.Ordinal);
             Assert.DoesNotContain("_baseline", script, StringComparison.Ordinal);
         }
+
+        Assert.Contains("data/packs/_official/duties/[^/]+/timeline/", verifyPs1, StringComparison.Ordinal);
+        Assert.Contains("data\\/packs\\/_official\\/duties\\/[^/]+\\/timeline\\/", verifyMjs, StringComparison.Ordinal);
 
         Assert.Contains("content-pack-only", gateRun, StringComparison.Ordinal);
         Assert.Contains("ContentPack validate-pack", gateRun, StringComparison.Ordinal);
@@ -124,9 +125,10 @@ public sealed class ContentPackIncrementalRouteTests
         Assert.Contains("content-pack-acr", gateYml, StringComparison.Ordinal);
         Assert.Contains("Upload content pack reports", linuxYml, StringComparison.Ordinal);
 
-        // 路由验证脚本样本：包索引/duties 资产/预报/包内 timeline 轴/作者规划源/plans pos-plan/混合，旧根样本移除。
-        Assert.Contains("data/packs/_official/timeline/encounters/savage/m10s.encounter.json", routeProbe, StringComparison.Ordinal);
-        Assert.Contains("data/packs/_official/timeline/jobs/savage/ai.blm/m10s.job.json", routeProbe, StringComparison.Ordinal);
+        // 路由验证脚本样本：Pack v2 包索引/global 元数据/duties 脚本/预报/包内 timeline 轴/作者规划源/plans pos-plan/混合，旧根样本移除。
+        Assert.Contains("data/packs/_official/duties/m10s/timeline/encounter.json", routeProbe, StringComparison.Ordinal);
+        Assert.Contains("data/packs/_official/duties/m10s/timeline/jobs/ai.blm/m10s.job.json", routeProbe, StringComparison.Ordinal);
+        Assert.Contains("data/packs/_official/global/duties/manifest.json", routeProbe, StringComparison.Ordinal);
         Assert.Contains("acr/config/timelines/plans/m10s.pos-plan.json", routeProbe, StringComparison.Ordinal);
         Assert.Contains("acr/config/timelines/tools/audit_pos_matrix.py", routeProbe, StringComparison.Ordinal);
         Assert.DoesNotContain("_baseline", routeProbe, StringComparison.Ordinal);
@@ -139,8 +141,9 @@ public sealed class ContentPackIncrementalRouteTests
         Assert.DoesNotContain("acr\\config\\timelines\\_baseline", stageScript, StringComparison.Ordinal);
         Assert.DoesNotContain("timeline-repo.json", stageScript, StringComparison.Ordinal);
 
-        // 发布打包：Packs 为唯一运行时内容必需产物，ZIP 只携带 Packs/_official<path>，移除旧必需/旧映射。
+        // 发布打包：Packs 为唯一运行时内容必需产物，ZIP 只携带 Packs/_official/<path>，移除旧必需/旧映射。
         Assert.Contains("Packs/_official/pack.json", packageRelease, StringComparison.Ordinal);
+        Assert.Contains("aeassist4-content-pack-v2", packageRelease, StringComparison.Ordinal);
         Assert.Contains("root must be 'bundle'", packageRelease, StringComparison.Ordinal);
         Assert.Contains("legacy root must not be shipped", packageRelease, StringComparison.Ordinal);
         Assert.Contains("Packs/_official/$RelativePath", packageRelease, StringComparison.Ordinal);
@@ -148,9 +151,9 @@ public sealed class ContentPackIncrementalRouteTests
         Assert.DoesNotContain("Duties/manifest.json", packageRelease, StringComparison.Ordinal);
         Assert.DoesNotContain("timeline-repo.json", packageRelease, StringComparison.Ordinal);
 
-        // 发布 smoke：基准改为 data/packs/_official/timeline，缺失硬失败；Studio 用新 Packs 参数。
+        // 发布 smoke：基准改为 data/packs/_official/duties/<dutyKey>/timeline，缺失硬失败；Studio 用新 Packs 参数。
         Assert.DoesNotContain("SKIP CLI smoke", packageSmoke, StringComparison.Ordinal);
-        Assert.Contains("data\\packs\\_official\\timeline", packageSmoke, StringComparison.Ordinal);
+        Assert.Contains("data\\packs\\_official\\duties\\uwu\\timeline\\encounter.json", packageSmoke, StringComparison.Ordinal);
         Assert.Contains("baseline encounter/job not found", packageSmoke, StringComparison.Ordinal);
         Assert.Contains("content pack index not found", packageSmoke, StringComparison.Ordinal);
         Assert.Contains("validate --level=all --pack", packageSmoke, StringComparison.Ordinal);
@@ -161,14 +164,14 @@ public sealed class ContentPackIncrementalRouteTests
         Assert.Contains("--bundled-packs-dir", packageStudioTools, StringComparison.Ordinal);
         Assert.DoesNotContain("--duties-dir", packageStudioTools, StringComparison.Ordinal);
 
-        // 词典同步与 Validator csproj 指向新 game-dict；工具脚本指向新 timeline/author 根。
-        Assert.Contains("data/packs/_official/timeline/i18n/game-dict.json", syncDict, StringComparison.Ordinal);
-        Assert.Contains("data/packs/_official/timeline/encounters", syncDict, StringComparison.Ordinal);
+        // 词典同步与 Validator csproj 指向 Pack v2 global/i18n/game-dict.json；工具脚本指向 duties/author 根。
+        Assert.Contains("data/packs/_official/global/i18n/game-dict.json", syncDict, StringComparison.Ordinal);
+        Assert.Contains("data/packs/_official/duties", syncDict, StringComparison.Ordinal);
         Assert.DoesNotContain("_baseline", syncDict, StringComparison.Ordinal);
         var validatorCsproj = Read("acr", "tools", "AEAssist4.Timeline.Validator", "AEAssist4.Timeline.Validator.csproj");
-        Assert.Contains(@"..\..\..\data\packs\_official\timeline\i18n\game-dict.json", validatorCsproj, StringComparison.Ordinal);
+        Assert.Contains(@"..\..\..\data\packs\_official\global\i18n\game-dict.json", validatorCsproj, StringComparison.Ordinal);
         Assert.Contains(@"..\..\config\job-profiles\*.json", validatorCsproj, StringComparison.Ordinal);
-        Assert.Contains("\"data\" / \"packs\" / \"_official\" / \"timeline\" / \"jobs\"", auditTool, StringComparison.Ordinal);
+        Assert.Contains("\"data\" / \"packs\" / \"_official\" / \"duties\"", auditTool, StringComparison.Ordinal);
         Assert.Contains("\"acr\" / \"config\" / \"timelines\" / \"plans\"", auditTool, StringComparison.Ordinal);
         Assert.DoesNotContain("_baseline", auditTool, StringComparison.Ordinal);
     }
@@ -176,17 +179,12 @@ public sealed class ContentPackIncrementalRouteTests
     private static string CreateStrategyPackSource(ContentPackTestFixtures.TempDirectory temp, string directoryName, string packId, string strategyContent)
     {
         var sourceDir = Path.Combine(temp.Path, directoryName);
-        var dutiesRoot = Path.Combine(sourceDir, "duties");
-        var timelineRoot = Path.Combine(sourceDir, "timeline");
-        Directory.CreateDirectory(dutiesRoot);
-        Directory.CreateDirectory(timelineRoot);
-        const string relative = "strategies/m10s.strategies.json";
-        var strategySha = ContentPackTestFixtures.WriteFile(dutiesRoot, relative, strategyContent);
+        var strategySha = ContentPackTestFixtures.WriteFile(sourceDir, "duties/m10s/strategies.json", strategyContent);
         var entries = new[]
         {
-            ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Strategy, "default", "duties", relative, strategySha, e => e["strategyId"] = "default"),
+            ContentPackTestFixtures.Entry("m10s", ContentPackRoles.Strategy, "default", "bundle", "duties/m10s/strategies.json", strategySha, e => e["strategyId"] = "default"),
         };
-        ContentPackTestFixtures.WritePackFile(sourceDir, ContentPackTestFixtures.PackDocument(packId, "managed", packId, entries));
+        ContentPackTestFixtures.WritePackV2(sourceDir, packId, "managed", packId, entries);
         return sourceDir;
     }
 

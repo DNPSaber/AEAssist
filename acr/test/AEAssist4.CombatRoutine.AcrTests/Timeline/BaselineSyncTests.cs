@@ -11,7 +11,7 @@ public sealed class BaselineSyncTests
     [Fact]
     public void TopP1RepeatedFlamethrowersAndMissilesKeepClockWithinHalfASecond()
     {
-        var tracker = LoadTracker("ultimate", "top");
+        var tracker = LoadTracker("top");
         Assert.Equal("p1", Tick(tracker, 0).PhaseId);
         Tick(tracker, 10_799, 31491);
         Tick(tracker, 20_924, 31495);
@@ -34,7 +34,7 @@ public sealed class BaselineSyncTests
     [InlineData(46298u, 46299u)]
     public void M12sP3EachRoundUsesOneSyncAcrossCastVariants(uint firstVariant, uint otherVariant)
     {
-        var tracker = LoadTracker("savage", "m12s");
+        var tracker = LoadTracker("m12s");
         Assert.Equal("p1", Tick(tracker, 0).PhaseId);
         var entry = Tick(tracker, 11_000, 46376);
         Assert.Equal("p3", entry.PhaseId);
@@ -55,7 +55,7 @@ public sealed class BaselineSyncTests
     [InlineData(234_971L, 284_321L, 284_321L)]
     public void TeaP6SecondIrresistibleGraceSyncsWithinItsWindow(long? firstCastAt, long secondCastAt, long expectedElapsed)
     {
-        var tracker = LoadTracker("ultimate", "tea", initialPhaseId: "p6");
+        var tracker = LoadTracker("tea", initialPhaseId: "p6");
         Assert.Equal("p6", Tick(tracker, 0).PhaseId);
         if (firstCastAt is { } first)
             Assert.Equal(first, Tick(tracker, first, 18580).PhaseElapsedMs);
@@ -64,10 +64,9 @@ public sealed class BaselineSyncTests
         Assert.Equal(expectedElapsed + 1_000, Tick(tracker, secondCastAt + 1_000, 18580).PhaseElapsedMs);
     }
 
-    private static EncounterPhaseTracker LoadTracker(string category, string encounter, string? initialPhaseId = null)
+    private static EncounterPhaseTracker LoadTracker(string encounter, string? initialPhaseId = null)
     {
-        var path = Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters", category,
-            $"{encounter}.encounter.json");
+        var path = RepositoryRoots.DutyEncounterPath(encounter);
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var schedule = TimelineScheduleReader.Read(document.RootElement.GetProperty("schedule"), path);
         var graph = schedule.PhaseGraph;

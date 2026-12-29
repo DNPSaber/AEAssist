@@ -52,11 +52,12 @@ public sealed class DutyDataValidationReport
 }
 
 /// <summary>
-/// Strict offline validator for <c>data/packs/_official/duties/</c>:
-/// verifies manifest/metadata parity, strategies/waymarks parity, DutyFlow graphs,
-/// flow-script pre-scan checks, and parallel SHA-256 cached Roslyn compilation +
+/// Strict offline validator for Pack v2 root (<c>data/packs/_official/</c>):
+/// verifies <c>global/duties/{manifest,metadata}.json</c> parity, per-duty <c>strategies.json</c>/<c>waymarks.json</c> parity,
+/// <c>duties/&lt;dutyKey&gt;/flow.json</c> graphs, <c>duties/&lt;dutyKey&gt;/flow-script.cs</c> pre-scan checks,
+/// optional <c>global/{overworld,deepdungeon,quest-battles}/</c>, and parallel SHA-256 cached Roslyn compilation +
 /// <see cref="ScriptSafetyPolicy.CreateTrustEcsPolicy"/> semantic validation +
-/// concrete <see cref="IEncounterScript"/> instantiation across all <c>scripts/*/*.cs</c>.
+/// concrete <see cref="IEncounterScript"/> instantiation across all <c>duties/&lt;dutyKey&gt;/scripts/*.cs</c>.
 /// </summary>
 public static partial class DutyDataValidator
 {
@@ -114,6 +115,30 @@ public static partial class DutyDataValidator
     [GeneratedRegex(@"^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex ValidScriptKeyRegex();
 
+    [GeneratedRegex(@"\bScriptKey\b\s*(?:=>|=)\s*""([^""]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex FlowScriptKeyRegex();
+
+    /// <summary>
+    /// Normalizes a Pack v2 root argument: accepts canonical <c>&lt;packRoot&gt;</c>
+    /// (containing <c>global/duties/manifest.json</c>) and also gracefully maps <c>&lt;packRoot&gt;/duties</c> to its parent pack root.
+    /// </summary>
+    internal static string ResolvePackRoot(string rootDir)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDir));
+        if (File.Exists(Path.Combine(full, "global", "duties", "manifest.json")))
+            return full;
+        if (string.Equals(Path.GetFileName(full), "duties", StringComparison.OrdinalIgnoreCase)
+            && Directory.GetParent(full) is { } parent
+            && File.Exists(Path.Combine(parent.FullName, "global", "duties", "manifest.json")))
+            return parent.FullName;
+        return full;
+    }
+
+    private static string GetEffectivePackScriptDirectory(DutyManifestEntry entry) =>
+        !string.IsNullOrWhiteSpace(entry.ScriptDirectory)
+            ? entry.ScriptDirectory.Trim()
+            : $"duties/{entry.DutyKey}/scripts";
+
     /// <summary>Runs full strict offline validation on <paramref name="rootDir"/>.</summary>
     public static DutyDataValidationReport ValidateDirectory(string rootDir, string? scriptCacheDir = null, bool bypassScriptCache = false)
         => ValidateDirectory(rootDir, scriptCacheDir, bypassScriptCache, dutyFilter: null);
@@ -148,11 +173,11 @@ public static partial class DutyDataValidator
                 filterSet = null;
         }
 
-        var fullRoot = Path.GetFullPath(rootDir);
-        var manifestPath = Path.Combine(fullRoot, "manifest.json");
+        var fullRoot = ResolvePackRoot(rootDir);
+        var manifestPath = Path.Combine(fullRoot, "global", "duties", "manifest.json");
         if (!File.Exists(manifestPath))
         {
-            report.Errors.Add($"Missing manifest.json at: {manifestPath}");
+            report.Errors.Add($"Missing global/duties/manifest.json at: {manifestPath}");
             return report;
         }
 
@@ -239,7 +264,7 @@ public static partial class DutyDataValidator
 
             if (entry.HasCustomScript)
             {
-                var relScriptDir = entry.GetEffectiveScriptDirectory();
+                var relScriptDir = GetEffectivePackScriptDirectory(entry);
                 var scriptDir = ResolveContainedPath(fullRoot, relScriptDir, $"{entry.DutyKey}.hasCustomScript", report);
                 if (scriptDir is null || !Directory.Exists(scriptDir) || Directory.GetFiles(scriptDir, "*.cs", SearchOption.AllDirectories).Length == 0)
                     report.Errors.Add($"[{entry.DutyKey}] hasCustomScript=true but no .cs script found under {relScriptDir}.");
@@ -274,12 +299,13 @@ public static partial class DutyDataValidator
             }
         }
 
-        var referencedFlowScripts = ValidateFlows(fullRoot, Path.Combine(fullRoot, "flows"), metaByTerr, matchedTerritories, report);
+        var dutiesDir = Path.Combine(fullRoot, "duties");
+        var referencedFlowScripts = ValidateFlows(fullRoot, dutiesDir, metaByTerr, matchedTerritories, report);
         if (filterSet is null)
             RejectLegacyFactsArtifacts(fullRoot, report);
         var resolvedCacheDir = ResolveDefaultCacheDir(fullRoot, scriptCacheDir);
-        ValidateEncounterScriptsRoslyn(Path.Combine(fullRoot, "scripts"), manifestByScriptDir, manifestByKey, matchedKeys, resolvedCacheDir, bypassScriptCache, report);
-        ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, filterSet is not null, report);
+        ValidateEncounterScriptsRoslyn(dutiesDir, manifestByScriptDir, manifestByKey, matchedKeys, resolvedCacheDir, bypassScriptCache, report);
+        ValidateFlowScripts(fullRoot, dutiesDir, referencedFlowScripts, filterSet is not null, report);
 
         if (filterSet is null)
         {
@@ -311,12 +337,14 @@ public static partial class DutyDataValidator
 
         var parent1 = Directory.GetParent(fullRoot);
         var parent2 = parent1?.Parent;
+        var parent3 = parent2?.Parent;
         if (parent1 is not null
             && parent2 is not null
-            && string.Equals(Path.GetFileName(fullRoot), "duties", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(parent1.Name, "data", StringComparison.OrdinalIgnoreCase))
+            && parent3 is not null
+            && string.Equals(parent1.Name, "packs", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(parent2.Name, "data", StringComparison.OrdinalIgnoreCase))
         {
-            return Path.Combine(parent2.FullName, "artifacts", "script-validate-cache");
+            return Path.Combine(parent3.FullName, "artifacts", "script-validate-cache");
         }
 
         return Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "script-validate-cache");
@@ -508,33 +536,30 @@ public static partial class DutyDataValidator
     }
 
     private static HashSet<string> ValidateFlows(
-        string rootDir,
-        string flowsDir,
+        string packRoot,
+        string dutiesDir,
         Dictionary<uint, DutyMetadataEntry> metaByTerr,
         HashSet<uint>? territoryFilter,
         DutyDataValidationReport report)
     {
         var referencedScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(flowsDir))
+        if (!Directory.Exists(dutiesDir))
             return referencedScripts;
 
-        var files = Directory.GetFiles(flowsDir, "*.flow.json", SearchOption.TopDirectoryOnly);
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        var dutyDirs = Directory.GetDirectories(dutiesDir, "*", SearchOption.TopDirectoryOnly);
+        Array.Sort(dutyDirs, StringComparer.OrdinalIgnoreCase);
 
-        var flowScriptsDir = Path.Combine(rootDir, "flow-scripts");
-        foreach (var file in files)
+        foreach (var dutyDir in dutyDirs)
         {
-            var fileName = Path.GetFileName(file);
-            const string suffix = ".flow.json";
-            if (territoryFilter is not null
-                && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-                && uint.TryParse(fileName.AsSpan(0, fileName.Length - suffix.Length), out var quickTerrId)
-                && !territoryFilter.Contains(quickTerrId))
-            {
+            var dutyKey = Path.GetFileName(dutyDir);
+            if (dutyKey.StartsWith('.'))
                 continue;
-            }
+            var file = Path.Combine(dutyDir, "flow.json");
+            if (!File.Exists(file))
+                continue;
 
-            var doc = TryDeserialize(file, DutyFlowJsonContext.Default.DutyFlowDocument, $"flow:{fileName}", report);
+            var label = $"duties/{dutyKey}/flow.json";
+            var doc = TryDeserialize(file, DutyFlowJsonContext.Default.DutyFlowDocument, $"flow:{label}", report);
             if (doc is null)
                 continue;
 
@@ -543,31 +568,36 @@ public static partial class DutyDataValidator
 
             report.FlowFileCount++;
 
-            if (fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-                && uint.TryParse(fileName.AsSpan(0, fileName.Length - suffix.Length), out var fileTerrId)
-                && doc.TerritoryId != fileTerrId)
-            {
-                report.Errors.Add($"[flow:{fileName}] TerritoryId {doc.TerritoryId} does not match filename '{fileName}'.");
-            }
+            if (!string.Equals(doc.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+                report.Errors.Add($"[flow:{label}] dutyKey '{doc.DutyKey}' does not match directory '{dutyKey}'.");
 
             if (metaByTerr.TryGetValue(doc.TerritoryId, out var meta))
             {
                 if (doc.ContentFinderConditionId != 0u && doc.ContentFinderConditionId != meta.ContentFinderConditionId)
-                    report.Errors.Add($"[flow:{fileName}] ContentFinderConditionId {doc.ContentFinderConditionId} != metadata {meta.ContentFinderConditionId}.");
+                    report.Errors.Add($"[flow:{label}] ContentFinderConditionId {doc.ContentFinderConditionId} != metadata {meta.ContentFinderConditionId}.");
             }
             else if (doc.TerritoryId != 0u)
             {
-                report.Warnings.Add($"[flow:{fileName}] TerritoryId {doc.TerritoryId} not found in metadata/duties.json.");
+                report.Warnings.Add($"[flow:{label}] TerritoryId {doc.TerritoryId} not found in global/duties/metadata.json.");
             }
 
             var res = DutyFlowValidator.Validate(doc);
             foreach (var issue in res.Issues)
             {
-                var msg = $"[flow:{fileName}] {issue.Code} ({issue.NodeId}): {issue.Message}";
+                var msg = $"[flow:{label}] {issue.Code} ({issue.NodeId}): {issue.Message}";
                 if (issue.Severity == DutyFlowValidationSeverity.Error)
                     report.Errors.Add(msg);
                 else
                     report.Warnings.Add(msg);
+            }
+
+            var siblingFlowScript = Path.Combine(dutyDir, "flow-script.cs");
+            string? siblingScriptKey = null;
+            if (File.Exists(siblingFlowScript))
+            {
+                var m = FlowScriptKeyRegex().Match(File.ReadAllText(siblingFlowScript));
+                if (m.Success)
+                    siblingScriptKey = m.Groups[1].Value;
             }
 
             foreach (var node in doc.Nodes)
@@ -577,23 +607,29 @@ public static partial class DutyDataValidator
 
                 if (string.IsNullOrWhiteSpace(node.ScriptKey) || !ValidScriptKeyRegex().IsMatch(node.ScriptKey))
                 {
-                    report.Errors.Add($"[flow:{fileName}] Invalid scriptKey '{node.ScriptKey}' for node '{node.Id}'.");
+                    report.Errors.Add($"[flow:{label}] Invalid scriptKey '{node.ScriptKey}' for node '{node.Id}'.");
                     continue;
                 }
 
-                var scriptRel = $"{node.ScriptKey}.cs";
-                referencedScripts.Add(scriptRel);
-                var scriptFull = TryResolveContainedPath(flowScriptsDir, scriptRel);
-                if (scriptFull is null || !File.Exists(scriptFull))
-                    report.Errors.Add($"[flow:{fileName}] Missing flow script 'flow-scripts/{scriptRel}' for node '{node.Id}'.");
+                var relScript = $"duties/{dutyKey}/flow-script.cs";
+                referencedScripts.Add(relScript);
+                if (!File.Exists(siblingFlowScript))
+                {
+                    report.Errors.Add($"[flow:{label}] Missing sibling flow script '{relScript}' for node '{node.Id}' (scriptKey='{node.ScriptKey}').");
+                }
+                else if (!string.Equals(siblingScriptKey, node.ScriptKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    report.Errors.Add($"[flow:{label}] Sibling '{relScript}' ScriptKey '{siblingScriptKey ?? "<missing>"}' does not match node '{node.Id}' scriptKey '{node.ScriptKey}'.");
+                }
             }
         }
 
+        _ = packRoot;
         return referencedScripts;
     }
 
     private static void ValidateEncounterScriptsRoslyn(
-        string scriptsDir,
+        string dutiesDir,
         Dictionary<string, DutyManifestEntry> manifestByScriptDir,
         Dictionary<string, DutyManifestEntry> manifestByKey,
         HashSet<string>? dutyKeyFilter,
@@ -601,18 +637,24 @@ public static partial class DutyDataValidator
         bool bypassCache,
         DutyDataValidationReport report)
     {
-        if (!Directory.Exists(scriptsDir))
+        if (!Directory.Exists(dutiesDir))
             return;
 
-        var subDirs = Directory.GetDirectories(scriptsDir, "*", SearchOption.TopDirectoryOnly);
-        Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
+        var dutyDirs = Directory.GetDirectories(dutiesDir, "*", SearchOption.TopDirectoryOnly);
+        Array.Sort(dutyDirs, StringComparer.OrdinalIgnoreCase);
 
         var groups = new List<(string GroupKey, string FullDir, string[] Files)>();
         var totalFiles = 0;
-        foreach (var dir in subDirs)
+        foreach (var dutyDir in dutyDirs)
         {
-            var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
-            var groupKey = Path.GetFileName(dir);
+            var groupKey = Path.GetFileName(dutyDir);
+            if (groupKey.StartsWith('.'))
+                continue;
+            var scriptsSubDir = Path.Combine(dutyDir, "scripts");
+            if (!Directory.Exists(scriptsSubDir))
+                continue;
+
+            var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scriptsSubDir));
             if (dutyKeyFilter is not null
                 && !manifestByScriptDir.ContainsKey(fullDir)
                 && !dutyKeyFilter.Contains(groupKey))
@@ -620,7 +662,7 @@ public static partial class DutyDataValidator
                 continue;
             }
 
-            var csFiles = Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories);
+            var csFiles = Directory.GetFiles(scriptsSubDir, "*.cs", SearchOption.AllDirectories);
             if (csFiles.Length == 0)
                 continue;
             Array.Sort(csFiles, static (a, b) =>
@@ -848,7 +890,7 @@ public static partial class DutyDataValidator
 
     private static void ValidateOptionalOverworld(string fullRoot, string cacheDir, bool bypassCache, DutyDataValidationReport report)
     {
-        var overworldDir = Path.Combine(fullRoot, "overworld");
+        var overworldDir = Path.Combine(fullRoot, "global", "overworld");
         if (!Directory.Exists(overworldDir))
             return;
 
@@ -1085,7 +1127,7 @@ public static partial class DutyDataValidator
 
     private static void ValidateOptionalDeepDungeon(string fullRoot, DutyDataValidationReport report)
     {
-        var dir = Path.Combine(fullRoot, "deepdungeon");
+        var dir = Path.Combine(fullRoot, "global", "deepdungeon");
         if (!Directory.Exists(dir))
             return;
 
@@ -1096,7 +1138,7 @@ public static partial class DutyDataValidator
 
     private static void ValidateOptionalQuestBattles(string fullRoot, DutyDataValidationReport report)
     {
-        var dir = Path.Combine(fullRoot, "quest-battles");
+        var dir = Path.Combine(fullRoot, "global", "quest-battles");
         if (!Directory.Exists(dir))
             return;
 
@@ -1182,9 +1224,9 @@ public static partial class DutyDataValidator
         return false;
     }
 
-    private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, bool onlyReferenced, DutyDataValidationReport report)
+    private static void ValidateFlowScripts(string packRoot, string dutiesDir, HashSet<string> referencedScripts, bool onlyReferenced, DutyDataValidationReport report)
     {
-        if (!Directory.Exists(flowScriptsDir))
+        if (!Directory.Exists(dutiesDir))
             return;
 
         if (onlyReferenced)
@@ -1193,34 +1235,28 @@ public static partial class DutyDataValidator
                 return;
             foreach (var rel in referencedScripts.OrderBy(static r => r, StringComparer.OrdinalIgnoreCase))
             {
-                var full = TryResolveContainedPath(flowScriptsDir, rel);
+                var full = TryResolveContainedPath(packRoot, rel);
                 if (full is not null && File.Exists(full))
-                    ValidateSingleScriptPreScan(flowScriptsDir, full, report);
+                    ValidateSingleScriptPreScan(packRoot, full, report);
             }
             return;
         }
 
-        var files = ValidateScriptsPreScan(flowScriptsDir, report);
-        foreach (var file in files)
+        var dutyDirs = Directory.GetDirectories(dutiesDir, "*", SearchOption.TopDirectoryOnly);
+        Array.Sort(dutyDirs, StringComparer.OrdinalIgnoreCase);
+        foreach (var dutyDir in dutyDirs)
         {
-            var rel = Path.GetRelativePath(flowScriptsDir, file).Replace('\\', '/');
+            var dutyKey = Path.GetFileName(dutyDir);
+            if (dutyKey.StartsWith('.'))
+                continue;
+            var flowScriptPath = Path.Combine(dutyDir, "flow-script.cs");
+            if (!File.Exists(flowScriptPath))
+                continue;
+            ValidateSingleScriptPreScan(packRoot, flowScriptPath, report);
+            var rel = $"duties/{dutyKey}/flow-script.cs";
             if (!referencedScripts.Contains(rel))
-                report.Warnings.Add($"[flow-script:{rel}] Orphan flow script is not referenced by any flow document.");
+                report.Warnings.Add($"[flow-script:{rel}] Orphan flow script is not referenced by sibling flow.json.");
         }
-    }
-
-    private static string[] ValidateScriptsPreScan(string scriptsDir, DutyDataValidationReport report)
-    {
-        if (!Directory.Exists(scriptsDir))
-            return [];
-
-        var files = Directory.GetFiles(scriptsDir, "*.cs", SearchOption.AllDirectories);
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var file in files)
-            ValidateSingleScriptPreScan(scriptsDir, file, report);
-
-        return files;
     }
 
     private static void ValidateSingleScriptPreScan(string scriptsDir, string file, DutyDataValidationReport report)

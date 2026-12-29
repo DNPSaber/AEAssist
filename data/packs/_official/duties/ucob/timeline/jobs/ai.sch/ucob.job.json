@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.sch",
+  "id": "scholar-ucob",
+  "title": "巴哈姆特绝境战 · 学者 (ai.sch)",
+  "titleI18n": {
+    "zh-CN": "巴哈姆特绝境战 · 学者 (ai.sch)",
+    "en": "The Unending Coil of Bahamut (Ultimate) · Scholar (ai.sch)"
+  },
+  "territoryId": 733,
+  "encounterId": "ucob",
+  "encounterHash": "de678a8424f30faf",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P1End.cs",
+    "P03_P2.cs",
+    "P04_P2End.cs",
+    "P05_P3.cs",
+    "P06_P4.cs",
+    "P07_P5.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 11 phase burst windows (cycle=120000ms, potionPreferredMin=[0,6]) and silenced auto-healing (mut.heal.off) on phase entry for deterministic timeline mitigation.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/job-profiles/scholar.json",
+        "acr/config/timelines/_baseline/guides/ai.sch.md"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.sch ucob timeline to 8-position Pos-based plan (106 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 106
+      }
+    }
+  ],
+  "unresolved": []
+}

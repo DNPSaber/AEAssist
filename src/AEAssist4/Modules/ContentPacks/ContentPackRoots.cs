@@ -1,9 +1,9 @@
 namespace AEAssist4.ContentPacks;
 
 /// <summary>
-/// 内容包受限根映射：唯一允许的根别名是 <c>bundle</c>，语义为该包自身的物理根目录
-/// （官方源码 <c>data/packs/_official</c>，运行时 <c>Packs/_official</c>；第三方/受管包=其包目录）。
-/// 包清单中的所有路径均相对包根，例如 <c>duties/scripts/m10s/...</c> 或 <c>timeline/encounters/savage/m10s.encounter.json</c>。
+/// 内容包受限根映射（Pack v2）：唯一允许的根别名是 <c>bundle</c>，语义为该包自身的物理根目录
+/// （官方源码 <c>data/packs/_official</c>，运行时 <c>Packs/_official</c>；用户/受管包=其包目录）。
+/// 包清单中的所有路径均相对包根，例如 <c>global/duties/manifest.json</c> 或 <c>duties/m10s/timeline/encounter.json</c>。
 /// 旧的 <c>duties</c>/<c>timeline</c> 旧根别名与旧根回退已移除。
 /// </summary>
 public sealed record ContentPackRoots(string BundleRoot)
@@ -11,11 +11,17 @@ public sealed record ContentPackRoots(string BundleRoot)
     /// <summary>允许出现在包条目中的根别名集合（仅 bundle）。</summary>
     public static IReadOnlyList<string> AllowedAliases { get; } = ["bundle"];
 
-    /// <summary>包内 duties 正文目录（<c>&lt;BundleRoot&gt;/duties</c>）；这是物理子目录，不是条目根别名。</summary>
+    /// <summary>包内索引树物理目录（<c>&lt;BundleRoot&gt;/index</c>）。</summary>
+    public string IndexRoot => Path.Combine(BundleRoot, "index");
+
+    /// <summary>包内全局静态表与野外数据物理目录（<c>&lt;BundleRoot&gt;/global</c>）。</summary>
+    public string GlobalRoot => Path.Combine(BundleRoot, "global");
+
+    /// <summary>包内副本正文物理目录（<c>&lt;BundleRoot&gt;/duties</c>）；这是物理子目录，不是条目根别名。</summary>
     public string DutiesRoot => Path.Combine(BundleRoot, "duties");
 
-    /// <summary>包内 timeline 正文目录（<c>&lt;BundleRoot&gt;/timeline</c>）；这是物理子目录，不是条目根别名。</summary>
-    public string TimelineRoot => Path.Combine(BundleRoot, "timeline");
+    /// <summary>包内非索引野外注册表物理路径（<c>&lt;BundleRoot&gt;/global/overworld/overworld.json</c>）。</summary>
+    public string OverworldRegistryPath => Path.Combine(BundleRoot, "global", "overworld", "overworld.json");
 
     /// <summary>从仓库根构造官方包根（源码布局 <c>data/packs/_official</c>）。</summary>
     public static ContentPackRoots FromRepository(string repositoryRoot)

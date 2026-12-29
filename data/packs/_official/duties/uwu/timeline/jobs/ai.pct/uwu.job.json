@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.pct",
+  "id": "pictomancer-uwu",
+  "title": "究极神兵绝境战 · 绘灵法师 (ai.pct)",
+  "titleI18n": {
+    "zh-CN": "究极神兵绝境战 · 绘灵法师 (ai.pct)",
+    "en": "The Weapon's Refrain (Ultimate) · Pictomancer (ai.pct)"
+  },
+  "territoryId": 777,
+  "encounterId": "uwu",
+  "encounterHash": "7829759fb3377dcc",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_EarthEnd.cs",
+    "P05_P4.cs",
+    "P06_P5.cs",
+    "P07_P6.cs",
+    "P08_P7.cs",
+    "P09_P8Roulette.cs",
+    "P10_P9Enrage.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-matrix",
+      "claim": "Refactored ai.pct (caster) to 8-position (MT..D4) Pos-based UWU timeline aligned with plans/uwu.pos-plan.json (40 FFLogs v2 logs, staggered Reprisal/Feint/party90s, tank swaps with tank_swap option, P8 unordered primal roulette pool isolation, Lv70 sync notes).",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/uwu.pos-plan.json",
+        "artifacts/pos-evidence/uwu.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/uwu.encounter.json",
+        "acr/config/job-profiles/"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

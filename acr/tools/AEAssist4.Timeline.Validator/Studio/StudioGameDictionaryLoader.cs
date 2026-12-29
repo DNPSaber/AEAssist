@@ -7,7 +7,7 @@ namespace AEAssist4.Timeline.Validator.Studio;
 
 /// <summary>
 /// Studio 多语言游戏词典与内置职业动作键映射加载器：
-/// 优先从内容包 <c>Packs/_official/timeline/i18n/game-dict.json</c> 与其他包 <c>Packs/&lt;packId&gt;/timeline/i18n/game-dict.json</c> 读取，
+/// 优先从内容包 <c>Packs/_official/global/i18n/game-dict.json</c> 与其他包 <c>Packs/&lt;packId&gt;/global/i18n/game-dict.json</c> 读取，
 /// 缺失时回退工具目录旁副本及内嵌资源 <c>AEAssist4.Timeline.Validator.Studio.game-dict.json</c>；
 /// 同时从 <see cref="JobCatalog"/> 所属程序集扫描各职业 <see cref="ActionCatalog"/> 提供零 ACR 目录依赖的动作键映射。
 /// </summary>
@@ -84,8 +84,8 @@ internal static class StudioGameDictionaryLoader
         if (string.IsNullOrWhiteSpace(packsRoot))
             return;
 
-        // 官方包优先，其后按名称枚举用户/其他包；每个包的时间轴词典位于 <pack>/timeline/i18n/。
-        candidates.Add(Path.Combine(StudioPackLayout.GetTimelineDirectory(packsRoot, StudioPackLayout.OfficialPackId), StudioPackLayout.I18nFolderName, "game-dict.json"));
+        // 官方包优先，其后按名称枚举用户/其他包；每个包的词典位于 <pack>/global/i18n/game-dict.json。
+        candidates.Add(StudioPackLayout.GetGameDictPath(packsRoot, StudioPackLayout.OfficialPackId));
         try
         {
             if (Directory.Exists(packsRoot))
@@ -95,7 +95,7 @@ internal static class StudioGameDictionaryLoader
                     var packId = Path.GetFileName(packDir);
                     if (string.IsNullOrEmpty(packId) || packId.StartsWith('.') || StudioPackLayout.IsOfficialPackId(packId))
                         continue;
-                    candidates.Add(Path.Combine(StudioPackLayout.GetTimelineDirectory(packsRoot, packId), StudioPackLayout.I18nFolderName, "game-dict.json"));
+                    candidates.Add(StudioPackLayout.GetGameDictPath(packsRoot, packId));
                 }
             }
         }

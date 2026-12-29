@@ -49,6 +49,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private readonly ICondition? _condition;
     private readonly IMemApiAura? _auras;
     private readonly IExternalFacingSource? _externalFacingSource;
+    private readonly MechanicsPluginConflictGuard? _mechanicsConflictGuard;
     private readonly HazardPrimitive[] _hazardScratch = new HazardPrimitive[SolverWorkspace.MaxHazards];
     private bool _wasActive;
     private bool _wasControllingMovement;
@@ -90,7 +91,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         ICondition? condition = null,
         IMemApiAura? auras = null,
         IExternalFacingSource? externalFacingSource = null,
-        IOutlookCastPreviewChannel? outlookPreview = null)
+        IOutlookCastPreviewChannel? outlookPreview = null,
+        MechanicsPluginConflictGuard? mechanicsConflictGuard = null)
     {
         _configuration = configuration;
         _arbiter = arbiter;
@@ -112,6 +114,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         _auras = auras;
         _externalFacingSource = externalFacingSource;
         _outlookPreview = outlookPreview;
+        _mechanicsConflictGuard = mechanicsConflictGuard;
     }
 
     /// <inheritdoc />
@@ -229,7 +232,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         if (updateScope is not null && !updateScope.TryBeginMovementArbitration())
             return;
 
-        var controlMove = _configuration.Mechanics.Enabled && _configuration.Mechanics.ControlMovement;
+        var mechanicsBlocked = _mechanicsConflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true;
+        var controlMove = !mechanicsBlocked && _configuration.Mechanics.Enabled && _configuration.Mechanics.ControlMovement;
         var dutyFlowActive = _configuration.DutyFlow.Enabled;
         if (_wasControllingMovement && !controlMove)
             _arbiter.ReleaseMicroOwnership();
@@ -430,6 +434,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图；有界首领场地内无宏观/战斗寻路时跳过走廊探测，避免浪费 Navex IPC。
         var shouldSampleCorridor = !_isInTransitLockout
+            && !mechanicsBlocked
             && _configuration.Mechanics.ComputeIsEffectivelyActive()
             && (macro.IsActive || combatPositioningReq.IsActive || (inCombat && !hasActiveBoundedArena));
         if (shouldSampleCorridor)

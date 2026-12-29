@@ -41,6 +41,9 @@ internal sealed class TargetSelectorModule : IModule
     private string _cachedDutyCountBadge = string.Empty;
     private int _cachedShownCount = -1;
     private string _cachedShownCountText = string.Empty;
+    private string? _cachedFilterQuery;
+    private uint _cachedFilterTerritoryId = uint.MaxValue;
+    private string? _cachedFilterLang;
 
     private uint _currentTerritoryId;
     private bool _hasActiveDutyRule;
@@ -282,24 +285,33 @@ internal sealed class TargetSelectorModule : IModule
     private void DrawDutyRulesTab()
     {
         var query = _dutySearchQuery.Trim();
-        var shownCount = 0;
+        var lang = _localization?.CurrentLanguage ?? string.Empty;
         var cardBg = UiColors.SurfaceCard();
 
-        // 先统计命中数，让顶部卡片同一帧展示最新过滤计数。
-        for (var i = 0; i < _dutyRules.Length; i++)
+        if (!string.Equals(_cachedFilterQuery, query, StringComparison.Ordinal)
+            || _cachedFilterTerritoryId != _currentTerritoryId
+            || !string.Equals(_cachedFilterLang, lang, StringComparison.Ordinal))
         {
-            var entry = _dutyRules[i];
-            RefreshDutyRuleText(entry);
-            entry.IsActive = IsRuleActiveForTerritory(entry.Rule, _currentTerritoryId);
-            entry.IsVisible = MatchesDutySearch(query, entry.Name, entry.Category, entry.Scope, entry.Summary, entry.Detail);
-            if (entry.IsVisible)
-                shownCount++;
-        }
+            _cachedFilterQuery = query;
+            _cachedFilterTerritoryId = _currentTerritoryId;
+            _cachedFilterLang = lang;
+            var shownCount = 0;
 
-        if (_cachedShownCount != shownCount)
-        {
-            _cachedShownCount = shownCount;
-            _cachedShownCountText = App.Loc("target_selector.duty_rules.count_summary", shownCount, _dutyRules.Length); // 显示 {0} / {1} 项
+            for (var i = 0; i < _dutyRules.Length; i++)
+            {
+                var entry = _dutyRules[i];
+                RefreshDutyRuleText(entry);
+                entry.IsActive = IsRuleActiveForTerritory(entry.Rule, _currentTerritoryId);
+                entry.IsVisible = MatchesDutySearch(query, entry.Name, entry.Category, entry.Scope, entry.Summary, entry.Detail);
+                if (entry.IsVisible)
+                    shownCount++;
+            }
+
+            if (_cachedShownCount != shownCount || _cachedShownCountText.Length == 0)
+            {
+                _cachedShownCount = shownCount;
+                _cachedShownCountText = App.Loc("target_selector.duty_rules.count_summary", shownCount, _dutyRules.Length); // 显示 {0} / {1} 项
+            }
         }
 
         _dutyHeaderCard.BackgroundColor = cardBg;
@@ -322,7 +334,7 @@ internal sealed class TargetSelectorModule : IModule
             }
         }
 
-        if (shownCount == 0)
+        if (_cachedShownCount == 0)
             UiEmptyState.Draw(App.Loc("target_selector.duty_rules.no_matches")); // 没有匹配的副本规则。
     }
 

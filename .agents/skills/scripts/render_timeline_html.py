@@ -45,9 +45,12 @@ def load_game_dict(anchor_paths: list[str | None]) -> dict[str, Any] | None:
             continue
         p = Path(raw).resolve()
         for parent in [p.parent, *p.parents]:
+            candidates.append(parent / "global" / "i18n" / "game-dict.json")
             candidates.append(parent / "i18n" / "game-dict.json")
             candidates.append(parent / "_baseline" / "i18n" / "game-dict.json")
     for parent in [Path.cwd(), *Path.cwd().parents, *script_dir.parents]:
+        candidates.append(parent / "data" / "packs" / "_official" / "global" / "i18n" / "game-dict.json")
+        candidates.append(parent / "Packs" / "_official" / "global" / "i18n" / "game-dict.json")
         candidates.append(parent / "acr" / "config" / "timelines" / "_baseline" / "i18n" / "game-dict.json")
         candidates.append(parent / "Timelines" / "_baseline" / "i18n" / "game-dict.json")
 

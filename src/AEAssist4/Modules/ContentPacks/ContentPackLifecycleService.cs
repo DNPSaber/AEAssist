@@ -39,7 +39,7 @@ public sealed class ContentPackLifecycleService : IDisposable
     /// <summary>本地稿根目录。</summary>
     public string LocalDraftsRoot => Path.Combine(_packsRoot, LocalFolder);
 
-    /// <summary>安装或更新一个自包含受管包（目录含 pack.json 与其 duties/timeline 物理子目录）；整组暂存校验后原子替换，失败回滚旧包。</summary>
+    /// <summary>安装或更新一个自包含受管包（目录含 Pack v2 <c>pack.json</c>、<c>index/</c>、<c>global/</c> 与 <c>duties/</c>）；整组暂存校验后原子替换，失败回滚旧包。</summary>
     public ContentPackInstallResult InstallPack(string sourceDirectory, Action<string>? beforeCommit = null)
     {
         if (string.IsNullOrWhiteSpace(sourceDirectory) || !Directory.Exists(sourceDirectory))
@@ -637,34 +637,87 @@ public sealed class ContentPackLifecycleService : IDisposable
 
     private static bool BasePackContainsFile(string baseDir, string rootAlias, string relativePath)
     {
+        if (!string.Equals(rootAlias, "bundle", StringComparison.Ordinal))
+            return false;
+        if (ContentPackPathPolicy.IsForbiddenContentPath(relativePath))
+            return false;
+
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseDir, "pack.json")));
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return false;
-            if (doc.RootElement.TryGetProperty("entries", out var entries)
-                && entries.ValueKind == JsonValueKind.Array
-                && EntriesArrayContainsFile(entries, rootAlias, relativePath))
+
+            // L0 static[]
+            if (doc.RootElement.TryGetProperty("static", out var staticEntries)
+                && staticEntries.ValueKind == JsonValueKind.Array
+                && EntriesArrayContainsFile(staticEntries, rootAlias, relativePath))
                 return true;
 
-            if (doc.RootElement.TryGetProperty("shards", out var shards)
-                && shards.ValueKind == JsonValueKind.Array)
+            // L0 dutyIndexes[] -> L1 duty index -> L2 jobShards[]
+            if (doc.RootElement.TryGetProperty("dutyIndexes", out var dutyIndexes)
+                && dutyIndexes.ValueKind == JsonValueKind.Array)
             {
-                foreach (var shard in shards.EnumerateArray())
+                foreach (var dutyDesc in dutyIndexes.EnumerateArray())
                 {
-                    if (shard.ValueKind != JsonValueKind.Object)
+                    if (dutyDesc.ValueKind != JsonValueKind.Object)
                         continue;
-                    var shardPath = shard.TryGetProperty("path", out var sp) && sp.ValueKind == JsonValueKind.String ? sp.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(shardPath)
-                        || !shardPath.StartsWith("shards/", StringComparison.Ordinal)
-                        || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, shardPath, out var shardFull, out _, out _)
-                        || !File.Exists(shardFull))
+                    var indexPath = dutyDesc.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(indexPath)
+                        || !indexPath.StartsWith("index/duties/", StringComparison.Ordinal)
+                        || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, indexPath, out var indexFull, out _, out _)
+                        || !File.Exists(indexFull))
                         continue;
-                    using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardFull));
-                    if (shardDoc.RootElement.ValueKind == JsonValueKind.Object
-                        && shardDoc.RootElement.TryGetProperty("entries", out var shardEntries)
-                        && shardEntries.ValueKind == JsonValueKind.Array
-                        && EntriesArrayContainsFile(shardEntries, rootAlias, relativePath))
+                    using var dutyDoc = JsonDocument.Parse(File.ReadAllText(indexFull));
+                    if (dutyDoc.RootElement.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (dutyDoc.RootElement.TryGetProperty("entries", out var dutyEntries)
+                        && dutyEntries.ValueKind == JsonValueKind.Array
+                        && EntriesArrayContainsFile(dutyEntries, rootAlias, relativePath))
+                        return true;
+                    if (dutyDoc.RootElement.TryGetProperty("jobShards", out var jobShards)
+                        && jobShards.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var js in jobShards.EnumerateArray())
+                        {
+                            if (js.ValueKind != JsonValueKind.Object)
+                                continue;
+                            var jsPath = js.TryGetProperty("path", out var jp) && jp.ValueKind == JsonValueKind.String ? jp.GetString() : null;
+                            if (string.IsNullOrWhiteSpace(jsPath)
+                                || !jsPath.StartsWith("index/timeline/", StringComparison.Ordinal)
+                                || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, jsPath, out var jsFull, out _, out _)
+                                || !File.Exists(jsFull))
+                                continue;
+                            using var jsDoc = JsonDocument.Parse(File.ReadAllText(jsFull));
+                            if (jsDoc.RootElement.ValueKind == JsonValueKind.Object
+                                && jsDoc.RootElement.TryGetProperty("entries", out var jsEntries)
+                                && jsEntries.ValueKind == JsonValueKind.Array
+                                && EntriesArrayContainsFile(jsEntries, rootAlias, relativePath))
+                                return true;
+                        }
+                    }
+                }
+            }
+
+            // L0 dutyBuckets[] -> L1 bucket index
+            if (doc.RootElement.TryGetProperty("dutyBuckets", out var dutyBuckets)
+                && dutyBuckets.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var bucketDesc in dutyBuckets.EnumerateArray())
+                {
+                    if (bucketDesc.ValueKind != JsonValueKind.Object)
+                        continue;
+                    var bucketPath = bucketDesc.TryGetProperty("path", out var bp) && bp.ValueKind == JsonValueKind.String ? bp.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(bucketPath)
+                        || !bucketPath.StartsWith("index/duties/", StringComparison.Ordinal)
+                        || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, bucketPath, out var bucketFull, out _, out _)
+                        || !File.Exists(bucketFull))
+                        continue;
+                    using var bucketDoc = JsonDocument.Parse(File.ReadAllText(bucketFull));
+                    if (bucketDoc.RootElement.ValueKind == JsonValueKind.Object
+                        && bucketDoc.RootElement.TryGetProperty("entries", out var bucketEntries)
+                        && bucketEntries.ValueKind == JsonValueKind.Array
+                        && EntriesArrayContainsFile(bucketEntries, rootAlias, relativePath))
                         return true;
                 }
             }

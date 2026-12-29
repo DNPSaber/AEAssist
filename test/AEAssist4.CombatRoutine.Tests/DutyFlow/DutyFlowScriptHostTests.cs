@@ -45,18 +45,18 @@ public sealed class DutyFlowScriptHostTests
         public DutyFlowPortResult TryLeaveDuty(bool forced) => DutyFlowPortResult.Succeeded;
     }
 
-    private static string FindFlowScriptsDirectory()
+    private static string FindOfficialDutiesDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flow-scripts");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/flow-scripts.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties.");
     }
 
     private static string CreateTempDirectory(string prefix)
@@ -86,12 +86,12 @@ public sealed class DutyFlowScriptHostTests
     [InlineData(2001549u, 2000215u)]
     public void SastashaScriptCompilesAndHandlesAllThreeCoralColors(uint memoDataId, uint expectedCoralDataId)
     {
-        var scriptsDir = FindFlowScriptsDirectory();
+        var dutiesDir = FindOfficialDutiesDirectory();
         var tempCacheDir = CreateTempDirectory("df_sastasha_cache");
 
         try
         {
-            using var host = DutyFlowScriptHost.CreateForDirectory(scriptsDir, tempCacheDir);
+            using var host = DutyFlowScriptHost.CreateForDirectory(Path.Combine(dutiesDir, "d01sastasha"), tempCacheDir);
 
             var hiddenDataIds = new HashSet<uint>();
             uint pendingYesNoDataId = 0u;
@@ -119,7 +119,7 @@ public sealed class DutyFlowScriptHostTests
             var doc = new DutyFlowDocument
             {
                 TerritoryId = 1036u,
-                DutyKey = "sastasha_script_test",
+                DutyKey = "d01sastasha",
                 DisplayName = "Sastasha Script Test",
                 MinLevel = 15,
                 PartySize = 4,
@@ -336,13 +336,13 @@ public sealed class DutyFlowScriptHostTests
     [Trait("suite", "slow")]
     public void SnowcloakScriptCompilesAndHandlesKeysDoorsAndMultiWaveGauntlet()
     {
-        var scriptsDir = FindFlowScriptsDirectory();
+        var dutiesDir = FindOfficialDutiesDirectory();
         var tempCacheDir = CreateTempDirectory("df_1062_cache");
 
         try
         {
-            using var host = DutyFlowScriptHost.CreateForDirectory(scriptsDir, tempCacheDir);
-            Assert.True(host.TryResolve("1062_snowcloak", out var resolved, out var err), err);
+            using var host = DutyFlowScriptHost.CreateForDirectory(dutiesDir, tempCacheDir);
+            Assert.True(host.TryResolve("1062_snowcloak", "d26snowcloak", 1062u, out var resolved, out var err), err);
             Assert.NotNull(resolved);
 
             var tinyKeyVisible = true;
@@ -372,7 +372,7 @@ public sealed class DutyFlowScriptHostTests
             var doc = new DutyFlowDocument
             {
                 TerritoryId = 1062u,
-                DutyKey = "d26snowcloak_test",
+                DutyKey = "d26snowcloak",
                 Nodes =
                 [
                     new DutyFlowNode

@@ -1,8 +1,9 @@
 using System.Numerics;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AEAssist4.CombatRoutine.Tests.Content;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
@@ -17,7 +18,7 @@ namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 
 /// <summary>
 /// 回归测试：默认配置（CustomDutiesDirectory / CustomFlowsDirectory 为空）下，
-/// DutyFlow 录制保存写入 <c>Packs/local/duties/flows</c> 并热重载进主目录与预览目录；
+/// DutyFlow 录制保存写入 Pack v2 <c>Packs/local/duties/&lt;dutyKey&gt;/flow.json</c> 并单文件热重载进主目录与预览目录；
 /// 且路径解析与只读目录加载不得预先创建 <c>Packs/</c> 或 <c>Packs/local/</c>。
 /// </summary>
 public sealed class DutyFlowDefaultRecordingSaveTests
@@ -68,10 +69,8 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Directory.CreateDirectory(configDir);
 
             var officialPackDir = Path.Combine(installDir, "Packs", "_official");
-            var officialFlowsDir = Path.Combine(officialPackDir, "duties", "flows");
-            Directory.CreateDirectory(officialFlowsDir);
-
-            var officialFlowPath = Path.Combine(officialFlowsDir, $"{OfficialTerritoryId}.flow.json");
+            var officialDutiesDir = Path.Combine(officialPackDir, "duties");
+            var officialFlowRel = "duties/d26snowcloak/flow.json";
             var officialFlowJson = """
                 {
                   "schemaVersion": 1,
@@ -86,37 +85,18 @@ public sealed class DutyFlowDefaultRecordingSaveTests
                   ]
                 }
                 """;
-            File.WriteAllText(officialFlowPath, officialFlowJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            var flowSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(officialFlowPath))).ToLowerInvariant();
-            File.WriteAllText(
-                Path.Combine(officialPackDir, "pack.json"),
-                $$"""
+            var flowSha256 = ContentPackTestFixtures.WriteFile(officialPackDir, officialFlowRel, officialFlowJson);
+            ContentPackTestFixtures.WritePackV2(officialPackDir, "_official", "official", "_official",
+            [
+                ContentPackTestFixtures.Entry("d26snowcloak", ContentPackRoles.Flow, "default", "bundle", officialFlowRel, flowSha256, e =>
                 {
-                  "schema": "aeassist4-content-pack-v1",
-                  "schemaVersion": 1,
-                  "packId": "_official",
-                  "origin": "official",
-                  "sourceId": "_official",
-                  "version": "1.0.0",
-                  "priority": 0,
-                  "entries": [
-                    {
-                      "dutyKey": "d26snowcloak",
-                      "role": "flow",
-                      "variant": "default",
-                      "root": "bundle",
-                      "path": "duties/flows/{{OfficialTerritoryId}}.flow.json",
-                      "sha256": "{{flowSha256}}",
-                      "sourceId": "_official",
-                      "territoryId": {{OfficialTerritoryId}},
-                      "cfcId": {{OfficialConditionId}}
-                    }
-                  ]
-                }
-                """);
+                    e["territoryId"] = OfficialTerritoryId;
+                    e["cfcId"] = OfficialConditionId;
+                }),
+            ]);
 
             var layout = RuntimePathLayout.Resolve(installDir, configDir);
-            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties", "flows");
+            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties");
             var world = new SimulatedCombatWorld();
             world.SetHeader(OfficialTerritoryId, 1);
             world.SetPlayer(world.Player with { Level = 50, PositionYalms = new Vector3(12f, 1f, 3f) });
@@ -136,7 +116,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             var recorder = provider.GetRequiredService<DutyFlowRecorder>();
 
             var (bundledFlowsDir, userFlowsDir) = dutyService.ResolveFlowsDirectories();
-            Assert.Equal(Path.Combine(officialFlowsDir), bundledFlowsDir);
+            Assert.Equal(officialDutiesDir, bundledFlowsDir);
             Assert.Equal(expectedUserFlowsDir, userFlowsDir);
             Assert.Equal(expectedUserFlowsDir, dutyService.ResolveFlowsDirectoryPath());
 
@@ -146,14 +126,14 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Assert.Equal("Official Snowcloak", officialDoc.DisplayName);
             Assert.False(Directory.Exists(Path.Combine(configDir, "Packs")));
 
-            // 录制同副本流程并保存：应创建 Packs/local/duties/flows 并覆盖官方包条目。
+            // 录制同副本流程并保存：应创建 Packs/local/duties/d26snowcloak/flow.json 并覆盖官方包条目。
             Assert.True(dutyService.StartRecording(OfficialConditionId, "d26snowcloak", "Recorded Snowcloak"));
             recorder.MarkManualNode(DutyFlowNodeKind.BossArena, new Vector3(45f, 1f, 6f), dataId: 3001u, label: "recorded_boss");
             dutyService.StopRecording();
 
             var saveResult = dutyService.SaveRecording();
             Assert.True(saveResult.Succeeded, saveResult.ErrorMessage);
-            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, $"{OfficialTerritoryId}.flow.json");
+            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, "d26snowcloak", "flow.json");
             Assert.Equal(expectedFlowFile, saveResult.FilePath);
             Assert.True(File.Exists(expectedFlowFile));
 
@@ -167,10 +147,10 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Assert.Equal("Recorded Snowcloak", reloadedDoc.DisplayName);
             Assert.Contains(reloadedDoc.Nodes, n => n.Kind == DutyFlowNodeKind.BossArena && n.PrimaryBossDataId == 3001u);
 
-            // 验证原始录制保存也落到同一个默认用户目录。
+            // 验证原始录制保存也落到同一个默认用户副本目录。
             var rawResult = dutyService.SaveRecordingRaw();
             Assert.True(rawResult.Succeeded, rawResult.ErrorMessage);
-            var expectedRawFile = Path.Combine(expectedUserFlowsDir, $"{OfficialTerritoryId}.recording.json");
+            var expectedRawFile = Path.Combine(expectedUserFlowsDir, "d26snowcloak", "recording.json");
             Assert.Equal(expectedRawFile, rawResult.FilePath);
             Assert.True(File.Exists(expectedRawFile));
             var rawDoc = JsonSerializer.Deserialize(File.ReadAllText(expectedRawFile), DutyFlowJsonContext.Default.DutyFlowRecordingDocument);
@@ -197,7 +177,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
             Directory.CreateDirectory(configDir);
 
             var layout = RuntimePathLayout.Resolve(installDir, configDir);
-            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties", "flows");
+            var expectedUserFlowsDir = Path.Combine(configDir, "Packs", "local", "duties");
             var world = new SimulatedCombatWorld();
             world.SetHeader(NewTerritoryId, 1);
             world.SetPlayer(world.Player with { Level = 100, PositionYalms = new Vector3(1f, 0f, 2f) });
@@ -223,7 +203,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
 
             var saveResult = dutyService.SaveRecording();
             Assert.True(saveResult.Succeeded, saveResult.ErrorMessage);
-            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, $"{NewTerritoryId}.flow.json");
+            var expectedFlowFile = Path.Combine(expectedUserFlowsDir, "custom_new_duty", "flow.json");
             Assert.Equal(expectedFlowFile, saveResult.FilePath);
             Assert.True(File.Exists(expectedFlowFile));
 
@@ -236,7 +216,7 @@ public sealed class DutyFlowDefaultRecordingSaveTests
 
             var rawResult = dutyService.SaveRecordingRaw();
             Assert.True(rawResult.Succeeded, rawResult.ErrorMessage);
-            var expectedRawFile = Path.Combine(expectedUserFlowsDir, $"{NewTerritoryId}.recording.json");
+            var expectedRawFile = Path.Combine(expectedUserFlowsDir, "custom_new_duty", "recording.json");
             Assert.Equal(expectedRawFile, rawResult.FilePath);
             Assert.True(File.Exists(expectedRawFile));
         }

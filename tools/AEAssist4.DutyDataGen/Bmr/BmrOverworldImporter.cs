@@ -7,7 +7,7 @@ namespace AEAssist4.DutyDataGen.Bmr;
 /// <summary>
 /// CLI 子命令 <c>import-bmr-overworld</c>：将 BMR 中的 Hunt / Fate / GoldSaucer / Quest 模块
 /// 输出为纯 ASCII、零 TODO、安全扫描合规的 <see cref="EcsEncounterModule"/> 脚本，
-/// 并生成匹配 <see cref="OverworldRegistryDocument"/> schema 的 <c>overworld/overworld.json</c> 索引。
+/// 并生成匹配 <see cref="OverworldRegistryDocument"/> schema 的 <c>global/overworld/overworld.json</c> 索引。
 /// </summary>
 internal static class BmrOverworldImporter
 {
@@ -21,7 +21,7 @@ internal static class BmrOverworldImporter
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr-overworld --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--force-overwrite]");
+        Console.WriteLine("  import-bmr-overworld --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official> [--force-overwrite]");
     }
 
     internal static int Run(string[] args)
@@ -59,8 +59,8 @@ internal static class BmrOverworldImporter
             ? Path.Combine(bmrDir, "BossMod", "Modules")
             : bmrDir;
 
-        var fullDataDir = Path.GetFullPath(dataDir);
-        var overworldRoot = Path.Combine(fullDataDir, "overworld");
+        var fullDataDir = DutyDataValidator.ResolvePackRoot(dataDir);
+        var overworldRoot = Path.Combine(fullDataDir, "global", "overworld");
         Directory.CreateDirectory(overworldRoot);
 
         var parser = new BmrAstParser();
@@ -98,8 +98,8 @@ internal static class BmrOverworldImporter
             while (!usedKeys.Add(entryKey))
                 entryKey = $"{baseKey}_{suffix++}";
 
-            var groupDir = Path.Combine(overworldRoot, groupKey);
-            Directory.CreateDirectory(groupDir);
+            var scriptsDir = Path.Combine(overworldRoot, "scripts", entryKey);
+            Directory.CreateDirectory(scriptsDir);
 
             var (fileName, sourceCode, _, _) = BmrEcsScriptEmitter.EmitDutyScript(
                 entryKey,
@@ -109,7 +109,7 @@ internal static class BmrOverworldImporter
 
             // Ensure emitted code is pure ASCII and free of TODO markers.
             var cleanCode = EnsureAsciiAndNoTodo(sourceCode);
-            var outPath = Path.Combine(groupDir, fileName);
+            var outPath = Path.Combine(scriptsDir, fileName);
 
             if (!forceOverwrite && BmrTranspilerCommand.IsHandAuthoredScriptFile(outPath))
             {

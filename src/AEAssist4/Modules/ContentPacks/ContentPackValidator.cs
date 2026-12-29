@@ -3,25 +3,40 @@ using System.Text.Json;
 namespace AEAssist4.ContentPacks;
 
 /// <summary>
-/// 内容包索引校验（宿主侧）：解析 <c>pack.json</c> 并逐条校验字段、角色关联键、受限根别名、
-/// 根内路径与符号链接逃逸、文件存在性与 SHA-256、重复键/同源冲突、流程与职业轴的交叉引用；
-/// 任何问题都按条目定位（entries[i] + dutyKey/role/variant/path）返回，绝不部分放行一个损坏的包。
+/// 内容包 Pack v2 三层 Merkle 索引校验（宿主侧）：
+/// 校验 L0 <c>pack.json</c> → L1 <c>index/duties/&lt;dutyKey&gt;.index.json</c> 与 <c>index/duties/bucket-&lt;exp&gt;.index.json</c>
+/// → L2 <c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>；
+/// 逐条校验字段、角色关联键、受限根别名（仅 <c>bundle</c>）、路径前缀与符号链接逃逸、三分支哈希
+/// （<c>encounterScript</c> 聚合哈希、<c>jobAxis</c> 轴文件哈希+折叠脚本文件哈希、单文件哈希）、
+/// 重复键/同源冲突、流程与职业轴交叉引用及野外排除。任何问题均按条目/分片定位返回，损坏包整包拒绝。
 /// </summary>
 public static class ContentPackValidator
 {
-    /// <summary>本实现支持的清单 schema 字符串。</summary>
-    public const string ExpectedSchema = "aeassist4-content-pack-v1";
+    /// <summary>Pack v2 L0 根清单 schema 字符串。</summary>
+    public const string ExpectedSchema = "aeassist4-content-pack-v2";
 
-    /// <summary>本实现支持的清单 schema 版本。</summary>
-    public const int ExpectedSchemaVersion = 1;
+    /// <summary>Pack v2 L0 根清单 schema 版本。</summary>
+    public const int ExpectedSchemaVersion = 2;
 
-    /// <summary>本实现支持的分片清单 schema 字符串。</summary>
-    public const string ExpectedShardSchema = "aeassist4-content-pack-shard-v1";
+    /// <summary>Pack v2 L1 高难副本索引 schema 字符串。</summary>
+    public const string ExpectedDutyIndexSchema = "aeassist4-content-pack-duty-v2";
 
-    /// <summary>本实现支持的分片清单 schema 版本。</summary>
-    public const int ExpectedShardSchemaVersion = 1;
+    /// <summary>Pack v2 L1 高难副本索引 schema 版本。</summary>
+    public const int ExpectedDutyIndexSchemaVersion = 2;
 
-    /// <summary>校验包目录下的 <c>pack.json</c>。</summary>
+    /// <summary>Pack v2 L1 资料片分桶索引 schema 字符串。</summary>
+    public const string ExpectedBucketIndexSchema = "aeassist4-content-pack-bucket-v2";
+
+    /// <summary>Pack v2 L1 资料片分桶索引 schema 版本。</summary>
+    public const int ExpectedBucketIndexSchemaVersion = 2;
+
+    /// <summary>Pack v2 L2 职业轴分片 schema 字符串。</summary>
+    public const string ExpectedJobShardSchema = "aeassist4-content-pack-job-shard-v2";
+
+    /// <summary>Pack v2 L2 职业轴分片 schema 版本。</summary>
+    public const int ExpectedJobShardSchemaVersion = 2;
+
+    /// <summary>校验包目录下的 Pack v2 <c>pack.json</c>。</summary>
     public static ContentPackValidationResult Validate(
         string packDirectory,
         ContentPackRoots roots,
@@ -39,12 +54,16 @@ public static class ContentPackValidator
         var verifyFiles = mode == ContentPackValidationMode.Full;
         var issues = new List<ContentPackValidationIssue>();
         var entries = new List<ContentPackEntry>();
-        var shards = new List<ContentPackShardDescriptor>();
+        var staticEntries = new List<ContentPackEntry>();
+        var dutyIndexes = new List<ContentPackDutyIndexDescriptor>();
+        var dutyBuckets = new List<ContentPackBucketDescriptor>();
+        var jobShards = new List<ContentPackJobShardDescriptor>();
+
         var packPath = Path.Combine(packDirectory, "pack.json");
         if (!File.Exists(packPath))
         {
             issues.Add(new ContentPackValidationIssue("PACK_NOT_FOUND", $"pack.json not found under '{packDirectory}'."));
-            return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
+            return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, staticEntries, dutyIndexes, dutyBuckets, jobShards);
         }
 
         JsonDocument document;
@@ -55,7 +74,7 @@ public static class ContentPackValidator
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             issues.Add(new ContentPackValidationIssue("PACK_INVALID_JSON", $"pack.json cannot be parsed: {ex.Message}"));
-            return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
+            return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, staticEntries, dutyIndexes, dutyBuckets, jobShards);
         }
 
         using (document)
@@ -64,7 +83,7 @@ public static class ContentPackValidator
             if (rootElement.ValueKind != JsonValueKind.Object)
             {
                 issues.Add(new ContentPackValidationIssue("PACK_INVALID_JSON", "pack.json root must be a JSON object."));
-                return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, shards);
+                return new ContentPackValidationResult(null, null, null, null, null, null, null, entries, issues, staticEntries, dutyIndexes, dutyBuckets, jobShards);
             }
 
             var schema = GetString(rootElement, "schema");
@@ -101,167 +120,715 @@ public static class ContentPackValidator
             if (expectedSourceId is not null && !string.Equals(sourceId, expectedSourceId, StringComparison.OrdinalIgnoreCase))
                 PackIssue("SOURCE_ID_MISMATCH", $"pack sourceId '{sourceId}' does not match expected sourceId '{expectedSourceId}'.");
 
-            if (!rootElement.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
-            {
-                PackIssue("PACK_FIELD_INVALID", "entries must be an array.");
-                return new ContentPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, shards);
-            }
+            var hasStatic = rootElement.TryGetProperty("static", out var staticElement) && staticElement.ValueKind == JsonValueKind.Array;
+            if (!hasStatic)
+                PackIssue("PACK_FIELD_INVALID", "static must be an array.");
 
-            // 每个来源的 bundle 物理根默认即该包目录（未显式传入 BundleRoot 时）。
+            var hasDutyIndexes = rootElement.TryGetProperty("dutyIndexes", out var dutyIndexesElement) && dutyIndexesElement.ValueKind == JsonValueKind.Array;
+            if (!hasDutyIndexes)
+                PackIssue("PACK_FIELD_INVALID", "dutyIndexes must be an array.");
+
+            var hasDutyBuckets = rootElement.TryGetProperty("dutyBuckets", out var dutyBucketsElement) && dutyBucketsElement.ValueKind == JsonValueKind.Array;
+            if (!hasDutyBuckets)
+                PackIssue("PACK_FIELD_INVALID", "dutyBuckets must be an array.");
+
+            if (!hasStatic || !hasDutyIndexes || !hasDutyBuckets)
+                return new ContentPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, staticEntries, dutyIndexes, dutyBuckets, jobShards);
+
             var effectiveRoots = string.IsNullOrWhiteSpace(roots.BundleRoot)
                 ? roots with { BundleRoot = Path.GetFullPath(packDirectory) }
                 : roots;
-            var overworldKeys = preloadedOverworldKeys ?? LoadOverworldKeys(effectiveRoots.DutiesRoot);
-            var index = 0;
-            foreach (var element in entriesElement.EnumerateArray())
+            var overworldKeys = preloadedOverworldKeys ?? LoadOverworldKeys(effectiveRoots.OverworldRegistryPath);
+
+            // 1) L0 static[] 条目
+            var staticIndex = 0;
+            foreach (var element in staticElement.EnumerateArray())
             {
-                var parsed = ParseEntry(element, index, packId ?? string.Empty, sourceId ?? string.Empty, effectiveRoots, overworldKeys, verifyFiles, issues, shardId: null);
+                var parsed = ParseEntry(
+                    element,
+                    staticIndex,
+                    packId ?? string.Empty,
+                    sourceId ?? string.Empty,
+                    effectiveRoots,
+                    overworldKeys,
+                    verifyFiles,
+                    issues,
+                    shardId: "static");
                 if (parsed is not null)
+                {
+                    if (!string.Equals(parsed.Role, ContentPackRoles.Static, StringComparison.Ordinal))
+                    {
+                        issues.Add(new ContentPackValidationIssue(
+                            "ROLE_KEY_MISMATCH",
+                            $"pack.json static[] allows only role 'static', got '{parsed.Role}'.",
+                            staticIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, "static"));
+                    }
+
+                    if (!string.Equals(parsed.DutyKey, "@global", StringComparison.Ordinal))
+                    {
+                        issues.Add(new ContentPackValidationIssue(
+                            "ROLE_KEY_MISMATCH",
+                            $"static entry requires dutyKey '@global', got '{parsed.DutyKey}'.",
+                            staticIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, packId, "static"));
+                    }
+
+                    staticEntries.Add(parsed);
                     entries.Add(parsed);
-                index++;
+                }
+
+                staticIndex++;
             }
 
-            if (rootElement.TryGetProperty("shards", out var shardsElement))
+            // 2) L0 dutyIndexes[] 与 dutyBuckets[] 描述符及副本键互斥性校验
+            var seenIndexPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenDutyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var parsedDutyIndexes = ParseDutyIndexDescriptors(
+                dutyIndexesElement,
+                packDirectory,
+                packId ?? string.Empty,
+                sourceId ?? string.Empty,
+                overworldKeys,
+                seenIndexPaths,
+                seenDutyKeys,
+                issues);
+            dutyIndexes.AddRange(parsedDutyIndexes);
+
+            var parsedBuckets = ParseBucketDescriptors(
+                dutyBucketsElement,
+                packDirectory,
+                packId ?? string.Empty,
+                sourceId ?? string.Empty,
+                overworldKeys,
+                seenIndexPaths,
+                seenDutyKeys,
+                issues);
+            dutyBuckets.AddRange(parsedBuckets);
+
+            // 3) Full 模式下递归校验 L0 → L1 → L2 → 叶子文件哈希
+            if (verifyFiles)
             {
-                var descriptors = ParseShardDescriptors(shardsElement, packDirectory, packId ?? string.Empty, sourceId ?? string.Empty, issues);
-                shards.AddRange(descriptors);
-                if (verifyFiles)
+                foreach (var dutyDesc in dutyIndexes)
                 {
-                    foreach (var descriptor in descriptors)
+                    if (!TryLoadAndValidateDutyIndex(
+                            packDirectory,
+                            effectiveRoots,
+                            dutyDesc,
+                            overworldKeys,
+                            verifyFiles: true,
+                            out var dutyEntries,
+                            out var dutyJobShards,
+                            out var dutyIssues))
                     {
-                        if (TryLoadAndValidateShardCore(packDirectory, effectiveRoots, descriptor, overworldKeys, verifyFiles: true, out var shardEntries, out var shardIssues))
-                            entries.AddRange(shardEntries);
-                        else
-                            issues.AddRange(shardIssues);
+                        issues.AddRange(dutyIssues);
+                        continue;
                     }
+
+                    entries.AddRange(dutyEntries);
+                    jobShards.AddRange(dutyJobShards);
+
+                    ContentPackEntry? encounterAxis = null;
+                    for (var i = 0; i < dutyEntries.Count; i++)
+                    {
+                        if (dutyEntries[i].Role == ContentPackRoles.EncounterAxis)
+                        {
+                            encounterAxis = dutyEntries[i];
+                            break;
+                        }
+                    }
+
+                    foreach (var jobShard in dutyJobShards)
+                    {
+                        if (!TryLoadAndValidateJobShard(
+                                packDirectory,
+                                effectiveRoots,
+                                jobShard,
+                                overworldKeys,
+                                encounterAxis,
+                                verifyFiles: true,
+                                out var jobEntries,
+                                out var jobIssues))
+                        {
+                            issues.AddRange(jobIssues);
+                            continue;
+                        }
+
+                        entries.AddRange(jobEntries);
+                    }
+                }
+
+                foreach (var bucketDesc in dutyBuckets)
+                {
+                    if (!TryLoadAndValidateBucketIndex(
+                            packDirectory,
+                            effectiveRoots,
+                            bucketDesc,
+                            overworldKeys,
+                            verifyFiles: true,
+                            out var bucketEntries,
+                            out var bucketIssues))
+                    {
+                        issues.AddRange(bucketIssues);
+                        continue;
+                    }
+
+                    entries.AddRange(bucketEntries);
                 }
             }
 
-            ValidateCrossEntryRules(entries, issues, packId);
-            return new ContentPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, shards);
+            ValidateCrossEntryRules(entries, issues, packId, checkFlowClosure: verifyFiles);
+            return new ContentPackValidationResult(schema, schemaVersion, packId, origin, sourceId, version, priority, entries, issues, staticEntries, dutyIndexes, dutyBuckets, jobShards);
         }
     }
 
-    internal static bool TryLoadAndValidateShard(
+    internal static bool TryLoadAndValidateDutyIndex(
         string packDirectory,
-        ContentPackRoots roots,
-        ContentPackShardDescriptor descriptor,
+        ContentPackRoots effectiveRoots,
+        ContentPackDutyIndexDescriptor descriptor,
         HashSet<string> overworldKeys,
-        IReadOnlyList<ContentPackEntry> rootContextEntries,
         bool verifyFiles,
-        out List<ContentPackEntry> shardEntries,
+        out List<ContentPackEntry> dutyEntries,
+        out List<ContentPackJobShardDescriptor> jobShards,
         out List<ContentPackValidationIssue> issues)
     {
-        if (!TryLoadAndValidateShardCore(packDirectory, roots, descriptor, overworldKeys, verifyFiles, out shardEntries, out issues))
+        dutyEntries = [];
+        jobShards = [];
+        issues = [];
+        var issueList = issues;
+        var shardLabel = $"duties/{descriptor.DutyKey}";
+
+        void IndexIssue(string code, string message) =>
+            issueList.Add(new ContentPackValidationIssue(code, message, DutyKey: descriptor.DutyKey, Path: descriptor.Path, PackId: descriptor.PackId, ShardId: shardLabel));
+
+        if (!TryOpenVerifiedJson(packDirectory, descriptor.Path, descriptor.Sha256, IndexIssue, out var doc))
             return false;
 
-        var hasFlowEntries = false;
-        for (var i = 0; i < shardEntries.Count; i++)
+        using (doc)
         {
-            if (shardEntries[i].Role is ContentPackRoles.Flow or ContentPackRoles.FlowScript)
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                hasFlowEntries = true;
-                break;
+                IndexIssue("SHARD_INVALID_JSON", "duty index root must be a JSON object.");
+                return false;
             }
+
+            var schema = GetString(root, "schema");
+            var schemaVersion = GetInt(root, "schemaVersion");
+            var packId = GetString(root, "packId");
+            var sourceId = GetString(root, "sourceId");
+            var dutyKey = GetString(root, "dutyKey");
+            var territoryId = GetUInt(root, "territoryId");
+            var cfcId = GetUInt(root, "cfcId");
+            var encounterId = GetString(root, "encounterId");
+
+            if (!string.Equals(schema, ExpectedDutyIndexSchema, StringComparison.Ordinal))
+                IndexIssue("SCHEMA_UNSUPPORTED", $"duty index schema must be '{ExpectedDutyIndexSchema}', got '{schema ?? "<missing>"}'.");
+            if (schemaVersion != ExpectedDutyIndexSchemaVersion)
+                IndexIssue("SCHEMA_UNSUPPORTED", $"duty index schemaVersion must be {ExpectedDutyIndexSchemaVersion}, got '{schemaVersion?.ToString() ?? "<missing>"}'.");
+            if (!string.Equals(packId, descriptor.PackId, StringComparison.Ordinal))
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index packId '{packId}' does not match pack '{descriptor.PackId}'.");
+            if (!string.Equals(sourceId, descriptor.SourceId, StringComparison.OrdinalIgnoreCase))
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index sourceId '{sourceId}' does not match pack sourceId '{descriptor.SourceId}'.");
+            if (!string.Equals(dutyKey, descriptor.DutyKey, StringComparison.Ordinal))
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index dutyKey '{dutyKey}' does not match descriptor '{descriptor.DutyKey}'.");
+            if (territoryId != descriptor.TerritoryId)
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index territoryId '{territoryId}' does not match descriptor '{descriptor.TerritoryId}'.");
+            if (cfcId != descriptor.CfcId)
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index cfcId '{cfcId}' does not match descriptor '{descriptor.CfcId}'.");
+            if (!string.Equals(encounterId, descriptor.EncounterId, StringComparison.Ordinal))
+                IndexIssue("SHARD_SCOPE_MISMATCH", $"duty index encounterId '{encounterId}' does not match descriptor '{descriptor.EncounterId}'.");
+
+            if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
+            {
+                IndexIssue("SHARD_INVALID", "duty index entries must be an array.");
+                return false;
+            }
+
+            if (!root.TryGetProperty("jobShards", out var jobShardsElement) || jobShardsElement.ValueKind != JsonValueKind.Array)
+            {
+                IndexIssue("SHARD_INVALID", "duty index jobShards must be an array.");
+                return false;
+            }
+
+            var actualRoles = new HashSet<string>(StringComparer.Ordinal);
+            var localIndex = 0;
+            var hasFlow = false;
+            foreach (var entryElement in entriesElement.EnumerateArray())
+            {
+                var parsed = ParseEntry(entryElement, localIndex, descriptor.PackId, descriptor.SourceId, effectiveRoots, overworldKeys, verifyFiles, issueList, shardLabel);
+                if (parsed is not null)
+                {
+                    if (!string.Equals(parsed.DutyKey, descriptor.DutyKey, StringComparison.Ordinal))
+                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry dutyKey '{parsed.DutyKey}' must equal '{descriptor.DutyKey}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, shardLabel));
+                    if (parsed.Role is ContentPackRoles.Static or ContentPackRoles.JobAxis)
+                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"duty index entries[] must not contain role '{parsed.Role}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, shardLabel));
+                    actualRoles.Add(parsed.Role);
+                    if (parsed.Role is ContentPackRoles.Flow or ContentPackRoles.FlowScript)
+                        hasFlow = true;
+                    dutyEntries.Add(parsed);
+                }
+
+                localIndex++;
+            }
+
+            if (localIndex != descriptor.EntryCount)
+                IndexIssue("SHARD_COUNT_MISMATCH", $"duty index entryCount mismatch (declared {descriptor.EntryCount}, actual {localIndex}).");
+
+            var seenAcrIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var jobShardIndex = 0;
+            var hasJobAxisEntries = false;
+            foreach (var jsElement in jobShardsElement.EnumerateArray())
+            {
+                if (jsElement.ValueKind != JsonValueKind.Object)
+                {
+                    IndexIssue("SHARD_INVALID", $"jobShards[{jobShardIndex}] must be a JSON object.");
+                    jobShardIndex++;
+                    continue;
+                }
+
+                var acrId = GetString(jsElement, "acrId") ?? string.Empty;
+                var jsPath = GetString(jsElement, "path") ?? string.Empty;
+                var jsSha = GetString(jsElement, "sha256") ?? string.Empty;
+                var jsCount = GetInt(jsElement, "entryCount");
+                var jsValid = true;
+                var jsLabel = string.IsNullOrWhiteSpace(acrId) ? $"{shardLabel}/jobShards[{jobShardIndex}]" : $"timeline/{descriptor.DutyKey}/{acrId}";
+
+                void JobDescIssue(string code, string message) =>
+                    issueList.Add(new ContentPackValidationIssue(code, message, DutyKey: descriptor.DutyKey, Role: ContentPackRoles.JobAxis, Variant: acrId, Path: jsPath, PackId: descriptor.PackId, ShardId: jsLabel));
+
+                if (string.IsNullOrWhiteSpace(acrId))
+                {
+                    JobDescIssue("SHARD_INVALID", "jobShard acrId is required.");
+                    jsValid = false;
+                }
+                else if (!seenAcrIds.Add(acrId))
+                {
+                    JobDescIssue("SHARD_DUPLICATE", $"duplicate jobShard acrId '{acrId}' in duty '{descriptor.DutyKey}'.");
+                    jsValid = false;
+                }
+
+                if (!ContentPackPathPolicy.TryValidateJobShardPath(descriptor.DutyKey, acrId, jsPath, out var pathCode, out var pathMsg))
+                {
+                    JobDescIssue(pathCode, pathMsg);
+                    jsValid = false;
+                }
+                else if (!ContentPackPathPolicy.TryResolveWithinRootLexical(packDirectory, jsPath, out _, out var lexCode, out var lexMsg))
+                {
+                    JobDescIssue(lexCode, lexMsg);
+                    jsValid = false;
+                }
+
+                if (!ContentPackPathPolicy.IsSha256Hex(jsSha))
+                {
+                    JobDescIssue("HASH_INVALID", "jobShard sha256 must be 64 lowercase hexadecimal characters.");
+                    jsValid = false;
+                }
+
+                if (jsCount is null or < 0)
+                {
+                    JobDescIssue("SHARD_INVALID", "jobShard entryCount must be a non-negative integer.");
+                    jsValid = false;
+                }
+
+                if (jsValid)
+                {
+                    if (jsCount!.Value > 0)
+                        hasJobAxisEntries = true;
+                    jobShards.Add(new ContentPackJobShardDescriptor
+                    {
+                        PackId = descriptor.PackId,
+                        SourceId = descriptor.SourceId,
+                        DutyKey = descriptor.DutyKey,
+                        AcrId = acrId,
+                        Path = jsPath,
+                        Sha256 = jsSha,
+                        EntryCount = jsCount.Value,
+                    });
+                }
+
+                jobShardIndex++;
+            }
+
+            if (jobShardIndex != descriptor.JobShardCount)
+                IndexIssue("SHARD_COUNT_MISMATCH", $"duty index jobShardCount mismatch (declared {descriptor.JobShardCount}, actual {jobShardIndex}).");
+
+            if (hasJobAxisEntries)
+                actualRoles.Add(ContentPackRoles.JobAxis);
+
+            var declaredRoles = new HashSet<string>(descriptor.Roles, StringComparer.Ordinal);
+            if (!actualRoles.SetEquals(declaredRoles))
+            {
+                IndexIssue(
+                    "SHARD_SCOPE_MISMATCH",
+                    $"duty index roles mismatch (declared [{string.Join(",", descriptor.Roles)}], actual [{string.Join(",", actualRoles.OrderBy(r => r, StringComparer.Ordinal))}]).");
+            }
+
+            if (issueList.Count == 0)
+                ValidateCrossEntryRules(dutyEntries, issueList, descriptor.PackId, checkFlowClosure: hasFlow);
         }
 
-        var combined = new List<ContentPackEntry>(rootContextEntries.Count + shardEntries.Count);
-        combined.AddRange(rootContextEntries);
-        combined.AddRange(shardEntries);
-        var crossIssues = new List<ContentPackValidationIssue>();
-        ValidateCrossEntryRules(combined, crossIssues, descriptor.PackId, checkFlowClosure: hasFlowEntries);
-        if (crossIssues.Count > 0)
+        if (issueList.Count > 0)
         {
-            issues.AddRange(crossIssues);
-            shardEntries = [];
+            dutyEntries = [];
+            jobShards = [];
             return false;
         }
 
         return true;
     }
 
-    private static List<ContentPackShardDescriptor> ParseShardDescriptors(
-        JsonElement shardsElement,
+    internal static bool TryLoadAndValidateBucketIndex(
+        string packDirectory,
+        ContentPackRoots effectiveRoots,
+        ContentPackBucketDescriptor descriptor,
+        HashSet<string> overworldKeys,
+        bool verifyFiles,
+        out List<ContentPackEntry> bucketEntries,
+        out List<ContentPackValidationIssue> issues)
+    {
+        bucketEntries = [];
+        issues = [];
+        var issueList = issues;
+
+        void BucketIssue(string code, string message) =>
+            issueList.Add(new ContentPackValidationIssue(code, message, Path: descriptor.Path, PackId: descriptor.PackId, ShardId: descriptor.Id));
+
+        if (!TryOpenVerifiedJson(packDirectory, descriptor.Path, descriptor.Sha256, BucketIssue, out var doc))
+            return false;
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                BucketIssue("SHARD_INVALID_JSON", "bucket index root must be a JSON object.");
+                return false;
+            }
+
+            var schema = GetString(root, "schema");
+            var schemaVersion = GetInt(root, "schemaVersion");
+            var packId = GetString(root, "packId");
+            var sourceId = GetString(root, "sourceId");
+            var bucketId = GetString(root, "bucketId");
+            var expansion = GetString(root, "expansion");
+
+            if (!string.Equals(schema, ExpectedBucketIndexSchema, StringComparison.Ordinal))
+                BucketIssue("SCHEMA_UNSUPPORTED", $"bucket schema must be '{ExpectedBucketIndexSchema}', got '{schema ?? "<missing>"}'.");
+            if (schemaVersion != ExpectedBucketIndexSchemaVersion)
+                BucketIssue("SCHEMA_UNSUPPORTED", $"bucket schemaVersion must be {ExpectedBucketIndexSchemaVersion}, got '{schemaVersion?.ToString() ?? "<missing>"}'.");
+            if (!string.Equals(packId, descriptor.PackId, StringComparison.Ordinal))
+                BucketIssue("SHARD_SCOPE_MISMATCH", $"bucket packId '{packId}' does not match pack '{descriptor.PackId}'.");
+            if (!string.Equals(sourceId, descriptor.SourceId, StringComparison.OrdinalIgnoreCase))
+                BucketIssue("SHARD_SCOPE_MISMATCH", $"bucket sourceId '{sourceId}' does not match pack sourceId '{descriptor.SourceId}'.");
+            if (!string.Equals(bucketId, descriptor.Id, StringComparison.Ordinal))
+                BucketIssue("SHARD_SCOPE_MISMATCH", $"bucket bucketId '{bucketId}' does not match descriptor id '{descriptor.Id}'.");
+            if (!string.Equals(expansion, descriptor.Expansion, StringComparison.Ordinal))
+                BucketIssue("SHARD_SCOPE_MISMATCH", $"bucket expansion '{expansion}' does not match descriptor '{descriptor.Expansion}'.");
+
+            if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
+            {
+                BucketIssue("SHARD_INVALID", "bucket entries must be an array.");
+                return false;
+            }
+
+            var actualRoles = new HashSet<string>(StringComparer.Ordinal);
+            var actualDutyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var actualTerritoryIds = new HashSet<uint>();
+            var actualScriptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hasFlow = false;
+
+            var localIndex = 0;
+            foreach (var entryElement in entriesElement.EnumerateArray())
+            {
+                var parsed = ParseEntry(entryElement, localIndex, descriptor.PackId, descriptor.SourceId, effectiveRoots, overworldKeys, verifyFiles, issueList, descriptor.Id);
+                if (parsed is not null)
+                {
+                    if (parsed.Role is ContentPackRoles.Static or ContentPackRoles.EncounterAxis or ContentPackRoles.JobAxis or ContentPackRoles.Forecast)
+                    {
+                        issueList.Add(new ContentPackValidationIssue(
+                            "SHARD_SCOPE_MISMATCH",
+                            $"bucket index entries[] must not contain role '{parsed.Role}'.",
+                            localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
+                    }
+
+                    actualRoles.Add(parsed.Role);
+                    actualDutyKeys.Add(parsed.DutyKey);
+                    if (parsed.TerritoryId is { } tid && tid != 0u)
+                        actualTerritoryIds.Add(tid);
+                    if (parsed.Role == ContentPackRoles.FlowScript && !string.IsNullOrWhiteSpace(parsed.ScriptKey))
+                        actualScriptKeys.Add(parsed.ScriptKey);
+                    if (parsed.Role is ContentPackRoles.Flow or ContentPackRoles.FlowScript)
+                        hasFlow = true;
+                    bucketEntries.Add(parsed);
+                }
+
+                localIndex++;
+            }
+
+            if (localIndex != descriptor.EntryCount)
+                BucketIssue("SHARD_COUNT_MISMATCH", $"bucket entryCount mismatch (declared {descriptor.EntryCount}, actual {localIndex}).");
+
+            var declaredRoles = new HashSet<string>(descriptor.Roles, StringComparer.Ordinal);
+            if (!actualRoles.SetEquals(declaredRoles))
+                BucketIssue("SHARD_SCOPE_MISMATCH", $"bucket roles mismatch (declared [{string.Join(",", descriptor.Roles)}], actual [{string.Join(",", actualRoles.OrderBy(r => r, StringComparer.Ordinal))}]).");
+
+            var declaredDutyKeys = new HashSet<string>(descriptor.DutyKeys, StringComparer.OrdinalIgnoreCase);
+            if (!actualDutyKeys.SetEquals(declaredDutyKeys))
+                BucketIssue("SHARD_SCOPE_MISMATCH", "bucket dutyKeys[] do not match L0 descriptor.");
+
+            var declaredTerritoryIds = new HashSet<uint>(descriptor.TerritoryIds);
+            if (!actualTerritoryIds.SetEquals(declaredTerritoryIds))
+                BucketIssue("SHARD_SCOPE_MISMATCH", "bucket territoryIds[] do not match L0 descriptor.");
+
+            var declaredScriptKeys = new HashSet<string>(descriptor.ScriptKeys, StringComparer.OrdinalIgnoreCase);
+            if (!actualScriptKeys.SetEquals(declaredScriptKeys))
+                BucketIssue("SHARD_SCOPE_MISMATCH", "bucket scriptKeys[] do not match L0 descriptor.");
+
+            if (issueList.Count == 0)
+                ValidateCrossEntryRules(bucketEntries, issueList, descriptor.PackId, checkFlowClosure: hasFlow);
+        }
+
+        if (issueList.Count > 0)
+        {
+            bucketEntries = [];
+            return false;
+        }
+
+        return true;
+    }
+
+    internal static bool TryLoadAndValidateJobShard(
+        string packDirectory,
+        ContentPackRoots effectiveRoots,
+        ContentPackJobShardDescriptor descriptor,
+        HashSet<string> overworldKeys,
+        ContentPackEntry? encounterAxis,
+        bool verifyFiles,
+        out List<ContentPackEntry> jobEntries,
+        out List<ContentPackValidationIssue> issues)
+    {
+        jobEntries = [];
+        issues = [];
+        var issueList = issues;
+        var shardLabel = $"timeline/{descriptor.DutyKey}/{descriptor.AcrId}";
+
+        void ShardIssue(string code, string message) =>
+            issueList.Add(new ContentPackValidationIssue(code, message, DutyKey: descriptor.DutyKey, Role: ContentPackRoles.JobAxis, Variant: descriptor.AcrId, Path: descriptor.Path, PackId: descriptor.PackId, ShardId: shardLabel));
+
+        if (!TryOpenVerifiedJson(packDirectory, descriptor.Path, descriptor.Sha256, ShardIssue, out var doc))
+            return false;
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                ShardIssue("SHARD_INVALID_JSON", "job shard root must be a JSON object.");
+                return false;
+            }
+
+            var schema = GetString(root, "schema");
+            var schemaVersion = GetInt(root, "schemaVersion");
+            var packId = GetString(root, "packId");
+            var sourceId = GetString(root, "sourceId");
+            var dutyKey = GetString(root, "dutyKey");
+            var acrId = GetString(root, "acrId");
+
+            if (!string.Equals(schema, ExpectedJobShardSchema, StringComparison.Ordinal))
+                ShardIssue("SCHEMA_UNSUPPORTED", $"job shard schema must be '{ExpectedJobShardSchema}', got '{schema ?? "<missing>"}'.");
+            if (schemaVersion != ExpectedJobShardSchemaVersion)
+                ShardIssue("SCHEMA_UNSUPPORTED", $"job shard schemaVersion must be {ExpectedJobShardSchemaVersion}, got '{schemaVersion?.ToString() ?? "<missing>"}'.");
+            if (!string.Equals(packId, descriptor.PackId, StringComparison.Ordinal))
+                ShardIssue("SHARD_SCOPE_MISMATCH", $"job shard packId '{packId}' does not match pack '{descriptor.PackId}'.");
+            if (!string.Equals(sourceId, descriptor.SourceId, StringComparison.OrdinalIgnoreCase))
+                ShardIssue("SHARD_SCOPE_MISMATCH", $"job shard sourceId '{sourceId}' does not match pack sourceId '{descriptor.SourceId}'.");
+            if (!string.Equals(dutyKey, descriptor.DutyKey, StringComparison.Ordinal))
+                ShardIssue("SHARD_SCOPE_MISMATCH", $"job shard dutyKey '{dutyKey}' does not match descriptor '{descriptor.DutyKey}'.");
+            if (!string.Equals(acrId, descriptor.AcrId, StringComparison.OrdinalIgnoreCase))
+                ShardIssue("SHARD_SCOPE_MISMATCH", $"job shard acrId '{acrId}' does not match descriptor '{descriptor.AcrId}'.");
+
+            if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
+            {
+                ShardIssue("SHARD_INVALID", "job shard entries must be an array.");
+                return false;
+            }
+
+            var localIndex = 0;
+            foreach (var entryElement in entriesElement.EnumerateArray())
+            {
+                var parsed = ParseEntry(entryElement, localIndex, descriptor.PackId, descriptor.SourceId, effectiveRoots, overworldKeys, verifyFiles, issueList, shardLabel);
+                if (parsed is not null)
+                {
+                    if (!string.Equals(parsed.Role, ContentPackRoles.JobAxis, StringComparison.Ordinal))
+                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"job shard entry role must be 'jobAxis', got '{parsed.Role}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, shardLabel));
+                    if (!string.Equals(parsed.DutyKey, descriptor.DutyKey, StringComparison.Ordinal))
+                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"job shard entry dutyKey '{parsed.DutyKey}' must equal '{descriptor.DutyKey}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, shardLabel));
+                    if (!string.Equals(parsed.AcrId, descriptor.AcrId, StringComparison.OrdinalIgnoreCase))
+                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"job shard entry acrId '{parsed.AcrId}' must equal '{descriptor.AcrId}'.", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, shardLabel));
+
+                    if (encounterAxis is not null)
+                        ValidateJobAxisAgainstEncounter(parsed, encounterAxis, issueList, descriptor.PackId, shardLabel);
+
+                    jobEntries.Add(parsed);
+                }
+
+                localIndex++;
+            }
+
+            if (localIndex != descriptor.EntryCount)
+                ShardIssue("SHARD_COUNT_MISMATCH", $"job shard entryCount mismatch (declared {descriptor.EntryCount}, actual {localIndex}).");
+
+            if (issueList.Count == 0 && jobEntries.Count > 1)
+                ValidateCrossEntryRules(jobEntries, issueList, descriptor.PackId, checkFlowClosure: false);
+        }
+
+        if (issueList.Count > 0)
+        {
+            jobEntries = [];
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryOpenVerifiedJson(
+        string packDirectory,
+        string relativePath,
+        string expectedSha256,
+        Action<string, string> issue,
+        out JsonDocument document)
+    {
+        document = null!;
+        if (!ContentPackPathPolicy.TryResolveWithinRoot(packDirectory, relativePath, out var fullPath, out var resolveCode, out var resolveMsg))
+        {
+            issue(resolveCode, resolveMsg);
+            return false;
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            issue("SHARD_NOT_FOUND", $"index file not found: {relativePath}");
+            return false;
+        }
+
+        string actualHash;
+        try
+        {
+            actualHash = ContentPackPathPolicy.Sha256File(fullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            issue("SHARD_INVALID_JSON", $"index file cannot be read: {ex.Message}");
+            return false;
+        }
+
+        if (!string.Equals(actualHash, expectedSha256, StringComparison.Ordinal))
+        {
+            issue("SHARD_HASH_MISMATCH", $"index hash mismatch (expected {expectedSha256}, actual {actualHash}).");
+            return false;
+        }
+
+        try
+        {
+            document = JsonDocument.Parse(File.ReadAllText(fullPath));
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            issue("SHARD_INVALID_JSON", $"index file cannot be parsed: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static List<ContentPackDutyIndexDescriptor> ParseDutyIndexDescriptors(
+        JsonElement element,
         string packDirectory,
         string packId,
         string sourceId,
+        HashSet<string> overworldKeys,
+        HashSet<string> seenIndexPaths,
+        HashSet<string> seenDutyKeys,
         List<ContentPackValidationIssue> issues)
     {
-        var result = new List<ContentPackShardDescriptor>();
-        if (shardsElement.ValueKind != JsonValueKind.Array)
+        var result = new List<ContentPackDutyIndexDescriptor>();
+        var idx = 0;
+        foreach (var item in element.EnumerateArray())
         {
-            issues.Add(new ContentPackValidationIssue("PACK_FIELD_INVALID", "shards must be an array when present.", PackId: packId));
-            return result;
-        }
-
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var shardIndex = 0;
-        foreach (var element in shardsElement.EnumerateArray())
-        {
-            if (element.ValueKind != JsonValueKind.Object)
+            if (item.ValueKind != JsonValueKind.Object)
             {
-                issues.Add(new ContentPackValidationIssue("SHARD_INVALID", $"shards[{shardIndex}] must be a JSON object.", PackId: packId));
-                shardIndex++;
+                issues.Add(new ContentPackValidationIssue("SHARD_INVALID", $"dutyIndexes[{idx}] must be a JSON object.", PackId: packId));
+                idx++;
                 continue;
             }
 
-            var id = GetString(element, "id") ?? string.Empty;
-            var path = GetString(element, "path") ?? string.Empty;
-            var sha256 = GetString(element, "sha256") ?? string.Empty;
-            var entryCount = GetInt(element, "entryCount");
-            void ShardIssue(string code, string message) =>
-                issues.Add(new ContentPackIssueProxy(code, message, path, packId, string.IsNullOrWhiteSpace(id) ? $"shards[{shardIndex}]" : id).ToIssue());
+            var dutyKey = GetString(item, "dutyKey") ?? string.Empty;
+            var path = GetString(item, "path") ?? string.Empty;
+            var sha256 = GetString(item, "sha256") ?? string.Empty;
+            var entryCount = GetInt(item, "entryCount");
+            var jobShardCount = GetInt(item, "jobShardCount");
+            var territoryId = GetUInt(item, "territoryId");
+            var cfcId = GetUInt(item, "cfcId");
+            var encounterId = GetString(item, "encounterId");
+            var label = string.IsNullOrWhiteSpace(dutyKey) ? $"dutyIndexes[{idx}]" : $"duties/{dutyKey}";
+
+            void DescIssue(string code, string message) =>
+                issues.Add(new ContentPackValidationIssue(code, message, DutyKey: dutyKey, Path: path, PackId: packId, ShardId: label));
 
             var valid = true;
-            if (string.IsNullOrWhiteSpace(id))
+            if (string.IsNullOrWhiteSpace(dutyKey) || string.Equals(dutyKey, "@global", StringComparison.Ordinal))
             {
-                ShardIssue("SHARD_INVALID", "shard id is required.");
+                DescIssue("SHARD_INVALID", "dutyIndex dutyKey is required and must not be '@global'.");
                 valid = false;
             }
-            else if (!seenIds.Add(id))
+            else if (overworldKeys.Contains(dutyKey) || IsOverworldLookupKeyName(dutyKey))
             {
-                ShardIssue("SHARD_DUPLICATE", $"duplicate shard id '{id}'.");
+                DescIssue("OVERWORLD_NOT_INDEXABLE", $"overworld dutyKey '{dutyKey}' must not be indexed.");
+                valid = false;
+            }
+            else if (!seenDutyKeys.Add(dutyKey))
+            {
+                DescIssue("SHARD_DUPLICATE", $"duplicate dutyKey '{dutyKey}' across L0 descriptors.");
                 valid = false;
             }
 
-            if (!ContentPackPathPolicy.TryValidateRelativePath(path, out var pathCode, out var pathMessage))
+            if (!ContentPackPathPolicy.TryValidateDutyIndexPath(dutyKey, path, out var pathCode, out var pathMsg))
             {
-                ShardIssue(pathCode, pathMessage);
+                DescIssue(pathCode, pathMsg);
                 valid = false;
             }
-            else if (!path.StartsWith("shards/", StringComparison.Ordinal))
+            else if (!ContentPackPathPolicy.TryResolveWithinRootLexical(packDirectory, path, out _, out var lexCode, out var lexMsg))
             {
-                ShardIssue("SHARD_INVALID", $"shard path '{path}' must start with 'shards/'.");
+                DescIssue(lexCode, lexMsg);
                 valid = false;
             }
-            else if (!ContentPackPathPolicy.TryResolveWithinRootLexical(packDirectory, path, out _, out var lexCode, out var lexMessage))
+            else if (!seenIndexPaths.Add(path))
             {
-                ShardIssue(lexCode, lexMessage);
-                valid = false;
-            }
-            else if (!seenPaths.Add(path))
-            {
-                ShardIssue("SHARD_DUPLICATE", $"duplicate shard path '{path}'.");
+                DescIssue("SHARD_DUPLICATE", $"duplicate index path '{path}'.");
                 valid = false;
             }
 
             if (!ContentPackPathPolicy.IsSha256Hex(sha256))
             {
-                ShardIssue("HASH_INVALID", "shard sha256 must be 64 lowercase hexadecimal characters.");
+                DescIssue("HASH_INVALID", "dutyIndex sha256 must be 64 lowercase hexadecimal characters.");
                 valid = false;
             }
 
             if (entryCount is null or < 0)
             {
-                ShardIssue("SHARD_INVALID", "shard entryCount must be a non-negative integer.");
+                DescIssue("SHARD_INVALID", "dutyIndex entryCount must be a non-negative integer.");
                 valid = false;
             }
 
-            var roles = ReadStringArray(element, "roles", ShardIssue);
+            if (jobShardCount is null or < 0)
+            {
+                DescIssue("SHARD_INVALID", "dutyIndex jobShardCount must be a non-negative integer.");
+                valid = false;
+            }
+
+            var roles = ReadStringArray(item, "roles", DescIssue);
             if (roles.Count == 0)
             {
-                ShardIssue("SHARD_INVALID", "shard roles[] must be non-empty.");
+                DescIssue("SHARD_INVALID", "dutyIndex roles[] must be non-empty.");
                 valid = false;
             }
             else
@@ -270,171 +837,209 @@ public static class ContentPackValidator
                 {
                     if (!ContentPackRoles.IsKnown(role))
                     {
-                        ShardIssue("ROLE_UNKNOWN", $"shard declares unknown role '{role}'.");
+                        DescIssue("ROLE_UNKNOWN", $"dutyIndex declares unknown role '{role}'.");
+                        valid = false;
+                    }
+                    else if (role == ContentPackRoles.Static)
+                    {
+                        DescIssue("SHARD_INVALID", "dutyIndex roles[] must not include 'static'.");
                         valid = false;
                     }
                 }
             }
 
-            var dutyKeys = ReadStringArray(element, "dutyKeys", ShardIssue);
-            var territoryIds = ReadUIntArray(element, "territoryIds", ShardIssue);
-            var encounterIds = ReadStringArray(element, "encounterIds", ShardIssue);
-            var acrIds = ReadStringArray(element, "acrIds", ShardIssue);
-
             if (valid)
             {
-                result.Add(new ContentPackShardDescriptor
+                result.Add(new ContentPackDutyIndexDescriptor
                 {
                     PackId = packId,
                     SourceId = sourceId,
-                    Id = id,
+                    DutyKey = dutyKey,
+                    TerritoryId = territoryId,
+                    CfcId = cfcId,
+                    EncounterId = encounterId,
                     Path = path,
                     Sha256 = sha256,
                     EntryCount = entryCount!.Value,
+                    JobShardCount = jobShardCount!.Value,
                     Roles = roles,
-                    DutyKeys = dutyKeys,
-                    TerritoryIds = territoryIds,
-                    EncounterIds = encounterIds,
-                    AcrIds = acrIds,
                 });
             }
 
-            shardIndex++;
+            idx++;
         }
 
         return result;
     }
 
-    private readonly record struct ContentPackIssueProxy(string Code, string Message, string Path, string PackId, string ShardId)
-    {
-        public ContentPackValidationIssue ToIssue() => new(Code, Message, Path: Path, PackId: PackId, ShardId: ShardId);
-    }
-
-    private static bool TryLoadAndValidateShardCore(
+    private static List<ContentPackBucketDescriptor> ParseBucketDescriptors(
+        JsonElement element,
         string packDirectory,
-        ContentPackRoots effectiveRoots,
-        ContentPackShardDescriptor descriptor,
+        string packId,
+        string sourceId,
         HashSet<string> overworldKeys,
-        bool verifyFiles,
-        out List<ContentPackEntry> shardEntries,
-        out List<ContentPackValidationIssue> issues)
+        HashSet<string> seenIndexPaths,
+        HashSet<string> seenDutyKeys,
+        List<ContentPackValidationIssue> issues)
     {
-        shardEntries = [];
-        issues = [];
-        var issueList = issues;
-        void ShardIssue(string code, string message) =>
-            issueList.Add(new ContentPackValidationIssue(code, message, Path: descriptor.Path, PackId: descriptor.PackId, ShardId: descriptor.Id));
+        var result = new List<ContentPackBucketDescriptor>();
+        var seenBucketIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenExpansions = new HashSet<string>(StringComparer.Ordinal);
+        var idx = 0;
 
-        if (!ContentPackPathPolicy.TryResolveWithinRoot(packDirectory, descriptor.Path, out var shardFull, out var resolveCode, out var resolveMessage))
+        foreach (var item in element.EnumerateArray())
         {
-            ShardIssue(resolveCode, resolveMessage);
-            return false;
-        }
-
-        if (!File.Exists(shardFull))
-        {
-            ShardIssue("SHARD_NOT_FOUND", $"shard file not found: {descriptor.Path}");
-            return false;
-        }
-
-        string actualHash;
-        try
-        {
-            actualHash = ContentPackPathPolicy.Sha256File(shardFull);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShardIssue("SHARD_INVALID_JSON", $"shard cannot be read: {ex.Message}");
-            return false;
-        }
-
-        if (!string.Equals(actualHash, descriptor.Sha256, StringComparison.Ordinal))
-        {
-            ShardIssue("SHARD_HASH_MISMATCH", $"shard hash mismatch (expected {descriptor.Sha256}, actual {actualHash}).");
-            return false;
-        }
-
-        JsonDocument shardDocument;
-        try
-        {
-            shardDocument = JsonDocument.Parse(File.ReadAllText(shardFull));
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        {
-            ShardIssue("SHARD_INVALID_JSON", $"shard cannot be parsed: {ex.Message}");
-            return false;
-        }
-
-        using (shardDocument)
-        {
-            var shardRoot = shardDocument.RootElement;
-            if (shardRoot.ValueKind != JsonValueKind.Object)
+            if (item.ValueKind != JsonValueKind.Object)
             {
-                ShardIssue("SHARD_INVALID_JSON", "shard root must be a JSON object.");
-                return false;
+                issues.Add(new ContentPackValidationIssue("SHARD_INVALID", $"dutyBuckets[{idx}] must be a JSON object.", PackId: packId));
+                idx++;
+                continue;
             }
 
-            var shardSchema = GetString(shardRoot, "schema");
-            var shardSchemaVersion = GetInt(shardRoot, "schemaVersion");
-            var shardPackId = GetString(shardRoot, "packId");
-            var shardSourceId = GetString(shardRoot, "sourceId");
-            var shardId = GetString(shardRoot, "shardId");
-            if (!string.Equals(shardSchema, ExpectedShardSchema, StringComparison.Ordinal))
-                ShardIssue("SCHEMA_UNSUPPORTED", $"shard schema must be '{ExpectedShardSchema}', got '{shardSchema ?? "<missing>"}'.");
-            if (shardSchemaVersion != ExpectedShardSchemaVersion)
-                ShardIssue("SCHEMA_UNSUPPORTED", $"shard schemaVersion must be {ExpectedShardSchemaVersion}, got '{shardSchemaVersion?.ToString() ?? "<missing>"}'.");
-            if (!string.Equals(shardPackId, descriptor.PackId, StringComparison.Ordinal))
-                ShardIssue("SHARD_SCOPE_MISMATCH", $"shard packId '{shardPackId}' does not match pack '{descriptor.PackId}'.");
-            if (!string.Equals(shardSourceId, descriptor.SourceId, StringComparison.OrdinalIgnoreCase))
-                ShardIssue("SHARD_SCOPE_MISMATCH", $"shard sourceId '{shardSourceId}' does not match pack sourceId '{descriptor.SourceId}'.");
-            if (!string.Equals(shardId, descriptor.Id, StringComparison.Ordinal))
-                ShardIssue("SHARD_SCOPE_MISMATCH", $"shard shardId '{shardId}' does not match descriptor id '{descriptor.Id}'.");
+            var id = GetString(item, "id") ?? string.Empty;
+            var expansion = GetString(item, "expansion") ?? string.Empty;
+            var path = GetString(item, "path") ?? string.Empty;
+            var sha256 = GetString(item, "sha256") ?? string.Empty;
+            var entryCount = GetInt(item, "entryCount");
+            var label = string.IsNullOrWhiteSpace(id) ? $"dutyBuckets[{idx}]" : id;
 
-            if (!shardRoot.TryGetProperty("entries", out var shardEntriesElement) || shardEntriesElement.ValueKind != JsonValueKind.Array)
+            void DescIssue(string code, string message) =>
+                issues.Add(new ContentPackValidationIssue(code, message, Path: path, PackId: packId, ShardId: label));
+
+            var valid = true;
+            if (!ContentPackPathPolicy.IsAllowedExpansionSlug(expansion))
             {
-                ShardIssue("SHARD_INVALID", "shard entries must be an array.");
-                return false;
+                DescIssue("SHARD_INVALID", $"bucket expansion '{expansion}' is invalid.");
+                valid = false;
+            }
+            else if (!seenExpansions.Add(expansion))
+            {
+                DescIssue("SHARD_DUPLICATE", $"duplicate bucket expansion '{expansion}'.");
+                valid = false;
             }
 
-            var roleSet = new HashSet<string>(descriptor.Roles, StringComparer.Ordinal);
-            var dutyKeySet = descriptor.DutyKeys.Count > 0 ? new HashSet<string>(descriptor.DutyKeys, StringComparer.OrdinalIgnoreCase) : null;
-            var territorySet = descriptor.TerritoryIds.Count > 0 ? new HashSet<uint>(descriptor.TerritoryIds) : null;
-            var encounterSet = descriptor.EncounterIds.Count > 0 ? new HashSet<string>(descriptor.EncounterIds, StringComparer.OrdinalIgnoreCase) : null;
-            var acrSet = descriptor.AcrIds.Count > 0 ? new HashSet<string>(descriptor.AcrIds, StringComparer.OrdinalIgnoreCase) : null;
-
-            var localIndex = 0;
-            foreach (var entryElement in shardEntriesElement.EnumerateArray())
+            var expectedId = $"duties/bucket-{expansion}";
+            if (string.IsNullOrWhiteSpace(id) || (ContentPackPathPolicy.IsAllowedExpansionSlug(expansion) && !string.Equals(id, expectedId, StringComparison.Ordinal)))
             {
-                var parsed = ParseEntry(entryElement, localIndex, descriptor.PackId, descriptor.SourceId, effectiveRoots, overworldKeys, verifyFiles, issueList, descriptor.Id);
-                if (parsed is not null)
+                DescIssue("SHARD_INVALID", $"bucket id '{id}' must equal '{expectedId}'.");
+                valid = false;
+            }
+            else if (!seenBucketIds.Add(id))
+            {
+                DescIssue("SHARD_DUPLICATE", $"duplicate bucket id '{id}'.");
+                valid = false;
+            }
+
+            if (!ContentPackPathPolicy.TryValidateBucketIndexPath(expansion, path, out var pathCode, out var pathMsg))
+            {
+                DescIssue(pathCode, pathMsg);
+                valid = false;
+            }
+            else if (!ContentPackPathPolicy.TryResolveWithinRootLexical(packDirectory, path, out _, out var lexCode, out var lexMsg))
+            {
+                DescIssue(lexCode, lexMsg);
+                valid = false;
+            }
+            else if (!seenIndexPaths.Add(path))
+            {
+                DescIssue("SHARD_DUPLICATE", $"duplicate index path '{path}'.");
+                valid = false;
+            }
+
+            if (!ContentPackPathPolicy.IsSha256Hex(sha256))
+            {
+                DescIssue("HASH_INVALID", "bucket sha256 must be 64 lowercase hexadecimal characters.");
+                valid = false;
+            }
+
+            if (entryCount is null or <= 0)
+            {
+                DescIssue("SHARD_INVALID", "bucket entryCount must be a positive integer (empty buckets must not be emitted).");
+                valid = false;
+            }
+
+            var roles = ReadStringArray(item, "roles", DescIssue);
+            if (roles.Count == 0)
+            {
+                DescIssue("SHARD_INVALID", "bucket roles[] must be non-empty.");
+                valid = false;
+            }
+            else
+            {
+                foreach (var role in roles)
                 {
-                    if (!roleSet.Contains(parsed.Role))
-                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry role '{parsed.Role}' is not declared in shard roles[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
-                    if (dutyKeySet is not null && !dutyKeySet.Contains(parsed.DutyKey))
-                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry dutyKey '{parsed.DutyKey}' is not declared in shard dutyKeys[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
-                    if (territorySet is not null && parsed.TerritoryId is { } tid && tid != 0 && !territorySet.Contains(tid))
-                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry territoryId {tid} is not declared in shard territoryIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
-                    if (encounterSet is not null && !string.IsNullOrWhiteSpace(parsed.EncounterId) && !encounterSet.Contains(parsed.EncounterId))
-                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry encounterId '{parsed.EncounterId}' is not declared in shard encounterIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
-                    if (acrSet is not null && !string.IsNullOrWhiteSpace(parsed.AcrId) && !acrSet.Contains(parsed.AcrId))
-                        issueList.Add(new ContentPackValidationIssue("SHARD_SCOPE_MISMATCH", $"entry acrId '{parsed.AcrId}' is not declared in shard acrIds[].", localIndex, parsed.DutyKey, parsed.Role, parsed.Variant, parsed.Path, descriptor.PackId, descriptor.Id));
-                    shardEntries.Add(parsed);
+                    if (!ContentPackRoles.IsKnown(role))
+                    {
+                        DescIssue("ROLE_UNKNOWN", $"bucket declares unknown role '{role}'.");
+                        valid = false;
+                    }
+                    else if (role is ContentPackRoles.Static or ContentPackRoles.EncounterAxis or ContentPackRoles.JobAxis or ContentPackRoles.Forecast)
+                    {
+                        DescIssue("SHARD_INVALID", $"bucket roles[] must not include '{role}'.");
+                        valid = false;
+                    }
                 }
-
-                localIndex++;
             }
 
-            if (localIndex != descriptor.EntryCount)
-                ShardIssue("SHARD_COUNT_MISMATCH", $"shard entryCount mismatch (declared {descriptor.EntryCount}, actual {localIndex}).");
+            if (!item.TryGetProperty("territoryIds", out _))
+            {
+                DescIssue("SHARD_INVALID", "bucket territoryIds[] is required.");
+                valid = false;
+            }
+
+            var territoryIds = ReadUIntArray(item, "territoryIds", DescIssue);
+            var dutyKeys = ReadStringArray(item, "dutyKeys", DescIssue);
+            if (dutyKeys.Count == 0)
+            {
+                DescIssue("SHARD_INVALID", "bucket dutyKeys[] must be non-empty.");
+                valid = false;
+            }
+            else
+            {
+                foreach (var dk in dutyKeys)
+                {
+                    if (string.Equals(dk, "@global", StringComparison.Ordinal))
+                    {
+                        DescIssue("SHARD_INVALID", "bucket dutyKeys[] must not contain '@global'.");
+                        valid = false;
+                    }
+                    else if (overworldKeys.Contains(dk) || IsOverworldLookupKeyName(dk))
+                    {
+                        DescIssue("OVERWORLD_NOT_INDEXABLE", $"overworld dutyKey '{dk}' must not be indexed in bucket.");
+                        valid = false;
+                    }
+                    else if (!seenDutyKeys.Add(dk))
+                    {
+                        DescIssue("SHARD_DUPLICATE", $"dutyKey '{dk}' collides with another L0 dutyIndex or dutyBucket.");
+                        valid = false;
+                    }
+                }
+            }
+
+            var scriptKeys = ReadStringArray(item, "scriptKeys", DescIssue);
+
+            if (valid)
+            {
+                result.Add(new ContentPackBucketDescriptor
+                {
+                    PackId = packId,
+                    SourceId = sourceId,
+                    Id = id,
+                    Expansion = expansion,
+                    Path = path,
+                    Sha256 = sha256,
+                    EntryCount = entryCount!.Value,
+                    Roles = roles,
+                    TerritoryIds = territoryIds,
+                    DutyKeys = dutyKeys,
+                    ScriptKeys = scriptKeys,
+                });
+            }
+
+            idx++;
         }
 
-        if (issueList.Count > 0)
-        {
-            shardEntries = [];
-            return false;
-        }
-
-        return true;
+        return result;
     }
 
     private static ContentPackEntry? ParseEntry(
@@ -480,9 +1085,12 @@ public static class ContentPackValidator
         if (!rootValid)
             Issue("ROOT_ALIAS_INVALID", $"root alias '{rootAlias}' is not allowed (only 'bundle').");
 
-        var pathOk = ContentPackPathPolicy.TryValidateRelativePath(path, out var pathCode, out var pathMessage);
+        var pathOk = ContentPackPathPolicy.TryValidateContentEntryPath(role, dutyKey, path, out var pathCode, out var pathMessage);
         if (!pathOk)
             Issue(pathCode, pathMessage);
+
+        if (overworldKeys.Contains(dutyKey) || IsOverworldLookupKeyName(dutyKey))
+            Issue("OVERWORLD_NOT_INDEXABLE", "overworld registry/scripts are unverified legacy-only content and must not be indexed or activated by a pack.");
 
         string? fullPath = null;
         if (rootValid && pathOk && roots.TryGetRoot(rootAlias, out var rootDirectory))
@@ -491,33 +1099,9 @@ public static class ContentPackValidator
                 ? ContentPackPathPolicy.TryResolveWithinRoot(rootDirectory, path, out var resolved, out var resolveCode, out var resolveMessage)
                 : ContentPackPathPolicy.TryResolveWithinRootLexical(rootDirectory, path, out resolved, out resolveCode, out resolveMessage);
             if (!resolvedOk)
-            {
                 Issue(resolveCode, resolveMessage);
-            }
             else
-            {
                 fullPath = resolved;
-                // bundle 是包物理根；包内正文位于 bundle 下的 duties/ 或 timeline/，
-                // overworld 判定需按“逻辑根内路径”进行，避免通过 bundle/duties/overworld 或 bundle/duties/scripts/... 绕过。
-                var logicalPath = path;
-                var underDutiesLogicalRoot = rootAlias == "duties";
-                if (rootAlias == "bundle")
-                {
-                    if (path.StartsWith("duties/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        underDutiesLogicalRoot = true;
-                        logicalPath = path["duties/".Length..];
-                    }
-                    else if (path.StartsWith("timeline/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        logicalPath = path["timeline/".Length..];
-                    }
-                }
-
-                var isOverworldPath = underDutiesLogicalRoot && logicalPath.StartsWith("overworld/", StringComparison.OrdinalIgnoreCase);
-                if (isOverworldPath || overworldKeys.Contains(dutyKey) || IsOverworldLookupKeyName(dutyKey) || role == ContentPackRoles.EncounterScript && IsOverworldLookupKey(logicalPath, overworldKeys))
-                    Issue("OVERWORLD_NOT_INDEXABLE", "overworld registry/scripts are unverified legacy-only content and must not be indexed or activated by a pack.");
-            }
         }
 
         // 可选关联键
@@ -538,16 +1122,43 @@ public static class ContentPackValidator
         var scriptSteps = ReadStringArray(element, "scriptSteps", Issue);
         var phaseIds = ReadStringArray(element, "phaseIds", Issue);
         var branchTargets = ReadStringArray(element, "branchTargets", Issue);
-        var axisScripts = role == ContentPackRoles.JobAxis ? ReadRawStringArray(element, "scripts", Issue) : [];
         var files = ReadFiles(element, index, dutyKey, role, variant, path, packId, issues, shardId);
         var scriptNodes = ReadScriptNodes(element, index, dutyKey, role, variant, path, packId, issues, shardId);
 
-        // 角色关联键与哈希/文件检查
+        if (role == ContentPackRoles.JobAxis && element.TryGetProperty("scripts", out _))
+            Issue("ROLE_KEY_MISMATCH", "Pack v2 jobAxis must fold scripts into files[] and omit redundant scripts[].");
+
         string? resolvedRootDirectory = null;
         if (rootValid)
             roots.TryGetRoot(rootAlias, out resolvedRootDirectory);
         if (ContentPackRoles.IsKnown(role))
-            ValidateRole(role, variant, path, sha256, fullPath, rootValid, resolvedRootDirectory, verifyFiles, files, scriptSteps, scriptNodes, axisScripts, territoryId, cfcId, encounterId, acrId, encounterHash, scriptKey, scriptStep, strategyId, scriptDirectory, tableId, mapId, Issue);
+        {
+            ValidateRole(
+                role,
+                dutyKey,
+                variant,
+                path,
+                sha256,
+                fullPath,
+                rootValid,
+                resolvedRootDirectory,
+                verifyFiles,
+                files,
+                scriptSteps,
+                scriptNodes,
+                territoryId,
+                cfcId,
+                encounterId,
+                acrId,
+                encounterHash,
+                scriptKey,
+                scriptStep,
+                strategyId,
+                scriptDirectory,
+                tableId,
+                mapId,
+                Issue);
+        }
 
         return new ContentPackEntry
         {
@@ -573,7 +1184,6 @@ public static class ContentPackValidator
             MapId = mapId,
             UnknownStepResult = unknownStepResult,
             ScriptSteps = scriptSteps,
-            Scripts = axisScripts,
             PhaseIds = phaseIds,
             BranchTargets = branchTargets,
             ScriptNodes = scriptNodes,
@@ -583,6 +1193,7 @@ public static class ContentPackValidator
 
     private static void ValidateRole(
         string role,
+        string dutyKey,
         string variant,
         string path,
         string sha256,
@@ -593,7 +1204,6 @@ public static class ContentPackValidator
         IReadOnlyList<ContentPackFile> files,
         IReadOnlyList<string> scriptSteps,
         IReadOnlyList<ContentPackFlowScriptNode> scriptNodes,
-        IReadOnlyList<string> axisScripts,
         uint? territoryId,
         uint? cfcId,
         string? encounterId,
@@ -609,6 +1219,7 @@ public static class ContentPackValidator
     {
         switch (role)
         {
+            // 分支 1：encounterScript 为目录 + 编译组聚合哈希
             case ContentPackRoles.EncounterScript:
                 if (string.IsNullOrWhiteSpace(scriptDirectory) || !string.Equals(scriptDirectory, path, StringComparison.Ordinal))
                     issue("ROLE_KEY_MISMATCH", "encounterScript requires scriptDirectory equal to path.");
@@ -618,15 +1229,17 @@ public static class ContentPackValidator
                     break;
                 }
 
-                var fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var scriptFileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var file in files)
                 {
-                    if (!fileSet.Add(file.Path))
+                    if (!scriptFileSet.Add(file.Path))
                         issue("FILES_INVALID", $"duplicate file '{file.Path}' in files[].");
                     if (!ContentPackPathPolicy.IsSha256Hex(file.Sha256))
                         issue("HASH_INVALID", $"files[] entry '{file.Path}' has invalid sha256.");
                     if (!file.Path.StartsWith(path + "/", StringComparison.Ordinal))
                         issue("FILES_INVALID", $"files[] entry '{file.Path}' is outside scriptDirectory '{path}'.");
+                    if (!file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                        issue("FILES_INVALID", $"encounterScript files[] entry '{file.Path}' must end with '.cs'.");
                 }
 
                 if (rootValid && rootDirectory is not null && ContentPackPathPolicy.TryValidateRelativePath(path, out _, out _))
@@ -667,7 +1280,63 @@ public static class ContentPackValidator
 
                 break;
 
+            // 分支 2：jobAxis 为 .job.json 单文件哈希 + 折叠 files[] 逐文件哈希与 scripts[] 闭合校验
+            case ContentPackRoles.JobAxis:
+                if (string.IsNullOrWhiteSpace(encounterId))
+                    issue("ROLE_KEY_MISMATCH", "jobAxis requires encounterId.");
+                if (string.IsNullOrWhiteSpace(acrId) || !string.Equals(variant, acrId, StringComparison.OrdinalIgnoreCase))
+                    issue("ROLE_KEY_MISMATCH", "jobAxis requires acrId == variant.");
+                if (!IsFullHash(encounterHash))
+                    issue("ROLE_KEY_MISMATCH", "jobAxis requires a 16-hex encounterHash.");
+                if (files.Count == 0)
+                    issue("FILES_EMPTY", "jobAxis requires non-empty folded files[].");
+
+                var jobDirPrefix = GetParentPrefix(path);
+                var jobFileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in files)
+                {
+                    if (!jobFileSet.Add(file.Path))
+                        issue("FILES_INVALID", $"duplicate file '{file.Path}' in jobAxis files[].");
+                    if (!ContentPackPathPolicy.IsSha256Hex(file.Sha256))
+                        issue("HASH_INVALID", $"jobAxis files[] entry '{file.Path}' has invalid sha256.");
+                    if (!ContentPackPathPolicy.TryValidateRelativePath(file.Path, out var fCode, out var fMsg))
+                        issue(fCode, $"jobAxis files[] '{file.Path}': {fMsg}");
+                    if (jobDirPrefix.Length > 0 && !file.Path.StartsWith(jobDirPrefix, StringComparison.Ordinal))
+                        issue("FILES_INVALID", $"jobAxis files[] entry '{file.Path}' must be inside '{jobDirPrefix}'.");
+                    if (!file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                        issue("FILES_INVALID", $"jobAxis files[] entry '{file.Path}' must end with '.cs'.");
+
+                    if (rootValid && rootDirectory is not null && ContentPackPathPolicy.TryValidateRelativePath(file.Path, out _, out _))
+                    {
+                        var fileOk = verifyFiles
+                            ? ContentPackPathPolicy.TryResolveWithinRoot(rootDirectory, file.Path, out var fileFull, out var fileCode, out var fileMessage)
+                            : ContentPackPathPolicy.TryResolveWithinRootLexical(rootDirectory, file.Path, out fileFull, out fileCode, out fileMessage);
+                        if (!fileOk)
+                        {
+                            issue(fileCode, $"jobAxis files[] '{file.Path}': {fileMessage}");
+                        }
+                        else if (verifyFiles)
+                        {
+                            if (!File.Exists(fileFull))
+                                issue("FILE_NOT_FOUND", $"jobAxis script file not found: {file.Path}");
+                            else if (ContentPackPathPolicy.IsSha256Hex(file.Sha256)
+                                     && !string.Equals(ContentPackPathPolicy.Sha256File(fileFull), file.Sha256, StringComparison.Ordinal))
+                                issue("HASH_MISMATCH", $"jobAxis script hash mismatch for '{file.Path}'.");
+                        }
+                    }
+                }
+
+                // .job.json 自身使用单文件 SHA-256（绝不是聚合哈希）
+                ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "job axis");
+
+                if (verifyFiles && rootValid && fullPath is not null && File.Exists(fullPath))
+                    ValidateJobAxisJsonScriptsClosure(fullPath, jobDirPrefix, jobFileSet, issue);
+                break;
+
+            // 分支 3：其余全部角色为单文件 SHA-256 且不带 files[]
             case ContentPackRoles.EncounterAxis:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "encounterAxis must not declare files[].");
                 if (string.IsNullOrWhiteSpace(encounterId) || !string.Equals(variant, encounterId, StringComparison.Ordinal))
                     issue("ROLE_KEY_MISMATCH", "encounterAxis requires encounterId == variant.");
                 if (territoryId is null or 0)
@@ -677,33 +1346,9 @@ public static class ContentPackValidator
                 ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "encounter axis");
                 break;
 
-            case ContentPackRoles.JobAxis:
-                if (string.IsNullOrWhiteSpace(encounterId))
-                    issue("ROLE_KEY_MISMATCH", "jobAxis requires encounterId.");
-                if (string.IsNullOrWhiteSpace(acrId) || !string.Equals(variant, acrId, StringComparison.OrdinalIgnoreCase))
-                    issue("ROLE_KEY_MISMATCH", "jobAxis requires acrId == variant.");
-                if (!IsFullHash(encounterHash))
-                    issue("ROLE_KEY_MISMATCH", "jobAxis requires a 16-hex encounterHash.");
-                if (axisScripts.Count == 0)
-                    issue("ROLE_KEY_MISMATCH", "jobAxis requires non-empty scripts[].");
-                foreach (var script in axisScripts)
-                {
-                    if (!ContentPackPathPolicy.TryValidateRelativePath(script, out var code, out var msg))
-                        issue(code, $"scripts[] '{script}': {msg}");
-                }
-
-                ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "job axis");
-                break;
-
-            case ContentPackRoles.JobScript:
-                if (string.IsNullOrWhiteSpace(acrId) || string.IsNullOrWhiteSpace(encounterId))
-                    issue("ROLE_KEY_MISMATCH", "jobScript requires acrId and encounterId.");
-                if (!string.IsNullOrWhiteSpace(acrId) && !variant.StartsWith(acrId + "/", StringComparison.OrdinalIgnoreCase))
-                    issue("ROLE_KEY_MISMATCH", "jobScript variant must be '<acrId>/<scriptGroup>'.");
-                ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "job script");
-                break;
-
             case ContentPackRoles.Forecast:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "forecast must not declare files[].");
                 if (string.IsNullOrWhiteSpace(encounterId) || !string.Equals(variant, encounterId, StringComparison.Ordinal))
                     issue("ROLE_KEY_MISMATCH", "forecast requires encounterId == variant.");
                 if (!IsFullHash(encounterHash))
@@ -712,6 +1357,8 @@ public static class ContentPackValidator
                 break;
 
             case ContentPackRoles.Flow:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "flow must not declare files[].");
                 if (territoryId is null or 0)
                     issue("ROLE_KEY_MISMATCH", "flow requires territoryId.");
                 if (cfcId is null or 0)
@@ -728,6 +1375,8 @@ public static class ContentPackValidator
                 break;
 
             case ContentPackRoles.FlowScript:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "flowScript must not declare files[].");
                 if (string.IsNullOrWhiteSpace(scriptKey) || !string.Equals(variant, scriptKey, StringComparison.OrdinalIgnoreCase))
                     issue("ROLE_KEY_MISMATCH", "flowScript requires scriptKey == variant.");
                 if (scriptSteps.Count == 0)
@@ -738,12 +1387,16 @@ public static class ContentPackValidator
                 break;
 
             case ContentPackRoles.Strategy:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "strategy must not declare files[].");
                 if (string.IsNullOrWhiteSpace(strategyId) || !string.Equals(variant, strategyId, StringComparison.OrdinalIgnoreCase))
                     issue("ROLE_KEY_MISMATCH", "strategy requires strategyId == variant.");
                 ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "strategy preset");
                 break;
 
             case ContentPackRoles.Waymark:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "waymark must not declare files[].");
                 if (string.IsNullOrWhiteSpace(strategyId) || !string.Equals(variant, strategyId, StringComparison.OrdinalIgnoreCase))
                     issue("ROLE_KEY_MISMATCH", "waymark requires strategyId == variant.");
                 if (mapId is null)
@@ -752,10 +1405,110 @@ public static class ContentPackValidator
                 break;
 
             case ContentPackRoles.Static:
+                if (files.Count > 0)
+                    issue("FILES_INVALID", "static must not declare files[].");
+                if (!string.Equals(dutyKey, "@global", StringComparison.Ordinal))
+                    issue("ROLE_KEY_MISMATCH", "static requires dutyKey '@global'.");
                 if (string.IsNullOrWhiteSpace(tableId))
                     issue("ROLE_KEY_MISMATCH", "static requires tableId.");
                 ValidateSingleFile(fullPath, sha256, rootValid, verifyFiles, issue, "static table");
                 break;
+        }
+    }
+
+    private static void ValidateJobAxisJsonScriptsClosure(
+        string jobJsonFullPath,
+        string jobDirPrefix,
+        HashSet<string> indexedFilesSet,
+        Action<string, string> issue)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(jobJsonFullPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return;
+
+            var declaredScriptsSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (doc.RootElement.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in scriptsEl.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                        continue;
+                    var raw = item.GetString()!.Replace('\\', '/').TrimStart('/');
+                    var resolved = jobDirPrefix + raw;
+                    if (!ContentPackPathPolicy.TryValidateRelativePath(resolved, out var pCode, out var pMsg))
+                    {
+                        issue(pCode, $"job JSON scripts[] entry '{raw}': {pMsg}");
+                        continue;
+                    }
+
+                    declaredScriptsSet.Add(resolved);
+                }
+            }
+
+            foreach (var scriptPath in declaredScriptsSet)
+            {
+                if (!indexedFilesSet.Contains(scriptPath))
+                    issue("CROSS_REFERENCE", $"job JSON scripts[] references '{scriptPath}' which is missing from jobAxis.files[].");
+            }
+
+            foreach (var indexedPath in indexedFilesSet)
+            {
+                if (!declaredScriptsSet.Contains(indexedPath))
+                    issue("CROSS_REFERENCE", $"jobAxis.files[] entry '{indexedPath}' is not referenced by job JSON scripts[].");
+            }
+
+            var jobDirFull = Path.GetDirectoryName(jobJsonFullPath);
+            if (!string.IsNullOrEmpty(jobDirFull) && Directory.Exists(jobDirFull))
+            {
+                foreach (var csOnDisk in Directory.EnumerateFiles(jobDirFull, "*.cs", SearchOption.TopDirectoryOnly))
+                {
+                    var diskRel = jobDirPrefix + Path.GetFileName(csOnDisk);
+                    if (!indexedFilesSet.Contains(diskRel))
+                        issue("CROSS_REFERENCE", $"orphan script file '{diskRel}' exists on disk but is not indexed in jobAxis.files[].");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            issue("ENTRY_INVALID", $"job axis JSON cannot be read for scripts[] verification: {ex.Message}");
+        }
+    }
+
+    private static void ValidateJobAxisAgainstEncounter(
+        ContentPackEntry jobAxis,
+        ContentPackEntry encounterAxis,
+        List<ContentPackValidationIssue> issues,
+        string? packId,
+        string? shardId)
+    {
+        if (!string.IsNullOrWhiteSpace(jobAxis.EncounterId)
+            && !string.IsNullOrWhiteSpace(encounterAxis.EncounterId)
+            && !string.Equals(jobAxis.EncounterId, encounterAxis.EncounterId, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ContentPackValidationIssue(
+                "CROSS_REFERENCE",
+                $"jobAxis encounterId '{jobAxis.EncounterId}' does not match encounterAxis '{encounterAxis.EncounterId}'.",
+                null, jobAxis.DutyKey, jobAxis.Role, jobAxis.Variant, jobAxis.Path, packId, shardId));
+        }
+
+        if (encounterAxis.PhaseIds.Count == 0)
+            return;
+
+        for (var i = 0; i < jobAxis.Files.Count; i++)
+        {
+            var phases = jobAxis.Files[i].EffectivePhaseIds;
+            for (var p = 0; p < phases.Count; p++)
+            {
+                if (!encounterAxis.PhaseIds.Contains(phases[p], StringComparer.Ordinal))
+                {
+                    issues.Add(new ContentPackValidationIssue(
+                        "CROSS_REFERENCE",
+                        $"jobAxis file '{jobAxis.Files[i].Path}' declares phase '{phases[p]}' which is not in encounterAxis phaseGraph for encounterId '{encounterAxis.EncounterId}'.",
+                        null, jobAxis.DutyKey, jobAxis.Role, jobAxis.Variant, jobAxis.Files[i].Path, packId, shardId));
+                }
+            }
         }
     }
 
@@ -853,19 +1606,17 @@ public static class ContentPackValidator
             }
         }
 
-        // 2) 流程 Script 节点 ↔ flowScript 三步骤/超时/失败分支闭合
-        var flowScriptByKey = new Dictionary<string, ContentPackEntry>(StringComparer.OrdinalIgnoreCase);
-        var flowNodesByKey = new Dictionary<string, List<(ContentPackEntry Flow, ContentPackFlowScriptNode Node)>>(StringComparer.OrdinalIgnoreCase);
+        // 2) 流程 Script 节点 ↔ flowScript 闭合
         if (checkFlowClosure)
         {
-            var flowScripts = entries.Where(e => e.Role == ContentPackRoles.FlowScript).ToList();
-            foreach (var fs in flowScripts)
+            var flowScriptByKey = new Dictionary<string, ContentPackEntry>(StringComparer.OrdinalIgnoreCase);
+            var flowNodesByKey = new Dictionary<string, List<(ContentPackEntry Flow, ContentPackFlowScriptNode Node)>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var fs in entries.Where(e => e.Role == ContentPackRoles.FlowScript))
             {
                 var key = fs.ScriptKey ?? string.Empty;
                 if (!flowScriptByKey.TryAdd(key, fs))
-                {
                     issues.Add(new ContentPackValidationIssue("DUPLICATE_KEY", $"duplicate flowScript scriptKey '{key}'.", null, fs.DutyKey, fs.Role, fs.Variant, fs.Path, packId));
-                }
             }
 
             foreach (var flow in entries.Where(e => e.Role == ContentPackRoles.Flow))
@@ -881,105 +1632,54 @@ public static class ContentPackValidator
                     list.Add((flow, node));
                 }
             }
-        }
 
-        foreach (var (key, list) in flowScriptByKey)
-        {
-            if (!flowNodesByKey.TryGetValue(key, out var nodes) || nodes.Count == 0)
+            foreach (var (key, fs) in flowScriptByKey)
             {
-                issues.Add(new ContentPackValidationIssue("CROSS_REFERENCE", $"flowScript '{key}' is not referenced by any flow Script node.", null, list.DutyKey, list.Role, list.Variant, list.Path, packId));
-                continue;
-            }
-
-            var stepSet = new HashSet<string>(list.ScriptSteps, StringComparer.Ordinal);
-            var nodeSteps = nodes.Select(n => n.Node.ScriptStep).ToHashSet(StringComparer.Ordinal);
-            if (!stepSet.SetEquals(nodeSteps))
-            {
-                issues.Add(new ContentPackValidationIssue(
-                    "CROSS_REFERENCE",
-                    $"flowScript '{key}' steps [{string.Join(",", list.ScriptSteps)}] do not match flow Script node steps [{string.Join(",", nodeSteps.OrderBy(s => s, StringComparer.Ordinal))}].",
-                    null, list.DutyKey, list.Role, list.Variant, list.Path, packId));
-            }
-
-            foreach (var (flow, node) in nodes)
-            {
-                if (!string.Equals(flow.DutyKey, list.DutyKey, StringComparison.OrdinalIgnoreCase))
+                if (!flowNodesByKey.TryGetValue(key, out var nodes) || nodes.Count == 0)
                 {
-                    issues.Add(new ContentPackValidationIssue(
-                        "CROSS_REFERENCE",
-                        $"flow '{flow.Variant}' (dutyKey={flow.DutyKey}) step '{node.ScriptStep}' references scriptKey '{key}' owned by dutyKey '{list.DutyKey}'.",
-                        null, flow.DutyKey, flow.Role, flow.Variant, flow.Path, packId));
-                }
-            }
-        }
-
-        foreach (var (key, nodes) in flowNodesByKey)
-        {
-            if (!flowScriptByKey.ContainsKey(key))
-            {
-                foreach (var (flow, node) in nodes)
-                {
-                    issues.Add(new ContentPackValidationIssue(
-                        "CROSS_REFERENCE",
-                        $"flow step '{node.ScriptStep}' references missing flowScript scriptKey '{key}'.",
-                        null, flow.DutyKey, flow.Role, flow.Variant, flow.Path, packId));
-                }
-            }
-        }
-
-        // 3) jobAxis.scripts[] ↔ jobScript 条目闭合；每个 jobScript 恰好被一个轴引用
-        var axes = entries.Where(e => e.Role == ContentPackRoles.JobAxis).ToList();
-        var scripts = entries.Where(e => e.Role == ContentPackRoles.JobScript).ToList();
-        var scriptByBinding = new Dictionary<string, ContentPackEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var script in scripts)
-        {
-            var key = $"{script.DutyKey}\u0000{script.AcrId}\u0000{script.Path}";
-            if (!scriptByBinding.TryAdd(key, script))
-            {
-                issues.Add(new ContentPackValidationIssue("DUPLICATE_KEY", $"duplicate jobScript binding for '{script.Path}'.", null, script.DutyKey, script.Role, script.Variant, script.Path, packId));
-            }
-        }
-
-        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var axis in axes)
-        {
-            foreach (var scriptPath in axis.Scripts)
-            {
-                var key = $"{axis.DutyKey}\u0000{axis.AcrId}\u0000{scriptPath}";
-                if (!scriptByBinding.TryGetValue(key, out var scriptEntry))
-                {
-                    issues.Add(new ContentPackValidationIssue(
-                        "CROSS_REFERENCE",
-                        $"jobAxis script '{scriptPath}' has no matching jobScript entry (dutyKey={axis.DutyKey}, acrId={axis.AcrId}).",
-                        null, axis.DutyKey, axis.Role, axis.Variant, axis.Path, packId));
+                    issues.Add(new ContentPackValidationIssue("CROSS_REFERENCE", $"flowScript '{key}' is not referenced by any flow Script node.", null, fs.DutyKey, fs.Role, fs.Variant, fs.Path, packId));
                     continue;
                 }
 
-                referenced.Add(key);
-                var expectedVariant = $"{axis.AcrId}/{StemOf(scriptPath)}";
-                if (!string.Equals(scriptEntry.Variant, expectedVariant, StringComparison.OrdinalIgnoreCase))
+                var stepSet = new HashSet<string>(fs.ScriptSteps, StringComparer.Ordinal);
+                var nodeSteps = nodes.Select(n => n.Node.ScriptStep).ToHashSet(StringComparer.Ordinal);
+                if (!stepSet.SetEquals(nodeSteps))
                 {
                     issues.Add(new ContentPackValidationIssue(
                         "CROSS_REFERENCE",
-                        $"jobScript variant '{scriptEntry.Variant}' should be '{expectedVariant}' for '{scriptPath}'.",
-                        null, scriptEntry.DutyKey, scriptEntry.Role, scriptEntry.Variant, scriptEntry.Path, packId));
+                        $"flowScript '{key}' steps [{string.Join(",", fs.ScriptSteps)}] do not match flow Script node steps [{string.Join(",", nodeSteps.OrderBy(s => s, StringComparer.Ordinal))}].",
+                        null, fs.DutyKey, fs.Role, fs.Variant, fs.Path, packId));
+                }
+
+                foreach (var (flow, node) in nodes)
+                {
+                    if (!string.Equals(flow.DutyKey, fs.DutyKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        issues.Add(new ContentPackValidationIssue(
+                            "CROSS_REFERENCE",
+                            $"flow '{flow.Variant}' (dutyKey={flow.DutyKey}) step '{node.ScriptStep}' references scriptKey '{key}' owned by dutyKey '{fs.DutyKey}'.",
+                            null, flow.DutyKey, flow.Role, flow.Variant, flow.Path, packId));
+                    }
+                }
+            }
+
+            foreach (var (key, nodes) in flowNodesByKey)
+            {
+                if (!flowScriptByKey.ContainsKey(key))
+                {
+                    foreach (var (flow, node) in nodes)
+                    {
+                        issues.Add(new ContentPackValidationIssue(
+                            "CROSS_REFERENCE",
+                            $"flow step '{node.ScriptStep}' references missing flowScript scriptKey '{key}'.",
+                            null, flow.DutyKey, flow.Role, flow.Variant, flow.Path, packId));
+                    }
                 }
             }
         }
 
-        foreach (var script in scripts)
-        {
-            var key = $"{script.DutyKey}\u0000{script.AcrId}\u0000{script.Path}";
-            if (!referenced.Contains(key))
-            {
-                issues.Add(new ContentPackValidationIssue(
-                    "CROSS_REFERENCE",
-                    $"jobScript '{script.Path}' is not referenced by any jobAxis scripts[] entry.",
-                    null, script.DutyKey, script.Role, script.Variant, script.Path, packId));
-            }
-        }
-
-        // 4) 同一 encounterId 的 21 份职业轴必须绑定同一 encounterHash；jobAxis 的 encounterId 必须存在副本轴。
+        // 3) 同一 encounterId 的职业轴必须绑定同一 encounterHash；jobAxis 的 encounterId 必须存在副本轴
+        var axes = entries.Where(e => e.Role == ContentPackRoles.JobAxis).ToList();
         foreach (var group in axes.GroupBy(a => a.EncounterId ?? string.Empty, StringComparer.OrdinalIgnoreCase))
         {
             var expectedHash = group.First().EncounterHash;
@@ -995,15 +1695,15 @@ public static class ContentPackValidator
             }
         }
 
-        var encounterAxisIds = entries
-            .Where(e => e.Role == ContentPackRoles.EncounterAxis && !string.IsNullOrWhiteSpace(e.EncounterId))
-            .Select(e => e.EncounterId!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (encounterAxisIds.Count > 0)
+        var encounterAxesById = new Dictionary<string, ContentPackEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var encounter in entries.Where(e => e.Role == ContentPackRoles.EncounterAxis && !string.IsNullOrWhiteSpace(e.EncounterId)))
+            encounterAxesById[encounter.EncounterId!] = encounter;
+
+        if (encounterAxesById.Count > 0)
         {
             foreach (var axis in axes)
             {
-                if (!string.IsNullOrWhiteSpace(axis.EncounterId) && !encounterAxisIds.Contains(axis.EncounterId))
+                if (!string.IsNullOrWhiteSpace(axis.EncounterId) && !encounterAxesById.ContainsKey(axis.EncounterId))
                 {
                     issues.Add(new ContentPackValidationIssue(
                         "CROSS_REFERENCE",
@@ -1012,46 +1712,12 @@ public static class ContentPackValidator
                 }
             }
         }
-
-        // 5) 职业脚本声明的阶段集合必须命中绑定 encounterAxis 的 phaseGraph 阶段（如 FRU 的 p3-end/p4-end）。
-        var encounterPhases = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var encounter in entries.Where(e => e.Role == ContentPackRoles.EncounterAxis && !string.IsNullOrWhiteSpace(e.EncounterId)))
-            encounterPhases[encounter.EncounterId!] = encounter.PhaseIds;
-        foreach (var script in scripts)
-        {
-            if (script.PhaseIds.Count == 0 || string.IsNullOrWhiteSpace(script.EncounterId))
-                continue;
-            if (!encounterPhases.TryGetValue(script.EncounterId, out var allowed) || allowed.Count == 0)
-                continue;
-            foreach (var phase in script.PhaseIds)
-            {
-                if (!allowed.Contains(phase, StringComparer.Ordinal))
-                {
-                    issues.Add(new ContentPackValidationIssue(
-                        "CROSS_REFERENCE",
-                        $"jobScript declares phase '{phase}' which is not in encounterAxis phaseGraph for encounterId '{script.EncounterId}'.",
-                        null, script.DutyKey, script.Role, script.Variant, script.Path, packId));
-                }
-            }
-        }
     }
 
-    private static string StemOf(string path)
+    private static string GetParentPrefix(string relativePath)
     {
-        var slash = path.LastIndexOf('/');
-        var name = slash >= 0 ? path[(slash + 1)..] : path;
-        return name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name;
-    }
-
-    private static bool IsOverworldLookupKey(string path, HashSet<string> overworldKeys)
-    {
-        if (!path.StartsWith("scripts/", StringComparison.OrdinalIgnoreCase))
-            return false;
-        var rest = path["scripts/".Length..];
-        var slash = rest.IndexOf('/');
-        if (slash <= 0)
-            return false;
-        return overworldKeys.Contains(rest[..slash]);
+        var slash = relativePath.LastIndexOf('/');
+        return slash > 0 ? relativePath[..(slash + 1)] : string.Empty;
     }
 
     private static bool IsOverworldLookupKeyName(string dutyKey) =>
@@ -1061,15 +1727,14 @@ public static class ContentPackValidator
         || dutyKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase)
         || dutyKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase);
 
-    internal static HashSet<string> LoadOverworldKeys(string dutiesRoot)
+    internal static HashSet<string> LoadOverworldKeys(string overworldRegistryPath)
     {
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var registry = Path.Combine(dutiesRoot, "overworld", "overworld.json");
-            if (!File.Exists(registry))
+            if (string.IsNullOrWhiteSpace(overworldRegistryPath) || !File.Exists(overworldRegistryPath))
                 return keys;
-            using var document = JsonDocument.Parse(File.ReadAllText(registry));
+            using var document = JsonDocument.Parse(File.ReadAllText(overworldRegistryPath));
             if (document.RootElement.ValueKind != JsonValueKind.Object
                 || !document.RootElement.TryGetProperty("entries", out var entries)
                 || entries.ValueKind != JsonValueKind.Array)
@@ -1122,31 +1787,6 @@ public static class ContentPackValidator
     }
 
     private static List<string> ReadStringArray(JsonElement element, string name, Action<string, string> issue)
-    {
-        var result = new List<string>();
-        if (!element.TryGetProperty(name, out var value))
-            return result;
-        if (value.ValueKind != JsonValueKind.Array)
-        {
-            issue("ROLE_KEY_MISMATCH", $"{name} must be an array of strings.");
-            return result;
-        }
-
-        foreach (var item in value.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
-            {
-                issue("ROLE_KEY_MISMATCH", $"{name} must contain non-empty strings only.");
-                continue;
-            }
-
-            result.Add(item.GetString()!);
-        }
-
-        return result;
-    }
-
-    private static List<string> ReadRawStringArray(JsonElement element, string name, Action<string, string> issue)
     {
         var result = new List<string>();
         if (!element.TryGetProperty(name, out var value))
@@ -1228,7 +1868,30 @@ public static class ContentPackValidator
             var fileHash = GetString(item, "sha256") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(filePath))
                 issues.Add(new ContentPackValidationIssue("FILES_INVALID", "files[] entry requires path.", index, dutyKey, role, variant, path, packId, shardId));
-            result.Add(new ContentPackFile(filePath, fileHash));
+
+            IReadOnlyList<string>? phaseIds = null;
+            if (item.TryGetProperty("phaseIds", out var phasesEl))
+            {
+                if (phasesEl.ValueKind != JsonValueKind.Array)
+                {
+                    issues.Add(new ContentPackValidationIssue("FILES_INVALID", "files[] phaseIds must be an array of strings.", index, dutyKey, role, variant, filePath, packId, shardId));
+                }
+                else
+                {
+                    var list = new List<string>();
+                    foreach (var p in phasesEl.EnumerateArray())
+                    {
+                        if (p.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.GetString()))
+                            list.Add(p.GetString()!);
+                        else
+                            issues.Add(new ContentPackValidationIssue("FILES_INVALID", "files[] phaseIds must contain non-empty strings only.", index, dutyKey, role, variant, filePath, packId, shardId));
+                    }
+
+                    phaseIds = list;
+                }
+            }
+
+            result.Add(new ContentPackFile(filePath, fileHash, phaseIds));
         }
 
         return result;

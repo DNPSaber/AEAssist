@@ -157,13 +157,13 @@ else {
     }
 }
 
-# ── 非 csproj 内容/数据改动探测（全量迁移后：data/packs/** + 作者规划源 acr/config/timelines/{tools,plans}）──
+# ── 非 csproj 内容/数据改动探测（Pack v2：data/packs/** + 作者规划源 acr/config/timelines/{tools,plans}）──
 # 旧运行时根（独立 duties 目录与 timelines 基线目录）已退役，不再作为路由/必需路径。
 $changedPackFiles = @($changedFiles | Where-Object { $_ -like 'data/packs/*' -and $_ -notmatch '\.md$' })
-$changedForecastFiles = @($changedFiles | Where-Object { $_ -match '(^|/)[^/]+\.forecast\.json$' })
+$changedForecastFiles = @($changedFiles | Where-Object { $_ -match '(^|/)forecast\.json$' -or $_ -match '(^|/)[^/]+\.forecast\.json$' })
 $changedScheduleFiles = @($changedFiles | Where-Object { $_ -like 'test/AEAssist4.Simulation/Schedules/*' })
 $changedAxisFiles = @($changedPackFiles | Where-Object {
-        $_ -like 'data/packs/_official/timeline/encounters/*' -or $_ -like 'data/packs/_official/timeline/jobs/*'
+        $_ -match '^data/packs/_official/duties/[^/]+/timeline/'
     })
 $changedPlanningFiles = @($changedFiles | Where-Object {
         ($_ -notmatch '\.md$') -and (
@@ -172,52 +172,64 @@ $changedPlanningFiles = @($changedFiles | Where-Object {
             ($_ -like 'acr/config/timelines/*' -and $_ -match 'pos[-_]?plan|pos[-_]?evidence|evidence')
         )
     })
-# 校时点覆盖表校验：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/timeline/encounters）变更时都要跑。
+# 校时点覆盖表校验：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/duties/*/timeline/encounter.json）变更时都要跑。
 $timelineSyncTouched = @($changedFiles | Where-Object {
-        $_ -like 'acr/config/timelines/tools/*' -or $_ -match 'sync-overrides' -or $_ -like 'data/packs/_official/timeline/encounters/*'
+        $_ -like 'acr/config/timelines/tools/*' -or $_ -match 'sync-overrides' -or $_ -match '^data/packs/_official/duties/[^/]+/timeline/(?:encounter|forecast)\.json$'
     }).Count -gt 0
 $timelineToolsTouched = @($changedFiles | Where-Object { $_ -like 'acr/config/timelines/tools/*' -or ($_ -like 'acr/config/timelines/*' -and $_ -match 'sync-overrides') }).Count -gt 0
 $timelinePlanTouched = @($changedPlanningFiles | Where-Object {
         $_ -like 'acr/config/timelines/plans/*' -or $_ -match 'pos[-_]?plan|pos[-_]?evidence|evidence'
     }).Count -gt 0
 
-# ── 内容包索引 / 预报 / 旧轴 / 规划源：增量分类与校验路由 ───────────────────
+# ── 内容包索引 / 预报 / 时间轴 / 规划源：增量分类与校验路由 ───────────────────
 # `data/packs/**`：校验索引完整性（DutyDataGen validate-pack）与 Timeline 分层校验（--pack）。
-# `*.forecast.json`：校验伴生 L1（validate --level=L1 --encounter 同目录副本轴）与 --pack 索引绑定。
-# `data/packs/_official/timeline/{encounters,jobs}/**`：逐文件 L1/L2 校验（旧轴校验对象，索引面由 --pack 核对）。
+# `forecast.json`：校验伴生 L1（validate --level=L1 --encounter 同目录 encounter.json）与 --pack 索引绑定。
+# `data/packs/_official/duties/<dutyKey>/timeline/**`：逐文件 L1/L2 校验（索引面由 --pack 核对，排除出 DutyDataGen validate）。
 # 作者规划源 `acr/config/timelines/tools/**`、`plans/**`（含 pos-plan/evidence）：校时点覆盖、工具单测、位置矩阵审计。
 $packValidateDirs = New-Object System.Collections.Generic.List[string]
 $packDutyFilters = @{}
 foreach ($pf in $changedPackFiles) {
-    if ($pf -match '^data/packs/([^/]+)/') {
+    if ($pf -match '^data/packs/([^/]+)/(.+)$') {
         $packDir = "data/packs/$($Matches[1])"
+        $packRel = $Matches[2]
         if ((Test-Path -LiteralPath (Join-Path $packDir 'pack.json')) -and -not $packValidateDirs.Contains($packDir)) { $packValidateDirs.Add($packDir) }
-        $dutyPrefix = "$packDir/duties/"
-        if ($pf.StartsWith($dutyPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        if ($packRel -match '^global/duties/') {
             if (-not $packDutyFilters.ContainsKey($packDir)) {
                 $packDutyFilters[$packDir] = @{
                     Keys = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
                     ValidateAll = $false
                 }
             }
-            $state = $packDutyFilters[$packDir]
-            $sub = $pf.Substring($dutyPrefix.Length)
-            if ($sub -match '^scripts/([^/]+)/') { [void]$state.Keys.Add($Matches[1]) }
-            elseif ($sub -match '^(?:strategies|waymarks)/([^/]+?)(?:\.(?:strategies|waymarks))?\.json$') { [void]$state.Keys.Add($Matches[1]) }
-            else { $state.ValidateAll = $true }
+            $packDutyFilters[$packDir].ValidateAll = $true
+        } elseif ($packRel -match '^duties/([^/]+)/(.+)$') {
+            $dutyKey = $Matches[1]
+            $dutySub = $Matches[2]
+            if ($dutySub -notmatch '^timeline/') {
+                if (-not $packDutyFilters.ContainsKey($packDir)) {
+                    $packDutyFilters[$packDir] = @{
+                        Keys = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+                        ValidateAll = $false
+                    }
+                }
+                [void]$packDutyFilters[$packDir].Keys.Add($dutyKey)
+            }
         }
     }
 }
 $forecastParents = New-Object System.Collections.Generic.List[string]
 foreach ($ff in $changedForecastFiles) {
-    $parentEncounter = $ff -replace '\.forecast\.json$', '.encounter.json'
+    $parentEncounter = if ($ff -match '(^|/)forecast\.json$') {
+        $ff -replace 'forecast\.json$', 'encounter.json'
+    } else {
+        $ff -replace '\.forecast\.json$', '.encounter.json'
+    }
     if ((Test-Path -LiteralPath $parentEncounter) -and -not $forecastParents.Contains($parentEncounter)) { $forecastParents.Add($parentEncounter) }
 }
 $changedEncounterAxes = @($changedAxisFiles | Where-Object {
-        $_ -like 'data/packs/_official/timeline/encounters/*' -and $_ -match '\.encounter\.json$' -and (Test-Path -LiteralPath $_)
+        $_ -match '^data/packs/_official/duties/[^/]+/timeline/encounter\.json$' -and (Test-Path -LiteralPath $_)
     })
 $changedJobAxes = @($changedAxisFiles | Where-Object {
-        $_ -like 'data/packs/_official/timeline/jobs/*' -and $_ -match '\.job\.json$' -and (Test-Path -LiteralPath $_)
+        $_ -match '^data/packs/_official/duties/[^/]+/timeline/jobs/[^/]+/[^/]+\.job\.json$' -and (Test-Path -LiteralPath $_)
     })
 $runScheduleCheck = $changedScheduleFiles.Count -gt 0 -or $changedPlanningFiles.Count -gt 0
 $hasDataChecks = $changedPackFiles.Count -gt 0 -or $changedForecastFiles.Count -gt 0 -or $changedPlanningFiles.Count -gt 0 -or $changedScheduleFiles.Count -gt 0 -or $timelineSyncTouched
@@ -430,7 +442,7 @@ function Invoke-DataChecks {
         }
     }
 
-    # ── 校时点覆盖表：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/timeline/encounters）变更时都要跑 ──
+    # ── 校时点覆盖表：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/duties/*/timeline/encounter.json）变更时都要跑 ──
     if ($timelineSyncTouched) {
         $pyCmd = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { $null }
         if ($pyCmd) {
@@ -448,10 +460,9 @@ function Invoke-DataChecks {
             } else { $checkFailed = $true }
             if ($packDutyFilters.ContainsKey($pd)) {
                 $dutyFilter = $packDutyFilters[$pd]
-                $dutiesDir = "$pd/duties"
                 if (Test-CheckToolDll 'DutyDataGen validate (cached)' $dutyDll 'tools/AEAssist4.DutyDataGen') {
-                    $valArgs = @($dutyDll, 'validate', '--data', $dutiesDir, '--strict-warnings')
-                    $suffix = "--data $dutiesDir"
+                    $valArgs = @($dutyDll, 'validate', '--data', $pd, '--strict-warnings')
+                    $suffix = "--data $pd"
                     if (-not $dutyFilter.ValidateAll -and $dutyFilter.Keys.Count -gt 0) {
                         $dutyArg = (@($dutyFilter.Keys) | Sort-Object) -join ','
                         $valArgs += @('--duty', $dutyArg)
@@ -466,10 +477,10 @@ function Invoke-DataChecks {
         }
     }
 
-    # ── 预报 *.forecast.json：伴生 L1 校验（同目录副本轴）；索引绑定由 --pack 覆盖 ──
+    # ── 预报 forecast.json：伴生 L1 校验（同目录 encounter.json）；索引绑定由 --pack 覆盖 ──
     if ($changedForecastFiles.Count -gt 0) {
         if ($forecastParents.Count -eq 0) {
-            Write-Host 'note : forecast changed but no sibling <slug>.encounter.json found; rely on Timeline pack validate for index binding.'
+            Write-Host 'note : forecast changed but no sibling encounter.json found; rely on Timeline pack validate for index binding.'
         } elseif (Test-CheckToolDll 'Timeline forecast companion L1' $valDll 'acr/tools/AEAssist4.Timeline.Validator') {
             $cmds = New-Object System.Collections.Generic.List[object]
             foreach ($ep in $forecastParents) { $cmds.Add([string[]]@($valDll, 'validate', '--level=L1', '--encounter', $ep)) }
@@ -477,7 +488,7 @@ function Invoke-DataChecks {
         } else { $checkFailed = $true }
     }
 
-    # ── 旧轴校验对象 data/packs/_official/timeline/{encounters,jobs}/**：逐文件直接校验（索引面由 --pack 核对） ──
+    # ── 时间轴校验对象 data/packs/_official/duties/<dutyKey>/timeline/**：逐文件直接校验（索引面由 --pack 核对） ──
     if ($changedEncounterAxes.Count -gt 0) {
         if (Test-CheckToolDll 'Timeline encounter axis L1,L2' $valDll 'acr/tools/AEAssist4.Timeline.Validator') {
             $cmds = New-Object System.Collections.Generic.List[object]

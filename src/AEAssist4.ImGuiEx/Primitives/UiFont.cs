@@ -147,10 +147,7 @@ public static class UiFont
         if (isBody)
             return ImGui.CalcTextSize(text) * (drawSize / MathF.Max(1f, ImGui.GetFontSize()));
 
-        using var pushed = ImRaii.PushFont(font);
-        var native = ImGui.CalcTextSize(text);
-        var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
-        return native * (drawSize / nativeSize);
+        return ImGui.CalcTextSizeA(font, drawSize, float.MaxValue, 0f, text, out _);
     }
 
     /// <summary>按缩放字号在绘制列表上绘制切片文字（零字符串分配）；坐标取整到像素。</summary>
@@ -239,10 +236,7 @@ public static class UiFont
 
         Refresh();
         if (_titleScreenSize > 0f)
-        {
-            using var pushed = ImRaii.PushFont(_title);
-            return ImGui.CalcTextSize(text);
-        }
+            return ImGui.CalcTextSizeA(_title, _titleScreenSize, float.MaxValue, 0f, text, out _);
 
         var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
         return ImGui.CalcTextSize(text) * (TitleSize / nativeSize);

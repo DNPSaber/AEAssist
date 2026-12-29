@@ -1,0 +1,241 @@
+{
+  "schema": "aeassist4-content-pack-duty-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m11s",
+  "territoryId": 1325,
+  "cfcId": 1073,
+  "encounterId": "m11s",
+  "entries": [
+    {
+      "dutyKey": "m11s",
+      "role": "encounterAxis",
+      "variant": "m11s",
+      "root": "bundle",
+      "path": "duties/m11s/timeline/encounter.json",
+      "sha256": "aa018009c4261915d397c04429956c97a266c5f2c45d771a6bac57c9cd78d57c",
+      "sourceId": "_official",
+      "territoryId": 1325,
+      "cfcId": 1073,
+      "encounterId": "m11s",
+      "phaseIds": [
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "branchTargets": [
+        "p2",
+        "p3"
+      ]
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/m11s/scripts",
+      "sha256": "c57fe0338402c34190bd60d75ab85a41e4e20c7c2e322a1af5f8e00a244d4676",
+      "sourceId": "_official",
+      "territoryId": 1325,
+      "scriptDirectory": "duties/m11s/scripts",
+      "files": [
+        {
+          "path": "duties/m11s/scripts/M11sEncounterScript.cs",
+          "sha256": "948bdaf602c1bc13aa0a4b842e6b6443017e8f34074ca4b92ddb253d36efc4d0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "strategy",
+      "variant": "cn_moogle",
+      "root": "bundle",
+      "path": "duties/m11s/strategies.json",
+      "sha256": "78aad67f8aaa4335847d7f403003dcdae0faf240375d9c2fdc8d3a06061ed99a",
+      "sourceId": "_official",
+      "strategyId": "cn_moogle"
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "strategy",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/m11s/strategies.json",
+      "sha256": "78aad67f8aaa4335847d7f403003dcdae0faf240375d9c2fdc8d3a06061ed99a",
+      "sourceId": "_official",
+      "strategyId": "default"
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "strategy",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/m11s/strategies.json",
+      "sha256": "78aad67f8aaa4335847d7f403003dcdae0faf240375d9c2fdc8d3a06061ed99a",
+      "sourceId": "_official",
+      "strategyId": "game8"
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "waymark",
+      "variant": "cn_moogle",
+      "root": "bundle",
+      "path": "duties/m11s/waymarks.json",
+      "sha256": "95bb638fc39e2482d25ae6673bc2477f95e1576c7327198668d1e91591792824",
+      "sourceId": "_official",
+      "strategyId": "cn_moogle",
+      "mapId": 1073
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "waymark",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/m11s/waymarks.json",
+      "sha256": "95bb638fc39e2482d25ae6673bc2477f95e1576c7327198668d1e91591792824",
+      "sourceId": "_official",
+      "strategyId": "default",
+      "mapId": 1073
+    },
+    {
+      "dutyKey": "m11s",
+      "role": "waymark",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/m11s/waymarks.json",
+      "sha256": "95bb638fc39e2482d25ae6673bc2477f95e1576c7327198668d1e91591792824",
+      "sourceId": "_official",
+      "strategyId": "game8",
+      "mapId": 1073
+    }
+  ],
+  "jobShards": [
+    {
+      "acrId": "ai.ast",
+      "path": "index/timeline/m11s/ai.ast.shard.json",
+      "sha256": "ceb238843b6a2795695167b2773c4461906fc4448dbe3f1b75b2b74c1954d56d",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.bard",
+      "path": "index/timeline/m11s/ai.bard.shard.json",
+      "sha256": "b2dab3d8540244a439549d30a9e8a9f4e653ef776a50054202b48ebcd56bb5d7",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.blm",
+      "path": "index/timeline/m11s/ai.blm.shard.json",
+      "sha256": "da3d03bfa4a84d815714835ebff5a8fe1df36b0953a632b17bc0dff9343d941e",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.dnc",
+      "path": "index/timeline/m11s/ai.dnc.shard.json",
+      "sha256": "cac54797e2bf97e06ff8095e63979df20dc1605953bcce23a79430599d38595a",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drg",
+      "path": "index/timeline/m11s/ai.drg.shard.json",
+      "sha256": "668e75c43eb28e713dba9b5308fc626ef79c3157d8c2210d85575e887b881e88",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drk",
+      "path": "index/timeline/m11s/ai.drk.shard.json",
+      "sha256": "2ffe451f5e454cc8d56eb7232871985687bbb4a3b1b9f42f13217ce807c9995a",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.gnb",
+      "path": "index/timeline/m11s/ai.gnb.shard.json",
+      "sha256": "ca6fac61418fe7bf6b9194370ceb6bba8a6888d03e10c1450f1d84969a4e7941",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mch",
+      "path": "index/timeline/m11s/ai.mch.shard.json",
+      "sha256": "081f076b5cb349e50ab6ba75ed60f42d04307b7d598538877918d4a74873373b",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mnk",
+      "path": "index/timeline/m11s/ai.mnk.shard.json",
+      "sha256": "2801ff17ed34e75a8969932a0bb445f865cd44b6c9cfec4007cae05706f02735",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.nin",
+      "path": "index/timeline/m11s/ai.nin.shard.json",
+      "sha256": "3dd1357f1bbcd24e0e89e7473b2f3020c0af2f06cf979fa7bf904938dfc04986",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pct",
+      "path": "index/timeline/m11s/ai.pct.shard.json",
+      "sha256": "8c0db94e75696261affe4f2ad7bca79ee05aa463293c44d74eb6f0360220f9bd",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pld",
+      "path": "index/timeline/m11s/ai.pld.shard.json",
+      "sha256": "5fa6d19ee43e02fd05e57c1184212114473b3ae6aae397de7b5d843fff4d7370",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rdm",
+      "path": "index/timeline/m11s/ai.rdm.shard.json",
+      "sha256": "95f6cc1a9c31eaa95630e94ed9de116d09908356cf5da6368966ea90dbc3d692",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rpr",
+      "path": "index/timeline/m11s/ai.rpr.shard.json",
+      "sha256": "e551338a2eea5bcb3ec1f5a707a0cd6ed6fa957d07ec2e94a9c01cb624969ad5",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sam",
+      "path": "index/timeline/m11s/ai.sam.shard.json",
+      "sha256": "64e91dc07614bae41b23f3bac0f89985598ef6a843cda3215d8a71234ae02b85",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sch",
+      "path": "index/timeline/m11s/ai.sch.shard.json",
+      "sha256": "a05e1b8cdf49e40d3a926cbf0e5b5c1b697a1bc33de786821db52c57fcfdd512",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sge",
+      "path": "index/timeline/m11s/ai.sge.shard.json",
+      "sha256": "4409c13cc6310d56973b7f38209e6db823dc4f9c7edb59498f0e261a3fd258e8",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.smn",
+      "path": "index/timeline/m11s/ai.smn.shard.json",
+      "sha256": "7b3b64211117b8189bb12fcac089a2bcb5191bcaa101c2fb0bbdc968db92ba4b",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.vpr",
+      "path": "index/timeline/m11s/ai.vpr.shard.json",
+      "sha256": "a9a37e9239a5e322bcd38c445e9ef1c0dd4472f7c1addc83ba8157ceb56a7781",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.war",
+      "path": "index/timeline/m11s/ai.war.shard.json",
+      "sha256": "70002ec637da8544f90b03bc4ff8bb13710bdad7eef93efb0c55e70bc793a138",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.whm",
+      "path": "index/timeline/m11s/ai.whm.shard.json",
+      "sha256": "687593f8e1ed5593891d9124966a37cfa617de6a52b487d0836e9cecae21fbc4",
+      "entryCount": 1
+    }
+  ]
+}

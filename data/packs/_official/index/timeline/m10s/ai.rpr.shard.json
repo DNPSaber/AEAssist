@@ -1,0 +1,54 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m10s",
+  "acrId": "ai.rpr",
+  "entries": [
+    {
+      "dutyKey": "m10s",
+      "role": "jobAxis",
+      "variant": "ai.rpr",
+      "root": "bundle",
+      "path": "duties/m10s/timeline/jobs/ai.rpr/m10s.job.json",
+      "sha256": "37dc4f030630467a9184c9a5071c196a27a6f33546db0068e75af038906c45aa",
+      "sourceId": "_official",
+      "territoryId": 1323,
+      "encounterId": "m10s",
+      "acrId": "ai.rpr",
+      "axisId": "reaper-m10s",
+      "encounterHash": "af7f216a96e396d6",
+      "files": [
+        {
+          "path": "duties/m10s/timeline/jobs/ai.rpr/P01_P1.cs",
+          "sha256": "9fb094d2c5e1e8b699d6e2376a8352fde2b331840b25c9225152839a36f53e83",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m10s/timeline/jobs/ai.rpr/P02_P2.cs",
+          "sha256": "ba24daaa7dbffb2584021cb005d77258d56a0004ac0b88d5dca73b6e2d27c14a",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m10s/timeline/jobs/ai.rpr/P03_P3.cs",
+          "sha256": "ba735a3a56afbb47e1d8126ed87aa1165fbb6a902d963419f46f713637e309e9",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/m10s/timeline/jobs/ai.rpr/P04_P4.cs",
+          "sha256": "30da9d32036a7cc5b877f396a84d7e5c7cb4daacabbfd86327e15971496268f4",
+          "phaseIds": [
+            "p4"
+          ]
+        }
+      ]
+    }
+  ]
+}

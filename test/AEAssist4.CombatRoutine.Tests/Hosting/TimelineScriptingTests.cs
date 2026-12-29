@@ -595,7 +595,7 @@ public sealed class TimelineScriptingTests
     public void ValidatorAndLoaderRejectPathTraversalAndCompileAndDriveValidJobScripts()
     {
         using var dir = new TemporaryDirectory();
-        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "encounters", "default");
+        var encDir = TimelinePackTestFixture.DutyTimelineDir(dir.Path, "m2s");
         Directory.CreateDirectory(encDir);
         const string encJson = """
             {
@@ -618,12 +618,12 @@ public sealed class TimelineScriptingTests
               }
             }
             """;
-        var encPath = Path.Combine(encDir, "m2s.encounter.json");
+        var encPath = Path.Combine(encDir, "encounter.json");
         File.WriteAllText(encPath, encJson);
         using var encDoc = JsonDocument.Parse(encJson);
         var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", "default", "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Sample.cs"), ValidScriptSource);

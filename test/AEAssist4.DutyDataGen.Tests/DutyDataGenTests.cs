@@ -60,9 +60,9 @@ public sealed class DutyDataGenTests : IDisposable
         Assert.Contains(missingReport.Errors, e => e.Contains("manifest.json", StringComparison.OrdinalIgnoreCase));
 
         var badDir = Path.Combine(_tempDir, "bad");
-        Directory.CreateDirectory(Path.Combine(badDir, "metadata"));
+        Directory.CreateDirectory(Path.Combine(badDir, "global", "duties"));
         File.WriteAllText(
-            Path.Combine(badDir, "manifest.json"),
+            Path.Combine(badDir, "global", "duties", "manifest.json"),
             """{"schemaVersion":1,"dutiesFile":"../escape.json","entries":[]}""");
         var badReport = DutyDataValidator.ValidateDirectory(badDir);
         Assert.False(badReport.IsSuccess);
@@ -199,14 +199,14 @@ public sealed class DutyDataGenTests : IDisposable
     public void DutyDataValidatorRejectsLegacyFactsDirectoryAndFiles()
     {
         var dataDir = Path.Combine(_tempDir, "duties-with-facts");
-        Directory.CreateDirectory(Path.Combine(dataDir, "metadata"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "global", "duties"));
         Directory.CreateDirectory(Path.Combine(dataDir, "facts"));
         File.WriteAllText(
-            Path.Combine(dataDir, "metadata", "duties.json"),
+            Path.Combine(dataDir, "global", "duties", "metadata.json"),
             """{"schemaVersion":1,"duties":[]}""");
         File.WriteAllText(
-            Path.Combine(dataDir, "manifest.json"),
-            """{"schemaVersion":1,"dutiesFile":"metadata/duties.json","entries":[]}""");
+            Path.Combine(dataDir, "global", "duties", "manifest.json"),
+            """{"schemaVersion":1,"dutiesFile":"global/duties/metadata.json","entries":[]}""");
         File.WriteAllText(
             Path.Combine(dataDir, "facts", "demo.facts.json"),
             """{}""");

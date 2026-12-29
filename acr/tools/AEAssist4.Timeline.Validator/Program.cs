@@ -1677,7 +1677,7 @@ internal static class Program
 
         if (string.IsNullOrWhiteSpace(encPath) && string.IsNullOrWhiteSpace(jobPath) && opts.TryGetValue("file", out var singleFile))
         {
-            if (singleFile.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase))
+            if (StudioPackLayout.IsEncounterFileName(singleFile))
                 encPath = singleFile;
             else
                 jobPath = singleFile;

@@ -44,7 +44,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private string FlowsDir => Path.Combine(_rootDir, "flows");
 
-    private string TimelinesDir => TimelinePackTestFixture.TimelineRoot(_rootDir);
+    private string TimelinesDir => TimelinePackTestFixture.PackRoot(_rootDir);
 
     public MovementClosedLoopPipelineTests()
     {
@@ -1135,8 +1135,9 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
     [Fact]
     public void B06_PersistentInterpreterTransitionFrameConsumersSeeNewPhaseWithUnknownForecast()
     {
-        Directory.CreateDirectory(Path.Combine(TimelinesDir, "encounters", "default"));
-        File.WriteAllText(Path.Combine(TimelinesDir, "encounters", "default", "b03_persistent_interpreter.encounter.json"), $$"""
+        var b03TimelineDir = TimelinePackTestFixture.DutyTimelineDir(_rootDir, "b03_persistent_interpreter");
+        Directory.CreateDirectory(b03TimelineDir);
+        File.WriteAllText(Path.Combine(b03TimelineDir, "encounter.json"), $$"""
             {
               "schemaVersion": 4,
               "kind": "encounter",
@@ -1491,7 +1492,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private void WriteDeclarativeGazeDuty(uint territoryId, uint gazeActionId, float durationSec)
     {
-        var scriptDir = Path.Combine(_rootDir, "scripts", "m3_gaze");
+        var scriptDir = Path.Combine(_rootDir, "duties", "m3_gaze", "scripts");
         Directory.CreateDirectory(scriptDir);
         var manifest = new DutyManifest
         {
@@ -1505,7 +1506,9 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(_rootDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(_rootDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
         File.WriteAllText(Path.Combine(scriptDir, "M3GazeScript.cs"), $$"""
             using AEAssist4.Mechanics;
 
@@ -1542,7 +1545,8 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private void WritePyreticScriptDuty(uint territoryId)
     {
-        Directory.CreateDirectory(Path.Combine(_rootDir, "scripts"));
+        var scriptDir = Path.Combine(_rootDir, "duties", "m10_pyretic", "scripts");
+        Directory.CreateDirectory(scriptDir);
         var manifest = new DutyManifest
         {
             Entries =
@@ -1555,8 +1559,10 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(_rootDir, "manifest.json"), JsonSerializer.Serialize(manifest));
-        File.WriteAllText(Path.Combine(_rootDir, "scripts", "m10_pyretic.cs"), $$"""
+        var manifestDir = Path.Combine(_rootDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        File.WriteAllText(Path.Combine(scriptDir, "m10_pyretic.cs"), $$"""
             using AEAssist4.Mechanics;
 
             namespace TestPyreticScripts;

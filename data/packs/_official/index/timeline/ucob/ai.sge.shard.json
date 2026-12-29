@@ -1,0 +1,75 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ucob",
+  "acrId": "ai.sge",
+  "entries": [
+    {
+      "dutyKey": "ucob",
+      "role": "jobAxis",
+      "variant": "ai.sge",
+      "root": "bundle",
+      "path": "duties/ucob/timeline/jobs/ai.sge/ucob.job.json",
+      "sha256": "e41e18e34554ee595bd54ab82fb15c7f7ff3a0d060becce4618b915984dcad74",
+      "sourceId": "_official",
+      "territoryId": 733,
+      "encounterId": "ucob",
+      "acrId": "ai.sge",
+      "axisId": "sage-ucob",
+      "encounterHash": "de678a8424f30faf",
+      "files": [
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P01_P1.cs",
+          "sha256": "8d4be52a5abe8936e94eb5e333565d63ed81a37e04c3f4b69647e27a97d10fb6",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P02_P1End.cs",
+          "sha256": "a4ec1b702985b739a98580a7aed05621ce0b1342586a6ade88ca1df70b6727a2",
+          "phaseIds": [
+            "p1-end"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P03_P2.cs",
+          "sha256": "3d88a9a0eac7ed13f4ad8ee38ea754c27a8c7943246837211cebd3d399d5c4ea",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P04_P2End.cs",
+          "sha256": "208439f4641c62a18bd738bfc4a9b4c3213f5b3587fa81631f9a5fdc6420f201",
+          "phaseIds": [
+            "p2-end"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P05_P3.cs",
+          "sha256": "e2206ec87703ab5ec7dcb9b5f6a2c27f914b9aea89e14ba11cd42ec4c18d3113",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P06_P4.cs",
+          "sha256": "effdb8fe50d4364a81518809ec98c3b86465d0e3cc17d3366a75a6de0278f86c",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.sge/P07_P5.cs",
+          "sha256": "f9b4c1ac3f51a5aa60d10f7cbf817c7380b1fd1a1e6c20b6232f39238ba99619",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

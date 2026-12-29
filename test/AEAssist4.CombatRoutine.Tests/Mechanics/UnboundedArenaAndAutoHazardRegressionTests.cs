@@ -500,10 +500,12 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         const uint unknownTerritoryId = 99998u;
         const string dutyKey = "missing_script_probe";
 
+        Directory.CreateDirectory(Path.Combine(_tempRoot, "global", "duties"));
         File.WriteAllText(
-            Path.Combine(_tempRoot, "manifest.json"),
+            Path.Combine(_tempRoot, "global", "duties", "manifest.json"),
             JsonSerializer.Serialize(new DutyManifest
             {
+                DutiesFile = "global/duties/metadata.json",
                 Entries =
                 [
                     new DutyManifestEntry
@@ -515,9 +517,8 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
                     }
                 ]
             }));
-        Directory.CreateDirectory(Path.Combine(_tempRoot, "metadata"));
         File.WriteAllText(
-            Path.Combine(_tempRoot, "metadata", "duties.json"),
+            Path.Combine(_tempRoot, "global", "duties", "metadata.json"),
             JsonSerializer.Serialize(new DutiesMetadataDocument
             {
                 Duties =

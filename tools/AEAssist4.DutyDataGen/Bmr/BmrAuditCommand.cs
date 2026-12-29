@@ -24,7 +24,7 @@ internal static class BmrAuditCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--duty <k1,k2>] [--skip-ultimates] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
+        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official> [--duty <k1,k2>] [--skip-ultimates] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
     }
 
     internal static int Run(string[] args)
@@ -61,9 +61,9 @@ internal static class BmrAuditCommand
             ? Path.Combine(bmrDir, "BossMod", "Modules")
             : bmrDir;
 
-        var fullDataDir = Path.GetFullPath(dataDir);
-        var dutiesPath = Path.Combine(fullDataDir, "metadata", "duties.json");
-        var scriptsRoot = Path.Combine(fullDataDir, "scripts");
+        var fullDataDir = DutyDataValidator.ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(fullDataDir, "global", "duties", "metadata.json");
+        var dutiesRoot = Path.Combine(fullDataDir, "duties");
 
         var dutiesDoc = JsonSerializer.Deserialize(File.ReadAllText(dutiesPath), MechanicsJsonContext.Default.DutiesMetadataDocument)
                         ?? throw new InvalidDataException($"Failed to parse {dutiesPath}");
@@ -99,7 +99,7 @@ internal static class BmrAuditCommand
                 b.TerritoryId = duty.TerritoryId;
             }
 
-            var dutyScriptDir = Path.Combine(scriptsRoot, duty.DutyKey);
+            var dutyScriptDir = Path.Combine(dutiesRoot, duty.DutyKey, "scripts");
             var ae4Stages = Ae4FactExtractor.ExtractFromDirectory(dutyScriptDir, duty.DutyKey, duty.TerritoryId);
             BmrFactAuditor.AuditDuty(duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bmrBosses, ae4Stages, report);
         }

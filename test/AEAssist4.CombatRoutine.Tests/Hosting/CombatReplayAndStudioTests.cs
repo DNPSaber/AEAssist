@@ -140,7 +140,7 @@ public sealed class CombatReplayAndStudioTests
     public void TriEngineReplayRunnerExecutesCoupledSmokeWithEnableAcr()
     {
         var repoRoot = FindRepoRoot();
-        var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
+        var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official");
         var acrDir = Path.Combine(repoRoot, "Output", "Debug", "ACR");
         var hasBuiltAcr = Directory.Exists(acrDir) && Directory.GetFiles(acrDir, "*.dll", SearchOption.AllDirectories).Length > 0;
 
@@ -245,8 +245,8 @@ public sealed class CombatReplayAndStudioTests
             var root = json.RootElement;
             Assert.True(root.GetProperty("ok").GetBoolean());
             Assert.Equal(1040u, root.GetProperty("territoryId").GetUInt32());
-            Assert.Equal("1040.flow.json", root.GetProperty("fileName").GetString());
-            Assert.Equal("flows/1040.flow.json", root.GetProperty("flowSourcePath").GetString());
+            Assert.Equal("flow.json", root.GetProperty("fileName").GetString());
+            Assert.Equal("duties/d06haukke/flow.json", root.GetProperty("flowSourcePath").GetString());
             Assert.Equal(28, root.GetProperty("minLevel").GetInt32());
             Assert.True(root.GetProperty("supportsDutySupport").GetBoolean());
             Assert.True(root.GetProperty("validationIsValid").GetBoolean());
@@ -313,7 +313,7 @@ public sealed class CombatReplayAndStudioTests
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_flowsave_{Guid.NewGuid():N}");
         var packsDir = Path.Combine(tempRoot, "Packs");
         var tempDuties = Path.Combine(packsDir, "_official", "duties");
-        Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
+        Directory.CreateDirectory(tempDuties);
         try
         {
             var options = new StudioOptions
@@ -371,16 +371,16 @@ public sealed class CombatReplayAndStudioTests
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, badResp.StatusCode);
                 Assert.Contains("DF_TERRITORY_ID", badBody);
             }
-            Assert.False(File.Exists(Path.Combine(packsDir, "local", "duties", "flows", "0.flow.json")));
+            Assert.False(File.Exists(Path.Combine(packsDir, "local", "duties", "unit_test_flow", "flow.json")));
 
             // 3) Valid flow saves atomically and reloads into FlowCatalog.
             using (var okResp = await PostJsonAsync(client, server, "/api/flow/save", JsonSerializer.Serialize(new { territoryId = 9992, sourceText = validFlow })))
             {
                 var okBody = await okResp.Content.ReadAsStringAsync(ct);
                 Assert.True(okResp.StatusCode == HttpStatusCode.OK, $"Unexpected {okResp.StatusCode}: {okBody}");
-                Assert.Contains("9992.flow.json", okBody);
+                Assert.Contains("flow.json", okBody);
             }
-            var savedPath = Path.Combine(packsDir, "local", "duties", "flows", "9992.flow.json");
+            var savedPath = Path.Combine(packsDir, "local", "duties", "unit_test_flow", "flow.json");
             Assert.True(File.Exists(savedPath));
             Assert.True(server.Workspace.FlowCatalog.TryGetByTerritory(9992u, out var loadedDoc));
             Assert.Equal("unit_test_flow", loadedDoc.DutyKey);
@@ -397,9 +397,9 @@ public sealed class CombatReplayAndStudioTests
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_loc_{Guid.NewGuid():N}");
         var packsDir = Path.Combine(tempRoot, "Packs");
-        var tempDuties = Path.Combine(packsDir, "_official", "duties");
-        Directory.CreateDirectory(Path.Combine(tempDuties, "metadata"));
-        Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
+        var officialPack = Path.Combine(packsDir, "_official");
+        Directory.CreateDirectory(Path.Combine(officialPack, "global", "duties"));
+        Directory.CreateDirectory(Path.Combine(officialPack, "duties", "d06haukke"));
         try
         {
             var zhName = new string([(char)0x9759, (char)0x8BED, (char)0x5E84, (char)0x56ED]);
@@ -407,12 +407,12 @@ public sealed class CombatReplayAndStudioTests
             const string enName = "Haukke Manor";
 
             File.WriteAllText(
-                Path.Combine(tempDuties, "manifest.json"),
+                Path.Combine(officialPack, "global", "duties", "manifest.json"),
                 """
                 {
                   "schemaVersion": 1,
                   "dataVersion": "1.0.0",
-                  "dutiesFile": "metadata/duties.json",
+                  "dutiesFile": "global/duties/metadata.json",
                   "entries": [
                     {
                       "dutyKey": "d06haukke",
@@ -446,10 +446,10 @@ public sealed class CombatReplayAndStudioTests
                     }
                 }
             });
-            File.WriteAllText(Path.Combine(tempDuties, "metadata", "duties.json"), metadataJson);
+            File.WriteAllText(Path.Combine(officialPack, "global", "duties", "metadata.json"), metadataJson);
 
             File.WriteAllText(
-                Path.Combine(tempDuties, "flows", "1040.flow.json"),
+                Path.Combine(officialPack, "duties", "d06haukke", "flow.json"),
                 """
                 {
                   "schemaVersion": 1,
@@ -568,26 +568,26 @@ public sealed class CombatReplayAndStudioTests
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_dual_{Guid.NewGuid():N}");
         var packsDir = Path.Combine(tempRoot, "Packs");
-        var baselineDir = Path.Combine(packsDir, "_official", "duties");
+        var baselinePack = Path.Combine(packsDir, "_official");
         var userDir = Path.Combine(packsDir, "local", "duties");
         var logsDir = Path.Combine(tempRoot, "logs");
         var cacheDir = Path.Combine(tempRoot, "cache");
-        Directory.CreateDirectory(Path.Combine(baselineDir, "flows"));
-        Directory.CreateDirectory(Path.Combine(baselineDir, "metadata"));
+        Directory.CreateDirectory(Path.Combine(baselinePack, "duties", "d06haukke"));
+        Directory.CreateDirectory(Path.Combine(baselinePack, "global", "duties"));
         Directory.CreateDirectory(userDir);
         Directory.CreateDirectory(logsDir);
         Directory.CreateDirectory(cacheDir);
 
         try
         {
-            File.WriteAllText(Path.Combine(baselineDir, "manifest.json"), """
+            File.WriteAllText(Path.Combine(baselinePack, "global", "duties", "manifest.json"), """
                 {
                   "schemaVersion": 1,
-                  "dutiesFile": "metadata/duties.json",
+                  "dutiesFile": "global/duties/metadata.json",
                   "entries": []
                 }
                 """);
-            File.WriteAllText(Path.Combine(baselineDir, "metadata", "duties.json"), """
+            File.WriteAllText(Path.Combine(baselinePack, "global", "duties", "metadata.json"), """
                 {
                   "schemaVersion": 1,
                   "duties": []
@@ -609,7 +609,7 @@ public sealed class CombatReplayAndStudioTests
                   ]
                 }
                 """;
-            var baselineFlowPath = Path.Combine(baselineDir, "flows", "1040.flow.json");
+            var baselineFlowPath = Path.Combine(baselinePack, "duties", "d06haukke", "flow.json");
             File.WriteAllText(baselineFlowPath, baselineFlowJson);
 
             var options = new StudioOptions
@@ -630,14 +630,14 @@ public sealed class CombatReplayAndStudioTests
             var initialBody = await client.GetStringAsync(new Uri(server.BaseUri, "/api/flow?territoryId=1040"), ct);
             Assert.Contains("BaselineFlow", initialBody);
 
-            // 2) Saving writes ONLY into userDir/flows/1040.flow.json, leaving baseline untouched.
+            // 2) Saving writes ONLY into userDir/d06haukke/flow.json, leaving baseline untouched.
             var updatedFlowJson = baselineFlowJson.Replace("BaselineFlow", "UserSavedFlow");
             var saveReq = JsonSerializer.Serialize(new { territoryId = 1040u, sourceText = updatedFlowJson });
             using var saveResp = await PostJsonAsync(client, server, "/api/flow/save", saveReq);
             var saveBody = await saveResp.Content.ReadAsStringAsync(ct);
             Assert.Equal(HttpStatusCode.OK, saveResp.StatusCode);
 
-            var userFlowPath = Path.Combine(userDir, "flows", "1040.flow.json");
+            var userFlowPath = Path.Combine(userDir, "d06haukke", "flow.json");
             Assert.True(File.Exists(userFlowPath));
             Assert.Contains("UserSavedFlow", File.ReadAllText(userFlowPath));
             Assert.Contains("BaselineFlow", File.ReadAllText(baselineFlowPath));

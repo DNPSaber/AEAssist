@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 
 ## 构建
 
-`Output/` 下按 `<Config>` 放 `AEAssist4/`（`AEAssist4.dll`、`AEAssist4.json`、`AEAssist4.deps.json`、`images/icon.png`）、`ACR/`、`TimelineSkills/`、`Packs/_official/`（自 `data/packs/_official/` staging，含 `pack.json`+`duties/`+`timeline/`）、`AEAssist4.zip`（扁平 Dalamud 发布包）、`pluginmaster.json`、`Simulator/`，日志 `Log/`，工具 `Output/Tools/`。配置 `Debug`/`Release`，固定 `-p:Platform=x64`。
+`Output/` 下按 `<Config>` 放 `AEAssist4/`（`AEAssist4.dll`、`AEAssist4.json`、`AEAssist4.deps.json`、`images/icon.png`）、`ACR/`、`TimelineSkills/`、`Packs/_official/`（自 `data/packs/_official/` staging，含 `pack.json`+`index/`+`global/`+`duties/`）、`AEAssist4.zip`（扁平 Dalamud 发布包）、`pluginmaster.json`、`Simulator/`，日志 `Log/`，工具 `Output/Tools/`。配置 `Debug`/`Release`，固定 `-p:Platform=x64`。
 
 ```powershell
 .\build-release.bat     # Release 快速增量：单图并行编宿主+ACR 并 staging Packs/_official（可加 host/acr；full 为全量含打包）

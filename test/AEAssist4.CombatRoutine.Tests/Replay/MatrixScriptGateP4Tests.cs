@@ -52,7 +52,7 @@ public sealed class MatrixScriptGateP4Tests
             new TriEngineReplayOptions
             {
                 EnableTimeline = true,
-                JobTimelineJson = "data/packs/_official/timeline/jobs/ultimate/ai.blm/fru.job.json"
+                JobTimelineJson = "data/packs/_official/duties/fru/timeline/jobs/ai.blm/fru.job.json"
             });
 
         var runner = new TriAxisMatrixRunner((tape, _) =>
@@ -83,7 +83,7 @@ public sealed class MatrixScriptGateP4Tests
             new TriEngineReplayOptions
             {
                 EnableTimeline = true,
-                JobTimelineJson = "data/packs/_official/timeline/jobs/ultimate/ai.blm/fru.job.json"
+                JobTimelineJson = "data/packs/_official/duties/fru/timeline/jobs/ai.blm/fru.job.json"
             });
 
         var runner = new TriAxisMatrixRunner((tape, _) =>

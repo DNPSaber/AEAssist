@@ -60,6 +60,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly SettingsDrawer _drawer;
     private readonly HostCombatControlsFacade _poppedOutHostControls;
     private readonly AcrPanelContext _poppedOutPanelContext;
+    private readonly Func<OverlayLayout, bool> _applyHubLayout;
 
     private readonly Dictionary<string, long> _hotkeyActiveUntilMs = new(StringComparer.Ordinal);
     private readonly List<PaneState> _panes = [];
@@ -130,6 +131,10 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             combatRoutine,
             ui);
         Func<OverlayLayout, bool> applyLayout = mutated => _ui.Current is { } session && ApplyImmediateLayout(session, mutated);
+        _applyHubLayout = mutated => _ui.Current is { } session
+            && (ImGui.IsMouseDown(ImGuiMouseButton.Left)
+                ? ApplyThrottledLayout(session, mutated)
+                : ApplyImmediateLayout(session, mutated));
         _drawer = new SettingsDrawer(dispatcher, clock, BuildLayout, applyLayout, _hubWindow, hostWindows);
         _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout, localization, hostWindows, hudEditMode);
         if (_hudEditMode is not null)
@@ -269,11 +274,9 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _capsule.Draw(session, layout, visibility.Capsule, currentRotation?.DisplayName ?? App.Loc("combat.none")); // 无
         _drawer.Draw(session, layout, visibility.Capsule, currentRotation);
 
-        // Popup 3（ACR 总览）
-        _hubWindow.Draw(session, currentRotation, mutated =>
-            ImGui.IsMouseDown(ImGuiMouseButton.Left)
-                ? ApplyThrottledLayout(session, mutated)
-                : ApplyImmediateLayout(session, mutated));
+        // Popup 3（ACR 总览）：关闭且无搜索定位时跳过调用，避免每帧分配委托。
+        if (layout.HubOpen || SettingSearch.Seeking)
+            _hubWindow.Draw(session, currentRotation, _applyHubLayout);
 
         if (visibility.Controls)
             DrawControlsOnboardingIfNeeded(session, currentRotation, layout, inCombat);
@@ -1106,25 +1109,45 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         var active = IsHotkeyActive(item.Key);
         // 置灰取"现在能不能按"（多充能还有层时不灰）；CD 数字另取"下一层倒计时"，维持原有显示语义。
         // 两条读数都先扣掉 GCD，避免公共复唱让整排技能在每次 GCD 中误灰。
-        var cooldownMs = item.ActionId == 0
-            ? 0f
-            : NormalizeRemainingCooldownMs(_action.GetCooldownMs(item.ActionId), remainingGcdMs);
-        var coolingDown = IsCoolingDown(cooldownMs);
-        // 除独立冷却外，动作未解锁、等级不足或使用条件不满足也压暗；动作 0 的纯文字/物品图标不参与该判定。
-        // 已处于冷却或用户停用该热键时跳过原生动作状态查询；等级不足时先短路，不再查动作使用条件。
-        var actionUnavailable = !coolingDown && enabled && item.ActionId != 0
-            && IsHotkeyActionUnavailable(_action, item.ActionId, item.TargetCompatibility, item.CustomTargetKind);
+        // 通过单次批采样复用同一次 ActionManager 指针与调整后 ID。
+        float cooldownMs;
+        float displayMs;
+        bool coolingDown;
+        bool actionUnavailable;
+        if (item.ActionId == 0)
+        {
+            cooldownMs = 0f;
+            displayMs = 0f;
+            coolingDown = false;
+            actionUnavailable = false;
+        }
+        else
+        {
+            var checkKind = ConditionCheckFor(item.TargetCompatibility, item.CustomTargetKind);
+            var sampled = _action.SampleHotkeyUiState(
+                item.ActionId,
+                checkActionChange: false,
+                includeConditionChecks: enabled,
+                targetSelfForConditions: checkKind == HotkeyConditionCheck.SelfTarget);
+            cooldownMs = NormalizeRemainingCooldownMs(sampled.CooldownMs, remainingGcdMs);
+            coolingDown = IsCoolingDown(cooldownMs);
+            actionUnavailable = !coolingDown && enabled && (
+                !sampled.IsLevelEnough
+                || checkKind switch
+                {
+                    HotkeyConditionCheck.TargetAgnostic => !(sampled.IsUnlocked && sampled.IsResourceSufficient),
+                    _ => !sampled.AreConditionsMet,
+                });
+            displayMs = float.IsFinite(sampled.NextChargeMs) && sampled.NextChargeMs > 0f
+                ? NormalizeRemainingCooldownMs(sampled.NextChargeMs, remainingGcdMs)
+                : cooldownMs;
+        }
         var unavailable = IsHotkeyIconUnavailable(coolingDown, actionUnavailable);
         var result = _skin.Draw(item.ButtonId, cell, icon, label, HotkeyFormatter.FormatCompact(chord), enabled, active,
             troubled: false, unavailable: unavailable, clickBlocked: IsClickBlockedByCooldown(cooldownMs),
             allowFrameOverflow: true);
         if (icon is not null)
-        {
-            var displayMs = item.ActionId == 0
-                ? 0f
-                : ReadDisplayCooldownMs(item.ActionId, cooldownMs, remainingGcdMs);
             DrawHotkeyStatus(item, result.IconMin, result.IconMax, iconSize, displayMs);
-        }
 
         if (result.Pressed)
             TryInvokeHotkey(session, item);
@@ -1144,15 +1167,6 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     // 冷却中点击：短冷却保留预输入（命令可进 3 秒窗口排队），长冷却阻断避免误触；不可读（+∞）与已就绪不阻断。
     internal static bool IsClickBlockedByCooldown(float cooldownMs)
         => float.IsFinite(cooldownMs) && cooldownMs > CooldownClickQueueMs;
-
-    // CD 数字沿用旧语义：先问"再攒一层要多久"，读不到才回退到"现在能不能按"。
-    private float ReadDisplayCooldownMs(uint actionId, float normalizedCooldownMs, float remainingGcdMs)
-    {
-        var nextChargeMs = _action.GetNextChargeMs(actionId);
-        if (!float.IsFinite(nextChargeMs) || nextChargeMs <= 0f)
-            return normalizedCooldownMs;
-        return NormalizeRemainingCooldownMs(nextChargeMs, remainingGcdMs);
-    }
 
     // 与 GCD 剩余重合的读数只是公共复唱，不算技能独立冷却；不可读（+∞）保持原值由 IsCoolingDown 过滤。
     internal static float NormalizeRemainingCooldownMs(float remainingMs, float remainingGcdMs)

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.mch",
+  "id": "machinist-dsw2",
+  "title": "幻想龙诗绝境战 · 机工士 (ai.mch)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 机工士 (ai.mch)",
+    "en": "Dragonsong's Reprise (Ultimate) · Machinist (ai.mch)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 9 burst windows and 3 downtime holds across P1-P7 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "sources": [
+        "acr/config/job-profiles/machinist.json",
+        "acr/config/timelines/_baseline/guides/ai.mch.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
+      ]
+    },
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D3 Pos-based branch with staggered 90s party mitigation and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/machinist.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

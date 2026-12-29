@@ -764,7 +764,7 @@
         jobJson: sendJob ? JSON.stringify(S.state.jobDoc, null, 2) : null,
         encounterPath: srv.encounter ? srv.encounter.path : null, jobPath: sendJob && srv.job ? srv.job.path : null,
         scripts: sendJob ? S.state.scripts.map(s => ({ relativePath: s.relativePath, content: s.content })) : [], backup: true,
-        // Deploy writes to the user pack `<packsDir>/<packId>/timeline/...`; default user pack is `local`.
+        // Deploy writes to the user pack `<packsDir>/<packId>/duties/<dutyKey>/timeline/...`; default user pack is `local`.
         packId: mode === 'deploy' ? 'local' : null
       };
       const res = await apiJson('/api/save', {
@@ -957,8 +957,8 @@
   $('btnAddScript').addEventListener('click', () => {
     if (!S.state.jobDoc) return;
     let idx = S.state.scripts.length + 1;
-    while (S.state.scripts.some(s => s.relativePath === `scripts/CustomPlan${idx}.cs`)) idx++;
-    const rel = `scripts/CustomPlan${idx}.cs`;
+    while (S.state.scripts.some(s => s.relativePath === `CustomPlan${idx}.cs`)) idx++;
+    const rel = `CustomPlan${idx}.cs`;
     const phaseId = (S.state.activePhaseId && S.state.activePhaseId !== 'global') ? S.state.activePhaseId : 'p1';
     S.pushUndo();
     const content = `using AEAssist4.CombatRoutine.Contracts;\n\nnamespace TimelineScripts;\n\npublic sealed class CustomPlan${idx}Script : ITimelineJobScript\n{\n    public void Configure(ITimelineJobPlan plan)\n    {\n        plan.Phases("${phaseId}");\n        plan.OnMechanic("${phaseId}", 10001, occurrence: 1, TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)\n            .Note("自定义机制监听", "Custom mechanic watch")\n            .Run(OnMechanicCheck);\n    }\n\n    private static void OnMechanicCheck(in CombatFrame frame, ITimelineJobContext ctx)\n    {\n        // Inspect frame/facts and invoke ACR commands via ctx.InvokeCommand(...)\n    }\n}\n`;

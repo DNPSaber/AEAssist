@@ -6,24 +6,24 @@ namespace AEAssist4.DutyFlow.Tests;
 // Unit tests for QuestBattleDataCatalog, QuestBattleRuntimeAdapter, DeepDungeonFloorCatalog, and DeepDungeonFloorPathfinder.
 public sealed class QuestBattleAndDeepDungeonTests
 {
-    private static string FindDutiesSubdir(string subdir)
+    private static string FindGlobalSubdir(string subdir)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", subdir);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "global", subdir);
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException($"Unable to locate data/packs/_official/duties/{subdir}.");
+        throw new DirectoryNotFoundException($"Unable to locate data/packs/_official/global/{subdir}.");
     }
 
     [Fact]
     public void QuestBattleDataCatalogLoadsRealFlowsAndRoleplayIds()
     {
-        var dir = FindDutiesSubdir("quest-battles");
+        var dir = FindGlobalSubdir("quest-battles");
         var catalog = new QuestBattleDataCatalog();
         catalog.LoadFromDirectory(dir);
 
@@ -61,7 +61,7 @@ public sealed class QuestBattleAndDeepDungeonTests
     public void QuestBattleRuntimeAdapterMatchesByPriorityAndAdvancesInteractables()
     {
         var catalog = new QuestBattleDataCatalog();
-        catalog.LoadFromDirectory(FindDutiesSubdir("quest-battles"));
+        catalog.LoadFromDirectory(FindGlobalSubdir("quest-battles"));
 
         var adapter = new QuestBattleRuntimeAdapter(catalog);
         adapter.BindContentFinderCondition(100u, "PincerManeuver");
@@ -102,7 +102,7 @@ public sealed class QuestBattleAndDeepDungeonTests
     [Fact]
     public void DeepDungeonFloorCatalogLoadsRealTrashCastsTrapsAndFloors()
     {
-        var dir = FindDutiesSubdir("deepdungeon");
+        var dir = FindGlobalSubdir("deepdungeon");
         var catalog = new DeepDungeonFloorCatalog();
         catalog.LoadFromDirectory(dir);
 
@@ -116,7 +116,7 @@ public sealed class QuestBattleAndDeepDungeonTests
         Assert.Equal(8, catalog.RevealedTrapOids.Count);
         Assert.True(catalog.IsRevealedTrapOid(2007182u));
         Assert.False(catalog.IsRevealedTrapOid(0u));
-        // Real exported data/packs/_official/duties/deepdungeon/traps.json currently has 0 bronzeChestOids.
+        // Real exported data/packs/_official/global/deepdungeon/traps.json currently has 0 bronzeChestOids.
         Assert.Empty(catalog.BronzeChestOids);
         Assert.Equal(6, catalog.BadTraps.Count);
         Assert.True(catalog.IsNearBadTrap(-374.9f, 302.2f, 0.5f));
@@ -212,7 +212,7 @@ public sealed class QuestBattleAndDeepDungeonTests
     public void TransformationStatusIdsOverlapRoleplayCatalogAsExpected()
     {
         var catalog = new QuestBattleDataCatalog();
-        catalog.LoadFromDirectory(FindDutiesSubdir("quest-battles"));
+        catalog.LoadFromDirectory(FindGlobalSubdir("quest-battles"));
 
         // Verify the 3 quest-battle transformation statuses present in both TransformationStatusCatalog and roleplay-ids.json,
         // and confirm standard CC statuses (Stun=2, Sleep=3, Bind=13) are not in roleplay-ids.json.

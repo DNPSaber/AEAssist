@@ -1,0 +1,76 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "dmad",
+  "acrId": "ai.dnc",
+  "entries": [
+    {
+      "dutyKey": "dmad",
+      "role": "jobAxis",
+      "variant": "ai.dnc",
+      "root": "bundle",
+      "path": "duties/dmad/timeline/jobs/ai.dnc/dmad.job.json",
+      "sha256": "27e6d34494a91687082c59b17ef88e95f09d4d0e4879f78ed758deb0b5e9db70",
+      "sourceId": "_official",
+      "territoryId": 1363,
+      "encounterId": "dmad",
+      "acrId": "ai.dnc",
+      "axisId": "dancer-dmad",
+      "encounterHash": "d3648a607e9dae4f",
+      "files": [
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P01_P1.cs",
+          "sha256": "07dbb60761104ef7351b4d9f5793582f3e0db38e7217b78d4de9ea93f858b442",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P02_P1End.cs",
+          "sha256": "2450f4fe69c2f2d36b6064f20382233dbda11ed7f55157fa5b464d54956d038b",
+          "phaseIds": [
+            "p1-end"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P03_P2.cs",
+          "sha256": "b3f110b6192d838e0da2629996895de2e6d959a7dd51dff6bedfac72a3bde105",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P04_P3.cs",
+          "sha256": "430a20507c13799d03d5101652499e1dfd9d93f73aa5a668247b8b52007b8a17",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P05_P4.cs",
+          "sha256": "fa071b1af1bb9762fc526ab556c9f687e4b3b4a71957bbdbe9b4d86ccfe39872",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P06_P5.cs",
+          "sha256": "d17c91f8a1dd9f5b4f4e7fcd73270c43c72e6c4711b621bb51f7c40cef281195",
+          "phaseIds": [
+            "p5",
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/dmad/timeline/jobs/ai.dnc/P07_P6.cs",
+          "sha256": "05d37fea22ec7a50d15c31eb6b927138d958833312269599b063c7869e292637",
+          "phaseIds": [
+            "p6"
+          ]
+        }
+      ]
+    }
+  ]
+}

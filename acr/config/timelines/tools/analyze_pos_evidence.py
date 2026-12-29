@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-ENCOUNTERS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "encounters"
-GAME_DICT_PATH = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "i18n" / "game-dict.json"
+DUTIES_DIR = REPO_ROOT / "data" / "packs" / "_official" / "duties"
+GAME_DICT_PATH = REPO_ROOT / "data" / "packs" / "_official" / "global" / "i18n" / "game-dict.json"
 V2_CACHE_DIR = REPO_ROOT / "artifacts" / "timeline-gen" / "v2-cache"
 UWU_CACHE_DIR = REPO_ROOT / "artifacts" / "timeline-gen" / "uwu-v2" / "cache"
 OUT_DIR = REPO_ROOT / "artifacts" / "pos-evidence"
@@ -75,8 +75,8 @@ def ability_id_of(ev: dict[str, Any]) -> int | None:
 
 def find_encounters() -> dict[str, Path]:
     result: dict[str, Path] = {}
-    for p in sorted(ENCOUNTERS_DIR.rglob("*.encounter.json")):
-        slug = p.name[: -len(".encounter.json")]
+    for p in sorted(DUTIES_DIR.glob("*/timeline/encounter.json")):
+        slug = p.parents[1].name
         result[slug] = p
     return result
 
@@ -91,6 +91,8 @@ def cache_files_for_slug(slug: str) -> list[Path]:
             files.extend(sorted(p2_dir.glob("*.json")))
         return files
     d = V2_CACHE_DIR / slug
+    if not d.is_dir() and slug == "dsw2":
+        d = V2_CACHE_DIR / "dsr"
     if not d.is_dir():
         return []
     return sorted(d.glob("*.json"))

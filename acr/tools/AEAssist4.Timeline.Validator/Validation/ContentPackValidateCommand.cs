@@ -6,21 +6,22 @@ using AEAssist4.CombatRoutine.Contracts;
 namespace AEAssist4.Timeline.Validator.Validation;
 
 /// <summary>
-/// <c>validate --pack &lt;dir&gt;</c>：对逻辑索引及双根内容做分层校验。
+/// <c>validate --pack &lt;dir&gt;</c>：对 Pack v2 三层 Merkle 索引树（L0 <c>pack.json</c> → L1 副本索引/资料片分桶 → L2 职业分片）及全部物理内容做分层校验。
 /// <list type="bullet">
-/// <item>PACK/L1：索引 schema/字段、受限根别名、根内相对路径与越界/设备名/符号链接、文件存在性、SHA-256、角色关联键、重复键/同源冲突、overworld 拒绝；</item>
-/// <item>PACK/L2：副本轴 phaseGraph（TimelineValidatorRunner L1+L2）、flow Script 节点步骤/超时、forecast v1 的 phaseId/槽位/时间绑定（EncounterForecastDocument.Bind）；</item>
-/// <item>PACK/L3：索引关联（jobAxis↔encounterAxis 的 encounterHash/phaseIds、jobScript↔jobAxis↔scripts[]、flow↔flowScript、forecast↔encounterAxis/索引条目、strategy/waymark 与实际文件/清单、静态表）；</item>
-/// <item>额外对 273 个 jobAxis 运行 TimelineValidatorRunner L1（结构/脚本引用/哈希，不编译 L4/L5；L3–L5 由逐轴 Axis 验证）。</item>
+/// <item>PACK/L1：L0/L1/L2 schema/字段/Merkle SHA-256 承诺、受限根别名（仅 <c>bundle</c>）、根内相对路径与越界/设备名/符号链接、三分支哈希（<c>encounterScript</c> 聚合哈希、<c>jobAxis</c> 文件哈希+折叠 <c>files[]</c>、其余单文件哈希）、角色关联键（9 角色，无 <c>jobScript</c>）、重复键/同源冲突、overworld 拒绝；</item>
+/// <item>PACK/L2：副本轴 phaseGraph（TimelineValidatorRunner L1+L2）、<c>jobAxis.files[].phaseIds</c> 命中阶段图、flow Script 节点步骤/超时、forecast v1 的 phaseId/槽位/时间绑定（EncounterForecastDocument.Bind）；</item>
+/// <item>PACK/L3：索引关联（jobAxis↔encounterAxis 的 encounterHash、jobAxis <c>.job.json</c> <c>scripts[]</c>↔折叠 <c>files[]</c>↔磁盘脚本闭合、flow↔flowScript、forecast↔encounterAxis/伴随 <c>forecast.json</c>、strategy/waymark 与实际文件/清单、静态表）；</item>
+/// <item>额外对全部 jobAxis 运行 TimelineValidatorRunner L1（结构/脚本引用/哈希，不编译 L4/L5；L3–L5 由逐轴 Axis 验证）。</item>
 /// </list>
 /// 保持旧 <c>--encounter/--job/--file</c> 路径不变。
 /// </summary>
 internal static class ContentPackValidateCommand
 {
-    private const string ExpectedSchema = "aeassist4-content-pack-v1";
-    private const int ExpectedSchemaVersion = 1;
-    private const string ExpectedShardSchema = "aeassist4-content-pack-shard-v1";
-    private const int ExpectedShardSchemaVersion = 1;
+    private const string ExpectedSchema = "aeassist4-content-pack-v2";
+    private const int ExpectedSchemaVersion = 2;
+    private const string ExpectedDutyIndexSchema = "aeassist4-content-pack-duty-v2";
+    private const string ExpectedBucketSchema = "aeassist4-content-pack-bucket-v2";
+    private const string ExpectedJobShardSchema = "aeassist4-content-pack-job-shard-v2";
 
     private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -31,7 +32,17 @@ internal static class ContentPackValidateCommand
 
     private static readonly HashSet<string> KnownRoles = new(StringComparer.Ordinal)
     {
-        "encounterScript", "encounterAxis", "jobAxis", "jobScript", "forecast", "flow", "flowScript", "strategy", "waymark", "static",
+        "encounterScript", "encounterAxis", "jobAxis", "forecast", "flow", "flowScript", "strategy", "waymark", "static",
+    };
+
+    private static readonly HashSet<string> BucketForbiddenRoles = new(StringComparer.Ordinal)
+    {
+        "static", "encounterAxis", "jobAxis", "forecast",
+    };
+
+    private static readonly HashSet<string> ValidExpansions = new(StringComparer.Ordinal)
+    {
+        "arr", "hw", "sb", "shb", "ew", "dt", "global",
     };
 
     private sealed class PackEntry
@@ -46,6 +57,7 @@ internal static class ContentPackValidateCommand
         public string SourceId = string.Empty;
         public string? EncounterId;
         public string? AcrId;
+        public string? AxisId;
         public string? EncounterHash;
         public string? ScriptKey;
         public string? StrategyId;
@@ -55,24 +67,26 @@ internal static class ContentPackValidateCommand
         public uint? MapId;
         public string? UnknownStepResult;
         public List<string> ScriptSteps = [];
-        public List<string> Scripts = [];
         public List<string> PhaseIds = [];
         public List<FlowNode> ScriptNodes = [];
-        public string? ShardId;
+        public string? ScopeLabel;
         public List<FileRef> Files = [];
 
         public string Label =>
-            $"{(string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"shard={ShardId} ")}entries[{Index}] (dutyKey={DutyKey}, role={Role}, variant={Variant}, path={Path})";
+            $"{(string.IsNullOrWhiteSpace(ScopeLabel) ? string.Empty : $"{ScopeLabel} ")}entries[{Index}] (dutyKey={DutyKey}, role={Role}, variant={Variant}, path={Path})";
     }
 
-    private sealed record FileRef(string Path, string Sha256);
+    private sealed record FileRef(string Path, string Sha256, IReadOnlyList<string> PhaseIds);
 
     private sealed record FlowNode(string Id, string ScriptKey, string ScriptStep, int? ScriptTimeoutSec);
+
+    private sealed record PackLoadStats(int DutyIndexCount, int BucketCount, int JobShardCount);
 
     private sealed record PackRoots(string BundleRoot)
     {
         public string DutiesRoot => Path.Combine(BundleRoot, "duties");
-        public string TimelineRoot => Path.Combine(BundleRoot, "timeline");
+        public string GlobalRoot => Path.Combine(BundleRoot, "global");
+        public string IndexRoot => Path.Combine(BundleRoot, "index");
     }
 
     private static bool IsKnownRootAlias(string? rootAlias) => rootAlias == "bundle";
@@ -90,7 +104,7 @@ internal static class ContentPackValidateCommand
         }
     }
 
-    /// <summary>执行 pack 校验。</summary>
+    /// <summary>执行 Pack v2 校验。</summary>
     public static int Run(Dictionary<string, string> options, string levelSpec)
     {
         if (!TimelineValidatorRunner.TryParseLevels(levelSpec, out var requestedLevels, out var levelError))
@@ -107,9 +121,11 @@ internal static class ContentPackValidateCommand
         }
 
         var packDir = Path.GetFullPath(packArg);
-        if (!Directory.Exists(Path.Combine(packDir, "duties")) || !Directory.Exists(Path.Combine(packDir, "timeline")))
+        if (!Directory.Exists(Path.Combine(packDir, "duties"))
+            || !Directory.Exists(Path.Combine(packDir, "global"))
+            || !Directory.Exists(Path.Combine(packDir, "index")))
         {
-            Console.Error.WriteLine("error: --pack requires full bundle layout: expected '<pack>/duties' and '<pack>/timeline'.");
+            Console.Error.WriteLine("error: --pack requires Pack v2 layout: expected '<pack>/duties', '<pack>/global', and '<pack>/index'.");
             return 2;
         }
 
@@ -123,12 +139,12 @@ internal static class ContentPackValidateCommand
         var runL2 = requestedLevels.Contains(ValidationLevel.L2);
         var runL3 = requestedLevels.Contains(ValidationLevel.L3);
 
-        var shardCount = 0;
+        var stats = new PackLoadStats(0, 0, 0);
         if (!File.Exists(packPath))
         {
             allFindings.Add(PackFinding(ValidationLevel.L1, "PACK-MANIFEST-MISSING", $"pack.json not found under '{packDir}'.", packPath));
         }
-        else if (!TryLoadPack(packPath, roots, entries, allFindings, out packId, out shardCount))
+        else if (!TryLoadPack(packPath, roots, entries, allFindings, out packId, out stats))
         {
             // 解析失败仍输出报告与错误。
         }
@@ -140,7 +156,7 @@ internal static class ContentPackValidateCommand
             if (runL2 || runL3)
                 ValidateCrossReferences(entries, roots, runL2, runL3, allFindings);
 
-            // 副本轴：L1+L2（含同目录 forecast 伴随的 L1 校验）；job 轴：仅 L1（不编译，避免在 pack 模式触发 1576 份脚本编译）。
+            // 副本轴：L1+L2（含同目录 forecast.json 伴随的 L1 校验）；job 轴：仅 L1（不编译，避免在 pack 模式触发 1576 份脚本编译）。
             if (runL1 || runL2)
                 RunTimelineLevels(entries, roots, requestedLevels, allFindings);
 
@@ -169,9 +185,9 @@ internal static class ContentPackValidateCommand
         }
 
         var roleCounts = entries.GroupBy(e => e.Role).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}");
-        var shardLabel = shardCount > 0 ? $" shards={shardCount}" : string.Empty;
-        Console.WriteLine($"PACK {(passed ? "PASS" : "FAIL")} packId={packId}{shardLabel} entries={entries.Count} ({string.Join(", ", roleCounts)}) levels=[{string.Join(",", levels)}] errors={errorCount} warnings={warningCount}");
-        Console.WriteLine("PACK coverage: micro-index/manifest L1-L3 + encounter axes L1-L2 (incl forecast companion) + job axes L1; L4/L5 and job L2/L3 capability scripts are validated via per-axis `validate --level=all --encounter ... --job ...`.");
+        var indexLabel = $" dutyIndexes={stats.DutyIndexCount} buckets={stats.BucketCount} jobShards={stats.JobShardCount}";
+        Console.WriteLine($"PACK {(passed ? "PASS" : "FAIL")} packId={packId}{indexLabel} entries={entries.Count} ({string.Join(", ", roleCounts)}) levels=[{string.Join(",", levels)}] errors={errorCount} warnings={warningCount}");
+        Console.WriteLine("PACK coverage: Pack v2 Merkle L0->L1->L2 + manifest L1-L3 + encounter axes L1-L2 (incl forecast companion) + job axes L1; L4/L5 and job L2/L3 capability scripts are validated via per-axis `validate --level=all --encounter ... --job ...`.");
 
         var jsonPath = options.GetValueOrDefault("json");
         if (!string.IsNullOrWhiteSpace(jsonPath))
@@ -198,10 +214,16 @@ internal static class ContentPackValidateCommand
     private static ValidationFinding PackFinding(ValidationLevel level, string code, string message, string? location = null) =>
         new(level, ValidationSeverity.Error, code, message, location);
 
-    private static bool TryLoadPack(string packPath, PackRoots roots, List<PackEntry> entries, List<ValidationFinding> findings, out string packId, out int shardCount)
+    private static bool TryLoadPack(
+        string packPath,
+        PackRoots roots,
+        List<PackEntry> entries,
+        List<ValidationFinding> findings,
+        out string packId,
+        out PackLoadStats stats)
     {
         packId = string.Empty;
-        shardCount = 0;
+        stats = new PackLoadStats(0, 0, 0);
         JsonDocument document;
         try
         {
@@ -228,12 +250,13 @@ internal static class ContentPackValidateCommand
             var origin = GetString(root, "origin");
             var sourceId = GetString(root, "sourceId") ?? packId;
             var version = GetString(root, "version");
-            var priority = GetInt(root, "priority");
 
             if (!string.Equals(schema, ExpectedSchema, StringComparison.Ordinal))
                 findings.Add(PackFinding(ValidationLevel.L1, "PACK-SCHEMA", $"schema must be '{ExpectedSchema}', got '{schema ?? "<missing>"}'.", packPath));
             if (schemaVersion != ExpectedSchemaVersion)
                 findings.Add(PackFinding(ValidationLevel.L1, "PACK-SCHEMA", $"schemaVersion must be {ExpectedSchemaVersion}, got '{schemaVersion?.ToString() ?? "<missing>"}'.", packPath));
+            if (root.TryGetProperty("entries", out _) || root.TryGetProperty("shards", out _))
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-SCHEMA", "v1 top-level 'entries'/'shards' are not allowed in Pack v2; use static[], dutyIndexes[], dutyBuckets[].", packPath));
             if (string.IsNullOrWhiteSpace(packId))
                 findings.Add(PackFinding(ValidationLevel.L1, "PACK-PACKID", "packId is required.", packPath));
             if (origin is not ("official" or "managed" or "local"))
@@ -249,118 +272,172 @@ internal static class ContentPackValidateCommand
             if (string.IsNullOrWhiteSpace(sourceId))
                 findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "sourceId is required.", packPath));
 
-            if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
-            {
-                findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "entries must be an array.", packPath));
+            var hasStatic = root.TryGetProperty("static", out var staticElement) && staticElement.ValueKind == JsonValueKind.Array;
+            var hasDutyIndexes = root.TryGetProperty("dutyIndexes", out var dutyIndexesElement) && dutyIndexesElement.ValueKind == JsonValueKind.Array;
+            var hasDutyBuckets = root.TryGetProperty("dutyBuckets", out var dutyBucketsElement) && dutyBucketsElement.ValueKind == JsonValueKind.Array;
+            if (!hasStatic)
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "static must be an array.", packPath));
+            if (!hasDutyIndexes)
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "dutyIndexes must be an array.", packPath));
+            if (!hasDutyBuckets)
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "dutyBuckets must be an array.", packPath));
+            if (!hasStatic || !hasDutyIndexes || !hasDutyBuckets)
                 return false;
-            }
 
-            var overworldKeys = LoadOverworldKeys(roots.DutiesRoot);
-            var index = 0;
-            foreach (var element in entriesElement.EnumerateArray())
+            var overworldKeys = LoadOverworldKeys(roots.GlobalRoot);
+            var seenDutyKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var seenIndexPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var staticIdx = 0;
+            foreach (var element in staticElement.EnumerateArray())
             {
                 if (element.ValueKind != JsonValueKind.Object)
                 {
-                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"entries[{index}] must be an object.", packPath));
-                    index++;
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"static[{staticIdx}] must be an object.", packPath));
+                    staticIdx++;
                     continue;
                 }
 
-                var entry = ParseEntry(element, index, sourceId, packPath, roots, overworldKeys, findings, shardId: null);
+                var entry = ParseEntry(element, staticIdx, sourceId, packPath, roots, overworldKeys, findings, scopeLabel: "static");
+                if (entry.Role != "static")
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-ROLE", $"{entry.Label}: L0 static[] only permits role 'static'.", packPath));
+                if (!string.Equals(entry.DutyKey, "@global", StringComparison.Ordinal))
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY-FIELD", $"{entry.Label}: static entry dutyKey must be '@global'.", packPath));
                 entries.Add(entry);
-                index++;
+                staticIdx++;
             }
 
-            if (root.TryGetProperty("shards", out var shardsElement))
-            {
-                shardCount = LoadAndValidateShards(shardsElement, packId, sourceId, packPath, roots, overworldKeys, entries, findings);
-            }
+            var (dutyIndexCount, jobShardCount) = LoadAndValidateDutyIndexes(
+                dutyIndexesElement,
+                packId,
+                sourceId,
+                packPath,
+                roots,
+                overworldKeys,
+                seenDutyKeys,
+                seenIndexPaths,
+                entries,
+                findings);
+
+            var bucketCount = LoadAndValidateDutyBuckets(
+                dutyBucketsElement,
+                packId,
+                sourceId,
+                packPath,
+                roots,
+                overworldKeys,
+                seenDutyKeys,
+                seenIndexPaths,
+                entries,
+                findings);
+
+            stats = new PackLoadStats(dutyIndexCount, bucketCount, jobShardCount);
         }
 
         return true;
     }
 
-    private static int LoadAndValidateShards(
-        JsonElement shardsElement,
+    private static (int DutyIndexCount, int JobShardCount) LoadAndValidateDutyIndexes(
+        JsonElement dutyIndexesElement,
         string packId,
         string sourceId,
         string packPath,
         PackRoots roots,
         HashSet<string> overworldKeys,
+        Dictionary<string, string> seenDutyKeys,
+        HashSet<string> seenIndexPaths,
         List<PackEntry> entries,
         List<ValidationFinding> findings)
     {
-        if (shardsElement.ValueKind != JsonValueKind.Array)
+        var loadedDuties = 0;
+        var loadedJobShards = 0;
+        var idx = 0;
+        foreach (var desc in dutyIndexesElement.EnumerateArray())
         {
-            findings.Add(PackFinding(ValidationLevel.L1, "PACK-FIELD", "shards must be an array when present.", packPath));
-            return 0;
-        }
-
-        var loaded = 0;
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var shardIndex = 0;
-        foreach (var element in shardsElement.EnumerateArray())
-        {
-            if (element.ValueKind != JsonValueKind.Object)
+            if (desc.ValueKind != JsonValueKind.Object)
             {
-                findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD", $"shards[{shardIndex}] must be an object.", packPath));
-                shardIndex++;
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-INDEX", $"dutyIndexes[{idx}] must be an object.", packPath));
+                idx++;
                 continue;
             }
 
-            var id = GetString(element, "id") ?? string.Empty;
-            var shardPath = GetString(element, "path") ?? string.Empty;
-            var sha256 = GetString(element, "sha256") ?? string.Empty;
-            var entryCount = GetInt(element, "entryCount");
-            var label = $"shards[{shardIndex}] ({(string.IsNullOrWhiteSpace(id) ? "?" : id)})";
-            void ShardErr(string code, string message) =>
-                findings.Add(PackFinding(ValidationLevel.L1, code, $"{label}: {message}", shardPath.Length > 0 ? shardPath : packPath));
+            var dutyKey = GetString(desc, "dutyKey") ?? string.Empty;
+            var indexPath = GetString(desc, "path") ?? string.Empty;
+            var sha256 = GetString(desc, "sha256") ?? string.Empty;
+            var entryCount = GetInt(desc, "entryCount");
+            var jobShardCount = GetInt(desc, "jobShardCount");
+            var territoryId = GetUInt(desc, "territoryId");
+            var cfcId = GetUInt(desc, "cfcId");
+            var encounterId = GetString(desc, "encounterId");
+            var roles = ReadStringList(desc, "roles");
+            var label = $"dutyIndexes[{idx}] ({(string.IsNullOrWhiteSpace(dutyKey) ? "?" : dutyKey)})";
+
+            void IdxErr(string code, string message) =>
+                findings.Add(PackFinding(ValidationLevel.L1, code, $"{label}: {message}", indexPath.Length > 0 ? indexPath : packPath));
 
             var valid = true;
-            if (string.IsNullOrWhiteSpace(id))
+            if (string.IsNullOrWhiteSpace(dutyKey))
             {
-                ShardErr("PACK-SHARD", "shard id is required.");
+                IdxErr("PACK-INDEX", "dutyKey is required.");
                 valid = false;
             }
-            else if (!seenIds.Add(id))
+            else
             {
-                ShardErr("PACK-SHARD-DUPLICATE", $"duplicate shard id '{id}'.");
-                valid = false;
+                if (overworldKeys.Contains(dutyKey) || IsOverworldKey(dutyKey))
+                {
+                    IdxErr("PACK-OVERWORLD", $"overworld dutyKey '{dutyKey}' must not be indexed.");
+                    valid = false;
+                }
+
+                if (seenDutyKeys.TryGetValue(dutyKey, out var existingOwner))
+                {
+                    IdxErr("PACK-INDEX-DUPLICATE", $"dutyKey '{dutyKey}' already declared in {existingOwner}.");
+                    valid = false;
+                }
+                else
+                {
+                    seenDutyKeys[dutyKey] = label;
+                }
             }
 
-            if (!TryValidateRelativePath(shardPath, out var pathCode, out var pathMessage))
+            var expectedPath = $"index/duties/{dutyKey}.index.json";
+            if (!TryValidateRelativePath(indexPath, out var pathCode, out var pathMessage))
             {
-                ShardErr(pathCode, pathMessage);
+                IdxErr(pathCode, pathMessage);
                 valid = false;
             }
-            else if (!shardPath.StartsWith("shards/", StringComparison.Ordinal))
+            else if (!string.IsNullOrWhiteSpace(dutyKey) && !string.Equals(indexPath, expectedPath, StringComparison.Ordinal))
             {
-                ShardErr("PACK-SHARD", $"shard path '{shardPath}' must start with 'shards/'.");
+                IdxErr("PACK-INDEX", $"duty index path must be '{expectedPath}', got '{indexPath}'.");
                 valid = false;
             }
-            else if (!seenPaths.Add(shardPath))
+            else if (!seenIndexPaths.Add(indexPath))
             {
-                ShardErr("PACK-SHARD-DUPLICATE", $"duplicate shard path '{shardPath}'.");
+                IdxErr("PACK-INDEX-DUPLICATE", $"duplicate index path '{indexPath}'.");
                 valid = false;
             }
 
             if (!IsSha256Hex(sha256))
             {
-                ShardErr("PACK-HASH-FORMAT", "shard sha256 must be 64 lowercase hex characters.");
+                IdxErr("PACK-HASH-FORMAT", "duty index sha256 must be 64 lowercase hex characters.");
                 valid = false;
             }
 
             if (entryCount is null or < 0)
             {
-                ShardErr("PACK-SHARD", "shard entryCount must be a non-negative integer.");
+                IdxErr("PACK-INDEX", "entryCount must be a non-negative integer.");
                 valid = false;
             }
 
-            var roles = ReadStringList(element, "roles");
+            if (jobShardCount is null or < 0)
+            {
+                IdxErr("PACK-INDEX", "jobShardCount must be a non-negative integer.");
+                valid = false;
+            }
+
             if (roles.Count == 0)
             {
-                ShardErr("PACK-SHARD", "shard roles[] must be non-empty.");
+                IdxErr("PACK-INDEX", "roles[] must be non-empty.");
                 valid = false;
             }
             else
@@ -369,138 +446,611 @@ internal static class ContentPackValidateCommand
                 {
                     if (!KnownRoles.Contains(role))
                     {
-                        ShardErr("PACK-ROLE", $"shard declares unknown role '{role}'.");
+                        IdxErr("PACK-ROLE", $"declares unknown role '{role}'.");
+                        valid = false;
+                    }
+                    else if (role == "static")
+                    {
+                        IdxErr("PACK-ROLE", "duty index must not declare role 'static'.");
                         valid = false;
                     }
                 }
             }
 
-            var dutyKeys = ReadStringList(element, "dutyKeys");
-            var territoryIds = ReadUIntList(element, "territoryIds");
-            var encounterIds = ReadStringList(element, "encounterIds");
-            var acrIds = ReadStringList(element, "acrIds");
-
             if (!valid)
             {
-                shardIndex++;
+                idx++;
                 continue;
             }
 
-            if (!TryResolveWithinRoot(roots.BundleRoot, shardPath, out var shardFull, out var resolveCode, out var resolveMessage))
+            if (!TryResolveWithinRoot(roots.BundleRoot, indexPath, out var l1Full, out var resolveCode, out var resolveMessage))
             {
-                ShardErr(resolveCode, resolveMessage);
-                shardIndex++;
+                IdxErr(resolveCode, resolveMessage);
+                idx++;
                 continue;
             }
 
-            if (!File.Exists(shardFull))
+            if (!File.Exists(l1Full))
             {
-                ShardErr("PACK-SHARD-MISSING", $"shard file not found: {shardPath}");
-                shardIndex++;
+                IdxErr("PACK-INDEX-MISSING", $"L1 duty index file not found: {indexPath}");
+                idx++;
                 continue;
             }
 
-            var actualHash = Sha256File(shardFull);
-            if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+            var actualL1Hash = Sha256File(l1Full);
+            if (!string.Equals(actualL1Hash, sha256, StringComparison.Ordinal))
             {
-                ShardErr("PACK-SHARD-HASH", $"shard hash mismatch (expected {sha256}, actual {actualHash}).");
-                shardIndex++;
+                IdxErr("PACK-INDEX-HASH", $"L1 duty index hash mismatch (expected {sha256}, actual {actualL1Hash}).");
+                idx++;
                 continue;
             }
 
-            JsonDocument shardDoc;
+            JsonDocument l1Doc;
             try
             {
-                shardDoc = JsonDocument.Parse(File.ReadAllText(shardFull));
+                l1Doc = JsonDocument.Parse(File.ReadAllText(l1Full));
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                ShardErr("PACK-SHARD-JSON", $"shard cannot be parsed: {ex.Message}");
-                shardIndex++;
+                IdxErr("PACK-INDEX-JSON", $"L1 duty index cannot be parsed: {ex.Message}");
+                idx++;
                 continue;
             }
 
-            using (shardDoc)
+            using (l1Doc)
             {
-                var shardRoot = shardDoc.RootElement;
-                if (shardRoot.ValueKind != JsonValueKind.Object)
+                var l1Root = l1Doc.RootElement;
+                if (l1Root.ValueKind != JsonValueKind.Object)
                 {
-                    ShardErr("PACK-SHARD-JSON", "shard root must be an object.");
-                    shardIndex++;
+                    IdxErr("PACK-INDEX-JSON", "L1 duty index root must be an object.");
+                    idx++;
                     continue;
                 }
 
-                var shardSchema = GetString(shardRoot, "schema");
-                var shardSchemaVersion = GetInt(shardRoot, "schemaVersion");
-                var shardPackId = GetString(shardRoot, "packId");
-                var shardSourceId = GetString(shardRoot, "sourceId");
-                var shardId = GetString(shardRoot, "shardId");
-                if (!string.Equals(shardSchema, ExpectedShardSchema, StringComparison.Ordinal))
-                    ShardErr("PACK-SCHEMA", $"shard schema must be '{ExpectedShardSchema}', got '{shardSchema ?? "<missing>"}'.");
-                if (shardSchemaVersion != ExpectedShardSchemaVersion)
-                    ShardErr("PACK-SCHEMA", $"shard schemaVersion must be {ExpectedShardSchemaVersion}, got '{shardSchemaVersion?.ToString() ?? "<missing>"}'.");
-                if (!string.Equals(shardPackId, packId, StringComparison.Ordinal))
-                    ShardErr("PACK-SHARD-SCOPE", $"shard packId '{shardPackId}' does not match pack '{packId}'.");
-                if (!string.Equals(shardSourceId, sourceId, StringComparison.OrdinalIgnoreCase))
-                    ShardErr("PACK-SHARD-SCOPE", $"shard sourceId '{shardSourceId}' does not match pack sourceId '{sourceId}'.");
-                if (!string.Equals(shardId, id, StringComparison.Ordinal))
-                    ShardErr("PACK-SHARD-SCOPE", $"shard shardId '{shardId}' does not match descriptor id '{id}'.");
+                if (!string.Equals(GetString(l1Root, "schema"), ExpectedDutyIndexSchema, StringComparison.Ordinal))
+                    IdxErr("PACK-SCHEMA", $"L1 schema must be '{ExpectedDutyIndexSchema}', got '{GetString(l1Root, "schema") ?? "<missing>"}'.");
+                if (GetInt(l1Root, "schemaVersion") != ExpectedSchemaVersion)
+                    IdxErr("PACK-SCHEMA", $"L1 schemaVersion must be {ExpectedSchemaVersion}.");
+                if (!string.Equals(GetString(l1Root, "packId"), packId, StringComparison.Ordinal))
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 packId '{GetString(l1Root, "packId")}' does not match '{packId}'.");
+                if (!string.Equals(GetString(l1Root, "sourceId"), sourceId, StringComparison.OrdinalIgnoreCase))
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 sourceId '{GetString(l1Root, "sourceId")}' does not match '{sourceId}'.");
+                if (!string.Equals(GetString(l1Root, "dutyKey"), dutyKey, StringComparison.Ordinal))
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 dutyKey '{GetString(l1Root, "dutyKey")}' does not match descriptor '{dutyKey}'.");
+                if (GetUInt(l1Root, "territoryId") != territoryId)
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 territoryId does not match L0 descriptor ({territoryId?.ToString() ?? "null"}).");
+                if (GetUInt(l1Root, "cfcId") != cfcId)
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 cfcId does not match L0 descriptor ({cfcId?.ToString() ?? "null"}).");
+                if (!string.Equals(GetString(l1Root, "encounterId"), encounterId, StringComparison.Ordinal))
+                    IdxErr("PACK-INDEX-SCOPE", $"L1 encounterId does not match L0 descriptor ('{encounterId ?? "null"}').");
 
-                if (!shardRoot.TryGetProperty("entries", out var shardEntriesElement) || shardEntriesElement.ValueKind != JsonValueKind.Array)
+                var actualRoles = new HashSet<string>(StringComparer.Ordinal);
+                if (!l1Root.TryGetProperty("entries", out var l1EntriesEl) || l1EntriesEl.ValueKind != JsonValueKind.Array)
                 {
-                    ShardErr("PACK-SHARD", "shard entries must be an array.");
-                    shardIndex++;
+                    IdxErr("PACK-INDEX", "L1 entries must be an array.");
+                }
+                else
+                {
+                    var localIndex = 0;
+                    foreach (var entryEl in l1EntriesEl.EnumerateArray())
+                    {
+                        if (entryEl.ValueKind != JsonValueKind.Object)
+                        {
+                            findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"duty={dutyKey} entries[{localIndex}] must be an object.", indexPath));
+                            localIndex++;
+                            continue;
+                        }
+
+                        var entry = ParseEntry(entryEl, localIndex, sourceId, indexPath, roots, overworldKeys, findings, scopeLabel: $"duty={dutyKey}");
+                        if (!string.Equals(entry.DutyKey, dutyKey, StringComparison.Ordinal))
+                            findings.Add(PackFinding(ValidationLevel.L1, "PACK-INDEX-SCOPE", $"{entry.Label}: dutyKey must match L1 duty '{dutyKey}'.", indexPath));
+                        if (entry.Role is "static" or "jobAxis")
+                            findings.Add(PackFinding(ValidationLevel.L1, "PACK-INDEX-SCOPE", $"{entry.Label}: role '{entry.Role}' is forbidden in L1 duty entries[].", indexPath));
+                        actualRoles.Add(entry.Role);
+                        entries.Add(entry);
+                        localIndex++;
+                    }
+
+                    if (localIndex != entryCount!.Value)
+                        IdxErr("PACK-INDEX-COUNT", $"L1 entryCount mismatch (declared {entryCount.Value}, actual {localIndex}).");
+                }
+
+                if (!l1Root.TryGetProperty("jobShards", out var jobShardsEl) || jobShardsEl.ValueKind != JsonValueKind.Array)
+                {
+                    IdxErr("PACK-INDEX", "L1 jobShards must be an array.");
+                }
+                else
+                {
+                    var seenAcrIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var shardIdx = 0;
+                    foreach (var jsEl in jobShardsEl.EnumerateArray())
+                    {
+                        var shardEntriesLoaded = LoadAndValidateL2JobShard(
+                            jsEl,
+                            shardIdx,
+                            packId,
+                            sourceId,
+                            dutyKey,
+                            indexPath,
+                            roots,
+                            overworldKeys,
+                            seenAcrIds,
+                            seenIndexPaths,
+                            entries,
+                            actualRoles,
+                            findings);
+                        if (shardEntriesLoaded)
+                            loadedJobShards++;
+                        shardIdx++;
+                    }
+
+                    if (shardIdx != jobShardCount!.Value)
+                        IdxErr("PACK-INDEX-COUNT", $"L1 jobShardCount mismatch (declared {jobShardCount.Value}, actual {shardIdx}).");
+                }
+
+                var declaredRoles = new HashSet<string>(roles, StringComparer.Ordinal);
+                if (!declaredRoles.SetEquals(actualRoles))
+                    IdxErr("PACK-INDEX-SCOPE", $"L0 roles [{string.Join(",", roles)}] do not match actual L1+L2 roles [{string.Join(",", actualRoles.OrderBy(static r => r, StringComparer.Ordinal))}].");
+            }
+
+            loadedDuties++;
+            idx++;
+        }
+
+        return (loadedDuties, loadedJobShards);
+    }
+
+    private static bool LoadAndValidateL2JobShard(
+        JsonElement desc,
+        int shardIdx,
+        string packId,
+        string sourceId,
+        string dutyKey,
+        string l1Path,
+        PackRoots roots,
+        HashSet<string> overworldKeys,
+        HashSet<string> seenAcrIds,
+        HashSet<string> seenIndexPaths,
+        List<PackEntry> entries,
+        HashSet<string> actualDutyRoles,
+        List<ValidationFinding> findings)
+    {
+        if (desc.ValueKind != JsonValueKind.Object)
+        {
+            findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD", $"duty={dutyKey} jobShards[{shardIdx}] must be an object.", l1Path));
+            return false;
+        }
+
+        var acrId = GetString(desc, "acrId") ?? string.Empty;
+        var shardPath = GetString(desc, "path") ?? string.Empty;
+        var sha256 = GetString(desc, "sha256") ?? string.Empty;
+        var entryCount = GetInt(desc, "entryCount");
+        var label = $"duty={dutyKey} jobShards[{shardIdx}] ({(string.IsNullOrWhiteSpace(acrId) ? "?" : acrId)})";
+
+        void ShardErr(string code, string message) =>
+            findings.Add(PackFinding(ValidationLevel.L1, code, $"{label}: {message}", shardPath.Length > 0 ? shardPath : l1Path));
+
+        var valid = true;
+        if (string.IsNullOrWhiteSpace(acrId))
+        {
+            ShardErr("PACK-SHARD", "acrId is required.");
+            valid = false;
+        }
+        else if (!seenAcrIds.Add(acrId))
+        {
+            ShardErr("PACK-SHARD-DUPLICATE", $"duplicate job shard acrId '{acrId}' in duty '{dutyKey}'.");
+            valid = false;
+        }
+
+        var expectedPath = $"index/timeline/{dutyKey}/{acrId}.shard.json";
+        if (!TryValidateRelativePath(shardPath, out var pathCode, out var pathMessage))
+        {
+            ShardErr(pathCode, pathMessage);
+            valid = false;
+        }
+        else if (!string.IsNullOrWhiteSpace(acrId) && !string.Equals(shardPath, expectedPath, StringComparison.Ordinal))
+        {
+            ShardErr("PACK-SHARD", $"L2 job shard path must be '{expectedPath}', got '{shardPath}'.");
+            valid = false;
+        }
+        else if (!seenIndexPaths.Add(shardPath))
+        {
+            ShardErr("PACK-SHARD-DUPLICATE", $"duplicate index path '{shardPath}'.");
+            valid = false;
+        }
+
+        if (!IsSha256Hex(sha256))
+        {
+            ShardErr("PACK-HASH-FORMAT", "L2 job shard sha256 must be 64 lowercase hex characters.");
+            valid = false;
+        }
+
+        if (entryCount is null or < 0)
+        {
+            ShardErr("PACK-SHARD", "L2 job shard entryCount must be a non-negative integer.");
+            valid = false;
+        }
+
+        if (!valid)
+            return false;
+
+        if (!TryResolveWithinRoot(roots.BundleRoot, shardPath, out var l2Full, out var resolveCode, out var resolveMessage))
+        {
+            ShardErr(resolveCode, resolveMessage);
+            return false;
+        }
+
+        if (!File.Exists(l2Full))
+        {
+            ShardErr("PACK-SHARD-MISSING", $"L2 job shard file not found: {shardPath}");
+            return false;
+        }
+
+        var actualHash = Sha256File(l2Full);
+        if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+        {
+            ShardErr("PACK-SHARD-HASH", $"L2 job shard hash mismatch (expected {sha256}, actual {actualHash}).");
+            return false;
+        }
+
+        JsonDocument l2Doc;
+        try
+        {
+            l2Doc = JsonDocument.Parse(File.ReadAllText(l2Full));
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            ShardErr("PACK-SHARD-JSON", $"L2 job shard cannot be parsed: {ex.Message}");
+            return false;
+        }
+
+        using (l2Doc)
+        {
+            var l2Root = l2Doc.RootElement;
+            if (l2Root.ValueKind != JsonValueKind.Object)
+            {
+                ShardErr("PACK-SHARD-JSON", "L2 job shard root must be an object.");
+                return false;
+            }
+
+            if (!string.Equals(GetString(l2Root, "schema"), ExpectedJobShardSchema, StringComparison.Ordinal))
+                ShardErr("PACK-SCHEMA", $"L2 schema must be '{ExpectedJobShardSchema}', got '{GetString(l2Root, "schema") ?? "<missing>"}'.");
+            if (GetInt(l2Root, "schemaVersion") != ExpectedSchemaVersion)
+                ShardErr("PACK-SCHEMA", $"L2 schemaVersion must be {ExpectedSchemaVersion}.");
+            if (!string.Equals(GetString(l2Root, "packId"), packId, StringComparison.Ordinal))
+                ShardErr("PACK-SHARD-SCOPE", $"L2 packId '{GetString(l2Root, "packId")}' does not match '{packId}'.");
+            if (!string.Equals(GetString(l2Root, "sourceId"), sourceId, StringComparison.OrdinalIgnoreCase))
+                ShardErr("PACK-SHARD-SCOPE", $"L2 sourceId '{GetString(l2Root, "sourceId")}' does not match '{sourceId}'.");
+            if (!string.Equals(GetString(l2Root, "dutyKey"), dutyKey, StringComparison.Ordinal))
+                ShardErr("PACK-SHARD-SCOPE", $"L2 dutyKey '{GetString(l2Root, "dutyKey")}' does not match '{dutyKey}'.");
+            if (!string.Equals(GetString(l2Root, "acrId"), acrId, StringComparison.Ordinal))
+                ShardErr("PACK-SHARD-SCOPE", $"L2 acrId '{GetString(l2Root, "acrId")}' does not match '{acrId}'.");
+
+            if (!l2Root.TryGetProperty("entries", out var l2EntriesEl) || l2EntriesEl.ValueKind != JsonValueKind.Array)
+            {
+                ShardErr("PACK-SHARD", "L2 entries must be an array.");
+                return false;
+            }
+
+            var localIndex = 0;
+            foreach (var entryEl in l2EntriesEl.EnumerateArray())
+            {
+                if (entryEl.ValueKind != JsonValueKind.Object)
+                {
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"shard={dutyKey}/{acrId} entries[{localIndex}] must be an object.", shardPath));
+                    localIndex++;
                     continue;
                 }
 
-                var roleSet = new HashSet<string>(roles, StringComparer.Ordinal);
-                var dutyKeySet = dutyKeys.Count > 0 ? new HashSet<string>(dutyKeys, StringComparer.OrdinalIgnoreCase) : null;
-                var territorySet = territoryIds.Count > 0 ? new HashSet<uint>(territoryIds) : null;
-                var encounterSet = encounterIds.Count > 0 ? new HashSet<string>(encounterIds, StringComparer.OrdinalIgnoreCase) : null;
-                var acrSet = acrIds.Count > 0 ? new HashSet<string>(acrIds, StringComparer.OrdinalIgnoreCase) : null;
+                var entry = ParseEntry(entryEl, localIndex, sourceId, shardPath, roots, overworldKeys, findings, scopeLabel: $"shard={dutyKey}/{acrId}");
+                if (entry.Role != "jobAxis")
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: L2 job shard only permits role 'jobAxis'.", shardPath));
+                if (!string.Equals(entry.DutyKey, dutyKey, StringComparison.Ordinal))
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: dutyKey must match L2 dutyKey '{dutyKey}'.", shardPath));
+                if (!string.Equals(entry.AcrId, acrId, StringComparison.Ordinal))
+                    findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: acrId must match L2 acrId '{acrId}'.", shardPath));
+                actualDutyRoles.Add(entry.Role);
+                entries.Add(entry);
+                localIndex++;
+            }
+
+            if (localIndex != entryCount!.Value)
+                ShardErr("PACK-SHARD-COUNT", $"L2 entryCount mismatch (declared {entryCount.Value}, actual {localIndex}).");
+        }
+
+        return true;
+    }
+
+    private static int LoadAndValidateDutyBuckets(
+        JsonElement dutyBucketsElement,
+        string packId,
+        string sourceId,
+        string packPath,
+        PackRoots roots,
+        HashSet<string> overworldKeys,
+        Dictionary<string, string> seenDutyKeys,
+        HashSet<string> seenIndexPaths,
+        List<PackEntry> entries,
+        List<ValidationFinding> findings)
+    {
+        var loaded = 0;
+        var seenBucketIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var idx = 0;
+        foreach (var desc in dutyBucketsElement.EnumerateArray())
+        {
+            if (desc.ValueKind != JsonValueKind.Object)
+            {
+                findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET", $"dutyBuckets[{idx}] must be an object.", packPath));
+                idx++;
+                continue;
+            }
+
+            var id = GetString(desc, "id") ?? string.Empty;
+            var expansion = GetString(desc, "expansion") ?? string.Empty;
+            var bucketPath = GetString(desc, "path") ?? string.Empty;
+            var sha256 = GetString(desc, "sha256") ?? string.Empty;
+            var entryCount = GetInt(desc, "entryCount");
+            var roles = ReadStringList(desc, "roles");
+            var dutyKeys = ReadStringList(desc, "dutyKeys");
+            var territoryIds = ReadUIntList(desc, "territoryIds");
+            var scriptKeys = ReadStringList(desc, "scriptKeys");
+            var label = $"dutyBuckets[{idx}] ({(string.IsNullOrWhiteSpace(id) ? "?" : id)})";
+
+            void BucketErr(string code, string message) =>
+                findings.Add(PackFinding(ValidationLevel.L1, code, $"{label}: {message}", bucketPath.Length > 0 ? bucketPath : packPath));
+
+            var valid = true;
+            if (!ValidExpansions.Contains(expansion))
+            {
+                BucketErr("PACK-BUCKET", $"invalid expansion '{expansion}' (expected arr|hw|sb|shb|ew|dt|global).");
+                valid = false;
+            }
+
+            var expectedId = $"duties/bucket-{expansion}";
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                BucketErr("PACK-BUCKET", "bucket id is required.");
+                valid = false;
+            }
+            else if (ValidExpansions.Contains(expansion) && !string.Equals(id, expectedId, StringComparison.Ordinal))
+            {
+                BucketErr("PACK-BUCKET", $"bucket id must be '{expectedId}', got '{id}'.");
+                valid = false;
+            }
+            else if (!seenBucketIds.Add(id))
+            {
+                BucketErr("PACK-BUCKET-DUPLICATE", $"duplicate bucket id '{id}'.");
+                valid = false;
+            }
+
+            var expectedPath = $"index/duties/bucket-{expansion}.index.json";
+            if (!TryValidateRelativePath(bucketPath, out var pathCode, out var pathMessage))
+            {
+                BucketErr(pathCode, pathMessage);
+                valid = false;
+            }
+            else if (ValidExpansions.Contains(expansion) && !string.Equals(bucketPath, expectedPath, StringComparison.Ordinal))
+            {
+                BucketErr("PACK-BUCKET", $"bucket path must be '{expectedPath}', got '{bucketPath}'.");
+                valid = false;
+            }
+            else if (!seenIndexPaths.Add(bucketPath))
+            {
+                BucketErr("PACK-BUCKET-DUPLICATE", $"duplicate index path '{bucketPath}'.");
+                valid = false;
+            }
+
+            if (!IsSha256Hex(sha256))
+            {
+                BucketErr("PACK-HASH-FORMAT", "bucket sha256 must be 64 lowercase hex characters.");
+                valid = false;
+            }
+
+            if (entryCount is null or <= 0)
+            {
+                BucketErr("PACK-BUCKET", "bucket entryCount must be a positive integer (empty buckets must not be emitted).");
+                valid = false;
+            }
+
+            if (roles.Count == 0)
+            {
+                BucketErr("PACK-BUCKET", "bucket roles[] must be non-empty.");
+                valid = false;
+            }
+            else
+            {
+                foreach (var role in roles)
+                {
+                    if (!KnownRoles.Contains(role))
+                    {
+                        BucketErr("PACK-ROLE", $"bucket declares unknown role '{role}'.");
+                        valid = false;
+                    }
+                    else if (BucketForbiddenRoles.Contains(role))
+                    {
+                        BucketErr("PACK-ROLE", $"bucket must not declare role '{role}'.");
+                        valid = false;
+                    }
+                }
+            }
+
+            if (dutyKeys.Count == 0)
+            {
+                BucketErr("PACK-BUCKET", "bucket dutyKeys[] must be non-empty.");
+                valid = false;
+            }
+            else
+            {
+                foreach (var dk in dutyKeys)
+                {
+                    if (overworldKeys.Contains(dk) || IsOverworldKey(dk))
+                    {
+                        BucketErr("PACK-OVERWORLD", $"overworld dutyKey '{dk}' must not be indexed.");
+                        valid = false;
+                    }
+
+                    if (seenDutyKeys.TryGetValue(dk, out var existingOwner))
+                    {
+                        BucketErr("PACK-INDEX-DUPLICATE", $"dutyKey '{dk}' already declared in {existingOwner} (dutyIndexes and dutyBuckets must be disjoint).");
+                        valid = false;
+                    }
+                    else
+                    {
+                        seenDutyKeys[dk] = label;
+                    }
+                }
+            }
+
+            if (!valid)
+            {
+                idx++;
+                continue;
+            }
+
+            if (!TryResolveWithinRoot(roots.BundleRoot, bucketPath, out var bucketFull, out var resolveCode, out var resolveMessage))
+            {
+                BucketErr(resolveCode, resolveMessage);
+                idx++;
+                continue;
+            }
+
+            if (!File.Exists(bucketFull))
+            {
+                BucketErr("PACK-BUCKET-MISSING", $"L1 bucket file not found: {bucketPath}");
+                idx++;
+                continue;
+            }
+
+            var actualHash = Sha256File(bucketFull);
+            if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+            {
+                BucketErr("PACK-BUCKET-HASH", $"L1 bucket hash mismatch (expected {sha256}, actual {actualHash}).");
+                idx++;
+                continue;
+            }
+
+            JsonDocument bucketDoc;
+            try
+            {
+                bucketDoc = JsonDocument.Parse(File.ReadAllText(bucketFull));
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                BucketErr("PACK-BUCKET-JSON", $"L1 bucket cannot be parsed: {ex.Message}");
+                idx++;
+                continue;
+            }
+
+            using (bucketDoc)
+            {
+                var bRoot = bucketDoc.RootElement;
+                if (bRoot.ValueKind != JsonValueKind.Object)
+                {
+                    BucketErr("PACK-BUCKET-JSON", "L1 bucket root must be an object.");
+                    idx++;
+                    continue;
+                }
+
+                if (!string.Equals(GetString(bRoot, "schema"), ExpectedBucketSchema, StringComparison.Ordinal))
+                    BucketErr("PACK-SCHEMA", $"L1 bucket schema must be '{ExpectedBucketSchema}', got '{GetString(bRoot, "schema") ?? "<missing>"}'.");
+                if (GetInt(bRoot, "schemaVersion") != ExpectedSchemaVersion)
+                    BucketErr("PACK-SCHEMA", $"L1 bucket schemaVersion must be {ExpectedSchemaVersion}.");
+                if (!string.Equals(GetString(bRoot, "packId"), packId, StringComparison.Ordinal))
+                    BucketErr("PACK-BUCKET-SCOPE", $"L1 bucket packId '{GetString(bRoot, "packId")}' does not match '{packId}'.");
+                if (!string.Equals(GetString(bRoot, "sourceId"), sourceId, StringComparison.OrdinalIgnoreCase))
+                    BucketErr("PACK-BUCKET-SCOPE", $"L1 bucket sourceId '{GetString(bRoot, "sourceId")}' does not match '{sourceId}'.");
+                if (!string.Equals(GetString(bRoot, "bucketId"), id, StringComparison.Ordinal))
+                    BucketErr("PACK-BUCKET-SCOPE", $"L1 bucketId '{GetString(bRoot, "bucketId")}' does not match descriptor '{id}'.");
+                if (!string.Equals(GetString(bRoot, "expansion"), expansion, StringComparison.Ordinal))
+                    BucketErr("PACK-BUCKET-SCOPE", $"L1 bucket expansion '{GetString(bRoot, "expansion")}' does not match descriptor '{expansion}'.");
+
+                if (!bRoot.TryGetProperty("entries", out var bEntriesEl) || bEntriesEl.ValueKind != JsonValueKind.Array)
+                {
+                    BucketErr("PACK-BUCKET", "L1 bucket entries must be an array.");
+                    idx++;
+                    continue;
+                }
+
+                var declaredRoles = new HashSet<string>(roles, StringComparer.Ordinal);
+                var declaredDutyKeys = new HashSet<string>(dutyKeys, StringComparer.OrdinalIgnoreCase);
+                var declaredTerritories = new HashSet<uint>(territoryIds);
+                var declaredScriptKeys = new HashSet<string>(scriptKeys, StringComparer.OrdinalIgnoreCase);
+
+                var actualRoles = new HashSet<string>(StringComparer.Ordinal);
+                var actualDutyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var actualTerritories = new HashSet<uint>();
+                var actualScriptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 var localIndex = 0;
-                foreach (var entryElement in shardEntriesElement.EnumerateArray())
+                foreach (var entryEl in bEntriesEl.EnumerateArray())
                 {
-                    if (entryElement.ValueKind != JsonValueKind.Object)
+                    if (entryEl.ValueKind != JsonValueKind.Object)
                     {
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"shard={id} entries[{localIndex}] must be an object.", shardPath));
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-ENTRY", $"bucket={id} entries[{localIndex}] must be an object.", bucketPath));
                         localIndex++;
                         continue;
                     }
 
-                    var entry = ParseEntry(entryElement, localIndex, sourceId, shardPath, roots, overworldKeys, findings, shardId: id);
-                    if (!roleSet.Contains(entry.Role))
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry role '{entry.Role}' is not declared in shard roles[].", shardPath));
-                    if (dutyKeySet is not null && !dutyKeySet.Contains(entry.DutyKey))
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry dutyKey '{entry.DutyKey}' is not declared in shard dutyKeys[].", shardPath));
-                    if (territorySet is not null && entry.TerritoryId is { } tid && tid != 0 && !territorySet.Contains(tid))
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry territoryId {tid} is not declared in shard territoryIds[].", shardPath));
-                    if (encounterSet is not null && !string.IsNullOrWhiteSpace(entry.EncounterId) && !encounterSet.Contains(entry.EncounterId))
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry encounterId '{entry.EncounterId}' is not declared in shard encounterIds[].", shardPath));
-                    if (acrSet is not null && !string.IsNullOrWhiteSpace(entry.AcrId) && !acrSet.Contains(entry.AcrId))
-                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-SHARD-SCOPE", $"{entry.Label}: entry acrId '{entry.AcrId}' is not declared in shard acrIds[].", shardPath));
+                    var entry = ParseEntry(entryEl, localIndex, sourceId, bucketPath, roots, overworldKeys, findings, scopeLabel: $"bucket={id}");
+                    if (BucketForbiddenRoles.Contains(entry.Role))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET-SCOPE", $"{entry.Label}: role '{entry.Role}' is forbidden in expansion buckets.", bucketPath));
+                    if (!declaredRoles.Contains(entry.Role))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET-SCOPE", $"{entry.Label}: role '{entry.Role}' is not declared in bucket roles[].", bucketPath));
+                    if (!declaredDutyKeys.Contains(entry.DutyKey))
+                        findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET-SCOPE", $"{entry.Label}: dutyKey '{entry.DutyKey}' is not declared in bucket dutyKeys[].", bucketPath));
+                    if (entry.TerritoryId is { } tid && tid != 0)
+                    {
+                        actualTerritories.Add(tid);
+                        if (!declaredTerritories.Contains(tid))
+                            findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET-SCOPE", $"{entry.Label}: territoryId {tid} is not declared in bucket territoryIds[].", bucketPath));
+                    }
+
+                    if (entry.Role == "flowScript" && !string.IsNullOrWhiteSpace(entry.ScriptKey))
+                    {
+                        actualScriptKeys.Add(entry.ScriptKey);
+                        if (!declaredScriptKeys.Contains(entry.ScriptKey))
+                            findings.Add(PackFinding(ValidationLevel.L1, "PACK-BUCKET-SCOPE", $"{entry.Label}: scriptKey '{entry.ScriptKey}' is not declared in bucket scriptKeys[].", bucketPath));
+                    }
+
+                    actualRoles.Add(entry.Role);
+                    actualDutyKeys.Add(entry.DutyKey);
                     entries.Add(entry);
                     localIndex++;
                 }
 
                 if (localIndex != entryCount!.Value)
-                    ShardErr("PACK-SHARD-COUNT", $"shard entryCount mismatch (declared {entryCount.Value}, actual {localIndex}).");
+                    BucketErr("PACK-BUCKET-COUNT", $"bucket entryCount mismatch (declared {entryCount.Value}, actual {localIndex}).");
+                if (!declaredRoles.SetEquals(actualRoles))
+                    BucketErr("PACK-BUCKET-SCOPE", $"bucket roles[] does not match actual entry roles.");
+                if (!declaredDutyKeys.SetEquals(actualDutyKeys))
+                    BucketErr("PACK-BUCKET-SCOPE", $"bucket dutyKeys[] does not match actual entry dutyKeys.");
+                if (!declaredTerritories.SetEquals(actualTerritories))
+                    BucketErr("PACK-BUCKET-SCOPE", $"bucket territoryIds[] does not match actual entry territoryIds.");
+                if (!declaredScriptKeys.SetEquals(actualScriptKeys))
+                    BucketErr("PACK-BUCKET-SCOPE", $"bucket scriptKeys[] does not match actual flowScript scriptKeys.");
             }
 
             loaded++;
-            shardIndex++;
+            idx++;
         }
 
         return loaded;
     }
 
-    private static PackEntry ParseEntry(JsonElement element, int index, string packSourceId, string packPath, PackRoots roots, HashSet<string> overworldKeys, List<ValidationFinding> findings, string? shardId)
+    private static PackEntry ParseEntry(
+        JsonElement element,
+        int index,
+        string packSourceId,
+        string manifestPath,
+        PackRoots roots,
+        HashSet<string> overworldKeys,
+        List<ValidationFinding> findings,
+        string? scopeLabel)
     {
         var entry = new PackEntry
         {
             Index = index,
-            ShardId = shardId,
+            ScopeLabel = scopeLabel,
             DutyKey = GetString(element, "dutyKey") ?? string.Empty,
             Role = GetString(element, "role") ?? string.Empty,
             Variant = GetString(element, "variant") ?? string.Empty,
@@ -510,6 +1060,7 @@ internal static class ContentPackValidateCommand
             SourceId = GetString(element, "sourceId") ?? packSourceId,
             EncounterId = GetString(element, "encounterId"),
             AcrId = GetString(element, "acrId"),
+            AxisId = GetString(element, "axisId"),
             EncounterHash = GetString(element, "encounterHash"),
             ScriptKey = GetString(element, "scriptKey"),
             StrategyId = GetString(element, "strategyId"),
@@ -519,12 +1070,11 @@ internal static class ContentPackValidateCommand
             MapId = GetUInt(element, "mapId"),
             UnknownStepResult = GetString(element, "unknownStepResult"),
             ScriptSteps = ReadStringList(element, "scriptSteps"),
-            Scripts = ReadStringList(element, "scripts"),
             PhaseIds = ReadStringList(element, "phaseIds"),
         };
 
         void Err(string code, string message) =>
-            findings.Add(PackFinding(ValidationLevel.L1, code, $"{entry.Label}: {message}", packPath));
+            findings.Add(PackFinding(ValidationLevel.L1, code, $"{entry.Label}: {message}", manifestPath));
 
         if (string.IsNullOrWhiteSpace(entry.DutyKey))
             Err("PACK-ENTRY-FIELD", "dutyKey is required.");
@@ -538,47 +1088,59 @@ internal static class ContentPackValidateCommand
         if (!IsKnownRootAlias(entry.Root))
             Err("PACK-ROOT", $"root alias '{entry.Root}' is not allowed (only bundle).");
 
-        if (!TryValidateRelativePath(entry.Path, out var pathCode, out var pathMessage))
+        var pathValid = TryValidateRelativePath(entry.Path, out var pathCode, out var pathMessage);
+        if (!pathValid)
             Err(pathCode, pathMessage);
 
-        var rootValid = IsKnownRootAlias(entry.Root);
-        string? fullPath = null;
-        if (rootValid && TryGetRootDirectory(roots, entry.Root, out var rootDirectory))
+        if (IsKnownRootAlias(entry.Root) && pathValid && TryGetRootDirectory(roots, entry.Root, out var rootDirectory))
         {
-            var pathValid = TryValidateRelativePath(entry.Path, out _, out _);
-            if (pathValid)
+            if (!TryResolveWithinRoot(rootDirectory, entry.Path, out _, out var resolveCode, out var resolveMessage))
+                Err(resolveCode, resolveMessage);
+        }
+
+        // Pack v2 路径前缀与 overworld 禁区策略（spec §5.6）。
+        if (pathValid)
+        {
+            if (string.Equals(entry.Path, "pack.json", StringComparison.OrdinalIgnoreCase)
+                || entry.Path.StartsWith("index/", StringComparison.OrdinalIgnoreCase)
+                || entry.Path.StartsWith("shards/", StringComparison.OrdinalIgnoreCase)
+                || entry.Path.StartsWith("timeline/", StringComparison.OrdinalIgnoreCase))
             {
-                if (TryResolveWithinRoot(rootDirectory, entry.Path, out var resolved, out var resolveCode, out var resolveMessage))
-                    fullPath = resolved;
-                else
-                    Err(resolveCode, resolveMessage);
+                Err("PACK-PATH-PREFIX", $"path '{entry.Path}' uses a forbidden or legacy prefix in Pack v2.");
+            }
+            else if (entry.Role == "static")
+            {
+                if (!entry.Path.StartsWith("global/", StringComparison.OrdinalIgnoreCase))
+                    Err("PACK-PATH-PREFIX", $"static entry path '{entry.Path}' must start with 'global/'.");
+            }
+            else if (KnownRoles.Contains(entry.Role) && !string.IsNullOrWhiteSpace(entry.DutyKey))
+            {
+                var expectedPrefix = $"duties/{entry.DutyKey}/";
+                if (!entry.Path.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+                    Err("PACK-PATH-PREFIX", $"non-static entry path '{entry.Path}' must start with '{expectedPrefix}'.");
             }
         }
 
-        // bundle 是唯一物理根；逻辑根内路径用于 overworld 判定（duties/overworld 或 duties/scripts/... 不得绕过）。
-        var logicalPath = entry.Path;
-        var underDutiesLogicalRoot = entry.Path.StartsWith("duties/", StringComparison.OrdinalIgnoreCase);
-        if (underDutiesLogicalRoot)
+        if (entry.Path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
+            || entry.Path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase)
+            || overworldKeys.Contains(entry.DutyKey)
+            || IsOverworldKey(entry.DutyKey))
         {
-            logicalPath = entry.Path["duties/".Length..];
-        }
-        else if (entry.Path.StartsWith("timeline/", StringComparison.OrdinalIgnoreCase))
-        {
-            logicalPath = entry.Path["timeline/".Length..];
-        }
-
-        if ((underDutiesLogicalRoot && logicalPath.StartsWith("overworld/", StringComparison.OrdinalIgnoreCase)) || overworldKeys.Contains(entry.DutyKey) || IsOverworldKey(entry.DutyKey))
             Err("PACK-OVERWORLD", "overworld registry/scripts are unverified legacy-only content and must not be indexed.");
+        }
 
         if (!IsSha256Hex(entry.Sha256))
             Err("PACK-HASH-FORMAT", "sha256 must be 64 lowercase hex characters.");
 
-        // 读取角色关联键与文件列表（无则空）。
         if (element.TryGetProperty("scriptNodes", out var nodesElement) && nodesElement.ValueKind == JsonValueKind.Array)
         {
             foreach (var node in nodesElement.EnumerateArray())
             {
-                entry.ScriptNodes.Add(new FlowNode(GetString(node, "id") ?? string.Empty, GetString(node, "scriptKey") ?? string.Empty, GetString(node, "scriptStep") ?? string.Empty, GetInt(node, "scriptTimeoutSec")));
+                entry.ScriptNodes.Add(new FlowNode(
+                    GetString(node, "id") ?? string.Empty,
+                    GetString(node, "scriptKey") ?? string.Empty,
+                    GetString(node, "scriptStep") ?? string.Empty,
+                    GetInt(node, "scriptTimeoutSec")));
             }
         }
 
@@ -588,9 +1150,10 @@ internal static class ContentPackValidateCommand
             {
                 var filePath = GetString(file, "path") ?? string.Empty;
                 var fileSha = GetString(file, "sha256") ?? string.Empty;
+                var filePhases = ReadStringList(file, "phaseIds");
                 if (string.IsNullOrWhiteSpace(filePath) || !IsSha256Hex(fileSha))
                     Err("PACK-FILES", "files[] entry requires path and 64-hex sha256.");
-                entry.Files.Add(new FileRef(filePath, fileSha));
+                entry.Files.Add(new FileRef(filePath, fileSha, filePhases));
             }
         }
 
@@ -600,12 +1163,14 @@ internal static class ContentPackValidateCommand
             case "encounterScript":
                 if (entry.Files.Count == 0)
                     Err("PACK-FILES", "encounterScript requires non-empty files[].");
-                if (!string.Equals(element.TryGetProperty("scriptDirectory", out var sd) ? sd.GetString() : null, entry.Path, StringComparison.Ordinal))
+                if (!string.Equals(GetString(element, "scriptDirectory"), entry.Path, StringComparison.Ordinal))
                     Err("PACK-ROLE-KEY", "encounterScript requires scriptDirectory == path.");
                 foreach (var file in entry.Files)
                 {
                     if (!file.Path.StartsWith(entry.Path + "/", StringComparison.Ordinal))
                         Err("PACK-FILES", $"file '{file.Path}' is outside scriptDirectory '{entry.Path}'.");
+                    if (!file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                        Err("PACK-FILES", $"encounterScript file '{file.Path}' must end with '.cs'.");
                 }
 
                 break;
@@ -620,14 +1185,27 @@ internal static class ContentPackValidateCommand
                     Err("PACK-ROLE-KEY", "jobAxis requires acrId == variant.");
                 if (string.IsNullOrWhiteSpace(entry.EncounterId) || !IsHex16(entry.EncounterHash))
                     Err("PACK-ROLE-KEY", "jobAxis requires encounterId and 16-hex encounterHash.");
-                if (entry.Scripts.Count == 0)
-                    Err("PACK-ROLE-KEY", "jobAxis requires non-empty scripts[].");
-                break;
-            case "jobScript":
-                if (string.IsNullOrWhiteSpace(entry.AcrId) || string.IsNullOrWhiteSpace(entry.EncounterId))
-                    Err("PACK-ROLE-KEY", "jobScript requires acrId and encounterId.");
-                if (!string.IsNullOrWhiteSpace(entry.AcrId) && !entry.Variant.StartsWith(entry.AcrId + "/", StringComparison.OrdinalIgnoreCase))
-                    Err("PACK-ROLE-KEY", "jobScript variant must be '<acrId>/<scriptGroup>'.");
+                if (element.TryGetProperty("scripts", out _))
+                    Err("PACK-ROLE-KEY", "Pack v2 jobAxis must use folded files[] instead of legacy scripts[].");
+                if (entry.Files.Count == 0)
+                    Err("PACK-FILES", "jobAxis requires non-empty folded files[].");
+                var jobDirPrefix = DirOf(entry.Path);
+                if (string.IsNullOrEmpty(jobDirPrefix))
+                {
+                    Err("PACK-PATH-PREFIX", "jobAxis path must be inside a job directory.");
+                }
+                else
+                {
+                    var expectedFilePrefix = jobDirPrefix + "/";
+                    foreach (var file in entry.Files)
+                    {
+                        if (!file.Path.StartsWith(expectedFilePrefix, StringComparison.Ordinal))
+                            Err("PACK-FILES", $"folded job script '{file.Path}' is outside job directory '{jobDirPrefix}'.");
+                        if (!file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                            Err("PACK-FILES", $"folded job script '{file.Path}' must end with '.cs'.");
+                    }
+                }
+
                 break;
             case "forecast":
                 if (string.IsNullOrWhiteSpace(entry.EncounterId) || !string.Equals(entry.Variant, entry.EncounterId, StringComparison.Ordinal))
@@ -669,10 +1247,6 @@ internal static class ContentPackValidateCommand
                 break;
         }
 
-        // 规范化绝对路径不存入模型；保留在局部由 L1 文件校验统一重算哈希/存在性。
-        _ = fullPath;
-
-        // 重复键/同源冲突（索引级）。
         return entry;
     }
 
@@ -688,11 +1262,11 @@ internal static class ContentPackValidateCommand
                 var identity = $"{entry.SourceId}\u0000{entry.DutyKey}\u0000{entry.Role}\u0000{entry.Variant}";
                 if (byKey.TryGetValue(identity, out var first))
                 {
-                    Err("PACK-DUPLICATE-KEY", $"duplicate (sourceId,dutyKey,role,variant); first at entries[{first.Index}].");
+                    Err("PACK-DUPLICATE-KEY", $"duplicate (sourceId,dutyKey,role,variant); first at {first.Label}.");
                     if (!string.Equals(first.Sha256, entry.Sha256, StringComparison.Ordinal)
                         || !string.Equals(first.Path, entry.Path, StringComparison.Ordinal)
                         || !string.Equals(first.Root, entry.Root, StringComparison.Ordinal))
-                        Err("PACK-SAME-SOURCE-CONFLICT", $"duplicate identity differs from entries[{first.Index}] content/binding.");
+                        Err("PACK-SAME-SOURCE-CONFLICT", $"duplicate identity differs from {first.Label} content/binding.");
                 }
                 else
                 {
@@ -709,9 +1283,9 @@ internal static class ContentPackValidateCommand
                         && string.Equals(firstPath.Role, entry.Role, StringComparison.Ordinal)
                         && string.Equals(firstPath.Variant, entry.Variant, StringComparison.OrdinalIgnoreCase);
                     if (!string.Equals(firstPath.Sha256, entry.Sha256, StringComparison.Ordinal))
-                        Err("PACK-SAME-SOURCE-CONFLICT", $"path '{entry.Path}' claimed with different sha256 (first at entries[{firstPath.Index}]).");
+                        Err("PACK-SAME-SOURCE-CONFLICT", $"path '{entry.Path}' claimed with different sha256 (first at {firstPath.Label}).");
                     else if (!sameIdentity && entry.Role is not ("strategy" or "waymark"))
-                        Err("PACK-SAME-SOURCE-CONFLICT", $"path '{entry.Path}' mapped to multiple identities (first at entries[{firstPath.Index}]).");
+                        Err("PACK-SAME-SOURCE-CONFLICT", $"path '{entry.Path}' mapped to multiple identities (first at {firstPath.Label}).");
                 }
                 else
                 {
@@ -729,6 +1303,10 @@ internal static class ContentPackValidateCommand
                 continue;
             }
 
+            // 三分支哈希校验（spec §5.5）：
+            // 1) encounterScript：目录 + files[] 单文件哈希 + ComputeScriptGroupHash(files) 聚合哈希；
+            // 2) jobAxis：.job.json 文件本身哈希（非聚合哈希）+ 折叠 files[] 逐文件存在性与 SHA-256；
+            // 3) 其余角色：单文件存在性与 SHA-256。
             if (entry.Role == "encounterScript")
             {
                 if (!Directory.Exists(fullPath))
@@ -774,6 +1352,51 @@ internal static class ContentPackValidateCommand
                 continue;
             }
 
+            if (entry.Role == "jobAxis")
+            {
+                if (!File.Exists(fullPath))
+                {
+                    Err("PACK-FILE-NOT-FOUND", $"job axis file not found: {entry.Path}.");
+                }
+                else if (IsSha256Hex(entry.Sha256))
+                {
+                    var actualJobHash = Sha256File(fullPath);
+                    if (!string.Equals(actualJobHash, entry.Sha256, StringComparison.Ordinal))
+                        Err("PACK-HASH-MISMATCH", $"jobAxis .job.json hash mismatch (actual {actualJobHash}).");
+                }
+
+                var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in entry.Files)
+                {
+                    if (!seenFiles.Add(file.Path))
+                        Err("PACK-FILES", $"duplicate folded script path '{file.Path}' in jobAxis files[].");
+
+                    if (!TryValidateRelativePath(file.Path, out var fileCode, out var fileMessage))
+                    {
+                        Err(fileCode, $"files[] '{file.Path}': {fileMessage}");
+                        continue;
+                    }
+
+                    if (!TryResolveWithinRoot(rootDirectory, file.Path, out var fileFull, out var fileResolveCode, out var fileResolveMessage))
+                    {
+                        Err(fileResolveCode, $"files[] '{file.Path}': {fileResolveMessage}");
+                        continue;
+                    }
+
+                    if (!File.Exists(fileFull))
+                    {
+                        Err("PACK-FILE-NOT-FOUND", $"folded job script not found: {file.Path}.");
+                        continue;
+                    }
+
+                    var actualScriptHash = Sha256File(fileFull);
+                    if (!string.Equals(actualScriptHash, file.Sha256, StringComparison.Ordinal))
+                        Err("PACK-HASH-MISMATCH", $"folded job script hash mismatch for '{file.Path}' (actual {actualScriptHash}).");
+                }
+
+                continue;
+            }
+
             if (!File.Exists(fullPath))
             {
                 Err("PACK-FILE-NOT-FOUND", $"file not found: {entry.Path}.");
@@ -794,10 +1417,9 @@ internal static class ContentPackValidateCommand
         var flows = entries.Where(e => e.Role == "flow").ToList();
         var flowScripts = entries.Where(e => e.Role == "flowScript").ToList();
         var axes = entries.Where(e => e.Role == "jobAxis").ToList();
-        var scripts = entries.Where(e => e.Role == "jobScript").ToList();
         var encounters = entries.Where(e => e.Role == "encounterAxis").ToList();
 
-        // flow Script 节点 ↔ flowScript 步骤/超时/失败分支（L2）。
+        // flow Script 节点 ↔ flowScript 步骤/超时/失败分支（L2/L3）。
         var flowScriptByKey = new Dictionary<string, PackEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var fs in flowScripts)
         {
@@ -851,42 +1473,67 @@ internal static class ContentPackValidateCommand
                 findings.Add(PackFinding(ValidationLevel.L2, "PACK-FLOW-REF", $"{flow.Label}: step '{node.ScriptStep}' references missing flowScript scriptKey '{key}'.", flow.Path));
         }
 
-        // jobAxis.scripts[] ↔ jobScript 闭合（L3）。
-        var scriptByBinding = new Dictionary<string, PackEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var script in scripts)
+        // Pack v2 jobAxis .job.json scripts[] ↔ 折叠 files[] ↔ 磁盘 .cs 闭合（L3，spec §5.5）。
+        if (runL3)
         {
-            var key = $"{script.DutyKey}\u0000{script.AcrId}\u0000{script.Path}";
-            if (!scriptByBinding.TryAdd(key, script))
-                findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-DUPLICATE", $"{script.Label}: duplicate jobScript binding for '{script.Path}'.", script.Path));
-        }
-
-        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var axis in axes)
-        {
-            foreach (var scriptPath in axis.Scripts)
+            foreach (var axis in axes)
             {
-                var key = $"{axis.DutyKey}\u0000{axis.AcrId}\u0000{scriptPath}";
-                if (!scriptByBinding.TryGetValue(key, out var script))
+                if (!IsKnownRootAlias(axis.Root) || !TryGetRootDirectory(roots, axis.Root, out var rootDirectory))
+                    continue;
+                if (!TryResolveWithinRoot(rootDirectory, axis.Path, out var jobFull, out _, out _) || !File.Exists(jobFull))
+                    continue;
+
+                var jobDirRel = DirOf(axis.Path);
+                var declaredInJobJson = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
                 {
-                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{axis.Label}: script '{scriptPath}' has no jobScript entry.", axis.Path));
+                    using var doc = JsonDocument.Parse(File.ReadAllText(jobFull));
+                    if (doc.RootElement.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in scriptsEl.EnumerateArray())
+                        {
+                            if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                                continue;
+                            if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(item.GetString()!, out var cleanRel, out _))
+                                continue;
+                            var bundleRel = string.IsNullOrEmpty(jobDirRel) ? cleanRel : $"{jobDirRel}/{cleanRel}";
+                            declaredInJobJson.Add(bundleRel);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+                {
+                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{axis.Label}: cannot read .job.json scripts[]: {ex.Message}", axis.Path));
                     continue;
                 }
 
-                referenced.Add(key);
-                var expectedVariant = $"{axis.AcrId}/{StemOf(scriptPath)}";
-                if (!string.Equals(script.Variant, expectedVariant, StringComparison.OrdinalIgnoreCase))
-                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{script.Label}: variant should be '{expectedVariant}' for '{scriptPath}'.", script.Path));
+                var indexedFiles = axis.Files.Select(static f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var scriptPath in declaredInJobJson)
+                {
+                    if (!indexedFiles.Contains(scriptPath))
+                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{axis.Label}: script '{scriptPath}' declared in .job.json is missing from jobAxis files[].", axis.Path));
+                }
+
+                foreach (var indexedPath in indexedFiles)
+                {
+                    if (!declaredInJobJson.Contains(indexedPath))
+                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{axis.Label}: folded file '{indexedPath}' is not referenced by .job.json scripts[].", axis.Path));
+                }
+
+                var jobDirFull = Path.GetDirectoryName(jobFull);
+                if (!string.IsNullOrEmpty(jobDirFull) && Directory.Exists(jobDirFull))
+                {
+                    foreach (var csFull in Directory.EnumerateFiles(jobDirFull, "*.cs", SearchOption.AllDirectories))
+                    {
+                        var relToBundle = Path.GetRelativePath(roots.BundleRoot, csFull).Replace('\\', '/');
+                        if (!indexedFiles.Contains(relToBundle))
+                            findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-ORPHAN", $"{axis.Label}: unindexed orphan script on disk '{relToBundle}'.", relToBundle));
+                    }
+                }
             }
         }
 
-        foreach (var script in scripts)
-        {
-            var key = $"{script.DutyKey}\u0000{script.AcrId}\u0000{script.Path}";
-            if (!referenced.Contains(key))
-                findings.Add(PackFinding(ValidationLevel.L3, "PACK-SCRIPT-BINDING", $"{script.Label}: jobScript is not referenced by any jobAxis scripts[].", script.Path));
-        }
-
-        // 副本轴/职业轴关联：encounterId 必须存在；21 轴同 hash；hash 必须等于实际副本轴的 TimelineScheduleHash。
+        // 副本轴/职业轴关联：encounterId 必须存在；全部职业轴同 hash；hash 必须等于实际副本轴的 TimelineScheduleHash；折叠脚本 phaseIds 命中阶段图。
         var encounterByVariant = new Dictionary<string, PackEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var encounter in encounters)
         {
@@ -909,14 +1556,19 @@ internal static class ContentPackValidateCommand
                 var schedule = TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), fullPath);
                 var actualHash = TimelineScheduleHash.Of(schedule);
                 actualHashes[encounter.EncounterId] = actualHash;
-                // 索引中记录的职业脚本阶段必须命中 phaseGraph（L2）。
-                var phases = schedule.PhaseGraph?.Phases.Select(p => p.Id).ToHashSet(StringComparer.Ordinal) ?? [];
-                foreach (var script in scripts.Where(s => string.Equals(s.EncounterId, encounter.EncounterId, StringComparison.OrdinalIgnoreCase)))
+                if (runL2)
                 {
-                    foreach (var phase in script.PhaseIds)
+                    var phases = schedule.PhaseGraph?.Phases.Select(p => p.Id).ToHashSet(StringComparer.Ordinal) ?? [];
+                    foreach (var axis in axes.Where(a => string.Equals(a.EncounterId, encounter.EncounterId, StringComparison.OrdinalIgnoreCase)))
                     {
-                        if (phases.Count > 0 && !phases.Contains(phase))
-                            findings.Add(PackFinding(ValidationLevel.L2, "PACK-PHASE-REF", $"{script.Label}: phaseIds contains '{phase}' not present in encounterAxis '{encounter.EncounterId}' phaseGraph.", script.Path));
+                        foreach (var file in axis.Files)
+                        {
+                            foreach (var phase in file.PhaseIds)
+                            {
+                                if (phases.Count > 0 && !phases.Contains(phase))
+                                    findings.Add(PackFinding(ValidationLevel.L2, "PACK-PHASE-REF", $"{axis.Label}: file '{file.Path}' phaseIds contains '{phase}' not present in encounterAxis '{encounter.EncounterId}' phaseGraph.", file.Path));
+                            }
+                        }
                     }
                 }
             }
@@ -926,64 +1578,67 @@ internal static class ContentPackValidateCommand
             }
         }
 
-        foreach (var group in axes.GroupBy(a => a.EncounterId ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+        if (runL3)
         {
-            if (string.IsNullOrWhiteSpace(group.Key))
-                continue;
-            if (!encounterByVariant.ContainsKey(group.Key))
-                findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-BINDING", $"jobAxis entries reference encounterId '{group.Key}' with no encounterAxis entry.", group.First().Path));
-            var firstHash = group.First().EncounterHash;
-            foreach (var axis in group.Skip(1))
+            foreach (var group in axes.GroupBy(a => a.EncounterId ?? string.Empty, StringComparer.OrdinalIgnoreCase))
             {
-                if (!string.Equals(axis.EncounterHash, firstHash, StringComparison.Ordinal))
-                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-HASH", $"{axis.Label}: encounterHash '{axis.EncounterHash}' differs from '{firstHash}' used by other axes of '{group.Key}'.", axis.Path));
-            }
-
-            if (actualHashes.TryGetValue(group.Key, out var actual))
-            {
-                foreach (var axis in group)
+                if (string.IsNullOrWhiteSpace(group.Key))
+                    continue;
+                if (!encounterByVariant.ContainsKey(group.Key))
+                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-BINDING", $"jobAxis entries reference encounterId '{group.Key}' with no encounterAxis entry.", group.First().Path));
+                var firstHash = group.First().EncounterHash;
+                foreach (var axis in group.Skip(1))
                 {
-                    if (!string.Equals(axis.EncounterHash, actual, StringComparison.Ordinal))
-                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-HASH", $"{axis.Label}: encounterHash '{axis.EncounterHash}' does not match actual schedule hash '{actual}' of encounterId '{group.Key}'.", axis.Path));
-                }
-            }
-        }
-
-        // strategy / waymark 与实际文件及 duties manifest 绑定（L3）。
-        var manifestDutyKeys = LoadManifestDutyKeys(ResolveManifestDutiesRoot(entries, roots));
-        foreach (var entry in entries.Where(e => e.Role is "strategy" or "waymark"))
-        {
-            if (manifestDutyKeys.Count > 0 && !manifestDutyKeys.Contains(entry.DutyKey))
-                findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: dutyKey not present in duties manifest."));
-            if (!TryValidateRelativePath(entry.Path, out _, out _))
-                continue;
-            if (!TryGetRootDirectory(roots, entry.Root, out var rootDirectory))
-                continue;
-            if (!TryResolveWithinRoot(rootDirectory, entry.Path, out var fullPath, out _, out _) || !File.Exists(fullPath))
-                continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(fullPath));
-                var arrayName = entry.Role == "strategy" ? "strategies" : "presets";
-                if (!doc.RootElement.TryGetProperty(arrayName, out var array) || array.ValueKind != JsonValueKind.Array)
-                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: file '{entry.Path}' has no {arrayName}[] array."));
-                else
-                {
-                    var found = array.EnumerateArray().Any(item => string.Equals(GetString(item, "strategyId"), entry.StrategyId, StringComparison.OrdinalIgnoreCase));
-                    if (!found)
-                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: strategyId '{entry.StrategyId}' not found in '{entry.Path}'."));
+                    if (!string.Equals(axis.EncounterHash, firstHash, StringComparison.Ordinal))
+                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-HASH", $"{axis.Label}: encounterHash '{axis.EncounterHash}' differs from '{firstHash}' used by other axes of '{group.Key}'.", axis.Path));
                 }
 
-                if (entry.Role == "waymark")
+                if (actualHashes.TryGetValue(group.Key, out var actual))
                 {
-                    var actualMapId = GetUInt(doc.RootElement, "mapId");
-                    if (entry.MapId is { } expected && actualMapId != expected)
-                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: mapId {expected} does not match file mapId {actualMapId?.ToString() ?? "null"}."));
+                    foreach (var axis in group)
+                    {
+                        if (!string.Equals(axis.EncounterHash, actual, StringComparison.Ordinal))
+                            findings.Add(PackFinding(ValidationLevel.L3, "PACK-ENCOUNTER-HASH", $"{axis.Label}: encounterHash '{axis.EncounterHash}' does not match actual schedule hash '{actual}' of encounterId '{group.Key}'.", axis.Path));
+                    }
                 }
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+
+            // strategy / waymark 与实际文件及 global/duties/manifest.json 绑定（L3）。
+            var manifestDutyKeys = LoadManifestDutyKeys(ResolveManifestFilePath(entries, roots));
+            foreach (var entry in entries.Where(e => e.Role is "strategy" or "waymark"))
             {
-                findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: cannot read preset file: {ex.Message}"));
+                if (manifestDutyKeys.Count > 0 && !manifestDutyKeys.Contains(entry.DutyKey))
+                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: dutyKey not present in duties manifest."));
+                if (!TryValidateRelativePath(entry.Path, out _, out _))
+                    continue;
+                if (!TryGetRootDirectory(roots, entry.Root, out var rootDirectory))
+                    continue;
+                if (!TryResolveWithinRoot(rootDirectory, entry.Path, out var fullPath, out _, out _) || !File.Exists(fullPath))
+                    continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(fullPath));
+                    var arrayName = entry.Role == "strategy" ? "strategies" : "presets";
+                    if (!doc.RootElement.TryGetProperty(arrayName, out var array) || array.ValueKind != JsonValueKind.Array)
+                        findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: file '{entry.Path}' has no {arrayName}[] array."));
+                    else
+                    {
+                        var found = array.EnumerateArray().Any(item => string.Equals(GetString(item, "strategyId"), entry.StrategyId, StringComparison.OrdinalIgnoreCase));
+                        if (!found)
+                            findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: strategyId '{entry.StrategyId}' not found in '{entry.Path}'."));
+                    }
+
+                    if (entry.Role == "waymark")
+                    {
+                        var actualMapId = GetUInt(doc.RootElement, "mapId");
+                        if (entry.MapId is { } expected && actualMapId != expected)
+                            findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: mapId {expected} does not match file mapId {actualMapId?.ToString() ?? "null"}."));
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+                {
+                    findings.Add(PackFinding(ValidationLevel.L3, "PACK-PRESET-BINDING", $"{entry.Label}: cannot read preset file: {ex.Message}"));
+                }
             }
         }
     }
@@ -1059,21 +1714,17 @@ internal static class ContentPackValidateCommand
                 continue;
             }
 
-            if (!IsKnownRootAlias(forecast.Root))
-                continue;
-            if (!TryGetRootDirectory(roots, forecast.Root, out var rootDirectory))
+            if (!IsKnownRootAlias(forecast.Root) || !TryGetRootDirectory(roots, forecast.Root, out var rootDirectory))
                 continue;
             if (!TryResolveWithinRoot(rootDirectory, forecast.Path, out var forecastPath, out _, out _) || !File.Exists(forecastPath))
                 continue;
-            if (!IsKnownRootAlias(encounter.Root))
-                continue;
-            if (!TryGetRootDirectory(roots, encounter.Root, out var encounterRoot))
+            if (!IsKnownRootAlias(encounter.Root) || !TryGetRootDirectory(roots, encounter.Root, out var encounterRoot))
                 continue;
             if (!TryResolveWithinRoot(encounterRoot, encounter.Path, out var encounterPath, out _, out _) || !File.Exists(encounterPath))
                 continue;
 
-            // L3 索引关联：同目录同名伴随；index dutyKey/encounterId/encounterHash 一致。
-            var expectedPath = Path.Combine(Path.GetDirectoryName(encounterPath)!, $"{encounterId}.forecast.json");
+            // L3 索引关联：Pack v2 副本轴为 encounter.json 时伴随文件为同目录 forecast.json。
+            var expectedPath = ResolveExpectedForecastPath(encounterPath, encounterId);
             if (!string.Equals(Path.GetFullPath(expectedPath), Path.GetFullPath(forecastPath), StringComparison.OrdinalIgnoreCase))
                 findings.Add(PackFinding(ValidationLevel.L3, "PACK-FORECAST-INDEX", $"{forecast.Label}: forecast must be same-directory companion '{Path.GetFileName(expectedPath)}' of encounterAxis '{encounter.Path}'.", forecast.Path));
 
@@ -1134,7 +1785,6 @@ internal static class ContentPackValidateCommand
 
                 if (runL2)
                 {
-                    // Bind 校验哈希、阶段 phaseId、槽位、窗口字段与时间范围；其 phaseId/事件引用即 forecast L2 语义。
                     var bindIssues = EncounterForecastDocument.Bind(annotation, encounter.DutyKey, encounterId, actualHash, schedule, strategyId: null, out _);
                     foreach (var issue in bindIssues)
                         findings.Add(new ValidationFinding(ValidationLevel.L2, issue.IsError ? ValidationSeverity.Error : ValidationSeverity.Warning, "PACK-" + issue.Code, $"{forecast.Label}: {issue.Message}", forecastPath));
@@ -1153,19 +1803,28 @@ internal static class ContentPackValidateCommand
                     continue;
                 if (!TryResolveWithinRoot(rootDirectory, encounter.Path, out var encounterPath, out _, out _))
                     continue;
-                var companion = Path.Combine(Path.GetDirectoryName(encounterPath)!, $"{encounter.EncounterId}.forecast.json");
+                var companion = ResolveExpectedForecastPath(encounterPath, encounter.EncounterId);
                 if (File.Exists(companion) && !forecasts.Any(f => string.Equals(f.EncounterId ?? f.Variant, encounter.EncounterId, StringComparison.OrdinalIgnoreCase)))
                     findings.Add(PackFinding(ValidationLevel.L3, "PACK-FORECAST-INDEX", $"{encounter.Label}: companion '{Path.GetFileName(companion)}' exists but has no forecast index entry.", companion));
             }
         }
     }
 
-    private static HashSet<string> LoadOverworldKeys(string dutiesRoot)
+    private static string ResolveExpectedForecastPath(string encounterPath, string encounterId)
+    {
+        var dir = Path.GetDirectoryName(encounterPath)!;
+        var fileName = Path.GetFileName(encounterPath);
+        return string.Equals(fileName, "encounter.json", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(dir, "forecast.json")
+            : Path.Combine(dir, $"{encounterId}.forecast.json");
+    }
+
+    private static HashSet<string> LoadOverworldKeys(string globalRoot)
     {
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var registry = Path.Combine(dutiesRoot, "overworld", "overworld.json");
+            var registry = Path.Combine(globalRoot, "overworld", "overworld.json");
             if (!File.Exists(registry))
                 return keys;
             using var doc = JsonDocument.Parse(File.ReadAllText(registry));
@@ -1185,27 +1844,26 @@ internal static class ContentPackValidateCommand
         return keys;
     }
 
-    /// <summary>duties manifest 的实际所在根：索引中 static manifest 解析出的 bundle 路径；缺失时取包根 duties。</summary>
-    private static string ResolveManifestDutiesRoot(IReadOnlyList<PackEntry> entries, PackRoots roots)
+    /// <summary>duties manifest 的实际路径：索引中 static manifest 解析出的 bundle 路径；缺失时回退 <c>global/duties/manifest.json</c>。</summary>
+    private static string ResolveManifestFilePath(IReadOnlyList<PackEntry> entries, PackRoots roots)
     {
         var manifest = entries.FirstOrDefault(e => e.Role == "static" && e.TableId == "manifest" && IsKnownRootAlias(e.Root));
         if (manifest is not null
             && TryGetRootDirectory(roots, manifest.Root, out var rootDirectory)
             && TryResolveWithinRoot(rootDirectory, manifest.Path, out var fullPath, out _, out _)
             && File.Exists(fullPath))
-            return Path.GetDirectoryName(fullPath) ?? roots.DutiesRoot;
-        return roots.DutiesRoot;
+            return fullPath;
+        return Path.Combine(roots.GlobalRoot, "duties", "manifest.json");
     }
 
-    private static HashSet<string> LoadManifestDutyKeys(string dutiesRoot)
+    private static HashSet<string> LoadManifestDutyKeys(string manifestPath)
     {
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var manifest = Path.Combine(dutiesRoot, "manifest.json");
-            if (!File.Exists(manifest))
+            if (!File.Exists(manifestPath))
                 return keys;
-            using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+            using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
             if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
                 return keys;
             foreach (var entry in entries.EnumerateArray())
@@ -1229,11 +1887,10 @@ internal static class ContentPackValidateCommand
         || dutyKey.StartsWith("removed_", StringComparison.OrdinalIgnoreCase)
         || dutyKey.StartsWith("quest_", StringComparison.OrdinalIgnoreCase);
 
-    private static string StemOf(string path)
+    private static string DirOf(string relativePath)
     {
-        var slash = path.LastIndexOf('/');
-        var name = slash >= 0 ? path[(slash + 1)..] : path;
-        return name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name;
+        var slash = relativePath.LastIndexOf('/');
+        return slash > 0 ? relativePath[..slash] : string.Empty;
     }
 
     private static bool TryValidateRelativePath(string? path, out string code, out string message)

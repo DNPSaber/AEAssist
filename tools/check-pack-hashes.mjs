@@ -1,16 +1,31 @@
 #!/usr/bin/env node
-// Zero-.NET content pack SHA-256 verifier for data/packs/_official/pack.json (or --pack <dir>).
-// Verifies root entries, optional shards (existence, shard sha256, schema, entryCount, shard entries),
-// regular file existence, per-file SHA-256, and script group aggregate hashes
-// matching ContentPackPathPolicy.ComputeScriptGroupHash (path\0sha256\n ordered by UTF-16 code units).
+// Zero-.NET Pack v2 Merkle SHA-256 verifier for data/packs/_official/pack.json (or --pack <dir>).
+// Verifies L0 pack.json (aeassist4-content-pack-v2) -> static[] + L1 dutyIndexes[] / dutyBuckets[]
+// -> L2 jobShards[], regular file existence, per-file SHA-256, encounterScript group hashes
+// (matching ContentPackPathPolicy.ComputeScriptGroupHash), and jobAxis .job.json + folded files[].
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 
 const SHA256_RE = /^[0-9a-f]{64}$/
 const RESERVED_DEVICE_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i
-const EXPECTED_SHARD_SCHEMA = 'aeassist4-content-pack-shard-v1'
-const EXPECTED_SHARD_SCHEMA_VERSION = 1
+const EXPECTED_L0_SCHEMA = 'aeassist4-content-pack-v2'
+const EXPECTED_L1_DUTY_SCHEMA = 'aeassist4-content-pack-duty-v2'
+const EXPECTED_L1_BUCKET_SCHEMA = 'aeassist4-content-pack-bucket-v2'
+const EXPECTED_L2_JOB_SCHEMA = 'aeassist4-content-pack-job-shard-v2'
+const EXPECTED_SCHEMA_VERSION = 2
+
+const VALID_ROLES = new Set([
+  'static',
+  'encounterAxis',
+  'encounterScript',
+  'jobAxis',
+  'forecast',
+  'flow',
+  'flowScript',
+  'strategy',
+  'waymark',
+])
 
 function parseArgs(argv) {
   let packDir = 'data/packs/_official'
@@ -66,7 +81,7 @@ function ordinalCompare(a, b) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function checkWithinRoot(packRoot, relPath) {
+function checkWithinRoot(packRoot, relPath, expectDirectory = false) {
   const relErr = validateRelativePath(relPath)
   if (relErr) return { error: relErr }
   const abs = resolve(packRoot, ...relPath.split('/'))
@@ -75,20 +90,29 @@ function checkWithinRoot(packRoot, relPath) {
   let cursor = packRoot
   for (const seg of relPath.split('/')) {
     cursor = join(cursor, seg)
-    if (!existsSync(cursor)) return { error: 'file not found', missing: true, abs }
+    if (!existsSync(cursor)) return { error: expectDirectory ? 'directory not found' : 'file not found', missing: true, abs }
     const st = lstatSync(cursor)
     if (st.isSymbolicLink()) return { error: `symlink rejected at '${seg}'` }
   }
   const st = lstatSync(abs)
-  if (!st.isFile()) return { error: 'path is not a regular file' }
+  if (expectDirectory) {
+    if (!st.isDirectory()) return { error: 'path is not a directory' }
+  } else if (!st.isFile()) {
+    return { error: 'path is not a regular file' }
+  }
   return { abs }
+}
+
+function dirnamePosix(relPath) {
+  const idx = relPath.lastIndexOf('/')
+  return idx > 0 ? relPath.slice(0, idx) : ''
 }
 
 function formatEntry(sourceLabel, index, entry, relPath) {
   const dutyKey = entry?.dutyKey ?? '?'
   const role = entry?.role ?? '?'
   const variant = entry?.variant ?? '?'
-  const prefix = sourceLabel ? `shard=${sourceLabel} ` : ''
+  const prefix = sourceLabel ? `${sourceLabel} ` : ''
   return `${prefix}entries[${index}] (${dutyKey}/${role}/${variant}) path='${relPath}'`
 }
 
@@ -107,204 +131,491 @@ try {
   process.exit(2)
 }
 
-if (!doc || typeof doc !== 'object' || !Array.isArray(doc.entries)) {
-  console.error('[check-pack-hashes] pack.json must contain an entries array.')
+if (!doc || typeof doc !== 'object') {
+  console.error('[check-pack-hashes] pack.json root must be an object.')
   process.exit(2)
 }
+if (doc.schema !== EXPECTED_L0_SCHEMA || doc.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+  console.error(`[check-pack-hashes] Unsupported pack.json schema '${doc.schema}' v${doc.schemaVersion} (expected '${EXPECTED_L0_SCHEMA}' v${EXPECTED_SCHEMA_VERSION}).`)
+  process.exit(2)
+}
+if (!Array.isArray(doc.static) || !Array.isArray(doc.dutyIndexes) || !Array.isArray(doc.dutyBuckets)) {
+  console.error('[check-pack-hashes] pack.json must contain static[], dutyIndexes[], and dutyBuckets[] arrays.')
+  process.exit(2)
+}
+
+const packId = typeof doc.packId === 'string' ? doc.packId : ''
+const sourceId = typeof doc.sourceId === 'string' && doc.sourceId.length > 0 ? doc.sourceId : packId
 
 const errors = []
 let verifiedFiles = 0
 let totalEntries = 0
-let shardCount = 0
+let dutyIndexCount = 0
+let bucketCount = 0
+let jobShardCount = 0
 
-function verifyEntries(entries, sourceLabel) {
-  for (let i = 0; i < entries.length; i++) {
-    totalEntries++
-    const entry = entries[i]
-    if (!entry || typeof entry !== 'object') {
-      errors.push(`${sourceLabel ? `shard=${sourceLabel} ` : ''}entries[${i}]: entry must be an object`)
-      continue
-    }
-    if (entry.root !== 'bundle') {
-      errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: root must be 'bundle', got '${entry.root}'`)
-      continue
-    }
-    if (typeof entry.sha256 !== 'string' || !SHA256_RE.test(entry.sha256)) {
-      errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: invalid sha256 '${entry.sha256}'`)
-      continue
-    }
+function verifyLeafEntry(entry, index, sourceLabel, allowedRoles) {
+  totalEntries++
+  if (!entry || typeof entry !== 'object') {
+    errors.push(`${sourceLabel} entries[${index}]: entry must be an object`)
+    return
+  }
+  const relPath = typeof entry.path === 'string' ? entry.path : ''
+  const role = typeof entry.role === 'string' ? entry.role : ''
+  const lbl = formatEntry(sourceLabel, index, entry, relPath)
 
-    if (Array.isArray(entry.files) && entry.files.length > 0) {
-      const dirErr = validateRelativePath(entry.path)
-      if (dirErr) {
-        errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: ${dirErr}`)
+  if (!VALID_ROLES.has(role)) {
+    errors.push(`${lbl}: unsupported role '${role}'`)
+    return
+  }
+  if (allowedRoles && !allowedRoles.has(role)) {
+    errors.push(`${lbl}: role '${role}' is not allowed in ${sourceLabel}`)
+    return
+  }
+  if (entry.root !== 'bundle') {
+    errors.push(`${lbl}: root must be 'bundle', got '${entry.root}'`)
+    return
+  }
+  if (typeof entry.sha256 !== 'string' || !SHA256_RE.test(entry.sha256)) {
+    errors.push(`${lbl}: invalid sha256 '${entry.sha256}'`)
+    return
+  }
+
+  if (role === 'static') {
+    if (!relPath.startsWith('global/') || relPath.startsWith('global/overworld/')) {
+      errors.push(`${lbl}: static path must be under 'global/' and not 'global/overworld/'`)
+      return
+    }
+  } else {
+    if (!relPath.startsWith('duties/')) {
+      errors.push(`${lbl}: non-static entry path must start with 'duties/'`)
+      return
+    }
+  }
+
+  // Explicit 3-branch Pack v2 hash rule:
+  //   1. encounterScript -> directory + ComputeScriptGroupHash(files[])
+  //   2. jobAxis         -> .job.json file sha256 + per-file sha256 for folded files[]
+  //   3. all other roles -> single regular file sha256
+  if (role === 'encounterScript') {
+    const dirChecked = checkWithinRoot(opts.packDir, relPath, true)
+    if (dirChecked.error) {
+      errors.push(`${lbl}: ${dirChecked.error}`)
+      return
+    }
+    if (!Array.isArray(entry.files) || entry.files.length === 0) {
+      errors.push(`${lbl}: encounterScript requires non-empty files[]`)
+      return
+    }
+    let groupOk = true
+    const seen = new Set()
+    for (const file of entry.files) {
+      if (!file || typeof file.path !== 'string' || typeof file.sha256 !== 'string') {
+        errors.push(`${lbl}: malformed files[] entry`)
+        groupOk = false
         continue
       }
-      const groupDir = resolve(opts.packDir, ...entry.path.split('/'))
-      if (!existsSync(groupDir) || !lstatSync(groupDir).isDirectory()) {
-        errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: script directory not found`)
+      if (seen.has(file.path)) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: duplicate files[] entry`)
+        groupOk = false
         continue
       }
-      let groupOk = true
-      const seen = new Set()
-      for (const file of entry.files) {
-        if (!file || typeof file.path !== 'string' || typeof file.sha256 !== 'string') {
-          errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: malformed files[] entry`)
-          groupOk = false
-          continue
-        }
-        if (seen.has(file.path)) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, file.path)}: duplicate files[] entry`)
-          groupOk = false
-          continue
-        }
-        seen.add(file.path)
-        if (!file.path.startsWith(entry.path + '/')) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, file.path)}: file is outside script directory '${entry.path}'`)
-          groupOk = false
-          continue
-        }
-        if (!SHA256_RE.test(file.sha256)) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, file.path)}: invalid file sha256 '${file.sha256}'`)
-          groupOk = false
-          continue
-        }
-        const checked = checkWithinRoot(opts.packDir, file.path)
-        if (checked.error) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, file.path)}: ${checked.error}`)
-          groupOk = false
-          continue
-        }
-        const actual = sha256File(checked.abs)
-        if (actual !== file.sha256) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, file.path)}: sha256 mismatch (expected ${file.sha256}, actual ${actual})`)
-          groupOk = false
-          continue
-        }
-        verifiedFiles++
+      seen.add(file.path)
+      if (!file.path.startsWith(relPath + '/')) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: file is outside script directory '${relPath}'`)
+        groupOk = false
+        continue
       }
-      if (groupOk) {
-        const sorted = [...entry.files].sort((a, b) => ordinalCompare(a.path, b.path))
-        const payload = sorted.map(f => `${f.path}\0${f.sha256}\n`).join('')
-        const actualGroupHash = sha256Text(payload)
-        if (actualGroupHash !== entry.sha256) {
-          errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: group sha256 mismatch (expected ${entry.sha256}, actual ${actualGroupHash})`)
-        }
+      if (!SHA256_RE.test(file.sha256)) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: invalid file sha256 '${file.sha256}'`)
+        groupOk = false
+        continue
       }
-    } else {
-      const checked = checkWithinRoot(opts.packDir, entry.path)
+      const checked = checkWithinRoot(opts.packDir, file.path, false)
       if (checked.error) {
-        errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: ${checked.error}`)
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: ${checked.error}`)
+        groupOk = false
         continue
       }
       const actual = sha256File(checked.abs)
-      if (actual !== entry.sha256) {
-        errors.push(`${formatEntry(sourceLabel, i, entry, entry.path)}: sha256 mismatch (expected ${entry.sha256}, actual ${actual})`)
+      if (actual !== file.sha256) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: sha256 mismatch (expected ${file.sha256}, actual ${actual})`)
+        groupOk = false
         continue
       }
       verifiedFiles++
+    }
+    if (groupOk) {
+      const sorted = [...entry.files].sort((a, b) => ordinalCompare(a.path, b.path))
+      const payload = sorted.map(f => `${f.path}\0${f.sha256}\n`).join('')
+      const actualGroupHash = sha256Text(payload)
+      if (actualGroupHash !== entry.sha256) {
+        errors.push(`${lbl}: group sha256 mismatch (expected ${entry.sha256}, actual ${actualGroupHash})`)
+      }
+    }
+    return
+  }
+
+  if (role === 'jobAxis') {
+    const jobChecked = checkWithinRoot(opts.packDir, relPath, false)
+    if (jobChecked.error) {
+      errors.push(`${lbl}: ${jobChecked.error}`)
+      return
+    }
+    const actualJobHash = sha256File(jobChecked.abs)
+    if (actualJobHash !== entry.sha256) {
+      errors.push(`${lbl}: sha256 mismatch (expected ${entry.sha256}, actual ${actualJobHash})`)
+    } else {
+      verifiedFiles++
+    }
+
+    if (!Array.isArray(entry.files) || entry.files.length === 0) {
+      errors.push(`${lbl}: jobAxis requires non-empty folded files[]`)
+      return
+    }
+    const jobDirPrefix = dirnamePosix(relPath) + '/'
+    const seen = new Set()
+    for (const file of entry.files) {
+      if (!file || typeof file.path !== 'string' || typeof file.sha256 !== 'string') {
+        errors.push(`${lbl}: malformed jobAxis files[] entry`)
+        continue
+      }
+      if (seen.has(file.path)) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: duplicate jobAxis files[] entry`)
+        continue
+      }
+      seen.add(file.path)
+      if (!file.path.startsWith(jobDirPrefix) || !file.path.toLowerCase().endsWith('.cs')) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: jobAxis script must be a .cs file inside '${jobDirPrefix}'`)
+        continue
+      }
+      if (!SHA256_RE.test(file.sha256)) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: invalid file sha256 '${file.sha256}'`)
+        continue
+      }
+      const checked = checkWithinRoot(opts.packDir, file.path, false)
+      if (checked.error) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: ${checked.error}`)
+        continue
+      }
+      const actual = sha256File(checked.abs)
+      if (actual !== file.sha256) {
+        errors.push(`${formatEntry(sourceLabel, index, entry, file.path)}: sha256 mismatch (expected ${file.sha256}, actual ${actual})`)
+        continue
+      }
+      verifiedFiles++
+    }
+    return
+  }
+
+  const checked = checkWithinRoot(opts.packDir, relPath, false)
+  if (checked.error) {
+    errors.push(`${lbl}: ${checked.error}`)
+    return
+  }
+  const actual = sha256File(checked.abs)
+  if (actual !== entry.sha256) {
+    errors.push(`${lbl}: sha256 mismatch (expected ${entry.sha256}, actual ${actual})`)
+    return
+  }
+  verifiedFiles++
+}
+
+function loadVerifiedJson(relPath, expectedSha, label) {
+  if (!SHA256_RE.test(expectedSha)) {
+    errors.push(`${label}: invalid sha256 '${expectedSha}'`)
+    return null
+  }
+  const checked = checkWithinRoot(opts.packDir, relPath, false)
+  if (checked.error) {
+    errors.push(`${label}: ${checked.error}`)
+    return null
+  }
+  const actualHash = sha256File(checked.abs)
+  if (actualHash !== expectedSha) {
+    errors.push(`${label}: sha256 mismatch (expected ${expectedSha}, actual ${actualHash})`)
+    return null
+  }
+  verifiedFiles++
+  try {
+    const parsed = JSON.parse(readFileSync(checked.abs, 'utf8'))
+    if (!parsed || typeof parsed !== 'object') {
+      errors.push(`${label}: JSON root must be an object`)
+      return null
+    }
+    return parsed
+  } catch (err) {
+    errors.push(`${label}: failed to parse JSON: ${err.message}`)
+    return null
+  }
+}
+
+const STATIC_ROLES = new Set(['static'])
+const L1_DUTY_ROLES = new Set(['encounterAxis', 'encounterScript', 'forecast', 'flow', 'flowScript', 'strategy', 'waymark'])
+const L1_BUCKET_ROLES = new Set(['encounterScript', 'flow', 'flowScript', 'strategy', 'waymark'])
+const L2_JOB_ROLES = new Set(['jobAxis'])
+
+// 1. Verify L0 static[] entries.
+for (let i = 0; i < doc.static.length; i++) {
+  const entry = doc.static[i]
+  if (entry?.dutyKey !== '@global') {
+    errors.push(`static[${i}]: static entry dutyKey must be '@global', got '${entry?.dutyKey}'`)
+  }
+  verifyLeafEntry(entry, i, 'static', STATIC_ROLES)
+}
+
+const seenDutyKeys = new Set()
+const seenIndexPaths = new Set()
+
+// 2. Verify L0 dutyIndexes[] -> L1 duty index -> L2 jobShards[].
+for (let i = 0; i < doc.dutyIndexes.length; i++) {
+  const desc = doc.dutyIndexes[i]
+  if (!desc || typeof desc !== 'object') {
+    errors.push(`dutyIndexes[${i}]: descriptor must be an object`)
+    continue
+  }
+  const dutyKey = typeof desc.dutyKey === 'string' ? desc.dutyKey : ''
+  const relPath = typeof desc.path === 'string' ? desc.path : ''
+  const sha256 = typeof desc.sha256 === 'string' ? desc.sha256 : ''
+  const entryCount = desc.entryCount
+  const declaredJobShards = desc.jobShardCount
+  const label = `dutyIndexes[${i}] (${dutyKey || '?'}) path='${relPath}'`
+
+  if (!dutyKey) {
+    errors.push(`${label}: dutyKey is required`)
+    continue
+  }
+  if (seenDutyKeys.has(dutyKey.toLowerCase())) {
+    errors.push(`${label}: duplicate dutyKey '${dutyKey}'`)
+    continue
+  }
+  seenDutyKeys.add(dutyKey.toLowerCase())
+
+  const expectedPath = `index/duties/${dutyKey}.index.json`
+  if (relPath !== expectedPath) {
+    errors.push(`${label}: path must equal '${expectedPath}'`)
+    continue
+  }
+  if (seenIndexPaths.has(relPath.toLowerCase())) {
+    errors.push(`${label}: duplicate index path '${relPath}'`)
+    continue
+  }
+  seenIndexPaths.add(relPath.toLowerCase())
+
+  if (!Number.isInteger(entryCount) || entryCount < 0) {
+    errors.push(`${label}: entryCount must be a non-negative integer`)
+    continue
+  }
+  if (!Number.isInteger(declaredJobShards) || declaredJobShards < 0) {
+    errors.push(`${label}: jobShardCount must be a non-negative integer`)
+    continue
+  }
+
+  const l1 = loadVerifiedJson(relPath, sha256, label)
+  if (!l1) continue
+
+  if (l1.schema !== EXPECTED_L1_DUTY_SCHEMA || l1.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+    errors.push(`${label}: unsupported L1 duty schema '${l1.schema}' v${l1.schemaVersion}`)
+    continue
+  }
+  if (l1.packId !== packId) {
+    errors.push(`${label}: packId '${l1.packId}' does not match pack '${packId}'`)
+  }
+  if (String(l1.sourceId ?? '').toLowerCase() !== sourceId.toLowerCase()) {
+    errors.push(`${label}: sourceId '${l1.sourceId}' does not match pack sourceId '${sourceId}'`)
+  }
+  if (l1.dutyKey !== dutyKey) {
+    errors.push(`${label}: dutyKey '${l1.dutyKey}' does not match descriptor '${dutyKey}'`)
+  }
+  if (!Array.isArray(l1.entries)) {
+    errors.push(`${label}: L1 entries must be an array`)
+    continue
+  }
+  if (l1.entries.length !== entryCount) {
+    errors.push(`${label}: entryCount mismatch (declared ${entryCount}, actual ${l1.entries.length})`)
+  }
+  if (!Array.isArray(l1.jobShards)) {
+    errors.push(`${label}: L1 jobShards must be an array`)
+    continue
+  }
+  if (l1.jobShards.length !== declaredJobShards) {
+    errors.push(`${label}: jobShardCount mismatch (declared ${declaredJobShards}, actual ${l1.jobShards.length})`)
+  }
+
+  dutyIndexCount++
+  for (let e = 0; e < l1.entries.length; e++) {
+    const entry = l1.entries[e]
+    if (entry && typeof entry === 'object' && entry.dutyKey !== dutyKey) {
+      errors.push(`duty=${dutyKey} entries[${e}]: entry dutyKey '${entry.dutyKey}' does not match '${dutyKey}'`)
+    }
+    verifyLeafEntry(entry, e, `duty=${dutyKey}`, L1_DUTY_ROLES)
+  }
+
+  const seenAcrIds = new Set()
+  for (let j = 0; j < l1.jobShards.length; j++) {
+    const shard = l1.jobShards[j]
+    if (!shard || typeof shard !== 'object') {
+      errors.push(`duty=${dutyKey} jobShards[${j}]: descriptor must be an object`)
+      continue
+    }
+    const acrId = typeof shard.acrId === 'string' ? shard.acrId : ''
+    const shardPath = typeof shard.path === 'string' ? shard.path : ''
+    const shardSha = typeof shard.sha256 === 'string' ? shard.sha256 : ''
+    const shardCount = shard.entryCount
+    const shardLabel = `duty=${dutyKey} jobShards[${j}] (${acrId || '?'}) path='${shardPath}'`
+
+    if (!acrId) {
+      errors.push(`${shardLabel}: acrId is required`)
+      continue
+    }
+    if (seenAcrIds.has(acrId.toLowerCase())) {
+      errors.push(`${shardLabel}: duplicate acrId '${acrId}'`)
+      continue
+    }
+    seenAcrIds.add(acrId.toLowerCase())
+
+    const expectedShardPath = `index/timeline/${dutyKey}/${acrId}.shard.json`
+    if (shardPath !== expectedShardPath) {
+      errors.push(`${shardLabel}: path must equal '${expectedShardPath}'`)
+      continue
+    }
+    if (seenIndexPaths.has(shardPath.toLowerCase())) {
+      errors.push(`${shardLabel}: duplicate shard path '${shardPath}'`)
+      continue
+    }
+    seenIndexPaths.add(shardPath.toLowerCase())
+
+    if (!Number.isInteger(shardCount) || shardCount < 0) {
+      errors.push(`${shardLabel}: entryCount must be a non-negative integer`)
+      continue
+    }
+
+    const l2 = loadVerifiedJson(shardPath, shardSha, shardLabel)
+    if (!l2) continue
+
+    if (l2.schema !== EXPECTED_L2_JOB_SCHEMA || l2.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+      errors.push(`${shardLabel}: unsupported L2 job shard schema '${l2.schema}' v${l2.schemaVersion}`)
+      continue
+    }
+    if (l2.packId !== packId) {
+      errors.push(`${shardLabel}: packId '${l2.packId}' does not match pack '${packId}'`)
+    }
+    if (String(l2.sourceId ?? '').toLowerCase() !== sourceId.toLowerCase()) {
+      errors.push(`${shardLabel}: sourceId '${l2.sourceId}' does not match pack sourceId '${sourceId}'`)
+    }
+    if (l2.dutyKey !== dutyKey) {
+      errors.push(`${shardLabel}: dutyKey '${l2.dutyKey}' does not match '${dutyKey}'`)
+    }
+    if (l2.acrId !== acrId) {
+      errors.push(`${shardLabel}: acrId '${l2.acrId}' does not match '${acrId}'`)
+    }
+    if (!Array.isArray(l2.entries)) {
+      errors.push(`${shardLabel}: L2 entries must be an array`)
+      continue
+    }
+    if (l2.entries.length !== shardCount) {
+      errors.push(`${shardLabel}: entryCount mismatch (declared ${shardCount}, actual ${l2.entries.length})`)
+    }
+
+    jobShardCount++
+    for (let e = 0; e < l2.entries.length; e++) {
+      const entry = l2.entries[e]
+      if (entry && typeof entry === 'object') {
+        if (entry.dutyKey !== dutyKey) {
+          errors.push(`jobShard=${dutyKey}/${acrId} entries[${e}]: entry dutyKey '${entry.dutyKey}' does not match '${dutyKey}'`)
+        }
+        if (String(entry.acrId ?? '').toLowerCase() !== acrId.toLowerCase()) {
+          errors.push(`jobShard=${dutyKey}/${acrId} entries[${e}]: entry acrId '${entry.acrId}' does not match '${acrId}'`)
+        }
+      }
+      verifyLeafEntry(entry, e, `jobShard=${dutyKey}/${acrId}`, L2_JOB_ROLES)
     }
   }
 }
 
-verifyEntries(doc.entries, '')
+// 3. Verify L0 dutyBuckets[] -> L1 bucket index.
+const seenBucketIds = new Set()
+for (let i = 0; i < doc.dutyBuckets.length; i++) {
+  const desc = doc.dutyBuckets[i]
+  if (!desc || typeof desc !== 'object') {
+    errors.push(`dutyBuckets[${i}]: descriptor must be an object`)
+    continue
+  }
+  const id = typeof desc.id === 'string' ? desc.id : ''
+  const expansion = typeof desc.expansion === 'string' ? desc.expansion : ''
+  const relPath = typeof desc.path === 'string' ? desc.path : ''
+  const sha256 = typeof desc.sha256 === 'string' ? desc.sha256 : ''
+  const entryCount = desc.entryCount
+  const label = `dutyBuckets[${i}] (${id || '?'}) path='${relPath}'`
 
-if (doc.shards !== undefined) {
-  if (!Array.isArray(doc.shards)) {
-    errors.push('pack.json shards must be an array when present')
-  } else {
-    const packId = typeof doc.packId === 'string' ? doc.packId : ''
-    const sourceId = typeof doc.sourceId === 'string' && doc.sourceId.length > 0 ? doc.sourceId : packId
-    const seenIds = new Set()
-    const seenPaths = new Set()
-    for (let s = 0; s < doc.shards.length; s++) {
-      const shard = doc.shards[s]
-      if (!shard || typeof shard !== 'object') {
-        errors.push(`shards[${s}]: shard descriptor must be an object`)
-        continue
-      }
-      const id = typeof shard.id === 'string' ? shard.id : ''
-      const shardPath = typeof shard.path === 'string' ? shard.path : ''
-      const sha256 = typeof shard.sha256 === 'string' ? shard.sha256 : ''
-      const entryCount = shard.entryCount
-      const label = `shards[${s}] (${id || '?'}) path='${shardPath}'`
+  if (!id || !expansion) {
+    errors.push(`${label}: id and expansion are required`)
+    continue
+  }
+  if (seenBucketIds.has(id.toLowerCase())) {
+    errors.push(`${label}: duplicate bucket id '${id}'`)
+    continue
+  }
+  seenBucketIds.add(id.toLowerCase())
 
-      if (!id) {
-        errors.push(`${label}: shard id is required`)
-        continue
-      }
-      if (seenIds.has(id.toLowerCase())) {
-        errors.push(`${label}: duplicate shard id '${id}'`)
-        continue
-      }
-      seenIds.add(id.toLowerCase())
+  const expectedPath = `index/duties/bucket-${expansion}.index.json`
+  if (relPath !== expectedPath) {
+    errors.push(`${label}: path must equal '${expectedPath}'`)
+    continue
+  }
+  if (seenIndexPaths.has(relPath.toLowerCase())) {
+    errors.push(`${label}: duplicate index path '${relPath}'`)
+    continue
+  }
+  seenIndexPaths.add(relPath.toLowerCase())
 
-      if (!shardPath.startsWith('shards/')) {
-        errors.push(`${label}: shard path must start with 'shards/'`)
-        continue
-      }
-      if (seenPaths.has(shardPath.toLowerCase())) {
-        errors.push(`${label}: duplicate shard path '${shardPath}'`)
-        continue
-      }
-      seenPaths.add(shardPath.toLowerCase())
+  if (!Number.isInteger(entryCount) || entryCount < 0) {
+    errors.push(`${label}: entryCount must be a non-negative integer`)
+    continue
+  }
 
-      if (!SHA256_RE.test(sha256)) {
-        errors.push(`${label}: invalid shard sha256 '${sha256}'`)
-        continue
+  if (Array.isArray(desc.dutyKeys)) {
+    for (const dk of desc.dutyKeys) {
+      if (typeof dk === 'string' && dk.length > 0) {
+        if (seenDutyKeys.has(dk.toLowerCase())) {
+          errors.push(`${label}: dutyKey '${dk}' appears in multiple L1 indexes/buckets`)
+        } else {
+          seenDutyKeys.add(dk.toLowerCase())
+        }
       }
-      if (!Number.isInteger(entryCount) || entryCount < 0) {
-        errors.push(`${label}: shard entryCount must be a non-negative integer`)
-        continue
-      }
-
-      const checked = checkWithinRoot(opts.packDir, shardPath)
-      if (checked.error) {
-        errors.push(`${label}: ${checked.error}`)
-        continue
-      }
-      const actualShardHash = sha256File(checked.abs)
-      if (actualShardHash !== sha256) {
-        errors.push(`${label}: shard sha256 mismatch (expected ${sha256}, actual ${actualShardHash})`)
-        continue
-      }
-
-      let shardDoc
-      try {
-        shardDoc = JSON.parse(readFileSync(checked.abs, 'utf8'))
-      } catch (err) {
-        errors.push(`${label}: failed to parse shard JSON: ${err.message}`)
-        continue
-      }
-      if (!shardDoc || typeof shardDoc !== 'object' || !Array.isArray(shardDoc.entries)) {
-        errors.push(`${label}: shard JSON must contain an entries array`)
-        continue
-      }
-      if (shardDoc.schema !== EXPECTED_SHARD_SCHEMA || shardDoc.schemaVersion !== EXPECTED_SHARD_SCHEMA_VERSION) {
-        errors.push(`${label}: unsupported shard schema '${shardDoc.schema}' v${shardDoc.schemaVersion}`)
-        continue
-      }
-      if (shardDoc.packId !== packId) {
-        errors.push(`${label}: shard packId '${shardDoc.packId}' does not match pack '${packId}'`)
-        continue
-      }
-      if (String(shardDoc.sourceId ?? '').toLowerCase() !== sourceId.toLowerCase()) {
-        errors.push(`${label}: shard sourceId '${shardDoc.sourceId}' does not match pack sourceId '${sourceId}'`)
-        continue
-      }
-      if (shardDoc.shardId !== id) {
-        errors.push(`${label}: shard shardId '${shardDoc.shardId}' does not match descriptor id '${id}'`)
-        continue
-      }
-      if (shardDoc.entries.length !== entryCount) {
-        errors.push(`${label}: shard entryCount mismatch (declared ${entryCount}, actual ${shardDoc.entries.length})`)
-        continue
-      }
-
-      shardCount++
-      verifiedFiles++
-      verifyEntries(shardDoc.entries, id)
     }
+  }
+
+  const bucket = loadVerifiedJson(relPath, sha256, label)
+  if (!bucket) continue
+
+  if (bucket.schema !== EXPECTED_L1_BUCKET_SCHEMA || bucket.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+    errors.push(`${label}: unsupported L1 bucket schema '${bucket.schema}' v${bucket.schemaVersion}`)
+    continue
+  }
+  if (bucket.packId !== packId) {
+    errors.push(`${label}: packId '${bucket.packId}' does not match pack '${packId}'`)
+  }
+  if (String(bucket.sourceId ?? '').toLowerCase() !== sourceId.toLowerCase()) {
+    errors.push(`${label}: sourceId '${bucket.sourceId}' does not match pack sourceId '${sourceId}'`)
+  }
+  if (bucket.bucketId !== id) {
+    errors.push(`${label}: bucketId '${bucket.bucketId}' does not match descriptor '${id}'`)
+  }
+  if (bucket.expansion !== expansion) {
+    errors.push(`${label}: expansion '${bucket.expansion}' does not match descriptor '${expansion}'`)
+  }
+  if (!Array.isArray(bucket.entries)) {
+    errors.push(`${label}: bucket entries must be an array`)
+    continue
+  }
+  if (bucket.entries.length !== entryCount) {
+    errors.push(`${label}: entryCount mismatch (declared ${entryCount}, actual ${bucket.entries.length})`)
+  }
+
+  bucketCount++
+  for (let e = 0; e < bucket.entries.length; e++) {
+    verifyLeafEntry(bucket.entries[e], e, `bucket=${id}`, L1_BUCKET_ROLES)
   }
 }
 
@@ -316,6 +627,5 @@ if (errors.length > 0) {
 }
 
 if (!opts.quiet) {
-  const shardSuffix = shardCount > 0 ? `, ${shardCount} shards` : ''
-  console.log(`[check-pack-hashes] ok: ${opts.packArg} (${totalEntries} entries${shardSuffix}, ${verifiedFiles} files verified)`)
+  console.log(`[check-pack-hashes] ok: ${opts.packArg} (${totalEntries} entries, ${dutyIndexCount} dutyIndexes, ${bucketCount} buckets, ${jobShardCount} jobShards, ${verifiedFiles} files verified)`)
 }

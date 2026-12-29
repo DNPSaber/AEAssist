@@ -8,19 +8,32 @@ using AEAssist4.Framework;
 namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
-/// S2 时间轴测试夹具：把旧式临时 <c>Timelines/</c> 夹具提升为全 bundle 官方内容包
-/// （<c>&lt;root&gt;/Packs/_official/{pack.json,timeline/...}</c>），供只读官方包的
-/// <c>EncounterTimelineLoader</c>/<c>TimelineSessionCoordinator</c> 使用。
-/// 通过扫描已落盘的 encounter/job 文件生成合法的 <c>encounterAxis</c>/<c>jobAxis</c>/<c>jobScript</c> 条目与哈希，
-/// 不改变加载器语义；测试改写文件后需再次调用 <see cref="EnsureIndex"/> 刷新索引。
+/// Pack v2 时间轴测试夹具：在临时根下构建符合 Pack v2 物理布局的官方内容包
+/// （<c>&lt;root&gt;/Packs/_official/{pack.json,index/**,duties/&lt;dutyKey&gt;/timeline/...}</c>），
+/// 供只读官方包的 <c>EncounterTimelineLoader</c>/<c>TimelineSessionCoordinator</c> 使用。
+/// <see cref="EnsureIndex"/> 扫描 <c>duties/&lt;dutyKey&gt;/timeline/</c> 下的副本轴、预报与职业轴，
+/// 生成带 L0→L1→L2 Merkle 校验与折叠 <c>jobAxis.files[]</c> 的完整 Pack v2 索引；
+/// 测试改写文件后需再次调用 <see cref="EnsureIndex"/> 刷新索引与定位器缓存。
 /// </summary>
 internal static class TimelinePackTestFixture
 {
-    /// <summary>临时根下的 pack 目录（<c>&lt;root&gt;/Packs/_official</c>）。</summary>
+    /// <summary>临时根下的官方包目录（<c>&lt;root&gt;/Packs/_official</c>）。</summary>
     public static string PackRoot(string root) => Path.Combine(root, "Packs", "_official");
 
-    /// <summary>临时根下的 bundle timeline 目录（<c>&lt;root&gt;/Packs/_official/timeline</c>）。</summary>
-    public static string TimelineRoot(string root) => Path.Combine(PackRoot(root), "timeline");
+    /// <summary>临时根下的包内 duties 目录（<c>&lt;root&gt;/Packs/_official/duties</c>）。</summary>
+    public static string DutiesRoot(string root) => Path.Combine(PackRoot(root), "duties");
+
+    /// <summary>返回指定副本的时间轴目录（<c>&lt;root&gt;/Packs/_official/duties/&lt;dutyKey&gt;/timeline</c>）。</summary>
+    public static string DutyTimelineDir(string root, string dutyKey) =>
+        Path.Combine(DutiesRoot(root), dutyKey, "timeline");
+
+    /// <summary>返回指定副本与职业的职业轴目录（<c>&lt;root&gt;/Packs/_official/duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;</c>）。</summary>
+    public static string JobDir(string root, string dutyKey, string acrId) =>
+        Path.Combine(DutyTimelineDir(root, dutyKey), "jobs", acrId);
+
+    /// <summary>返回指定副本的规范副本轴路径（<c>duties/&lt;dutyKey&gt;/timeline/encounter.json</c>）。</summary>
+    public static string EncounterPath(string root, string dutyKey) =>
+        Path.Combine(DutyTimelineDir(root, dutyKey), "encounter.json");
 
     /// <summary>指向临时 pack 的运行时布局（PacksDirectory=临时根/Packs，无内置 Packs）。</summary>
     public static RuntimePathLayout CreateLayout(string root) =>
@@ -38,146 +51,186 @@ internal static class TimelinePackTestFixture
             BundledPacksDirectory: null);
 
     /// <summary>
-    /// 扫描 pack 内的 <c>timeline</c> 正文并重写 <c>pack.json</c>。
+    /// 扫描 pack 内 <c>duties/&lt;dutyKey&gt;/timeline/</c> 正文并重写 Pack v2 L0/L1/L2 索引。
     /// <paramref name="rootOrPack"/> 可为临时根（含 <c>Packs/_official</c>）或 pack 目录本身。
+    /// 可选 <paramref name="defaultTerritoryId"/> 为未在 JSON 显式声明 <c>territoryId</c> 的条目补齐区域号。
     /// </summary>
-    public static void EnsureIndex(string rootOrPack)
+    public static void EnsureIndex(string rootOrPack, uint? defaultTerritoryId = null)
     {
         var packDir = ResolvePackDirectory(rootOrPack);
         if (packDir is null)
             return;
-        var timelineDir = Path.Combine(packDir, "timeline");
-        if (!Directory.Exists(timelineDir))
+
+        var dutiesDir = Path.Combine(packDir, "duties");
+        if (!Directory.Exists(dutiesDir))
             return;
 
         var entries = new List<JsonObject>();
-        var jobs = new List<(string RelativePath, string FullPath, string AcrId, string EncounterId, string EncounterHash, List<string> Scripts)>();
-        var jobScriptEntries = new List<JsonObject>();
+        var territoryByDuty = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var encPath in Directory.EnumerateFiles(timelineDir, "*.encounter.json", SearchOption.AllDirectories)
+        foreach (var dutyDir in Directory.EnumerateDirectories(dutiesDir, "*", SearchOption.TopDirectoryOnly)
                      .OrderBy(p => p, StringComparer.Ordinal))
         {
-            JsonDocument doc;
-            try { doc = JsonDocument.Parse(File.ReadAllText(encPath)); }
-            catch (JsonException) { continue; }
-            using (doc)
+            var dutyKey = Path.GetFileName(dutyDir);
+            var timelineDir = Path.Combine(dutyDir, "timeline");
+            if (!Directory.Exists(timelineDir))
+                continue;
+
+            // 1) 副本轴（优先规范名 encounter.json，兼容 *.encounter.json）
+            var encPath = Path.Combine(timelineDir, "encounter.json");
+            if (!File.Exists(encPath))
             {
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object)
-                    continue;
-                var encounterId = GetString(root, "id") ?? Stem(encPath, ".encounter.json");
-                if (string.IsNullOrWhiteSpace(encounterId))
-                    continue;
-                var relative = ToPackRelative(packDir, encPath);
-                var territoryId = GetUInt(root, "territoryId") ?? ZoneTerritory(relative, "encounters/") ?? 1u;
-                var cfcId = GetUInt(root, "contentId") ?? 1u;
-                entries.Add(new JsonObject
-                {
-                    ["dutyKey"] = encounterId,
-                    ["role"] = ContentPackRoles.EncounterAxis,
-                    ["variant"] = encounterId,
-                    ["root"] = "bundle",
-                    ["path"] = relative,
-                    ["sha256"] = ContentPackPathPolicy.Sha256File(encPath),
-                    ["encounterId"] = encounterId,
-                    ["territoryId"] = territoryId,
-                    ["cfcId"] = cfcId,
-                });
+                encPath = Directory.EnumerateFiles(timelineDir, "*.encounter.json", SearchOption.TopDirectoryOnly)
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    .FirstOrDefault() ?? string.Empty;
             }
-        }
 
-        foreach (var jobPath in Directory.EnumerateFiles(timelineDir, "*.job.json", SearchOption.AllDirectories)
-                     .OrderBy(p => p, StringComparer.Ordinal))
-        {
-            JsonDocument doc;
-            try { doc = JsonDocument.Parse(File.ReadAllText(jobPath)); }
-            catch (JsonException) { continue; }
-            using (doc)
+            if (!string.IsNullOrEmpty(encPath) && File.Exists(encPath))
             {
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object)
-                    continue;
-                var jobDir = Path.GetDirectoryName(jobPath)!;
-                var acrId = GetString(root, "acrId") ?? new DirectoryInfo(jobDir).Name;
-                var encounterId = GetString(root, "encounterId") ?? Stem(jobPath, ".job.json");
-                if (string.IsNullOrWhiteSpace(acrId) || string.IsNullOrWhiteSpace(encounterId))
-                    continue;
-
-                var jobRelative = ToPackRelative(packDir, jobPath);
-                var axisScripts = new JsonArray();
-                var existingScriptRels = new List<string>();
-                if (root.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == JsonValueKind.Array)
+                JsonDocument? doc = null;
+                try { doc = JsonDocument.Parse(File.ReadAllText(encPath)); }
+                catch (JsonException) { }
+                using (doc)
                 {
-                    foreach (var script in scriptsEl.EnumerateArray())
+                    if (doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object)
                     {
-                        if (script.ValueKind != JsonValueKind.String || script.GetString() is not { } raw)
-                            continue;
-                        if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(raw, out var normalized, out _))
-                            continue;
-                        var scriptFull = Path.GetFullPath(Path.Combine(jobDir, normalized.Replace('/', Path.DirectorySeparatorChar)));
-                        if (!File.Exists(scriptFull))
-                            continue;
-                        existingScriptRels.Add(normalized);
+                        var root = doc.RootElement;
+                        var encounterId = GetString(root, "id") ?? dutyKey;
+                        var relative = ToPackRelative(packDir, encPath);
+                        var territoryId = GetUInt(root, "territoryId") ?? defaultTerritoryId ?? 1u;
+                        var cfcId = GetUInt(root, "contentId") ?? 1u;
+                        territoryByDuty[dutyKey] = territoryId;
+                        entries.Add(new JsonObject
+                        {
+                            ["dutyKey"] = dutyKey,
+                            ["role"] = ContentPackRoles.EncounterAxis,
+                            ["variant"] = encounterId,
+                            ["root"] = "bundle",
+                            ["path"] = relative,
+                            ["sha256"] = ContentPackPathPolicy.Sha256File(encPath),
+                            ["encounterId"] = encounterId,
+                            ["territoryId"] = territoryId,
+                            ["cfcId"] = cfcId,
+                        });
                     }
                 }
-                if (existingScriptRels.Count == 0)
-                {
-                    // 无可用脚本（或全部缺失）时落一个占位脚本，仅用于满足 pack 校验；job JSON 自身仍按原 scripts[] 加载。
-                    var placeholder = Path.Combine(jobDir, "scripts", "fixture-placeholder.cs");
-                    Directory.CreateDirectory(Path.GetDirectoryName(placeholder)!);
-                    File.WriteAllText(placeholder, "// fixture placeholder\n");
-                    existingScriptRels.Add("scripts/fixture-placeholder.cs");
-                }
+            }
 
-                foreach (var normalized in existingScriptRels)
+            // 2) 可选预报文件 forecast.json
+            var forecastPath = Path.Combine(timelineDir, "forecast.json");
+            if (File.Exists(forecastPath))
+            {
+                JsonDocument? doc = null;
+                try { doc = JsonDocument.Parse(File.ReadAllText(forecastPath)); }
+                catch (JsonException) { }
+                using (doc)
                 {
-                    var scriptFull = Path.GetFullPath(Path.Combine(jobDir, normalized.Replace('/', Path.DirectorySeparatorChar)));
-                    var scriptRelative = ToPackRelative(packDir, scriptFull);
-                    axisScripts.Add(scriptRelative);
-                    jobScriptEntries.Add(new JsonObject
+                    if (doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object)
                     {
-                        ["dutyKey"] = encounterId,
-                        ["role"] = ContentPackRoles.JobScript,
-                        ["variant"] = $"{acrId}/{Path.GetFileNameWithoutExtension(normalized)}",
+                        var root = doc.RootElement;
+                        var encounterId = GetString(root, "encounterId") ?? dutyKey;
+                        var hash = NormalizeEncounterHash(GetString(root, "encounterHash"));
+                        entries.Add(new JsonObject
+                        {
+                            ["dutyKey"] = dutyKey,
+                            ["role"] = ContentPackRoles.Forecast,
+                            ["variant"] = encounterId,
+                            ["root"] = "bundle",
+                            ["path"] = ToPackRelative(packDir, forecastPath),
+                            ["sha256"] = ContentPackPathPolicy.Sha256File(forecastPath),
+                            ["encounterId"] = encounterId,
+                            ["encounterHash"] = hash,
+                        });
+                    }
+                }
+            }
+
+            // 3) 职业轴与折叠 files[]（duties/<dutyKey>/timeline/jobs/<acrId>/*.job.json）
+            var jobsRoot = Path.Combine(timelineDir, "jobs");
+            if (!Directory.Exists(jobsRoot))
+                continue;
+
+            foreach (var jobPath in Directory.EnumerateFiles(jobsRoot, "*.job.json", SearchOption.AllDirectories)
+                         .OrderBy(p => p, StringComparer.Ordinal))
+            {
+                JsonDocument? doc = null;
+                try { doc = JsonDocument.Parse(File.ReadAllText(jobPath)); }
+                catch (JsonException) { }
+                using (doc)
+                {
+                    if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    var root = doc.RootElement;
+                    var jobDir = Path.GetDirectoryName(jobPath)!;
+                    var acrId = GetString(root, "acrId") ?? new DirectoryInfo(jobDir).Name;
+                    var encounterId = GetString(root, "encounterId") ?? dutyKey;
+                    if (string.IsNullOrWhiteSpace(acrId) || string.IsNullOrWhiteSpace(encounterId))
+                        continue;
+
+                    var jobRelative = ToPackRelative(packDir, jobPath);
+                    var foldedFiles = new JsonArray();
+                    var addedScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (root.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var script in scriptsEl.EnumerateArray())
+                        {
+                            if (script.ValueKind != JsonValueKind.String || script.GetString() is not { } raw)
+                                continue;
+                            if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(raw, out var normalized, out _))
+                                continue;
+                            var scriptFull = Path.GetFullPath(Path.Combine(jobDir, normalized.Replace('/', Path.DirectorySeparatorChar)));
+                            if (!File.Exists(scriptFull))
+                                continue;
+                            var scriptRelative = ToPackRelative(packDir, scriptFull);
+                            if (addedScripts.Add(scriptRelative))
+                            {
+                                foldedFiles.Add(ContentPackTestFixtures.JobAxisFile(scriptRelative, ContentPackPathPolicy.Sha256File(scriptFull)));
+                            }
+                        }
+                    }
+
+                    if (foldedFiles.Count == 0)
+                    {
+                        // 无可用脚本（或全部缺失）时落一个占位脚本满足 Pack v2 校验；job JSON 自身仍按原 scripts[] 加载。
+                        var placeholder = Path.Combine(jobDir, "fixture-placeholder.cs");
+                        if (!File.Exists(placeholder))
+                            File.WriteAllText(placeholder, "// fixture placeholder\n");
+                        var placeholderRel = ToPackRelative(packDir, placeholder);
+                        foldedFiles.Add(ContentPackTestFixtures.JobAxisFile(placeholderRel, ContentPackPathPolicy.Sha256File(placeholder)));
+                    }
+
+                    var jobAxis = new JsonObject
+                    {
+                        ["dutyKey"] = dutyKey,
+                        ["role"] = ContentPackRoles.JobAxis,
+                        ["variant"] = acrId,
                         ["root"] = "bundle",
-                        ["path"] = scriptRelative,
-                        ["sha256"] = ContentPackPathPolicy.Sha256File(scriptFull),
+                        ["path"] = jobRelative,
+                        ["sha256"] = ContentPackPathPolicy.Sha256File(jobPath),
                         ["encounterId"] = encounterId,
                         ["acrId"] = acrId,
-                    });
-                }
+                        ["encounterHash"] = NormalizeEncounterHash(GetString(root, "encounterHash")),
+                        ["files"] = foldedFiles,
+                    };
 
-                var hash = GetString(root, "encounterHash");
-                if (hash is null || hash.Length != 16 || !hash.All(Uri.IsHexDigit))
-                    hash = "0000000000000000";
-                hash = hash.ToLowerInvariant();
-                var jobAxis = new JsonObject
-                {
-                    ["dutyKey"] = encounterId,
-                    ["role"] = ContentPackRoles.JobAxis,
-                    ["variant"] = acrId,
-                    ["root"] = "bundle",
-                    ["path"] = jobRelative,
-                    ["sha256"] = ContentPackPathPolicy.Sha256File(jobPath),
-                    ["encounterId"] = encounterId,
-                    ["acrId"] = acrId,
-                    ["encounterHash"] = hash,
-                    ["scripts"] = axisScripts,
-                };
-                var territory = GetUInt(root, "territoryId") ?? ZoneTerritory(jobRelative, "jobs/");
-                if (territory is { } t)
-                    jobAxis["territoryId"] = t;
-                entries.Add(jobAxis);
+                    var territory = GetUInt(root, "territoryId")
+                        ?? defaultTerritoryId
+                        ?? (territoryByDuty.TryGetValue(dutyKey, out var encTid) ? encTid : (uint?)null);
+                    if (territory is { } t)
+                        jobAxis["territoryId"] = t;
+
+                    entries.Add(jobAxis);
+                }
             }
         }
 
-        entries.AddRange(jobScriptEntries);
-        ContentPackTestFixtures.WritePackFile(packDir, ContentPackTestFixtures.PackDocument("_official", "official", null, entries));
+        ContentPackTestFixtures.WritePackV2(packDir, "_official", "official", "_official", entries, forceDutyIndex: true);
     }
 
     private static string? ResolvePackDirectory(string rootOrPack)
     {
-        if (Directory.Exists(Path.Combine(rootOrPack, "timeline")))
+        if (Directory.Exists(Path.Combine(rootOrPack, "duties")))
             return rootOrPack;
         var nested = Path.Combine(rootOrPack, "Packs", "_official");
         return Directory.Exists(nested) ? nested : null;
@@ -186,25 +239,11 @@ internal static class TimelinePackTestFixture
     private static string ToPackRelative(string packDir, string fullPath) =>
         Path.GetRelativePath(packDir, fullPath).Replace('\\', '/');
 
-    private static string Stem(string path, string suffix)
+    private static string NormalizeEncounterHash(string? hash)
     {
-        var name = Path.GetFileName(path);
-        return name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? name[..^suffix.Length] : Path.GetFileNameWithoutExtension(name);
-    }
-
-    // 从 timeline/<encounters|jobs>/<zone>/... 推导区域号（数字目录优先，如 1228/1122）。
-    private static uint? ZoneTerritory(string relativePath, string marker)
-    {
-        var index = relativePath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-            return null;
-        var rest = relativePath[(index + marker.Length)..];
-        var slash = rest.IndexOf('/');
-        if (slash <= 0)
-            return null;
-        return uint.TryParse(rest[..slash], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var zone)
-            ? zone
-            : null;
+        if (hash is null || hash.Length != 16 || !hash.All(Uri.IsHexDigit))
+            return "0000000000000000";
+        return hash.ToLowerInvariant();
     }
 
     private static string? GetString(JsonElement root, string name) =>

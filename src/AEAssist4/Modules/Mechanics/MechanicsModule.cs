@@ -28,6 +28,7 @@ internal sealed class MechanicsModule : IModule
     private readonly EncounterHost _encounterHost;
     private readonly MechanicsSolveDispatcher _solveDispatcher;
     private readonly MovementArbiter? _movementArbiter;
+    private readonly MechanicsPluginConflictGuard? _conflictGuard;
 
     private readonly string[] _tabLabels = new string[2];
     private readonly Card _coreCard;
@@ -41,6 +42,10 @@ internal sealed class MechanicsModule : IModule
     private readonly SlotDebugEntry[] _slotBuffer = new SlotDebugEntry[CombinatorialSlotSolver.MaxStages];
     private readonly UnplannedHitRecord[] _hitBuffer = new UnplannedHitRecord[MechanicsUnplannedHitTracker.RingCapacity];
     private bool _changed;
+    private bool _isConflictBlocked;
+    private string? _cachedConflictPluginName;
+    private string? _cachedConflictLang;
+    private string _cachedConflictBannerText = string.Empty;
 
     /// <summary>构造机制避险模块设置页。</summary>
     public MechanicsModule(
@@ -50,7 +55,8 @@ internal sealed class MechanicsModule : IModule
         MechanicsCoordinator coordinator,
         EncounterHost encounterHost,
         MechanicsSolveDispatcher solveDispatcher,
-        MovementArbiter? movementArbiter = null)
+        MovementArbiter? movementArbiter = null,
+        MechanicsPluginConflictGuard? conflictGuard = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -59,6 +65,7 @@ internal sealed class MechanicsModule : IModule
         _encounterHost = encounterHost;
         _solveDispatcher = solveDispatcher;
         _movementArbiter = movementArbiter;
+        _conflictGuard = conflictGuard;
 
         _coreCard = new Card { Id = "mechanics_core_card", ContentsAction = DrawCoreCardContent };
         _visualsCard = new Card { Id = "mechanics_radar_card", ContentsAction = DrawVisualsCardContent };
@@ -78,8 +85,17 @@ internal sealed class MechanicsModule : IModule
     public void DrawContent()
     {
         _changed = false;
+        _isConflictBlocked = _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true;
+        if (_isConflictBlocked)
+            _coordinator.DeactivateIfConflictBlocked();
 
         PageScaffold.DrawHeader(_localization.Translate("module.mechanics"), _localization.Translate("mechanics.subtitle")); // 机制避险 / 实时几何避险求解、2D 战术雷达与 3D 场景安全引导。
+
+        if (_isConflictBlocked)
+            UiBanner.Error(ResolveConflictBlockedBannerText()); // 检测到冲突插件 {0}，机制避险已自动关闭且禁止开启。请先停用该插件后再开启。
+        else
+            UiBanner.Warning(_localization.Translate("mechanics.conflict_warning_tip")); // 请勿与 BossModReborn、BossMod 等同类避险插件同时开启；检测到此类插件启用时，本模块会自动关闭并禁止开启。
+        UiLayout.Spacer();
 
         _tabLabels[0] = _localization.Translate("mechanics.tab_general"); // 避险与引导
         _tabLabels[1] = _localization.Translate("mechanics.tab_debug"); // 调试与诊断
@@ -121,12 +137,14 @@ internal sealed class MechanicsModule : IModule
     private void DrawCoreCardContent()
     {
         var settings = _configuration.Mechanics;
-        var effectiveActive = settings.ComputeIsEffectivelyActive();
-        var isTakeover = settings.Enabled && settings.ControlMovement;
+        var effectiveActive = !_isConflictBlocked && settings.ComputeIsEffectivelyActive();
+        var isTakeover = !_isConflictBlocked && settings.Enabled && settings.ControlMovement;
 
         UiText.Label(_localization.Translate("mechanics.core_card")); // 避险求解器
         UiLayout.SameLine();
-        if (!effectiveActive)
+        if (_isConflictBlocked)
+            StatusBadge.Error(_localization.Translate("mechanics.badge_conflict")); // 插件冲突
+        else if (!effectiveActive)
             StatusBadge.Draw(_localization.Translate("mechanics.badge_idle"), UiColors.StateStopped); // 休眠
         else if (isTakeover)
             StatusBadge.Success(_localization.Translate("mechanics.badge_takeover")); // 强制接管
@@ -134,20 +152,25 @@ internal sealed class MechanicsModule : IModule
             StatusBadge.Info(_localization.Translate("mechanics.badge_assist")); // 纯视觉辅助
         UiLayout.Divider();
 
-        var enabled = settings.Enabled;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enabled"), ref enabled)) // 启用机制避险
+        var enabled = !_isConflictBlocked && settings.Enabled;
+        using (UiLayout.Disabled(_isConflictBlocked))
         {
-            settings.Enabled = enabled;
-            _changed = true;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enabled"), ref enabled) && !_isConflictBlocked) // 启用机制避险
+            {
+                settings.Enabled = enabled;
+                _changed = true;
+            }
         }
         UiTooltip.ForLast(_localization.Translate("mechanics.enabled_hint")); // 开启机制解析与求解器；未开启且关闭 2D 雷达时零后台占用。
 
-        var modeDescKey = !effectiveActive
-            ? "mechanics.mode_idle_desc" // 当前未启用任何求解或显示项，零后台线程、零读盘占用。
-            : (isTakeover
-                ? "mechanics.mode_takeover_desc" // 检测到危险或强制朝向机制时自动接管走位，手动移动随时优先。
-                : "mechanics.mode_assist_desc"); // 仅实时计算安全点并绘制 2D/3D 引导，不接管角色移动。
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+        var modeDescKey = _isConflictBlocked
+            ? "mechanics.mode_conflict_desc" // 检测到同类避险插件运行，本模块已自动关闭且不再运行；停用冲突插件后可重新开启。
+            : !effectiveActive
+                ? "mechanics.mode_idle_desc" // 当前未启用任何求解或显示项，零后台线程、零读盘占用。
+                : (isTakeover
+                    ? "mechanics.mode_takeover_desc" // 检测到危险或强制朝向机制时自动接管走位，手动移动随时优先。
+                    : "mechanics.mode_assist_desc"); // 仅实时计算安全点并绘制 2D/3D 引导，不接管角色移动。
+        using (UiColors.Push(ImGuiCol.Text, _isConflictBlocked ? UiColors.Warning : UiColors.TextMuted()))
             UiText.Wrapped(_localization.Translate(modeDescKey));
 
         // 紧凑状态指标带（宽度不足时自动换行）
@@ -174,81 +197,84 @@ internal sealed class MechanicsModule : IModule
 
         UiLayout.Divider();
 
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Label(_localization.Translate("mechanics.section_actions")); // 行动与交互
-
-        var controlMovement = settings.ControlMovement;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.control_movement"), ref controlMovement)) // 允许控制移动
+        using (UiLayout.Disabled(_isConflictBlocked))
         {
-            settings.ControlMovement = controlMovement;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.control_movement_hint")); // 允许在危险或强制朝向机制时自动接管角色移动；关闭时退回纯视觉辅助。
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label(_localization.Translate("mechanics.section_actions")); // 行动与交互
 
-        var autoSprint = settings.AutoSprintEnabled;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_sprint"), ref autoSprint)) // 危险窗口自动冲刺
-        {
-            settings.AutoSprintEnabled = autoSprint;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.auto_sprint_hint")); // 检测到常规移速来不及离开危险区时自动触发冲刺。
-
-        var autoApproach = settings.AutoApproachTargetInCombat;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_approach_target"), ref autoApproach)) // 超出射程自动贴近
-        {
-            settings.AutoApproachTargetInCombat = autoApproach;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.auto_approach_target_hint")); // 战斗中无危险且超出攻击距离时自动走入目标攻击圈（读条、静止与背对期间跳过）。
-
-        var enableChoreography = settings.EnableTimelineChoreography;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enable_timeline_choreography"), ref enableChoreography)) // 按时间轴攻略提前站位
-        {
-            settings.EnableTimelineChoreography = enableChoreography;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.enable_timeline_choreography_hint")); // 高难副本中结合阶段时间轴与所选攻略，利用瞬发与滑步窗口提前移向机制点位。
-
-        var autoInteract = settings.AutoInteractInCombat;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_interact_in_combat"), ref autoInteract)) // 战斗中自动交互机制物件
-        {
-            settings.AutoInteractInCombat = autoInteract;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.auto_interact_in_combat_hint")); // 靠近副本机制机关或气泡时自动发起交互，并保留原战斗目标。
-
-        var autoDutyActions = settings.AutoUseMechanicDutyActions;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_use_mechanic_duty_actions"), ref autoDutyActions)) // 自动使用机制副本特殊技能
-        {
-            settings.AutoUseMechanicDutyActions = autoDutyActions;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.auto_use_mechanic_duty_actions_hint")); // 躲避地震或浮空等机制需要时自动触发副本特殊技能，避免延迟连按重复开关。
-
-        UiLayout.Divider();
-
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Label(_localization.Translate("mechanics.section_solver")); // 求解参数
-
-        var extraClearance = settings.Coop.ExtraSafetyClearanceYalms;
-        var extraClearanceLabel = SettingSearch.Label("mechanics.extra_safety_clearance"); // 危险边缘额外距离
-        using (UiLayout.WithLabeledItemWidth(ClearanceSliderWidth, extraClearanceLabel))
-        {
-            if (UiInput.SliderFloat(extraClearanceLabel, ref extraClearance, 0f, 3.0f, "%.1f y"))
+            var controlMovement = settings.ControlMovement;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.control_movement"), ref controlMovement)) // 允许控制移动
             {
-                settings.Coop.ExtraSafetyClearanceYalms = MathF.Round(extraClearance * 10f) * 0.1f;
+                settings.ControlMovement = controlMovement;
                 _changed = true;
             }
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（雅尔姆），空间紧张时自动缩小距离（0 最小边距）。
+            UiTooltip.ForLast(_localization.Translate("mechanics.control_movement_hint")); // 允许在危险或强制朝向机制时自动接管角色移动；关闭时退回纯视觉辅助。
 
-        var asyncEnabled = settings.AsyncSolverEnabled;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.async_solver"), ref asyncEnabled)) // 启用后台异步求解
-        {
-            settings.AsyncSolverEnabled = asyncEnabled;
-            _changed = true;
+            var autoSprint = settings.AutoSprintEnabled;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_sprint"), ref autoSprint)) // 危险窗口自动冲刺
+            {
+                settings.AutoSprintEnabled = autoSprint;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.auto_sprint_hint")); // 检测到常规移速来不及离开危险区时自动触发冲刺。
+
+            var autoApproach = settings.AutoApproachTargetInCombat;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_approach_target"), ref autoApproach)) // 超出射程自动贴近
+            {
+                settings.AutoApproachTargetInCombat = autoApproach;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.auto_approach_target_hint")); // 战斗中无危险且超出攻击距离时自动走入目标攻击圈（读条、静止与背对期间跳过）。
+
+            var enableChoreography = settings.EnableTimelineChoreography;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enable_timeline_choreography"), ref enableChoreography)) // 按时间轴攻略提前站位
+            {
+                settings.EnableTimelineChoreography = enableChoreography;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.enable_timeline_choreography_hint")); // 高难副本中结合阶段时间轴与所选攻略，利用瞬发与滑步窗口提前移向机制点位。
+
+            var autoInteract = settings.AutoInteractInCombat;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_interact_in_combat"), ref autoInteract)) // 战斗中自动交互机制物件
+            {
+                settings.AutoInteractInCombat = autoInteract;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.auto_interact_in_combat_hint")); // 靠近副本机制机关或气泡时自动发起交互，并保留原战斗目标。
+
+            var autoDutyActions = settings.AutoUseMechanicDutyActions;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_use_mechanic_duty_actions"), ref autoDutyActions)) // 自动使用机制副本特殊技能
+            {
+                settings.AutoUseMechanicDutyActions = autoDutyActions;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.auto_use_mechanic_duty_actions_hint")); // 躲避地震或浮空等机制需要时自动触发副本特殊技能，避免延迟连按重复开关。
+
+            UiLayout.Divider();
+
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label(_localization.Translate("mechanics.section_solver")); // 求解参数
+
+            var extraClearance = settings.Coop.ExtraSafetyClearanceYalms;
+            var extraClearanceLabel = SettingSearch.Label("mechanics.extra_safety_clearance"); // 危险边缘额外距离
+            using (UiLayout.WithLabeledItemWidth(ClearanceSliderWidth, extraClearanceLabel))
+            {
+                if (UiInput.SliderFloat(extraClearanceLabel, ref extraClearance, 0f, 3.0f, "%.1f y"))
+                {
+                    settings.Coop.ExtraSafetyClearanceYalms = MathF.Round(extraClearance * 10f) * 0.1f;
+                    _changed = true;
+                }
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（雅尔姆），空间紧张时自动缩小距离（0 最小边距）。
+
+            var asyncEnabled = settings.AsyncSolverEnabled;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.async_solver"), ref asyncEnabled)) // 启用后台异步求解
+            {
+                settings.AsyncSolverEnabled = asyncEnabled;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.async_solver_hint")); // 在独立后台线程异步求解复杂机制，降低游戏主线程帧耗。
         }
-        UiTooltip.ForLast(_localization.Translate("mechanics.async_solver_hint")); // 在独立后台线程异步求解复杂机制，降低游戏主线程帧耗。
     }
 
     private void DrawVisualsCardContent()
@@ -256,135 +282,138 @@ internal sealed class MechanicsModule : IModule
         var settings = _configuration.Mechanics;
 
         UiText.Label(_localization.Translate("mechanics.radar_card")); // 视觉引导
-        if (settings.Radar.Enabled)
+        if (!_isConflictBlocked && settings.Radar.Enabled)
         {
             UiLayout.SameLine();
             StatusBadge.Success(_localization.Translate("mechanics.badge_radar_on")); // 2D 雷达开
         }
-        if (settings.Enabled && settings.Radar.ShowWorld3DOverlay)
+        if (!_isConflictBlocked && settings.Enabled && settings.Radar.ShowWorld3DOverlay)
         {
             UiLayout.SameLine();
             StatusBadge.Info(_localization.Translate("mechanics.badge_scene_on")); // 3D 引导开
         }
         UiLayout.Divider();
 
-        // 2D 战术雷达
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Label(_localization.Translate("mechanics.section_radar_2d")); // 2D 战术雷达
-
-        var radarEnabled = settings.Radar.Enabled;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.radar_enabled"), ref radarEnabled)) // 显示 2D 战术雷达
+        using (UiLayout.Disabled(_isConflictBlocked))
         {
-            settings.Radar.Enabled = radarEnabled;
-            _changed = true;
+            // 2D 战术雷达
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label(_localization.Translate("mechanics.section_radar_2d")); // 2D 战术雷达
+
+            var radarEnabled = !_isConflictBlocked && settings.Radar.Enabled;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.radar_enabled"), ref radarEnabled) && !_isConflictBlocked) // 显示 2D 战术雷达
+            {
+                settings.Radar.Enabled = radarEnabled;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.radar_enabled_hint")); // 打开独立的 2D 战术雷达窗口，可单独开启作纯视觉参考。
+
+            using (UiLayout.Indent())
+            {
+                var cameraUp = settings.Radar.Orientation == RadarOrientationMode.CameraUp;
+                var cameraLabel = _localization.Translate("mechanics.radar_camera_up"); // 镜头朝上
+                if (ConfigCheckbox.Draw(cameraLabel, ref cameraUp))
+                {
+                    settings.Radar.Orientation = cameraUp ? RadarOrientationMode.CameraUp : RadarOrientationMode.NorthUp;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_camera_up");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_camera_up_hint")); // 雷达随游戏镜头朝向旋转（前方朝上）；关闭时固定正北朝上。
+
+                var bossRingsLabel = _localization.Translate("mechanics.radar_show_boss_hitbox_rings"); // 显示首领判定圈
+                if (CanPlaceNextCheckboxOnSameLine(bossRingsLabel))
+                    UiLayout.SameLine();
+                var showBossRings = settings.Radar.ShowBossHitboxRings;
+                if (ConfigCheckbox.Draw(bossRingsLabel, ref showBossRings))
+                {
+                    settings.Radar.ShowBossHitboxRings = showBossRings;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_show_boss_hitbox_rings");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_boss_hitbox_rings_hint")); // 在 2D 战术雷达上显示首领与精英目标的判定范围圈。
+
+                var showRangeRings = settings.Radar.ShowRangeRings;
+                var rangeRingsLabel = _localization.Translate("mechanics.radar_show_range_rings"); // 显示距离参考环
+                if (ConfigCheckbox.Draw(rangeRingsLabel, ref showRangeRings))
+                {
+                    settings.Radar.ShowRangeRings = showRangeRings;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 雅尔姆与 10 雅尔姆同心距离参考环及十字准线。
+
+                var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
+                if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))
+                    UiLayout.SameLine();
+                var clickThrough = settings.Radar.ClickThrough;
+                if (ConfigCheckbox.Draw(clickThroughLabel, ref clickThrough))
+                {
+                    settings.Radar.ClickThrough = clickThrough;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_click_through");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 开启后鼠标点击直接穿透雷达窗口，无法拖动或缩放（HUD 布局编辑模式下临时恢复操作）。
+
+                var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
+                if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
+                    UiLayout.SameLine();
+                var transparentBg = settings.Radar.TransparentBackground;
+                if (ConfigCheckbox.Draw(transparentLabel, ref transparentBg))
+                {
+                    settings.Radar.TransparentBackground = transparentBg;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口标题栏、底色与边框，仅显示场地轮廓、危险区与标记（未开穿透时仍可拖动缩放）。
+
+                var visibilityChanged = false;
+                settings.Radar.Visibility = _radarVisibility.Draw("mechanics.radar_visibility", settings.Radar.Visibility, ref visibilityChanged);
+                if (visibilityChanged)
+                    _configuration.Save(_pluginInterface);
+            }
+
+            UiLayout.Divider();
+
+            // 3D 场景与穿越引导
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label(_localization.Translate("mechanics.section_scene_3d")); // 3D 场景与穿越引导
+
+            var sceneEnabled = settings.Radar.ShowWorld3DOverlay;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_enabled"), ref sceneEnabled)) // 显示 3D 场景辅助线
+            {
+                settings.Radar.ShowWorld3DOverlay = sceneEnabled;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_enabled_hint")); // 在 3D 场景中绘制安全点引导路径、后续预告虚线与击退落点提示。
+
+            using (UiLayout.Indent())
+            using (UiLayout.Disabled(!settings.Radar.ShowWorld3DOverlay))
+            {
+                var showFuture = settings.Radar.ShowFuturePathSegments;
+                if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_future_segments"), ref showFuture)) // 预告后续多段虚线路径
+                {
+                    settings.Radar.ShowFuturePathSegments = showFuture;
+                    _changed = true;
+                }
+                UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_future_segments_hint")); // 提前以虚线标出下一阶段的连段走位路径与次级安全点。
+
+                var showKbChevrons = settings.Radar.ShowKnockbackChevrons;
+                if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_knockback_chevrons"), ref showKbChevrons)) // 显示 3D 击退落点箭头
+                {
+                    settings.Radar.ShowKnockbackChevrons = showKbChevrons;
+                    _changed = true;
+                }
+                UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_knockback_chevrons_hint")); // 未覆盖防击退或遭遇无法免疫的击退时，标出实时位移方向与落点安全状态。
+            }
+
+            var showTraversalGuides = settings.Radar.ShowTraversalGuides;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.show_traversal_guides"), ref showTraversalGuides)) // 显示立体穿越与交互引导
+            {
+                settings.Radar.ShowTraversalGuides = showTraversalGuides;
+                _changed = true;
+            }
+            UiTooltip.ForLast(_localization.Translate("mechanics.show_traversal_guides_hint")); // 在 3D 场景与 2D 雷达上显示弹跳垫弧线、传送门、交互与特殊技能提示。
         }
-        UiTooltip.ForLast(_localization.Translate("mechanics.radar_enabled_hint")); // 打开独立的 2D 战术雷达窗口，可单独开启作纯视觉参考。
-
-        using (UiLayout.Indent())
-        {
-            var cameraUp = settings.Radar.Orientation == RadarOrientationMode.CameraUp;
-            var cameraLabel = _localization.Translate("mechanics.radar_camera_up"); // 镜头朝上
-            if (ConfigCheckbox.Draw(cameraLabel, ref cameraUp))
-            {
-                settings.Radar.Orientation = cameraUp ? RadarOrientationMode.CameraUp : RadarOrientationMode.NorthUp;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_camera_up");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_camera_up_hint")); // 雷达随游戏镜头朝向旋转（前方朝上）；关闭时固定正北朝上。
-
-            var bossRingsLabel = _localization.Translate("mechanics.radar_show_boss_hitbox_rings"); // 显示首领判定圈
-            if (CanPlaceNextCheckboxOnSameLine(bossRingsLabel))
-                UiLayout.SameLine();
-            var showBossRings = settings.Radar.ShowBossHitboxRings;
-            if (ConfigCheckbox.Draw(bossRingsLabel, ref showBossRings))
-            {
-                settings.Radar.ShowBossHitboxRings = showBossRings;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_show_boss_hitbox_rings");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_boss_hitbox_rings_hint")); // 在 2D 战术雷达上显示首领与精英目标的判定范围圈。
-
-            var showRangeRings = settings.Radar.ShowRangeRings;
-            var rangeRingsLabel = _localization.Translate("mechanics.radar_show_range_rings"); // 显示距离参考环
-            if (ConfigCheckbox.Draw(rangeRingsLabel, ref showRangeRings))
-            {
-                settings.Radar.ShowRangeRings = showRangeRings;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 雅尔姆与 10 雅尔姆同心距离参考环及十字准线。
-
-            var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
-            if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))
-                UiLayout.SameLine();
-            var clickThrough = settings.Radar.ClickThrough;
-            if (ConfigCheckbox.Draw(clickThroughLabel, ref clickThrough))
-            {
-                settings.Radar.ClickThrough = clickThrough;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_click_through");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 开启后鼠标点击直接穿透雷达窗口，无法拖动或缩放（HUD 布局编辑模式下临时恢复操作）。
-
-            var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
-            if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
-                UiLayout.SameLine();
-            var transparentBg = settings.Radar.TransparentBackground;
-            if (ConfigCheckbox.Draw(transparentLabel, ref transparentBg))
-            {
-                settings.Radar.TransparentBackground = transparentBg;
-                _changed = true;
-            }
-            SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
-            UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口标题栏、底色与边框，仅显示场地轮廓、危险区与标记（未开穿透时仍可拖动缩放）。
-
-            var visibilityChanged = false;
-            settings.Radar.Visibility = _radarVisibility.Draw("mechanics.radar_visibility", settings.Radar.Visibility, ref visibilityChanged);
-            if (visibilityChanged)
-                _configuration.Save(_pluginInterface);
-        }
-
-        UiLayout.Divider();
-
-        // 3D 场景与穿越引导
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Label(_localization.Translate("mechanics.section_scene_3d")); // 3D 场景与穿越引导
-
-        var sceneEnabled = settings.Radar.ShowWorld3DOverlay;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_enabled"), ref sceneEnabled)) // 显示 3D 场景辅助线
-        {
-            settings.Radar.ShowWorld3DOverlay = sceneEnabled;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_enabled_hint")); // 在 3D 场景中绘制安全点引导路径、后续预告虚线与击退落点提示。
-
-        using (UiLayout.Indent())
-        using (UiLayout.Disabled(!settings.Radar.ShowWorld3DOverlay))
-        {
-            var showFuture = settings.Radar.ShowFuturePathSegments;
-            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_future_segments"), ref showFuture)) // 预告后续多段虚线路径
-            {
-                settings.Radar.ShowFuturePathSegments = showFuture;
-                _changed = true;
-            }
-            UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_future_segments_hint")); // 提前以虚线标出下一阶段的连段走位路径与次级安全点。
-
-            var showKbChevrons = settings.Radar.ShowKnockbackChevrons;
-            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_knockback_chevrons"), ref showKbChevrons)) // 显示 3D 击退落点箭头
-            {
-                settings.Radar.ShowKnockbackChevrons = showKbChevrons;
-                _changed = true;
-            }
-            UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_knockback_chevrons_hint")); // 未覆盖防击退或遭遇无法免疫的击退时，标出实时位移方向与落点安全状态。
-        }
-
-        var showTraversalGuides = settings.Radar.ShowTraversalGuides;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.show_traversal_guides"), ref showTraversalGuides)) // 显示立体穿越与交互引导
-        {
-            settings.Radar.ShowTraversalGuides = showTraversalGuides;
-            _changed = true;
-        }
-        UiTooltip.ForLast(_localization.Translate("mechanics.show_traversal_guides_hint")); // 在 3D 场景与 2D 雷达上显示弹跳垫弧线、传送门、交互与特殊技能提示。
     }
 
     // ── 页签 1：调试与诊断 ──
@@ -587,6 +616,21 @@ internal sealed class MechanicsModule : IModule
                     $"@{hit.SampledAtMs}ms A:{hit.ActionId} dmg={hit.Damage} ({hit.PlayerX:F1},{hit.PlayerZ:F1}) {hit.Hint}"));
             }
         }
+    }
+
+    private string ResolveConflictBlockedBannerText()
+    {
+        var pluginName = _conflictGuard?.ConflictingPluginName ?? string.Empty;
+        var lang = _localization.CurrentLanguage;
+        if (!string.Equals(_cachedConflictPluginName, pluginName, StringComparison.Ordinal)
+            || !string.Equals(_cachedConflictLang, lang, StringComparison.Ordinal))
+        {
+            _cachedConflictPluginName = pluginName;
+            _cachedConflictLang = lang;
+            _cachedConflictBannerText = _localization.Translate("mechanics.conflict_blocked_tip", pluginName); // 检测到冲突插件 {0}，机制避险已自动关闭且禁止开启。请先停用该插件后再开启。
+        }
+
+        return _cachedConflictBannerText;
     }
 
     private static void MetricWrappedRow(string label, string value)

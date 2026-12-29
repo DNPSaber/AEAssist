@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 916,
+  "contentFinderConditionId": 737,
+  "dutyKey": "d11heroes_gauntlet",
+  "displayName": "d11heroes_gauntlet",
+  "minLevel": 80,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d111spectralthief",
+      "kind": "BossArena",
+      "label": "d111spectralthief",
+      "position": {
+        "x": -679.6,
+        "y": -24,
+        "z": 443.89
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d11heroes_gauntlet_b1",
+      "primaryBossDataId": 11756,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -680,
+          "y": -24,
+          "z": 450
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "door_1",
+      "kind": "Interactable",
+      "label": "Fae Portal",
+      "position": {
+        "x": -679.635,
+        "y": -24.027,
+        "z": 439.857
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -679.83,
+          "y": -24,
+          "z": 443.25
+        }
+      ],
+      "dataId": 2011119,
+      "interactableKind": "Portal",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -690.37,
+        "y": 8.72,
+        "z": -703.1
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -690.37,
+        "y": 8.72,
+        "z": -703.1
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -690.37,
+        "y": 8.72,
+        "z": -703.1
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -529.98,
+        "y": 2.06,
+        "z": -527.7
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_2_d112spectralnecromancer",
+      "kind": "BossArena",
+      "label": "d112spectralnecromancer",
+      "position": {
+        "x": -442.71,
+        "y": 0,
+        "z": -531.56
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -529.98,
+          "y": 2.06,
+          "z": -527.7
+        }
+      ],
+      "bossKey": "d11heroes_gauntlet_b2",
+      "primaryBossDataId": 11761,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -450,
+          "y": 0,
+          "z": -531
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -396.31,
+        "y": 0.89,
+        "z": -523.88
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -432.9,
+          "y": 0,
+          "z": -528.7
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -396.31,
+        "y": 0.89,
+        "z": -523.88
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 524.47,
+        "y": 6.4,
+        "z": 498.98
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_7",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 551.04,
+        "y": 5.72,
+        "z": 505.85
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 524.47,
+          "y": 6.4,
+          "z": 498.98
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_8",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 551.04,
+        "y": 5.72,
+        "z": 505.85
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 672.6,
+        "y": 6.59,
+        "z": 532.05
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d113spectralberserker",
+      "kind": "BossArena",
+      "label": "d113spectralberserker",
+      "position": {
+        "x": 749.86,
+        "y": 8,
+        "z": 477.91
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 672.6,
+          "y": 6.59,
+          "z": 532.05
+        }
+      ],
+      "bossKey": "d11heroes_gauntlet_b3",
+      "primaryBossDataId": 12029,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 750,
+          "y": 8,
+          "z": 482
+        },
+        "halfWidth": 22.5,
+        "halfDepth": 22.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "end_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 750.02,
+        "y": 8,
+        "z": 470.35
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

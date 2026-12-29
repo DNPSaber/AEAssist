@@ -209,7 +209,7 @@ public sealed class DynamicFloorSamplerAndSinkCrossDutyTests
     public void EncounterPerceptionPipeline_PassesDegradedTileVoidzonesToArenaPhysicsValidator()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "ae4-tile-vz-pipe-" + Guid.NewGuid().ToString("N"));
-        var scriptDir = Path.Combine(tempDir, "scripts", "tile_vz_test");
+        var scriptDir = Path.Combine(tempDir, "duties", "tile_vz_test", "scripts");
         Directory.CreateDirectory(scriptDir);
         const uint territoryId = 9971u;
         try
@@ -223,11 +223,13 @@ public sealed class DynamicFloorSamplerAndSinkCrossDutyTests
                         DutyKey = "tile_vz_test",
                         TerritoryId = territoryId,
                         HasCustomScript = true,
-                        ScriptDirectory = "scripts/tile_vz_test"
+                        ScriptDirectory = "duties/tile_vz_test/scripts"
                     }
                 ]
             };
-            File.WriteAllText(Path.Combine(tempDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+            var manifestDir = Path.Combine(tempDir, "global", "duties");
+            Directory.CreateDirectory(manifestDir);
+            File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
             File.WriteAllText(Path.Combine(scriptDir, "TileVzTestEncounterScript.cs"),
                 $$"""
                 using System.Numerics;

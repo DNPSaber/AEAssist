@@ -12,7 +12,7 @@ namespace AEAssist4.CombatRoutine.Tests.Hosting;
 // 2) Corrupt .cache/*.dll self-healing;
 // 3) SemanticModel ScriptSafetyScanner blocks alias bypass (using S = System; S.IO.File...) & Core assembly ref;
 // 4) Collectible ALC WeakReference GC unload;
-// 5) Real compilation + instantiation + ALC unload of all 6 ultimate scripts under data/packs/_official/duties/scripts/.
+// 5) Real compilation + instantiation + ALC unload of all 6 ultimate scripts under data/packs/_official/duties/<dutyKey>/scripts/.
 public sealed class ScriptingSafetyAndCacheTests
 {
     private static string FindRepoRoot()
@@ -199,7 +199,7 @@ public sealed class ScriptingSafetyAndCacheTests
     public void AllSixRealUltimateEncounterScriptsCompileInstantiateAndUnloadCleanly()
     {
         var repoRoot = FindRepoRoot();
-        var scriptsRoot = Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts");
+        var dutiesRoot = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
         string[] ultimates = ["ucob", "uwu", "tea", "dsw2", "top", "fru"];
 
         var tempCache = Path.Combine(Path.GetTempPath(), $"ae4_ult_scripts_{Guid.NewGuid():N}");
@@ -211,7 +211,7 @@ public sealed class ScriptingSafetyAndCacheTests
 
             foreach (var key in ultimates)
             {
-                var dir = Path.Combine(scriptsRoot, key);
+                var dir = Path.Combine(dutiesRoot, key, "scripts");
                 Assert.True(Directory.Exists(dir), $"Missing script directory for ultimate '{key}'.");
 
                 var csFiles = Directory.GetFiles(dir, "*.cs", SearchOption.TopDirectoryOnly)

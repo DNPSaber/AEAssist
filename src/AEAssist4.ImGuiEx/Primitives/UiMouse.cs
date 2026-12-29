@@ -14,6 +14,7 @@ public static class UiMouse
 {
     private const int VkLeftButton = 0x01;
     private const int VkRightButton = 0x02;
+    private static readonly uint CurrentProcessId = (uint)Environment.ProcessId;
 
     private static int _polledFrame = int.MinValue;
     private static bool _wasDown;
@@ -52,7 +53,8 @@ public static class UiMouse
         if (frame == _polledFrame)
             return _clicked;
 
-        var down = IsOwnWindowInFront() && (IsDown(VkLeftButton) || IsDown(VkRightButton));
+        // 无按键帧（95%+）直接短路，跳过前景窗口与进程归属 Win32 查询。
+        var down = (IsDown(VkLeftButton) || IsDown(VkRightButton)) && IsOwnWindowInFront();
         // 无符号帧差：上下文重置导致 FrameCount 回绕或归零时不会误判为连续帧。
         var framesSinceLast = (uint)(frame - _polledFrame);
         _clicked = IsPressEdge(down, _wasDown, framesSinceLast == 1u ? 1 : 0);
@@ -82,7 +84,7 @@ public static class UiMouse
         if (window == nint.Zero)
             return false;
         _ = GetWindowThreadProcessId(window, out var processId);
-        return processId == (uint)Environment.ProcessId;
+        return processId == CurrentProcessId;
     }
 
     [DllImport("user32.dll")]

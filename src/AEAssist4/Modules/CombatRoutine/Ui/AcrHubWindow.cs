@@ -51,6 +51,13 @@ internal sealed class AcrHubWindow
     private uint _selectedCustomActionId;
     private CustomHotkeyTargetKind _selectedCustomTargetKind = CustomHotkeyTargetKind.Default;
     private byte _selectedCustomPartySlot = 1;
+    private readonly HashSet<string> _coveredHotkeys = new(StringComparer.Ordinal);
+    private readonly List<RotationHotkey> _orphanHotkeys = [];
+    private PackageSessionKey _conflictCacheSessionKey;
+    private long _conflictCacheCustomVersion = -1;
+    private RotationUiSnapshot? _conflictCacheSnapshot;
+    private int _conflictCacheHotkeyCount = -1;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _cachedConflictPeers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 
     public AcrHubWindow(
         IBindingDispatcher dispatcher,
@@ -380,16 +387,14 @@ internal sealed class AcrHubWindow
         var layout = session.OverlayLayout;
         if (ScaledButton.Draw(App.Loc("combat.overlay_show_all"))) // 全部显示
             applyLayout(OverlayLayoutEdit.SetAllVisible(layout, true));
-        UiLayout.SameLine(() =>
-        {
-            if (ScaledButton.Draw(App.Loc("combat.overlay_hide_all"))) // 全部隐藏
-                applyLayout(OverlayLayoutEdit.SetAllVisible(session.OverlayLayout, false));
-        });
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("combat.overlay_hide_all"))) // 全部隐藏
+            applyLayout(OverlayLayoutEdit.SetAllVisible(session.OverlayLayout, false));
 
         UiLayout.Spacer();
 
-        var conflictPeers = HotkeyConflicts.FindPeers(session.AllHotkeys, session);
-        var coveredHotkeys = new HashSet<string>(StringComparer.Ordinal);
+        var conflictPeers = GetCachedConflictPeers(session);
+        _coveredHotkeys.Clear();
         var hasHotkeyPane = false;
 
         for (var i = 0; i < session.OverlayLayout.Panes.Count; i++)
@@ -400,19 +405,20 @@ internal sealed class AcrHubWindow
             {
                 hasHotkeyPane = true;
                 foreach (var k in pane.Order)
-                    coveredHotkeys.Add(k);
+                    _coveredHotkeys.Add(k);
             }
             DrawPaneCard(session, rotation, pane, kind, conflictPeers, applyLayout);
             UiLayout.Spacer();
         }
 
         // 兜底：若存在未放入任何热键窗格的热键，单独列出一卡以便用户改键。
-        var orphanHotkeys = new List<RotationHotkey>();
+        _orphanHotkeys.Clear();
         foreach (var hotkey in session.AllHotkeys)
         {
-            if (!coveredHotkeys.Contains(hotkey.Key))
-                orphanHotkeys.Add(hotkey);
+            if (!_coveredHotkeys.Contains(hotkey.Key))
+                _orphanHotkeys.Add(hotkey);
         }
+        var orphanHotkeys = _orphanHotkeys;
 
         if (orphanHotkeys.Count > 0)
         {
@@ -603,8 +609,31 @@ internal sealed class AcrHubWindow
         });
     }
 
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> GetCachedConflictPeers(IRotationUiSession session)
+    {
+        var snapshot = session.Snapshot;
+        var count = session.AllHotkeys.Count;
+        var customVersion = session.CustomHotkeysVersion;
+        if (_conflictCacheSessionKey == session.SessionKey
+            && _conflictCacheCustomVersion == customVersion
+            && ReferenceEquals(_conflictCacheSnapshot, snapshot)
+            && _conflictCacheHotkeyCount == count)
+        {
+            return _cachedConflictPeers;
+        }
+
+        _conflictCacheSessionKey = session.SessionKey;
+        _conflictCacheCustomVersion = customVersion;
+        _conflictCacheSnapshot = snapshot;
+        _conflictCacheHotkeyCount = count;
+        _cachedConflictPeers = HotkeyConflicts.FindPeers(session.AllHotkeys, session);
+        return _cachedConflictPeers;
+    }
+
     private void DrawAddCustomHotkeySection(IRotationUiSession session, LoadedRotation? rotation)
     {
+        // 进入「面板」页时按会话/职业懒加载并缓存技能列表，确保默认已预选首项可直接点击添加；
+        // 后续帧直接命中缓存，不影响其他页签与默认打开的「设置」页。
         EnsureCustomJobActions(session, rotation);
         var filtered = GetFilteredCustomActions();
 
@@ -675,14 +704,12 @@ internal sealed class AcrHubWindow
             },
             extraRightScreen: addButtonReserve);
 
-        UiLayout.SameLine(() =>
+        UiLayout.SameLine();
+        using (UiLayout.Disabled(selectedAction is null))
         {
-            using (UiLayout.Disabled(selectedAction is null))
-            {
-                if (ScaledButton.Draw($"{addButtonLabel}##custom-hk-add") && selectedAction is { } added)
-                    session.AddCustomHotkey(added.ActionId, added.Name, _selectedCustomTargetKind, _selectedCustomPartySlot);
-            }
-        });
+            if (ScaledButton.Draw($"{addButtonLabel}##custom-hk-add") && selectedAction is { } added)
+                session.AddCustomHotkey(added.ActionId, added.Name, _selectedCustomTargetKind, _selectedCustomPartySlot);
+        }
     }
 
     private void EnsureCustomJobActions(IRotationUiSession session, LoadedRotation? rotation)

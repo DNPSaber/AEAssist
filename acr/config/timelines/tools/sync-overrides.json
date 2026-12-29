@@ -3,7 +3,7 @@
     {"phase": "p4", "offsetMs": 280331, "actionId": 47856, "windowMs": 1000},
     {"phase": "p6", "offsetMs": 106474, "actionId": 47932, "windowMs": 1000}
   ],
-  "dsr": [
+  "dsw2": [
     {"phase": "p1", "offsetMs": 117727, "actionId": 25295, "windowMs": 1000},
     {"phase": "p6", "offsetMs": 11939, "actionId": 29751, "windowMs": 1000},
     {"phase": "p6", "offsetMs": 24248, "actionId": 29751, "windowMs": 1000},

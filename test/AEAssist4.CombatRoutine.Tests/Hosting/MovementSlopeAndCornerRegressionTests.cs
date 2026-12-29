@@ -232,7 +232,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
     [Fact]
     public void Flow1314Trans5UsesDirectWalkLoweredSlopeCoordsAndCompletesCrossFloorTransition()
     {
-        var path = FindRepoFlowPath("1314.flow.json");
+        var path = FindRepoFlowPath("d12mistwake");
         var doc = JsonSerializer.Deserialize(File.ReadAllText(path), DutyFlowJsonContext.Default.DutyFlowDocument)!;
         var validation = DutyFlowValidator.Validate(doc);
         Assert.True(validation.IsValid, string.Join("; ", validation.Issues.Select(i => $"{i.Code}:{i.Message}")));
@@ -903,12 +903,12 @@ public sealed class MovementSlopeAndCornerRegressionTests
             IsBoss = isBoss
         };
 
-    private static string FindRepoFlowPath(string fileName)
+    private static string FindRepoFlowPath(string dutyKey)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
             dir = dir.Parent;
-        return Path.Combine(Assert.IsType<DirectoryInfo>(dir).FullName, "data", "packs", "_official", "duties", "flows", fileName);
+        return Path.Combine(Assert.IsType<DirectoryInfo>(dir).FullName, "data", "packs", "_official", "duties", dutyKey, "flow.json");
     }
 
     private sealed class TestDutyFlowPort : IDutyFlowPort

@@ -631,9 +631,8 @@ public sealed class FrameworkActionTests
             Assert.True(dispatcher.Dispatch(new Binding(BindingKind.Mutation, FrameworkInterrupt.Enable), sessionKey).Accepted);
             Assert.True(routine.IsAutoInterruptEnabled);
 
-            var tempTimelines = TimelinePackTestFixture.TimelineRoot(tempRoot);
-            var encDir = Path.Combine(tempTimelines, "encounters", "default");
-            var defaultDir = Path.Combine(tempTimelines, "jobs", "default", "rot.int");
+            var encDir = TimelinePackTestFixture.DutyTimelineDir(tempRoot, "interrupt-enc");
+            var defaultDir = TimelinePackTestFixture.JobDir(tempRoot, "interrupt-enc", "rot.int");
             var scriptsDir = Path.Combine(defaultDir, "scripts");
             Directory.CreateDirectory(encDir);
             Directory.CreateDirectory(scriptsDir);
@@ -647,7 +646,7 @@ public sealed class FrameworkActionTests
                       "schedule": { "lengthMs": 60000 }
                     }
                     """;
-                File.WriteAllText(Path.Combine(encDir, "interrupt-enc.encounter.json"), encJson);
+                File.WriteAllText(Path.Combine(encDir, "encounter.json"), encJson);
                 using var encDoc = JsonDocument.Parse(encJson);
                 var encHash = TimelineScheduleHash.Of(
                     TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), "interrupt-enc"));
@@ -683,8 +682,8 @@ public sealed class FrameworkActionTests
                 TimelinePackTestFixture.EnsureIndex(tempRoot);
                 var probeCandidates = new EncounterTimelineLoader(
                     pluginInterface: null,
-                    TimelinePackTestFixture.CreateLayout(tempRoot)).FindCandidates(TimelinePackTestFixture.TimelineRoot(tempRoot), 1, "rot.int");
-                Assert.True(probeCandidates.Count > 0, $"probe found no candidates under {TimelinePackTestFixture.TimelineRoot(tempRoot)}");
+                    TimelinePackTestFixture.CreateLayout(tempRoot)).FindCandidates(TimelinePackTestFixture.PackRoot(tempRoot), 1, "rot.int");
+                Assert.True(probeCandidates.Count > 0, $"probe found no candidates under {TimelinePackTestFixture.PackRoot(tempRoot)}");
                 // 新包已落盘：显式请求重载，让协调器重新读取官方包索引（不再通过旧 SetTimelinesDirectory 触发）。
                 routine.ReloadTimeline();
 

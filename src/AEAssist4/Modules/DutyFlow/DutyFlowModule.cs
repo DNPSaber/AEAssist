@@ -9,6 +9,7 @@ using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -954,7 +955,7 @@ internal sealed class DutyFlowModule : IModule
 
     private string ResolveActiveDutySummary(DutyRunPlan runPlan)
     {
-        var activeKey = _service.GetDebugSnapshot().SelectedDutyKey;
+        var activeKey = _service.SelectedDutyKey;
         if (!string.IsNullOrWhiteSpace(activeKey))
             return activeKey;
 
@@ -1037,39 +1038,74 @@ internal sealed class DutyFlowModule : IModule
         var isSpecific = plan.SelectionMode == DutySelectionMode.SpecificDuty;
         var selectedTerritory = plan.TargetTerritoryId;
 
-        for (var i = 0; i < rows.Count; i++)
+        if (UiAutomationProbe.Enabled)
         {
-            var row = rows[i];
-            switch (row.Kind)
+            for (var i = 0; i < rows.Count; i++)
+                DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory);
+        }
+        else
+        {
+            var rowHeight = ImGui.GetTextLineHeightWithSpacing();
+            var clipper = ImGui.ImGuiListClipper();
+            try
             {
-                case DutyFlowExpansionCatalog.RowKind.Header:
-                    using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                        UiText.Label(row.Label);
-                    UiLayout.Divider();
-                    break;
-
-                case DutyFlowExpansionCatalog.RowKind.Flow:
-                    var selected = isSpecific && selectedTerritory == row.TerritoryId;
-                    if (UiSelect.Selectable(row.Label, selected) && row.Flow is { } doc)
-                    {
-                        plan.SelectionMode = DutySelectionMode.SpecificDuty;
-                        plan.TargetTerritoryId = doc.TerritoryId;
-                        plan.TargetConditionId = doc.ContentFinderConditionId;
-                        plan.TargetDutyKey = doc.DutyKey;
-                        isSpecific = true;
-                        selectedTerritory = doc.TerritoryId;
-                        _changed = true;
-                    }
-                    break;
-
-                case DutyFlowExpansionCatalog.RowKind.DawnNoFlow:
-                    using (UiLayout.Disabled(true))
-                        UiSelect.Selectable(row.Label, false);
-                    break;
+                clipper.Begin(rows.Count, rowHeight);
+                while (clipper.Step())
+                {
+                    for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                        DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory);
+                }
+            }
+            finally
+            {
+                clipper.Destroy();
             }
         }
 
         UiLayout.Spacer();
+    }
+
+    private void DrawDutyRow(DutyFlowExpansionCatalog.SelectorRow row, DutyRunPlan plan, ref bool isSpecific, ref uint selectedTerritory)
+    {
+        switch (row.Kind)
+        {
+            case DutyFlowExpansionCatalog.RowKind.Header:
+            {
+                using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                    UiText.Label(row.Label);
+                // 保持与普通行严格等高，直接在本行底边内侧绘 1px 分隔线以兼容 ImGuiListClipper。
+                var min = ImGui.GetItemRectMin();
+                var max = ImGui.GetItemRectMax();
+                var lineY = max.Y + 1f;
+                var lineRight = min.X + MathF.Max(1f, ImGui.GetContentRegionAvail().X);
+                ImGui.GetWindowDrawList().AddLine(
+                    new Vector2(min.X, lineY),
+                    new Vector2(lineRight, lineY),
+                    ImGui.GetColorU32(UiColors.IslandBorder));
+                break;
+            }
+
+            case DutyFlowExpansionCatalog.RowKind.Flow:
+            {
+                var selected = isSpecific && selectedTerritory == row.TerritoryId;
+                if (UiSelect.Selectable(row.Label, selected) && row.Flow is { } doc)
+                {
+                    plan.SelectionMode = DutySelectionMode.SpecificDuty;
+                    plan.TargetTerritoryId = doc.TerritoryId;
+                    plan.TargetConditionId = doc.ContentFinderConditionId;
+                    plan.TargetDutyKey = doc.DutyKey;
+                    isSpecific = true;
+                    selectedTerritory = doc.TerritoryId;
+                    _changed = true;
+                }
+                break;
+            }
+
+            case DutyFlowExpansionCatalog.RowKind.DawnNoFlow:
+                using (UiLayout.Disabled(true))
+                    UiSelect.Selectable(row.Label, false);
+                break;
+        }
     }
 
     private string DutyTargetPreview(DutyRunPlan plan)
@@ -1190,7 +1226,7 @@ internal sealed class DutyFlowModule : IModule
                 : runPlan.TargetTerritoryId != 0u
                     ? runPlan.TargetTerritoryId.ToString(CultureInfo.InvariantCulture)
                     : null)
-            : (_service.GetDebugSnapshot().SelectedDutyKey is { Length: > 0 } activeKey ? activeKey : null);
+            : (_service.SelectedDutyKey is { Length: > 0 } activeKey ? activeKey : null);
 
         var lang = _localization?.CurrentLanguage ?? _configuration.UiLanguage ?? "zh-CN";
         var logsDir = !string.IsNullOrWhiteSpace(_pathLayout?.LogDirectory) ? _pathLayout.LogDirectory : App.LogDirectory;

@@ -1,0 +1,47 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m11s",
+  "acrId": "ai.whm",
+  "entries": [
+    {
+      "dutyKey": "m11s",
+      "role": "jobAxis",
+      "variant": "ai.whm",
+      "root": "bundle",
+      "path": "duties/m11s/timeline/jobs/ai.whm/m11s.job.json",
+      "sha256": "28c5814f730087688519ceb807f3f2dbe374e6d4e3449ee6248fbef342d8370f",
+      "sourceId": "_official",
+      "territoryId": 1325,
+      "encounterId": "m11s",
+      "acrId": "ai.whm",
+      "axisId": "whitemage-m11s",
+      "encounterHash": "6f660c1bf081ba74",
+      "files": [
+        {
+          "path": "duties/m11s/timeline/jobs/ai.whm/P01_P1.cs",
+          "sha256": "7fb05c02b51751996cdb2002b85961d0a82a6aad572b542f1e721a80c361c291",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m11s/timeline/jobs/ai.whm/P02_P2.cs",
+          "sha256": "9308df1954bdaa8f211972667cf84c11bb502306c53a566e7624bcbfd4c4dad8",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m11s/timeline/jobs/ai.whm/P03_P3.cs",
+          "sha256": "3db1e3df1c1c5f94608273010aa2573fa7a27a57bcee8fd206ae82c4e8813edc",
+          "phaseIds": [
+            "p3"
+          ]
+        }
+      ]
+    }
+  ]
+}

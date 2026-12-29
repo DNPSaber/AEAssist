@@ -524,15 +524,15 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
     public void EncounterHost_ReloadCatalog_ClearsActiveDefaultArenaSpec()
     {
         const uint territoryId = 99905u;
+        Directory.CreateDirectory(Path.Combine(_tempRoot, "global", "duties"));
         File.WriteAllText(
-            Path.Combine(_tempRoot, "manifest.json"),
+            Path.Combine(_tempRoot, "global", "duties", "manifest.json"),
             JsonSerializer.Serialize(new DutyManifest
             {
-                DutiesFile = "metadata/duties.json",
+                DutiesFile = "global/duties/metadata.json",
                 Entries = [new DutyManifestEntry { DutyKey = "reload_probe", TerritoryId = territoryId, HasCustomScript = false }]
             }, MechanicsJsonContext.Default.DutyManifest));
-        Directory.CreateDirectory(Path.Combine(_tempRoot, "metadata"));
-        var metadataPath = Path.Combine(_tempRoot, "metadata", "duties.json");
+        var metadataPath = Path.Combine(_tempRoot, "global", "duties", "metadata.json");
         File.WriteAllText(
             metadataPath,
             JsonSerializer.Serialize(new DutiesMetadataDocument

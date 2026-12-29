@@ -1,0 +1,85 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "dsw2",
+  "acrId": "ai.war",
+  "entries": [
+    {
+      "dutyKey": "dsw2",
+      "role": "jobAxis",
+      "variant": "ai.war",
+      "root": "bundle",
+      "path": "duties/dsw2/timeline/jobs/ai.war/dsw2.job.json",
+      "sha256": "95025c2b874a5c6e92224b074faf24f4a7ec310fbb8599f4a5732876f9da5bd2",
+      "sourceId": "_official",
+      "territoryId": 968,
+      "encounterId": "dsw2",
+      "acrId": "ai.war",
+      "axisId": "warrior-dsw2",
+      "encounterHash": "cb1838d85b3fac98",
+      "files": [
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P01_P1.cs",
+          "sha256": "5a1976abd45763551f6f2efc8b094007b270161e41d362bcbb41871751c49c54",
+          "phaseIds": [
+            "p1-door",
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P02_P2.cs",
+          "sha256": "f2d74ef10dcb819edcedce45d7cd6a61b10dc9fb42eb6dd28898ab0e62503bcf",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P03_P3.cs",
+          "sha256": "01b6c47046d8818c07c8c481197fba069b736a7f8e3b47a342840ebf2e5867d3",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P04_P4.cs",
+          "sha256": "1c4c59ec02a9978a8ac7516e617ec7a36c11e362a64ef98ce6d2629e5bc630d9",
+          "phaseIds": [
+            "p4",
+            "p4-end",
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P05_P5.cs",
+          "sha256": "2b491850af6fceb6f4cc103e0ca2e082841e5f8b081751beabe03249274d6cd0",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P06_P5End.cs",
+          "sha256": "d87a8648a322525f25912bf3c9796b10295c9dfe85848457900bc91f2fc7ab3e",
+          "phaseIds": [
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P07_P6.cs",
+          "sha256": "21eebc6820097488b75a0ad86b4e6bf0fb1d738955d849c5b877f4594a7222f3",
+          "phaseIds": [
+            "p6"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.war/P08_P7.cs",
+          "sha256": "50c2fa8ca8c9e530b46acc2a18e1c76f7468f2af4e260a4a9edc5436097902b3",
+          "phaseIds": [
+            "p7"
+          ]
+        }
+      ]
+    }
+  ]
+}

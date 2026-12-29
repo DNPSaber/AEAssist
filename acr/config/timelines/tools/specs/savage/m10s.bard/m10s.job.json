@@ -20,7 +20,7 @@
       "kind": "job-strategy",
       "claim": "Migrated from m10s.bard.strategy.json to phase-scoped ITimelineJobScript files preserving P1 Troubadour confirmation and P3/P4 Army's Paeon water-prison burst hold.",
       "sources": [
-        "data/packs/_official/timeline/encounters/savage/m10s.encounter.json",
+        "data/packs/_official/duties/m10s/timeline/encounter.json",
         "acr/test/AEAssist4.CombatRoutine.AcrTests/Assets/m10s-strategy.json"
       ]
     }

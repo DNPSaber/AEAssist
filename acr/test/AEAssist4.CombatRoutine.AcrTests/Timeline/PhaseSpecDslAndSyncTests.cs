@@ -345,10 +345,9 @@ public sealed class PhaseSpecDslAndSyncTests
         var dir = CreateTempDir();
         try
         {
-            var repoDir = Path.Combine(dir, "repo");
-            var encDir = Path.Combine(repoDir, "encounters");
-            var jobDir = Path.Combine(repoDir, "jobs", "ai.bard");
-            Directory.CreateDirectory(encDir);
+            var dutyTimelineDir = Path.Combine(dir, "pack", "duties", "sync-fight", "timeline");
+            var jobDir = Path.Combine(dutyTimelineDir, "jobs", "ai.bard");
+            Directory.CreateDirectory(dutyTimelineDir);
             Directory.CreateDirectory(jobDir);
 
             var p1 = new TimelinePhase(
@@ -366,7 +365,7 @@ public sealed class PhaseSpecDslAndSyncTests
 
             var enc1 = BuildEncounter("sync-fight", 60_000, new TimelinePhaseGraph("p1", [p1, p2]));
             var enc1Json = MultiLogPhaseAnalyzer.SerializeEncounterJson(enc1);
-            var encPath = Path.Combine(encDir, "sync-fight.encounter.json");
+            var encPath = Path.Combine(dutyTimelineDir, "encounter.json");
             File.WriteAllText(encPath, enc1Json);
 
             var profile = JobProfileLoader.Load("bard");

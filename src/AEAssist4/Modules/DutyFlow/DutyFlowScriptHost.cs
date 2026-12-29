@@ -16,6 +16,7 @@ namespace AEAssist4.DutyFlow;
 public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
 {
     private const string ScriptsSubDirectoryName = "flow-scripts";
+    private const string CanonicalScriptFileName = "flow-script.cs";
     private const string CacheSubDirectoryName = ".cache";
     private const long MaxScriptFileBytes = 1024L * 1024L;
     private const string ImplicitUsings = "global using System;\nglobal using System.Numerics;\nglobal using AEAssist4.DutyFlow;\n";
@@ -73,6 +74,10 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
 
     /// <inheritdoc />
     public bool TryResolve(string scriptKey, out IDutyFlowScript? script, out string error)
+        => TryResolve(scriptKey, dutyKey: null, territoryId: 0u, out script, out error);
+
+    /// <inheritdoc />
+    public bool TryResolve(string scriptKey, string? dutyKey, uint territoryId, out IDutyFlowScript? script, out string error)
     {
         script = null;
         error = string.Empty;
@@ -90,7 +95,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
             return true;
         }
 
-        var (scriptPath, scriptsDir, cacheBaseDir) = ResolveScriptFile(scriptKey);
+        var (scriptPath, scriptsDir, cacheBaseDir) = ResolveScriptFile(scriptKey, dutyKey, territoryId);
         if (scriptPath is null)
         {
             error = $"DutyFlow script file not found: {scriptKey}.cs";
@@ -197,61 +202,138 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     /// <inheritdoc />
     public void Dispose() => UnloadAll();
 
-    private (string? ScriptPath, string? ScriptsDirectory, string? CacheDirectory) ResolveScriptFile(string scriptKey)
+    private (string? ScriptPath, string? ScriptsDirectory, string? CacheDirectory) ResolveScriptFile(
+        string scriptKey,
+        string? dutyKey,
+        uint territoryId)
     {
-        var fileName = $"{scriptKey}.cs";
+        var flatFileName = $"{scriptKey}.cs";
+        var validDutyKey = IsValidDutyKeySegment(dutyKey) ? dutyKey!.Trim() : null;
 
         if (!string.IsNullOrWhiteSpace(_scriptsDirectoryOverride))
         {
-            var overridePath = Path.Combine(_scriptsDirectoryOverride, fileName);
-            return File.Exists(overridePath)
-                ? (overridePath, _scriptsDirectoryOverride, Path.Combine(_scriptsDirectoryOverride, CacheSubDirectoryName))
-                : (null, null, null);
+            var overrideCacheDir = Path.Combine(_scriptsDirectoryOverride, CacheSubDirectoryName);
+            var flatCandidate = Path.Combine(_scriptsDirectoryOverride, flatFileName);
+            if (File.Exists(flatCandidate))
+                return (flatCandidate, _scriptsDirectoryOverride, overrideCacheDir);
+
+            if (validDutyKey is not null)
+            {
+                var dutyCandidate = Path.Combine(_scriptsDirectoryOverride, validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(dutyCandidate))
+                    return (dutyCandidate, Path.GetDirectoryName(dutyCandidate), overrideCacheDir);
+            }
+
+            var directCanonical = Path.Combine(_scriptsDirectoryOverride, CanonicalScriptFileName);
+            if (File.Exists(directCanonical))
+                return (directCanonical, _scriptsDirectoryOverride, overrideCacheDir);
+
+            return (null, null, null);
         }
 
+        var customDuties = _configuration?.Mechanics.CustomDutiesDirectory;
+        var hasCustomDuties = !string.IsNullOrWhiteSpace(customDuties);
         var (bundledDutiesDir, userDutiesDir) = EncounterHost.ResolveDutiesDirectories(
             _pathLayout,
-            _configuration?.Mechanics.CustomDutiesDirectory);
-        var userCacheDir = !string.IsNullOrWhiteSpace(userDutiesDir)
-            ? Path.Combine(userDutiesDir, ScriptsSubDirectoryName, CacheSubDirectoryName)
-            : null;
+            customDuties);
 
-        if (!string.IsNullOrWhiteSpace(userDutiesDir))
+        // 自定义 duties 覆盖保持完全替代（不叠加、不回退官方包）。
+        if (hasCustomDuties)
         {
-            var userScriptsDir = Path.Combine(userDutiesDir, ScriptsSubDirectoryName);
-            var userCandidate = Path.Combine(userScriptsDir, fileName);
-            if (File.Exists(userCandidate))
-                return (userCandidate, userScriptsDir, userCacheDir);
+            if (string.IsNullOrWhiteSpace(userDutiesDir))
+                return (null, null, null);
+
+            var customCacheDir = Path.Combine(userDutiesDir, CacheSubDirectoryName, ScriptsSubDirectoryName);
+            if (validDutyKey is not null)
+            {
+                var dutyDirect = Path.Combine(userDutiesDir, validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(dutyDirect))
+                    return (dutyDirect, Path.GetDirectoryName(dutyDirect), customCacheDir);
+
+                var packStyle = Path.Combine(userDutiesDir, "duties", validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(packStyle))
+                    return (packStyle, Path.GetDirectoryName(packStyle), customCacheDir);
+            }
+
+            var customSubDir = Path.Combine(userDutiesDir, ScriptsSubDirectoryName);
+            var customSubCandidate = Path.Combine(customSubDir, flatFileName);
+            if (File.Exists(customSubCandidate))
+                return (customSubCandidate, customSubDir, customCacheDir);
+
+            var customRootCandidate = Path.Combine(userDutiesDir, flatFileName);
+            if (File.Exists(customRootCandidate))
+                return (customRootCandidate, userDutiesDir, customCacheDir);
+
+            return (null, null, null);
         }
 
-        // 官方流脚本位于只读包根（Packs/_official/duties/flow-scripts）；缓存写到用户可写 Packs 根下的 .cache。
+        // 官方流脚本位于只读包根（Packs/_official/duties/<dutyKey>/flow-script.cs）；缓存写到用户可写 Packs 根下的 .cache。
         var packCacheDir = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
-            ? Path.Combine(_pathLayout.PacksDirectory, ".cache", "flow-scripts")
-            : userCacheDir;
+            ? Path.Combine(_pathLayout.PacksDirectory, CacheSubDirectoryName, ScriptsSubDirectoryName)
+            : !string.IsNullOrWhiteSpace(userDutiesDir)
+                ? Path.Combine(userDutiesDir, CacheSubDirectoryName, ScriptsSubDirectoryName)
+                : null;
 
-        // 自定义 duties 覆盖保持完全替代（不叠加官方包）；否则优先经官方内容包索引解析 flowScript
-        // （包命中→复核路径/哈希；包缺失/未命中/无效回退官方包 duties 物理目录）。
-        if (string.IsNullOrWhiteSpace(_configuration?.Mechanics.CustomDutiesDirectory)
-            && ContentPackLocator.TryCreate(userDutiesDir, bundledDutiesDir, out var contentPackResolver)
-            && contentPackResolver.TryResolveFlowScript(scriptKey, out var packResolution)
+        // 1) 优先命中用户本地覆盖（Packs/local/duties/<dutyKey>/flow-script.cs 或平铺 flow-scripts/<scriptKey>.cs），不创建目录。
+        if (!string.IsNullOrWhiteSpace(userDutiesDir))
+        {
+            if (validDutyKey is not null)
+            {
+                var localDutyScript = Path.Combine(userDutiesDir, validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(localDutyScript))
+                    return (localDutyScript, Path.GetDirectoryName(localDutyScript), packCacheDir);
+            }
+
+            var localFlatDir = Path.Combine(userDutiesDir, ScriptsSubDirectoryName);
+            var localFlatCandidate = Path.Combine(localFlatDir, flatFileName);
+            if (File.Exists(localFlatCandidate))
+                return (localFlatCandidate, localFlatDir, packCacheDir);
+        }
+
+        // 2) 经 Pack v2 内容包索引解析 flowScript（按 scriptKey + 可选 dutyKey/territoryId 仅命中单个 L1 桶/索引，无旧根回退）。
+        if (ContentPackLocator.TryCreate(_pathLayout?.OfficialPackDirectory, bundledDutiesDir, out var contentPackResolver)
+            && contentPackResolver.TryResolveFlowScript(scriptKey, validDutyKey, territoryId, out var packResolution)
             && packResolution.Kind == ContentPackResolutionKind.Pack
             && !string.IsNullOrWhiteSpace(packResolution.AbsolutePath))
         {
-            var packScriptsDir = !string.IsNullOrWhiteSpace(userDutiesDir)
-                ? Path.Combine(userDutiesDir, ScriptsSubDirectoryName)
-                : Path.GetDirectoryName(packResolution.AbsolutePath) ?? string.Empty;
-            return (packResolution.AbsolutePath, packScriptsDir, packCacheDir);
-        }
+            // 未传 dutyKey 提示时，反查官方条目规范 dutyKey 后再复核用户本地 Pack v2 覆盖，确保本地优先。
+            if (validDutyKey is null
+                && !string.IsNullOrWhiteSpace(userDutiesDir)
+                && IsValidDutyKeySegment(packResolution.DutyKey))
+            {
+                var localByPackKey = Path.Combine(userDutiesDir, packResolution.DutyKey, CanonicalScriptFileName);
+                if (File.Exists(localByPackKey))
+                    return (localByPackKey, Path.GetDirectoryName(localByPackKey), packCacheDir);
+            }
 
-        if (!string.IsNullOrWhiteSpace(bundledDutiesDir))
-        {
-            var bundledScriptsDir = Path.Combine(bundledDutiesDir, ScriptsSubDirectoryName);
-            var bundledCandidate = Path.Combine(bundledScriptsDir, fileName);
-            if (File.Exists(bundledCandidate))
-                return (bundledCandidate, bundledScriptsDir, packCacheDir);
+            return (packResolution.AbsolutePath, Path.GetDirectoryName(packResolution.AbsolutePath), packCacheDir);
         }
 
         return (null, null, null);
+    }
+
+    private static bool IsValidDutyKeySegment(string? dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey))
+            return false;
+
+        var trimmed = dutyKey.AsSpan().Trim();
+        if (trimmed.IsEmpty)
+            return false;
+
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            var c = trimmed[i];
+            var ok = (c >= 'A' && c <= 'Z')
+                || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9')
+                || c == '_'
+                || c == '-';
+            if (!ok)
+                return false;
+        }
+
+        return true;
     }
 
     private static bool IsValidScriptKey(string? scriptKey)

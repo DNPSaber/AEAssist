@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace AEAssist4.ImGuiEx.Layout;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace AEAssist4.ImGuiEx.Layout;
 internal static class CardHeightCache
 {
     /// <summary>最多记多少张卡片的高度。</summary>
-    internal const int Capacity = 64;
+    internal const int Capacity = 128;
 
     private static readonly Dictionary<CacheKey, (float Height, LinkedListNode<CacheKey> Node)> Heights = new();
 
@@ -39,13 +41,15 @@ internal static class CardHeightCache
     internal static void Remember(uint windowId, string id, float height)
     {
         var key = new CacheKey(windowId, id);
-        if (Heights.TryGetValue(key, out var entry))
+        ref var entryRef = ref CollectionsMarshal.GetValueRefOrNullRef(Heights, key);
+        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entryRef))
         {
-            Heights[key] = (height, entry.Node);
-            if (!ReferenceEquals(Recency.First, entry.Node))
+            entryRef.Height = height;
+            var existingNode = entryRef.Node;
+            if (!ReferenceEquals(Recency.First, existingNode))
             {
-                Recency.Remove(entry.Node);
-                Recency.AddFirst(entry.Node);
+                Recency.Remove(existingNode);
+                Recency.AddFirst(existingNode);
             }
             return;
         }

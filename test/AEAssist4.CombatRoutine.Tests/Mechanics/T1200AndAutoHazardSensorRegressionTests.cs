@@ -44,7 +44,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_t1200_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
         var scriptPath = Path.Combine(
-            FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "t_x6fa_1200", "TX6fa1200EncounterScript.cs");
+            FindRepoRoot(), "data", "packs", "_official", "duties", "t_x6fa_1200", "scripts", "TX6fa1200EncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"T1200 script compile failed: {loaded.ErrorSummary}");
@@ -1074,7 +1074,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             var compiler = new EncounterScriptCompiler();
 
             // 1. TY6fa1195 (Valigarmanda): 2 Arcane Spheres (0x4181); finishing caster 1 keeps caster 2 alive with keep-alive EndSec.
-            var t1195Path = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "t_y6fa_1195", "TY6fa1195EncounterScript.cs");
+            var t1195Path = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "t_y6fa_1195", "scripts", "TY6fa1195EncounterScript.cs");
             using var loaded1195 = compiler.CompileFromFiles([t1195Path], Path.Combine(tempCacheDir, "1195"));
             Assert.True(loaded1195.Succeeded, loaded1195.ErrorSummary);
             var mod1195 = Assert.IsAssignableFrom<EncounterModule>(loaded1195.Script);
@@ -1110,7 +1110,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Assert.True(sink1195.Hazards[0].EndSec > w2.NowSec + 0.1f);
 
             // 2. Eurekaorthos1105: ShatterComponent compiles cleanly & per-caster finish preserves remaining crystals.
-            var eoPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "eurekaorthos_1105", "Eurekaorthos1105EncounterScript.cs");
+            var eoPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "eurekaorthos_1105", "scripts", "Eurekaorthos1105EncounterScript.cs");
             using var loadedEo = compiler.CompileFromFiles([eoPath], Path.Combine(tempCacheDir, "eo1105"));
             Assert.True(loadedEo.Succeeded, loadedEo.ErrorSummary);
             Assert.NotNull(loadedEo.Script);

@@ -20,6 +20,7 @@ using FlowQueueState = AEAssist4.DutyFlow.DutyQueueState;
 namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 
 /// <summary>DutyFlow 审计缺陷、T1208 转场修复、首领回退、团灭恢复与宿主集成行为测试。</summary>
+[Collection(AEAssist4.CombatRoutine.Tests.Content.ContentPackLocatorCollection.Name)]
 public sealed class DutyFlowAuditFixesTests
 {
     [Fact]
@@ -138,24 +139,24 @@ public sealed class DutyFlowAuditFixesTests
         return engine;
     }
 
-    private static string FindRepoFlowsDirectory()
+    private static string FindRepoDutiesDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Could not locate data/packs/_official/duties/flows directory.");
+        throw new DirectoryNotFoundException("Could not locate data/packs/_official/duties directory.");
     }
 
     [Fact]
     public void T1208FlowHasValidWarp7WaypointFloorTriggerAndBoss1DataId()
     {
-        var flowPath = Path.Combine(FindRepoFlowsDirectory(), "1208.flow.json");
+        var flowPath = Path.Combine(FindRepoDutiesDirectory(), "d05origenics", "flow.json");
         var doc = JsonSerializer.Deserialize(File.ReadAllBytes(flowPath), DutyFlowJsonContext.Default.DutyFlowDocument);
         Assert.NotNull(doc);
 
@@ -808,14 +809,18 @@ public sealed class DutyFlowAuditFixesTests
 
     private static DutyFlowCatalog LoadDutySubset(params int[] territories)
     {
-        var source = FindRepoFlowsDirectory();
+        var packDir = Path.GetDirectoryName(FindRepoDutiesDirectory())!;
+        Assert.True(AEAssist4.ContentPacks.ContentPackLocator.TryCreate(packDir, out var resolver));
         var dir = Directory.CreateTempSubdirectory("ae4-leveling-");
         try
         {
             foreach (var territory in territories)
             {
-                var file = $"{territory}.flow.json";
-                File.Copy(Path.Combine(source, file), Path.Combine(dir.FullName, file));
+                Assert.True(
+                    resolver.TryResolveFlowByTerritory((uint)territory, out var resolved)
+                    && !string.IsNullOrWhiteSpace(resolved.AbsolutePath),
+                    $"Official pack flow missing for territory {territory}");
+                File.Copy(resolved.AbsolutePath!, Path.Combine(dir.FullName, $"{territory}.flow.json"));
             }
 
             var catalog = new DutyFlowCatalog();
@@ -1299,21 +1304,8 @@ public sealed class DutyFlowAuditFixesTests
     [Fact]
     public void Shipped49FlowsHavePopulatedBossDataIdsConcreteBoundsAndFixedAuditTargets()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        string? flowsDir = null;
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
-            if (Directory.Exists(candidate))
-            {
-                flowsDir = candidate;
-                break;
-            }
-            dir = dir.Parent;
-        }
-        Assert.NotNull(flowsDir);
-
-        var files = Directory.GetFiles(flowsDir!, "*.flow.json");
+        var dutiesDir = FindRepoDutiesDirectory();
+        var files = Directory.GetFiles(dutiesDir, "flow.json", SearchOption.AllDirectories);
         Assert.Equal(76, files.Length);
 
         var docs = new Dictionary<uint, DutyFlowDocument>();

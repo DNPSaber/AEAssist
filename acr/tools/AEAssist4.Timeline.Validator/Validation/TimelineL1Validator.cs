@@ -296,11 +296,21 @@ public static class TimelineL1Validator
         var fileName = Path.GetFileName(encounterOrigin);
         if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
             return;
-        var slash = fileName.IndexOf(".encounter.json", StringComparison.OrdinalIgnoreCase);
-        var slug = slash > 0 ? fileName[..slash] : Path.GetFileNameWithoutExtension(fileName);
-        if (slug.Length == 0)
-            return;
-        var forecastPath = Path.Combine(directory, slug + ".forecast.json");
+        string forecastPath;
+        string slug;
+        if (string.Equals(fileName, "encounter.json", StringComparison.OrdinalIgnoreCase))
+        {
+            slug = Studio.StudioPackLayout.InferEncounterIdFromPath(encounterOrigin);
+            forecastPath = Path.Combine(directory, "forecast.json");
+        }
+        else
+        {
+            var slash = fileName.IndexOf(".encounter.json", StringComparison.OrdinalIgnoreCase);
+            slug = slash > 0 ? fileName[..slash] : Path.GetFileNameWithoutExtension(fileName);
+            if (slug.Length == 0)
+                return;
+            forecastPath = Path.Combine(directory, slug + ".forecast.json");
+        }
         if (!File.Exists(forecastPath))
             return;
 

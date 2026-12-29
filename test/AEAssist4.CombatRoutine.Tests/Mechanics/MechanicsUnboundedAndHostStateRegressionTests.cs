@@ -70,10 +70,12 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
 
         var scriptDir = Path.Combine(_tempRoot, "scripts", dutyKey);
         Directory.CreateDirectory(scriptDir);
+        Directory.CreateDirectory(Path.Combine(_tempRoot, "global", "duties"));
         File.WriteAllText(
-            Path.Combine(_tempRoot, "manifest.json"),
+            Path.Combine(_tempRoot, "global", "duties", "manifest.json"),
             JsonSerializer.Serialize(new DutyManifest
             {
+                DutiesFile = "global/duties/metadata.json",
                 Entries =
                 [
                     new DutyManifestEntry
@@ -85,9 +87,8 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
                     }
                 ]
             }));
-        Directory.CreateDirectory(Path.Combine(_tempRoot, "metadata"));
         File.WriteAllText(
-            Path.Combine(_tempRoot, "metadata", "duties.json"),
+            Path.Combine(_tempRoot, "global", "duties", "metadata.json"),
             JsonSerializer.Serialize(new DutiesMetadataDocument
             {
                 Duties =
@@ -237,9 +238,9 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
     [Fact]
     public void DutyDataCatalog_ResolvesEx75AndEveryCustomScriptManifestEntryByTerritoryId()
     {
-        var dutiesDir = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties");
+        var packRoot = Path.Combine(FindRepoRoot(), "data", "packs", "_official");
         var catalog = new DutyDataCatalog();
-        var report = catalog.LoadFromDirectory(dutiesDir);
+        var report = catalog.LoadFromDirectory(packRoot);
         Assert.True(report.IsSuccess, $"DutyDataCatalog load errors: {string.Join("; ", report.Errors)}");
         Assert.NotNull(catalog.Manifest);
 

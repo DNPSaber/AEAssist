@@ -98,7 +98,7 @@ public sealed record TrustIndexResponse
     /// <summary>全部 Boss 机制模块索引摘要。</summary>
     public IReadOnlyList<TrustEncounterSummaryDto> Encounters { get; init; } = [];
 
-    /// <summary>全部已知副本摘要（含是否已有 .flow.json，方便新建流程骨架）。</summary>
+    /// <summary>全部已知副本摘要（含是否已有 flow.json，方便新建流程骨架）。</summary>
     public IReadOnlyList<StudioDutySummaryDto> Duties { get; init; } = [];
 }
 
@@ -129,7 +129,7 @@ public sealed record StudioDutySummaryDto
     /// <summary>标准人数。</summary>
     public int PartySize { get; init; } = 4;
 
-    /// <summary>是否已存在对应的 <c>*.flow.json</c>。</summary>
+    /// <summary>是否已存在对应的 <c>duties/&lt;dutyKey&gt;/flow.json</c>。</summary>
     public bool HasFlow { get; init; }
 
     /// <summary>是否包含机制规则文件。</summary>
@@ -485,7 +485,7 @@ public sealed record FlowValidationIssueDto(
 /// <summary>流程 JSON 校验请求（<c>POST /api/flow/validate</c>）。</summary>
 public sealed record FlowValidateRequest
 {
-    /// <summary>待校验的 <c>*.flow.json</c> 原始文本。</summary>
+    /// <summary>待校验的 <c>flow.json</c> 原始文本。</summary>
     public string? SourceText { get; init; }
 }
 
@@ -523,7 +523,7 @@ public sealed record FlowSaveRequest
     /// <summary>可选预期 TerritoryId（用于防误覆盖）。</summary>
     public uint? TerritoryId { get; init; }
 
-    /// <summary>待保存的 <c>*.flow.json</c> 原始文本。</summary>
+    /// <summary>待保存的 <c>flow.json</c> 原始文本。</summary>
     public string? SourceText { get; init; }
 }
 

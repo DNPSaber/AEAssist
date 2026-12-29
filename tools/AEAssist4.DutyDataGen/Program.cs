@@ -128,7 +128,7 @@ public static class Program
         var dataDir = options.GetValueOrDefault("data");
         if (string.IsNullOrWhiteSpace(dataDir))
         {
-            Console.Error.WriteLine("[validate] Missing required option --data <path-to-data/packs/_official/duties>");
+            Console.Error.WriteLine("[validate] Missing required option --data <path-to-data/packs/_official>");
             return 1;
         }
 
@@ -328,7 +328,7 @@ public static class Program
     {
         Console.WriteLine("AEAssist4.DutyDataGen - Pure JSON duty data export and validation CLI");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  validate --data <data/packs/_official/duties> [--duty <key[,key...]> ...] [--cache-dir <dir>] [--no-script-cache] [--max-errors <n>] [--all] [--strict-warnings]");
+        Console.WriteLine("  validate --data <data/packs/_official> [--duty <key[,key...]> ...] [--cache-dir <dir>] [--no-script-cache] [--max-errors <n>] [--all] [--strict-warnings]");
         Console.WriteLine("  index --pack <dir> [--pack-id <id>] [--origin official|managed|local] [--source-id <id>] [--version <ver>] [--priority <n>]");
         Console.WriteLine("  validate-pack --pack <dir> [--max-errors <n>] [--all]");
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json> (legacy bootstrapper; superseded by DutyDataGen.Lumina sync-metadata)");

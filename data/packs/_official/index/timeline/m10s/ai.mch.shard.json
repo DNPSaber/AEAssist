@@ -1,0 +1,48 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m10s",
+  "acrId": "ai.mch",
+  "entries": [
+    {
+      "dutyKey": "m10s",
+      "role": "jobAxis",
+      "variant": "ai.mch",
+      "root": "bundle",
+      "path": "duties/m10s/timeline/jobs/ai.mch/m10s.job.json",
+      "sha256": "6181372ac0117852ca56b18a0644e23e30343c4b3f8377184dfb4d96a899420c",
+      "sourceId": "_official",
+      "territoryId": 1323,
+      "encounterId": "m10s",
+      "acrId": "ai.mch",
+      "axisId": "machinist-m10s",
+      "encounterHash": "af7f216a96e396d6",
+      "files": [
+        {
+          "path": "duties/m10s/timeline/jobs/ai.mch/P01_P1.cs",
+          "sha256": "080e7660f242b043f51f62cc4fde468d4d56b2c2efd02ea45651beb9519a4628",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m10s/timeline/jobs/ai.mch/P02_P2.cs",
+          "sha256": "ddd29ca59344379691ac3bea0d6e8d67d11bf6ca8f438382d69ffb0ddd30b53e",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m10s/timeline/jobs/ai.mch/P03_p3_p4.cs",
+          "sha256": "4a0d27c08c8cab88dd0963d17a3f40881f9057f735b3e80ae3de6909c972eb67",
+          "phaseIds": [
+            "p3",
+            "p4"
+          ]
+        }
+      ]
+    }
+  ]
+}

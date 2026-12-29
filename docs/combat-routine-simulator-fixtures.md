@@ -149,7 +149,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 
 ```powershell
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll replay-simulator `
-  --encounter data/packs/_official/timeline/encounters/savage/m9s.encounter.json `
+  --encounter data/packs/_official/duties/m9s/timeline/encounter.json `
   --oracle acr/config/timelines/tools/specs/savage/m9s.replay.json --cache-dir <缓存根>/m9s --set training
 ```
 

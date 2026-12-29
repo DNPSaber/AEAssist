@@ -68,8 +68,8 @@ public sealed class HostTimelineLocalizationTests
     {
         using var temp = new ContentPackTestFixtures.TempDirectory("hostloc");
         var packDir = Path.Combine(temp.Path, "Packs", "_official");
-        var jobRelative = "timeline/jobs/savage/ai.bard/m9s.job.json";
-        var scriptRelative = "timeline/jobs/savage/ai.bard/scripts/m9s/P01.cs";
+        var jobRelative = "duties/m9s/timeline/jobs/ai.bard/m9s.job.json";
+        var scriptRelative = "duties/m9s/timeline/jobs/ai.bard/P01.cs";
         var jobSha = ContentPackTestFixtures.WriteFile(packDir, jobRelative, """
             {
               "schemaVersion": 4,
@@ -78,11 +78,12 @@ public sealed class HostTimelineLocalizationTests
               "encounterId": "m9s",
               "territoryId": 1321,
               "title": "M9S-Fallback",
-              "titleI18n": { "zh-CN": "M9S-ZH", "en": "AAC Heavyweight M1 (Savage)" }
+              "titleI18n": { "zh-CN": "M9S-ZH", "en": "AAC Heavyweight M1 (Savage)" },
+              "scripts": [ "P01.cs" ]
             }
             """);
         var scriptSha = ContentPackTestFixtures.WriteFile(packDir, scriptRelative, "// host localization probe\n");
-        ContentPackTestFixtures.WritePackFile(packDir, ContentPackTestFixtures.PackDocument("_official", "official", null,
+        ContentPackTestFixtures.WritePackV2(packDir, "_official", "official", "_official",
         [
             ContentPackTestFixtures.Entry("m9s", ContentPackRoles.JobAxis, "ai.bard", "bundle", jobRelative, jobSha, e =>
             {
@@ -90,14 +91,9 @@ public sealed class HostTimelineLocalizationTests
                 e["encounterId"] = "m9s";
                 e["acrId"] = "ai.bard";
                 e["encounterHash"] = "0123456789abcdef";
-                e["scripts"] = new JsonArray(scriptRelative);
+                e["files"] = new JsonArray(ContentPackTestFixtures.JobAxisFile(scriptRelative, scriptSha));
             }),
-            ContentPackTestFixtures.Entry("m9s", ContentPackRoles.JobScript, "ai.bard/P01", "bundle", scriptRelative, scriptSha, e =>
-            {
-                e["encounterId"] = "m9s";
-                e["acrId"] = "ai.bard";
-            }),
-        ]));
+        ]);
 
         var candidates = new EncounterTimelineLoader().FindCandidates(packDir, 1321, "ai.bard");
         var official = Assert.Single(candidates);

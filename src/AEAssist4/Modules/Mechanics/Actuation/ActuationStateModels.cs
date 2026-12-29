@@ -20,6 +20,28 @@ internal readonly struct GuardGateOutput
     public bool ManualOverrideActive { get; init; }
 }
 
+/// <summary>冻结（Freezing）防冻连续微移的局部绕圈会话状态（纯值类型、零堆分配）。</summary>
+internal struct FreezingOrbitState
+{
+    /// <summary>上一帧确认的单位移动方向。</summary>
+    public Vector2 PreferredDir;
+    /// <summary>局部绕圈圆心 XZ 坐标（仅在 <see cref="HasOrbitAnchor"/> 为真时有效）。</summary>
+    public Vector2 OrbitCenterXZ;
+    /// <summary>局部绕圈旋转符号（+1 为逆时针，-1 为顺时针）。</summary>
+    public float OrbitTurnSign;
+    /// <summary>是否已建立有效的局部绕圈圆心锚点。</summary>
+    public bool HasOrbitAnchor;
+
+    /// <summary>清空冻结防冻局部绕圈状态。</summary>
+    public void Reset()
+    {
+        PreferredDir = Vector2.Zero;
+        OrbitCenterXZ = Vector2.Zero;
+        OrbitTurnSign = 0f;
+        HasOrbitAnchor = false;
+    }
+}
+
 /// <summary>离散位移状态机跨帧会话状态（显式外置，便于独立无头测试与重置）。</summary>
 internal struct MobilitySessionState
 {

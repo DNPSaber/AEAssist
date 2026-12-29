@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1143,
+  "contentFinderConditionId": 240,
+  "dutyKey": "d03bardams_mettle",
+  "displayName": "d03bardams_mettle",
+  "minLevel": 65,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d031garula",
+      "kind": "BossArena",
+      "label": "d031garula",
+      "position": {
+        "x": 3.42,
+        "y": -0.5,
+        "z": 242.52
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d03bardams_mettle_b1",
+      "primaryBossDataId": 6814,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 3.9,
+          "y": -0.5,
+          "z": 248.7
+        },
+        "radius": 24.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_1",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 4.07,
+        "y": -0.32,
+        "z": 215.7
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 4.14,
+          "y": -0.51,
+          "z": 224.34
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 4,
+      "expectedDestination": {
+        "x": -25.52,
+        "y": -32.15,
+        "z": 186.01
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "chest_2",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -25.52,
+        "y": -32.15,
+        "z": 186.01
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_3",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -30.1,
+        "y": -44.18,
+        "z": 85.56
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -27.81,
+          "y": -38.165,
+          "z": 135.785
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d032hunterofbardam",
+      "kind": "BossArena",
+      "label": "d032hunterofbardam",
+      "position": {
+        "x": -28.15,
+        "y": -45,
+        "z": -24.9
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -29.495,
+          "y": -44.59,
+          "z": 35.215
+        },
+        {
+          "x": -28.89,
+          "y": -45,
+          "z": -15.13
+        }
+      ],
+      "bossKey": "d03bardams_mettle_b2",
+      "primaryBossDataId": 6821,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -28.5,
+          "y": -45,
+          "z": -14.2
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_4",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -28,
+        "y": -45.4,
+        "z": -39.69
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -28.01,
+          "y": -45,
+          "z": -33.61
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5,
+      "expectedDestination": {
+        "x": -48.59,
+        "y": -163.02,
+        "z": -159.63
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 11
+    },
+    {
+      "id": "trans_5",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -28,
+        "y": -45.4,
+        "z": -39.69
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -48.59,
+        "y": -163.02,
+        "z": -159.63
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "trans_automove_6",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -48.68,
+        "y": -162.77,
+        "z": -170.65
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -48.59,
+          "y": -163.02,
+          "z": -159.63
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 4,
+      "expectedDestination": {
+        "x": -5.48,
+        "y": -185.75,
+        "z": -267.53
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "chest_7",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -5.48,
+        "y": -185.75,
+        "z": -267.53
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -27.08,
+          "y": -174.26,
+          "z": -219.09
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "wp_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 9.505,
+        "y": -179.39,
+        "z": -326.68
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_9",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 36.69,
+        "y": -172.68,
+        "z": -397.18
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 24.49,
+          "y": -173.03,
+          "z": -385.83
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_3_d033yol",
+      "kind": "BossArena",
+      "label": "d033yol",
+      "position": {
+        "x": 23.73,
+        "y": -167.6,
+        "z": -481.06
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 24.2,
+          "y": -167.4,
+          "z": -452.65
+        }
+      ],
+      "bossKey": "d03bardams_mettle_b3",
+      "primaryBossDataId": 6822,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 24,
+          "y": -167.6,
+          "z": -475.7
+        },
+        "radius": 19
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

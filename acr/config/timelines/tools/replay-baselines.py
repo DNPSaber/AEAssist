@@ -11,7 +11,7 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS.parents[3]
-BASE = REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters'
+BASE = REPO_ROOT / 'data' / 'packs' / '_official' / 'duties'
 SETS = {'training': 'fights', 'holdout': 'holdout', 'confirmation': 'confirmation'}
 
 
@@ -79,6 +79,15 @@ def continuous(args, encounter, first_path, group):
         replay(args, 'm12s-joined', encounter, path, root, group)
 
 
+def find_replay_spec(part):
+    matches = sorted((TOOLS / 'specs').glob(f'*/{part}.replay.json'))
+    if not matches and part == 'dsw2':
+        matches = sorted((TOOLS / 'specs').glob('*/dsr.replay.json'))
+    if not matches:
+        raise FileNotFoundError(f'Replay spec not found for {part}')
+    return matches[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cache-dir', type=Path, required=True)
@@ -89,7 +98,7 @@ def main():
     parser.add_argument('--joined-only', action='store_true', help='仅检查 M12S 连续路径')
     parser.add_argument('slugs', nargs='*', help='默认为全部；m12s 包含检查点与拼接验证')
     args = parser.parse_args()
-    files = {p.name.split('.')[0]: p for p in BASE.glob('*/*.encounter.json')}
+    files = {p.parents[1].name: p for p in BASE.glob('*/timeline/encounter.json')}
     selected = args.slugs or (['m12s'] if args.joined_only else sorted(files))
     if args.joined_only and selected != ['m12s']:
         parser.error('--joined-only requires m12s')
@@ -98,16 +107,16 @@ def main():
         if slug not in files:
             parser.error('Unknown encounter: ' + slug)
         encounter = files[slug]
-        folder = TOOLS / 'specs' / encounter.parent.name
         for part in ([slug, 'm12s-p2'] if slug == 'm12s' else [slug]):
-            path = folder / (part + '.replay.json')
+            path = find_replay_spec(part)
             data = read(path)
+            cache_slug = 'dsr' if part == 'dsw2' and not (args.cache_dir / 'dsw2').is_dir() and (args.cache_dir / 'dsr').is_dir() else part
             for group in args.groups or SETS:
                 if not data.get(SETS[group]):
                     continue
                 executed = True
                 if not args.joined_only:
-                    replay(args, part, encounter, path, cache_dir(args.cache_dir, part), group)
+                    replay(args, part, encounter, path, cache_dir(args.cache_dir, cache_slug), group)
                 if part == 'm12s':
                     continuous(args, encounter, path, group)
     if not executed:

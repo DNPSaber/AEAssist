@@ -44,7 +44,8 @@ public enum SlotRebindReason : byte
     /// <summary>队友驻留不足。</summary>
     RejectedInsufficientDwell = 8,
     /// <summary>空槽可达余量不足。</summary>
-    RejectedInsufficientReachMargin = 9
+    RejectedInsufficientReachMargin = 9,
+    TowerOccupancyChanged = 10
 }
 
 /// <summary>8 人槽位求解器的单名成员实时输入态。</summary>
@@ -69,6 +70,8 @@ public readonly struct SlotMemberState
     public bool IsAlive { get; init; }
     /// <summary>是否失能。</summary>
     public bool IsIncapacitated { get; init; }
+    /// <summary>Distinguish a missing observation from a valid position at the origin.</summary>
+    public bool PositionUnavailable { get; init; }
     /// <summary>有效移速。</summary>
     public float MoveSpeedYalmsPerSec { get; init; }
     /// <summary>配对符号。</summary>

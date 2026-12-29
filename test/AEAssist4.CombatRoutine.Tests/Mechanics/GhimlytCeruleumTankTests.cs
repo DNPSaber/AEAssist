@@ -29,7 +29,7 @@ public sealed class GhimlytCeruleumTankTests : IDisposable
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "d15ghimlyt_dark", "D15ghimlytDarkEncounterScript.cs");
+        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "d15ghimlyt_dark", "scripts", "D15ghimlytDarkEncounterScript.cs");
         _loaded = new EncounterScriptCompiler().CompileFromFiles([file], _cache.Path);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);
         var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(_loaded.Script);

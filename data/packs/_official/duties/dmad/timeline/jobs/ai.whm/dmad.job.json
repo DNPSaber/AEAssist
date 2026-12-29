@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.whm",
+  "id": "whitemage-dmad",
+  "title": "妖星乱舞绝境战 · 白魔法师 (ai.whm)",
+  "titleI18n": {
+    "zh-CN": "妖星乱舞绝境战 · 白魔法师 (ai.whm)",
+    "en": "Dancing Mad (Ultimate) · White Mage (ai.whm)"
+  },
+  "territoryId": 1363,
+  "encounterId": "dmad",
+  "encounterHash": "d3648a607e9dae4f",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P1End.cs",
+    "P03_P2.cs",
+    "P04_P3.cs",
+    "P05_P4.cs",
+    "P06_P5.cs",
+    "P07_P6.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.whm to 8-position (MT..D4) Pos-based timeline with 73 watch(es) across 5 active phase(s), synced with plans/dmad.pos-plan.json.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/dmad.pos-plan.json",
+        "artifacts/pos-evidence/dmad.evidence.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/whitemage.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Preserved all 7 phase scripts and bespoke burst/downtime/OnPhaseEnter logic covering 8 phases (p1, p1-end, p2, p3, p4, p5, p5-end, p6).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dmad.encounter.json",
+        "acr/config/job-profiles/whitemage.json"
+      ],
+      "metrics": null
+    }
+  ]
+}

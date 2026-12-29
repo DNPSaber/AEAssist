@@ -21,8 +21,9 @@ internal sealed record EncounterForecastAttachResult(
 }
 
 /// <summary>
-/// 可选 <c>&lt;slug&gt;.forecast.json</c> 伴随文件装载与绑定：只读同目录同名伴随文件（或清单提供的候选路径），
-/// 不经由 <see cref="TimelineScheduleHash"/> 参与轴哈希，也不作为轴候选；失败整份隔离，保留 v4 与现场提示。
+/// 可选 <c>forecast.json</c>（Pack v2 副本目录内）或 <c>&lt;slug&gt;.forecast.json</c>（外部独立副本轴）伴随文件装载与绑定：
+/// 只读同目录伴随文件（或清单提供的候选路径），不经由 <see cref="TimelineScheduleHash"/> 参与轴哈希，
+/// 也不作为轴候选；失败整份隔离，保留 v4 与现场提示。
 /// </summary>
 internal sealed class EncounterForecastLoader
 {
@@ -31,7 +32,7 @@ internal sealed class EncounterForecastLoader
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
 
-    /// <summary>由 encounter/job 轴路径推导同目录同名伴随文件路径。</summary>
+    /// <summary>由 encounter/job 轴路径推导同目录伴随文件路径（<c>encounter.json</c> → <c>forecast.json</c>，外部 <c>&lt;slug&gt;.encounter.json</c> → <c>&lt;slug&gt;.forecast.json</c>）。</summary>
     public static string? DiscoverCompanionPath(string encounterFilePath)
     {
         if (string.IsNullOrWhiteSpace(encounterFilePath))
@@ -40,6 +41,8 @@ internal sealed class EncounterForecastLoader
         if (string.IsNullOrEmpty(directory))
             return null;
         var fileName = Path.GetFileName(encounterFilePath);
+        if (string.Equals(fileName, "encounter.json", StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(directory, "forecast.json");
         var slash = fileName.IndexOf(".encounter.json", StringComparison.OrdinalIgnoreCase);
         var slug = slash > 0
             ? fileName[..slash]

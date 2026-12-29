@@ -109,16 +109,16 @@ public sealed class JobTimelineGeneratorTests
         Assert.NotEmpty(projection.BurstWindows);
         Assert.NotEmpty(plan.ProjectedBurstWindows);
 
-        // 3. 校验引用一致性（经宿主 EncounterTimelineLoader 双文件 + scripts/*.cs 布局端到端加载校验）。
+        // 3. 校验引用一致性（经宿主 EncounterTimelineLoader Pack v2 双文件 + 平铺 P*.cs 布局端到端加载校验）。
         var tempRoot = Path.Combine(Path.GetTempPath(), "ae-tl-e2e-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(tempRoot), "encounters", "default");
-            var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(tempRoot), "jobs", "default", profile.AcrId);
-            Directory.CreateDirectory(encDir);
-            Directory.CreateDirectory(jobDir);
-            File.WriteAllText(Path.Combine(encDir, $"{encounterResult.EncounterId}.encounter.json"), encounterJson);
-            var jobFilePath = Path.Combine(jobDir, $"{encounterResult.EncounterId}.job.json");
+            var dutyKey = encounterResult.EncounterId;
+            var encPath = TimelinePackTestFixture.DutyEncounterPath(tempRoot, dutyKey);
+            var jobFilePath = TimelinePackTestFixture.DutyJobPath(tempRoot, dutyKey, profile.AcrId);
+            Directory.CreateDirectory(Path.GetDirectoryName(encPath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(jobFilePath)!);
+            File.WriteAllText(encPath, encounterJson);
             var (_, written) = JobTimelineGenerator.GenerateFiles(
                 encounterJson,
                 profile,
@@ -352,7 +352,7 @@ public sealed class JobTimelineGeneratorTests
         Assert.Contains("## Phase `p1 (Main)`", markdown, StringComparison.Ordinal);
         Assert.Contains("| Local Offset | Ref Abs Time | Mechanic | Kind / DamageType / Severity |", markdown, StringComparison.Ordinal);
         Assert.Contains("Opening AoE", markdown, StringComparison.Ordinal);
-        Assert.Contains("scripts/", markdown, StringComparison.Ordinal);
+        Assert.Contains("P01_P1.cs", markdown, StringComparison.Ordinal);
         Assert.Contains("Uncovered High Raidwide", markdown, StringComparison.Ordinal);
         Assert.Contains("## Warnings", markdown, StringComparison.Ordinal);
     }

@@ -49,7 +49,8 @@ public sealed class RuntimePathLayoutTests
         Assert.Null(layout.BundledOfficialPackDirectory);
         Assert.Equal(Path.Combine(root.Path, "Release", "Packs", "_official"), layout.OfficialPackDirectory);
         Assert.Equal(Path.Combine(root.Path, "Release", "Packs", "_official", "duties"), layout.OfficialDutiesDirectory);
-        Assert.Equal(Path.Combine(root.Path, "Release", "Packs", "_official", "timeline"), layout.OfficialTimelineDirectory);
+        Assert.Equal(Path.Combine(root.Path, "Release", "Packs", "_official", "global"), layout.OfficialGlobalDirectory);
+        Assert.Equal(Path.Combine(root.Path, "Release", "Packs", "local"), layout.LocalPackDirectory);
         Assert.Equal(Path.Combine(root.Path, "Release", "Log", "AEAssist4"), layout.LogDirectory);
     }
 
@@ -121,7 +122,7 @@ public sealed class RuntimePathLayoutTests
         // 两者都无 pack.json：回退内置候选路径。
         Assert.Equal(bundledPack, layout.OfficialPackDirectory);
         Assert.Equal(Path.Combine(bundledPack, "duties"), layout.OfficialDutiesDirectory);
-        Assert.Equal(Path.Combine(bundledPack, "timeline"), layout.OfficialTimelineDirectory);
+        Assert.Equal(Path.Combine(bundledPack, "global"), layout.OfficialGlobalDirectory);
 
         // 仅用户包存在 pack.json：用户可写官方包生效。
         File.WriteAllText(Path.Combine(userPack, "pack.json"), "{}");
@@ -131,7 +132,7 @@ public sealed class RuntimePathLayoutTests
         // 内置只读包含 pack.json 时优先于用户包。
         File.WriteAllText(Path.Combine(bundledPack, "pack.json"), "{}");
         Assert.Equal(bundledPack, layout.OfficialPackDirectory);
-        Assert.Equal(Path.Combine(bundledPack, "timeline"), layout.OfficialTimelineDirectory);
+        Assert.Equal(Path.Combine(bundledPack, "global"), layout.OfficialGlobalDirectory);
 
         // 删除内置 pack.json 后重新落回用户包。
         File.Delete(Path.Combine(bundledPack, "pack.json"));
@@ -309,7 +310,7 @@ public sealed class RuntimePathLayoutTests
         Assert.Equal("m9s", official.Name);
         Assert.Equal(TimelineRepositoryLayout.BaselineRepositoryId, official.RepositoryId);
         Assert.Equal(
-            Path.Combine(packDir, "timeline", "jobs", "savage", "ai.bard", "m9s.job.json"),
+            Path.Combine(packDir, "duties", "m9s", "timeline", "jobs", "ai.bard", "m9s.job.json"),
             official.FilePath);
         Assert.Equal(1321u, official.TerritoryId);
         Assert.Equal("M9S-ZH", official.GetDisplayName("zh-CN"));
@@ -321,12 +322,12 @@ public sealed class RuntimePathLayoutTests
         Assert.Equal("m9s", encounterOnly.Name);
         Assert.Equal("ai.whm", encounterOnly.AcrId);
         Assert.Equal(
-            Path.Combine(packDir, "timeline", "encounters", "savage", "m9s.encounter.json"),
+            Path.Combine(packDir, "duties", "m9s", "timeline", "encounter.json"),
             encounterOnly.FilePath);
     }
 
     [Fact]
-    public void CoordinatorUsesOfficialTimelineDirectoryAndIgnoresLegacyOverride()
+    public void CoordinatorUsesOfficialPackDirectoryAndIgnoresLegacyOverride()
     {
         using var root = new TemporaryDirectory();
         var installDir = Path.Combine(root.Path, "installedPlugins", "AEAssist4", "1.4.0.0");
@@ -345,15 +346,15 @@ public sealed class RuntimePathLayoutTests
         var loader = new EncounterTimelineLoader(pluginInterface: null, layout);
         var coordinator = new TimelineSessionCoordinator(loader, pluginInterface, pathLayout: layout);
 
-        Assert.Equal(layout.OfficialTimelineDirectory, coordinator.EffectiveTimelinesDirectory);
-        Assert.Equal(Path.Combine(installDir, "Packs", "_official", "timeline"), coordinator.EffectiveTimelinesDirectory);
+        Assert.Equal(layout.OfficialPackDirectory, coordinator.EffectiveTimelinesDirectory);
+        Assert.Equal(Path.Combine(installDir, "Packs", "_official"), coordinator.EffectiveTimelinesDirectory);
         Assert.Null(coordinator.EffectiveBundledTimelinesDirectory);
 
         // 旧仓库/第三方时间轴目录覆盖已退役：显式 SetTimelinesDirectory 不再改变生效根。
         var legacyDir = Path.Combine(configDir, "Timelines", "raidteam");
         Directory.CreateDirectory(legacyDir);
         coordinator.SetTimelinesDirectory(legacyDir);
-        Assert.Equal(layout.OfficialTimelineDirectory, coordinator.EffectiveTimelinesDirectory);
+        Assert.Equal(layout.OfficialPackDirectory, coordinator.EffectiveTimelinesDirectory);
     }
 
     [Fact]
@@ -399,13 +400,13 @@ public sealed class RuntimePathLayoutTests
         Assert.DoesNotContain("--user-acr-dir", sameArgs);
     }
 
-    /// <summary>在 installDir/Packs/_official 写一个最小官方内容包（encounterAxis + jobAxis + jobScript）。</summary>
+    /// <summary>在 installDir/Packs/_official 写一个最小 Pack v2 官方内容包（encounterAxis + jobAxis 含折叠脚本）。</summary>
     private static string WriteOfficialPack(string installDir)
     {
         var packDir = Path.Combine(installDir, "Packs", "_official");
-        var encRelative = "timeline/encounters/savage/m9s.encounter.json";
-        var jobRelative = "timeline/jobs/savage/ai.bard/m9s.job.json";
-        var scriptRelative = "timeline/jobs/savage/ai.bard/scripts/m9s/P01.cs";
+        var encRelative = "duties/m9s/timeline/encounter.json";
+        var jobRelative = "duties/m9s/timeline/jobs/ai.bard/m9s.job.json";
+        var scriptRelative = "duties/m9s/timeline/jobs/ai.bard/P01.cs";
         var encSha = ContentPackTestFixtures.WriteFile(packDir, encRelative, """
             {
               "schemaVersion": 4,
@@ -423,11 +424,12 @@ public sealed class RuntimePathLayoutTests
               "encounterId": "m9s",
               "territoryId": 1321,
               "title": "M9S-Fallback",
-              "titleI18n": { "zh-CN": "M9S-ZH", "en": "M9S-EN" }
+              "titleI18n": { "zh-CN": "M9S-ZH", "en": "M9S-EN" },
+              "scripts": [ "P01.cs" ]
             }
             """);
         var scriptSha = ContentPackTestFixtures.WriteFile(packDir, scriptRelative, "// layout probe\n");
-        ContentPackTestFixtures.WritePackFile(packDir, ContentPackTestFixtures.PackDocument("_official", "official", null,
+        ContentPackTestFixtures.WritePackV2(packDir, "_official", "official", "_official",
         [
             ContentPackTestFixtures.Entry("m9s", ContentPackRoles.EncounterAxis, "m9s", "bundle", encRelative, encSha, e =>
             {
@@ -441,14 +443,9 @@ public sealed class RuntimePathLayoutTests
                 e["encounterId"] = "m9s";
                 e["acrId"] = "ai.bard";
                 e["encounterHash"] = "0123456789abcdef";
-                e["scripts"] = new JsonArray(scriptRelative);
+                e["files"] = new JsonArray(ContentPackTestFixtures.JobAxisFile(scriptRelative, scriptSha));
             }),
-            ContentPackTestFixtures.Entry("m9s", ContentPackRoles.JobScript, "ai.bard/P01", "bundle", scriptRelative, scriptSha, e =>
-            {
-                e["encounterId"] = "m9s";
-                e["acrId"] = "ai.bard";
-            }),
-        ]));
+        ]);
         return packDir;
     }
 

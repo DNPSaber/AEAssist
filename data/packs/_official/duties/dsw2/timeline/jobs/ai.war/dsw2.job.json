@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.war",
+  "id": "warrior-dsw2",
+  "title": "幻想龙诗绝境战 · 战士 (ai.war)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 战士 (ai.war)",
+    "en": "Dragonsong's Reprise (Ultimate) · Warrior (ai.war)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 19 burst windows (10 minor) and 3 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/job-profiles/warrior.json",
+        "acr/config/timelines/_baseline/guides/ai.war.md"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full MT/ST Pos-based branches with staggered reprisal/90s party mits, cotank mit.ally.*, and tank_swap-gated util.provoke/ShirkOtherTank (no unconditional invulns). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/warrior.json"
+      ],
+      "metrics": {
+        "tankSwapOption": true,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

@@ -11,7 +11,7 @@ public sealed class VanguardProtectorRegressionTests
 {
     private static EncounterScriptLoadResult LoadProtector(out EncounterModule module)
     {
-        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "d04vanguard", "D04vanguardEncounterScript.cs");
+        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "d04vanguard", "scripts", "D04vanguardEncounterScript.cs");
         var cache = Path.Combine(AppContext.BaseDirectory, "script-cache", nameof(VanguardProtectorRegressionTests));
         var loaded = new EncounterScriptCompiler().CompileFromFile(path, cache);
         Assert.True(loaded.Succeeded, loaded.ErrorSummary);

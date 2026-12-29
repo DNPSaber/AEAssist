@@ -208,18 +208,15 @@ public sealed class BardTimelineIntegrationTests
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
-        string? encountersDir = null;
+        string? encounterPath = null;
         string? jobDir = null;
-        string? scriptsDir = null;
         try
         {
-            // 构建受控 C# ITimelineJobScript + v4 .encounter/.job.json，验证宿主编译、装载并实时控制 BardAI。
-            var timelineRoot = Path.Combine(App.OfficialPackDirectory, "timeline");
-            encountersDir = Path.Combine(timelineRoot, "encounters", "default");
-            jobDir = Path.Combine(timelineRoot, "jobs", "default", "ai.bard");
-            scriptsDir = Path.Combine(jobDir, "scripts");
-            Directory.CreateDirectory(encountersDir);
-            Directory.CreateDirectory(scriptsDir);
+            // 构建受控 C# ITimelineJobScript + Pack v2 encounter.json/.job.json，验证宿主编译、装载并实时控制 BardAI。
+            encounterPath = TimelinePackTestFixture.DutyEncounterPath(directory.Path, "bard-script-e2e");
+            jobDir = TimelinePackTestFixture.DutyJobDirectory(directory.Path, "bard-script-e2e", "ai.bard");
+            Directory.CreateDirectory(Path.GetDirectoryName(encounterPath)!);
+            Directory.CreateDirectory(jobDir);
 
             const string scriptSource = """
                 using AEAssist4.CombatRoutine.Contracts;
@@ -238,7 +235,7 @@ public sealed class BardTimelineIntegrationTests
                 }
                 """;
 
-            File.WriteAllText(Path.Combine(scriptsDir, "BardTestHook.cs"), scriptSource);
+            File.WriteAllText(Path.Combine(jobDir, "BardTestHook.cs"), scriptSource);
 
             var encSchedule = new TimelineSchedule(
                 60_000,
@@ -250,7 +247,7 @@ public sealed class BardTimelineIntegrationTests
                 new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "Phase 1", null, [], [], [], [])]));
             var encResult = new EncounterGenerationResult("bard-script-e2e", "bard-script-e2e", 1, 1, 1, 1, "7.5", encSchedule, [], []);
             var encJson = MultiLogPhaseAnalyzer.SerializeEncounterJson(encResult);
-            File.WriteAllText(Path.Combine(encountersDir, "bard-script-e2e.encounter.json"), encJson);
+            File.WriteAllText(encounterPath, encJson);
 
             var jobDoc = new JobTimelineDocument
             {
@@ -261,7 +258,7 @@ public sealed class BardTimelineIntegrationTests
                 Title = "Bard Script E2E",
                 EncounterId = "bard-script-e2e",
                 EncounterHash = TimelineScheduleHash.Of(encSchedule),
-                Scripts = ["scripts/BardTestHook.cs"],
+                Scripts = ["BardTestHook.cs"],
             };
             File.WriteAllText(
                 Path.Combine(jobDir, "bard-script-e2e.job.json"),
@@ -310,12 +307,13 @@ public sealed class BardTimelineIntegrationTests
         }
         finally
         {
-            if (encountersDir is not null)
-                TryDeleteFile(Path.Combine(encountersDir, "bard-script-e2e.encounter.json"));
+            if (encounterPath is not null)
+                TryDeleteFile(encounterPath);
             if (jobDir is not null)
+            {
                 TryDeleteFile(Path.Combine(jobDir, "bard-script-e2e.job.json"));
-            if (scriptsDir is not null)
-                TryDeleteFile(Path.Combine(scriptsDir, "BardTestHook.cs"));
+                TryDeleteFile(Path.Combine(jobDir, "BardTestHook.cs"));
+            }
             core.Dispose();
         }
     }
@@ -351,17 +349,14 @@ public sealed class BardTimelineIntegrationTests
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
-        string? encountersDir = null;
+        string? encounterPath = null;
         string? jobDir = null;
-        string? scriptsDir = null;
         try
         {
-            var timelineRoot = Path.Combine(App.OfficialPackDirectory, "timeline");
-            encountersDir = Path.Combine(timelineRoot, "encounters", "default");
-            jobDir = Path.Combine(timelineRoot, "jobs", "default", "ai.bard");
-            scriptsDir = Path.Combine(jobDir, "scripts");
-            Directory.CreateDirectory(encountersDir);
-            Directory.CreateDirectory(scriptsDir);
+            encounterPath = TimelinePackTestFixture.DutyEncounterPath(directory.Path, "bard-param-e2e");
+            jobDir = TimelinePackTestFixture.DutyJobDirectory(directory.Path, "bard-param-e2e", "ai.bard");
+            Directory.CreateDirectory(Path.GetDirectoryName(encounterPath)!);
+            Directory.CreateDirectory(jobDir);
 
             const string scriptSource = """
                 using AEAssist4.CombatRoutine.Contracts;
@@ -418,7 +413,7 @@ public sealed class BardTimelineIntegrationTests
                 }
                 """;
 
-            File.WriteAllText(Path.Combine(scriptsDir, "BardParamAndFactsHook.cs"), scriptSource);
+            File.WriteAllText(Path.Combine(jobDir, "BardParamAndFactsHook.cs"), scriptSource);
 
             var encSchedule = new TimelineSchedule(
                 60_000,
@@ -430,7 +425,7 @@ public sealed class BardTimelineIntegrationTests
                 new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "Phase 1", null, [], [], [], [])]));
             var encResult = new EncounterGenerationResult("bard-param-e2e", "bard-param-e2e", 1, 1, 1, 1, "7.5", encSchedule, [], []);
             var encJson = MultiLogPhaseAnalyzer.SerializeEncounterJson(encResult);
-            File.WriteAllText(Path.Combine(encountersDir, "bard-param-e2e.encounter.json"), encJson);
+            File.WriteAllText(encounterPath, encJson);
 
             var jobDoc = new JobTimelineDocument
             {
@@ -441,7 +436,7 @@ public sealed class BardTimelineIntegrationTests
                 Title = "Bard Param E2E",
                 EncounterId = "bard-param-e2e",
                 EncounterHash = TimelineScheduleHash.Of(encSchedule),
-                Scripts = ["scripts/BardParamAndFactsHook.cs"],
+                Scripts = ["BardParamAndFactsHook.cs"],
             };
             File.WriteAllText(
                 Path.Combine(jobDir, "bard-param-e2e.job.json"),
@@ -513,12 +508,13 @@ public sealed class BardTimelineIntegrationTests
         }
         finally
         {
-            if (encountersDir is not null)
-                TryDeleteFile(Path.Combine(encountersDir, "bard-param-e2e.encounter.json"));
+            if (encounterPath is not null)
+                TryDeleteFile(encounterPath);
             if (jobDir is not null)
+            {
                 TryDeleteFile(Path.Combine(jobDir, "bard-param-e2e.job.json"));
-            if (scriptsDir is not null)
-                TryDeleteFile(Path.Combine(scriptsDir, "BardParamAndFactsHook.cs"));
+                TryDeleteFile(Path.Combine(jobDir, "BardParamAndFactsHook.cs"));
+            }
             core.Dispose();
         }
     }

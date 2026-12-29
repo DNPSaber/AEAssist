@@ -168,7 +168,7 @@ public sealed class TimelineFaceAwayTests
     public async Task ExternalArmUsesMonotonicClockBeforeFirstFrameAndReportsAccepted()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
         Directory.CreateDirectory(timelinesRoot);
         var (service, world, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(dir.Path, timelinesRoot);
         await using var _ = uiSession;
@@ -189,7 +189,7 @@ public sealed class TimelineFaceAwayTests
     public async Task FaceAwayReportsNotAcceptedWithoutCombat()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
         Directory.CreateDirectory(timelinesRoot);
         var (service, _, uiSession, _, _, _) = CreateServiceHarness(
             dir.Path,
@@ -207,9 +207,9 @@ public sealed class TimelineFaceAwayTests
     public async Task TimelineCleanupPathsStopFaceAwayLease()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
-        WriteFaceAwayTimeline(timelinesRoot);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
+        WriteFaceAwayTimeline(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, TestTerritoryId);
         var dutyState = new StubDutyState();
         var (service, _, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(
             dir.Path,
@@ -242,9 +242,9 @@ public sealed class TimelineFaceAwayTests
     public async Task TimelineCommandRunsThroughServiceFrameAndStopsWhenDisabled()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
-        WriteFaceAwayTimeline(timelinesRoot);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
+        WriteFaceAwayTimeline(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, TestTerritoryId);
         var (service, world, uiSession, hotkeys, timeline, dispatcher) = CreateServiceHarness(dir.Path, timelinesRoot);
         await using var _ = uiSession;
         using var __ = service;
@@ -376,7 +376,7 @@ public sealed class TimelineFaceAwayTests
         new(objectId, 100, CombatEntityCategory.Hostile, position, 1f, 0f, null, false, null, null,
             true, true, false, true, 10_000, 10_000, null, null, null);
 
-    private static void WriteFaceAwayTimeline(string timelinesRoot)
+    private static void WriteFaceAwayTimeline(string rootDir)
     {
         const string encounterJson = """
             {
@@ -392,15 +392,15 @@ public sealed class TimelineFaceAwayTests
               }
             }
             """;
-        var encounterDir = Path.Combine(timelinesRoot, "encounters", "default");
+        var encounterDir = TimelinePackTestFixture.DutyTimelineDir(rootDir, "face-away");
         Directory.CreateDirectory(encounterDir);
-        var encounterPath = Path.Combine(encounterDir, "face-away.encounter.json");
+        var encounterPath = Path.Combine(encounterDir, "encounter.json");
         File.WriteAllText(encounterPath, encounterJson);
         using var doc = JsonDocument.Parse(encounterJson);
         var hash = TimelineScheduleHash.Of(
             TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encounterPath));
 
-        var jobDir = Path.Combine(timelinesRoot, "jobs", TestTerritoryId.ToString(), "mch");
+        var jobDir = TimelinePackTestFixture.JobDir(rootDir, "face-away", "mch");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "FaceAway.cs"), """

@@ -20,6 +20,34 @@ internal static class AcrComponentRenderer
 {
     // 无 DI 容器启动的纯单元测试回退服务实例；生产与集成环境均走会话关联的 RotationUiService 实例。
     private static readonly RotationUiService DetachedFallbackUiService = new();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only bounded control ID cache.")]
+    private static readonly Dictionary<(string Rotation, string Key), string> ControlIdCache = new();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only bounded card ID cache.")]
+    private static readonly Dictionary<(string Prefix, string Rotation, int Index), string> CardIdCache = new();
+
+    private static string CachedControlId(string rotation, string key)
+    {
+        var cacheKey = (rotation, key);
+        if (ControlIdCache.TryGetValue(cacheKey, out var cached))
+            return cached;
+        var created = $"rotation-ui-{rotation}-{key}";
+        if (ControlIdCache.Count >= 512)
+            ControlIdCache.Clear();
+        ControlIdCache[cacheKey] = created;
+        return created;
+    }
+
+    private static string CachedCardId(string prefix, string rotation, int index)
+    {
+        var cacheKey = (prefix, rotation, index);
+        if (CardIdCache.TryGetValue(cacheKey, out var cached))
+            return cached;
+        var created = $"{prefix}-{rotation}-{index}";
+        if (CardIdCache.Count >= 256)
+            CardIdCache.Clear();
+        CardIdCache[cacheKey] = created;
+        return created;
+    }
 
     private static RotationUiService ResolveUiService(IRotationUiSession? ui = null) =>
         RotationUiService.TryGetOwnerService(ui)
@@ -66,7 +94,7 @@ internal static class AcrComponentRenderer
             var controls = section.Controls;
             new Card
             {
-                Id = $"{cardIdPrefix}-{ui.Owner.Rotation}-{sectionIndex}",
+                Id = CachedCardId(cardIdPrefix, ui.Owner.Rotation.ToString(), sectionIndex),
                 Label = title,
                 ContentsAction = () =>
                 {
@@ -91,7 +119,7 @@ internal static class AcrComponentRenderer
     {
         // 用 ImRaii 而不是手写 PushID/PopID：派发与写回都会走进别的代码，手工配对漏一处就是 ID 栈泄漏，
         // 而这种泄漏在没有 ImGui context 的无头测试里查不出来（进程级访问违例，连 catch 都走不到）。
-        using var id = ImRaii.PushId($"rotation-ui-{ui.Owner.Rotation}-{definition.Key}");
+        using var id = ImRaii.PushId(CachedControlId(ui.Owner.Rotation.ToString(), definition.Key));
         var label = labelOverride ?? LocalizeLabel(definition.LabelKey, ui);
         var read = snapshot.Read(definition.Key, ExpectedKind(definition.Kind));
         var resolvedClock = clock ?? App.GetService<IClock>();

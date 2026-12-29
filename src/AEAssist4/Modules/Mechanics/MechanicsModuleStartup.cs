@@ -40,6 +40,9 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
         services.TryAddSingleton(static sp => new MechanicsSolveDispatcher(
             sp.GetRequiredService<Configuration>(),
             sp.GetRequiredService<IComputeClock>()));
+        services.TryAddSingleton(static sp => new MechanicsPluginConflictGuard(
+            sp.GetRequiredService<Dalamud.Plugin.IDalamudPluginInterface>(),
+            sp.GetService<AEAssist4.Framework.Services.IClock>()));
         services.TryAddSingleton<MechanicsActuationCoordinator>();
         services.TryAddSingleton<EncounterPerceptionPipeline>();
         services.AddSingleton<IPreTargetFrameConsumer>(static sp => sp.GetRequiredService<EncounterPerceptionPipeline>());

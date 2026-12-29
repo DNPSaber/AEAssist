@@ -22,8 +22,26 @@ public static class RepositoryRoots
         throw new InvalidOperationException("AEAssist.ACR.sln not found above " + AppContext.BaseDirectory);
     }
 
-    /// <summary>官方内容包的时间轴根：<c>&lt;repo&gt;/data/packs/_official/timeline</c>（S2 全量迁移后旧 <c>acr/config/timelines/_baseline</c> 已删除）。</summary>
-    public static string PackTimelineRoot => Path.Combine(Path.GetDirectoryName(Find())!, "data", "packs", "_official", "timeline");
+    /// <summary>官方内容包根（Pack v2）：<c>&lt;repo&gt;/data/packs/_official</c>。</summary>
+    public static string PackRoot => Path.Combine(Path.GetDirectoryName(Find())!, "data", "packs", "_official");
+
+    /// <summary>官方内容包副本资产根（Pack v2）：<c>&lt;repo&gt;/data/packs/_official/duties</c>。</summary>
+    public static string PackDutiesRoot => Path.Combine(PackRoot, "duties");
+
+    /// <summary>官方内容包全局多语言游戏词典：<c>&lt;repo&gt;/data/packs/_official/global/i18n/game-dict.json</c>。</summary>
+    public static string PackGameDictPath => Path.Combine(PackRoot, "global", "i18n", "game-dict.json");
+
+    /// <summary>官方内容包指定副本的副本轴路径：<c>duties/&lt;dutyKey&gt;/timeline/encounter.json</c>。</summary>
+    public static string DutyEncounterPath(string dutyKey)
+        => Path.Combine(PackDutiesRoot, dutyKey, "timeline", "encounter.json");
+
+    /// <summary>官方内容包指定副本与 ACR 的职业轴目录：<c>duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;</c>。</summary>
+    public static string DutyJobDirectory(string dutyKey, string acrId)
+        => Path.Combine(PackDutiesRoot, dutyKey, "timeline", "jobs", acrId);
+
+    /// <summary>官方内容包指定副本与 ACR 的职业轴路径：<c>duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json</c>。</summary>
+    public static string DutyJobPath(string dutyKey, string acrId)
+        => Path.Combine(DutyJobDirectory(dutyKey, acrId), $"{dutyKey}.job.json");
 
     /// <summary>
     /// 找一个含 `Output/&lt;配置&gt;/ACR` 的目录：本仓开发时 ACR 包落在宿主仓根的

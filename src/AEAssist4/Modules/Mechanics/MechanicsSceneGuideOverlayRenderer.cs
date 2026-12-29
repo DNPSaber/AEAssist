@@ -167,6 +167,7 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
     private readonly IMemApiWorldProjection? _worldProjection;
     private readonly IMechanicsRadarStateSource _stateSource;
     private readonly ILocalization? _localization;
+    private readonly MechanicsPluginConflictGuard? _conflictGuard;
     private TraversalGuideTagCache _tags = TraversalGuideTagCache.CreateDefault();
 
     /// <summary>构造 3D 场景引导浮层渲染器。</summary>
@@ -175,18 +176,23 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
         Configuration configuration,
         IMemApiWorldProjection? worldProjection = null,
         IMechanicsRadarStateSource? stateSource = null,
-        ILocalization? localization = null)
+        ILocalization? localization = null,
+        MechanicsPluginConflictGuard? conflictGuard = null)
     {
         _combat = combat;
         _configuration = configuration;
         _worldProjection = worldProjection;
         _stateSource = stateSource ?? NullMechanicsRadarStateSource.Instance;
         _localization = localization;
+        _conflictGuard = conflictGuard;
     }
 
     /// <inheritdoc />
     public void Draw()
     {
+        if (_conflictGuard?.IsBlocked == true)
+            return;
+
         if (_configuration.ShouldDisableInPvp(_combat.IsPvpArea))
             return;
 

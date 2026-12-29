@@ -12,17 +12,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 ANALYSIS = ROOT / "artifacts/timeline-gen/analysis"
-BASE = ROOT / "data/packs/_official/timeline/encounters"
+BASE = ROOT / "data/packs/_official/duties"
 OUT = ROOT / "artifacts/strategy/legacy-gap-evidence.json"
 
 GAPS = {
-    "m9s": (1321, BASE / "savage/m9s.encounter.json", {45952}),
-    "m10s": (1323, BASE / "savage/m10s.encounter.json", {46557, 46560, 46588, 46589}),
-    "m11s": (1325, BASE / "savage/m11s.encounter.json", {46114, 46115, 46157, 46170}),
+    "m9s": (1321, BASE / "m9s/timeline/encounter.json", {45952}),
+    "m10s": (1323, BASE / "m10s/timeline/encounter.json", {46557, 46560, 46588, 46589}),
+    "m11s": (1325, BASE / "m11s/timeline/encounter.json", {46114, 46115, 46157, 46170}),
     # Territory 1327 corresponds to the second FFLogs segment; this inventory
     # is not merged into the full M12S phase graph without phase-boundary review.
-    "m12s-p2": (1327, BASE / "savage/m12s.encounter.json", {46363, 46382, 46383, 46389, 46392}),
-    "dmad": (1363, BASE / "ultimate/dmad.encounter.json", {47822, 47870, 49742, 50718}),
+    "m12s-p2": (1327, BASE / "m12s/timeline/encounter.json", {46363, 46382, 46383, 46389, 46392}),
+    "dmad": (1363, BASE / "dmad/timeline/encounter.json", {47822, 47870, 49742, 50718}),
 }
 
 

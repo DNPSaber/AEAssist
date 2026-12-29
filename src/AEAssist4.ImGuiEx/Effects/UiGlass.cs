@@ -308,21 +308,23 @@ public static class UiGlass
         var thickness = MathF.Max(1f, 1.25f * scale);
         var step = MathF.Max(4f, 9f * scale);
         var range = reach * GlowExtent;
+        var invReachSq = reach > 0f ? 1f / (reach * reach) : 0f;
+        var rgb = ImGui.GetColorU32(color with { W = 1f }) & 0x00FFFFFFu;
 
-        RimEdge(drawList, new Vector2(a.X + radius, a.Y), new Vector2(b.X - radius, a.Y), center, color, peak, reach, range, step, thickness);
-        RimEdge(drawList, new Vector2(b.X, a.Y + radius), new Vector2(b.X, b.Y - radius), center, color, peak, reach, range, step, thickness);
-        RimEdge(drawList, new Vector2(b.X - radius, b.Y), new Vector2(a.X + radius, b.Y), center, color, peak, reach, range, step, thickness);
-        RimEdge(drawList, new Vector2(a.X, b.Y - radius), new Vector2(a.X, a.Y + radius), center, color, peak, reach, range, step, thickness);
+        RimEdge(drawList, new Vector2(a.X + radius, a.Y), new Vector2(b.X - radius, a.Y), center, rgb, peak, invReachSq, range, step, thickness);
+        RimEdge(drawList, new Vector2(b.X, a.Y + radius), new Vector2(b.X, b.Y - radius), center, rgb, peak, invReachSq, range, step, thickness);
+        RimEdge(drawList, new Vector2(b.X - radius, b.Y), new Vector2(a.X + radius, b.Y), center, rgb, peak, invReachSq, range, step, thickness);
+        RimEdge(drawList, new Vector2(a.X, b.Y - radius), new Vector2(a.X, a.Y + radius), center, rgb, peak, invReachSq, range, step, thickness);
         if (radius > 1f)
         {
-            RimCorner(drawList, new Vector2(b.X - radius, a.Y + radius), radius, -MathF.PI * 0.5f, center, color, peak, reach, range, thickness);
-            RimCorner(drawList, new Vector2(b.X - radius, b.Y - radius), radius, 0f, center, color, peak, reach, range, thickness);
-            RimCorner(drawList, new Vector2(a.X + radius, b.Y - radius), radius, MathF.PI * 0.5f, center, color, peak, reach, range, thickness);
-            RimCorner(drawList, new Vector2(a.X + radius, a.Y + radius), radius, MathF.PI, center, color, peak, reach, range, thickness);
+            RimCorner(drawList, new Vector2(b.X - radius, a.Y + radius), radius, -MathF.PI * 0.5f, center, rgb, peak, invReachSq, range, thickness);
+            RimCorner(drawList, new Vector2(b.X - radius, b.Y - radius), radius, 0f, center, rgb, peak, invReachSq, range, thickness);
+            RimCorner(drawList, new Vector2(a.X + radius, b.Y - radius), radius, MathF.PI * 0.5f, center, rgb, peak, invReachSq, range, thickness);
+            RimCorner(drawList, new Vector2(a.X + radius, a.Y + radius), radius, MathF.PI, center, rgb, peak, invReachSq, range, thickness);
         }
     }
 
-    private static void RimEdge(ImDrawListPtr drawList, Vector2 from, Vector2 to, Vector2 center, Vector4 color, float peak, float reach, float range, float step, float thickness)
+    private static void RimEdge(ImDrawListPtr drawList, Vector2 from, Vector2 to, Vector2 center, uint rgb, float peak, float invReachSq, float range, float step, float thickness)
     {
         var edge = to - from;
         var length = edge.Length();
@@ -338,15 +340,16 @@ public static class UiGlass
             var next = MathF.Min(end, t + step);
             var p0 = from + direction * t;
             var p1 = from + direction * next;
-            var alpha = peak * Falloff(Vector2.Distance((p0 + p1) * 0.5f, center), reach);
+            var alpha = peak * MathF.Exp(-Vector2.DistanceSquared((p0 + p1) * 0.5f, center) * invReachSq);
             if (alpha > 0.004f)
-                drawList.AddLine(p0, p1, ImGui.GetColorU32(color with { W = MathF.Min(1f, alpha) }), thickness);
+                drawList.AddLine(p0, p1, rgb | ((uint)(MathF.Min(1f, alpha) * 255f) << 24), thickness);
         }
     }
 
-    private static void RimCorner(ImDrawListPtr drawList, Vector2 pivot, float radius, float startAngle, Vector2 center, Vector4 color, float peak, float reach, float range, float thickness)
+    private static void RimCorner(ImDrawListPtr drawList, Vector2 pivot, float radius, float startAngle, Vector2 center, uint rgb, float peak, float invReachSq, float range, float thickness)
     {
-        if (Vector2.Distance(pivot, center) > range + radius)
+        var maxDist = range + radius;
+        if (Vector2.DistanceSquared(pivot, center) > maxDist * maxDist)
             return;
         const int steps = 6;
         var previous = pivot + new Vector2(MathF.Cos(startAngle), MathF.Sin(startAngle)) * radius;
@@ -354,9 +357,9 @@ public static class UiGlass
         {
             var angle = startAngle + MathF.PI * 0.5f * index / steps;
             var point = pivot + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-            var alpha = peak * Falloff(Vector2.Distance((previous + point) * 0.5f, center), reach);
+            var alpha = peak * MathF.Exp(-Vector2.DistanceSquared((previous + point) * 0.5f, center) * invReachSq);
             if (alpha > 0.004f)
-                drawList.AddLine(previous, point, ImGui.GetColorU32(color with { W = MathF.Min(1f, alpha) }), thickness);
+                drawList.AddLine(previous, point, rgb | ((uint)(MathF.Min(1f, alpha) * 255f) << 24), thickness);
             previous = point;
         }
     }

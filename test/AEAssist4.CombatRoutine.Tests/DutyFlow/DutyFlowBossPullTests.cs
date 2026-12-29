@@ -105,18 +105,18 @@ public sealed class DutyFlowBossPullTests
         }
     };
 
-    private static string FindRepoFlowPath(string fileName)
+    private static string FindRepoFlowPath(string dutyKey)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows", fileName);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", dutyKey, "flow.json");
             if (File.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException($"Could not locate data/packs/_official/duties/flows/{fileName} from {AppContext.BaseDirectory}");
+        throw new DirectoryNotFoundException($"Could not locate data/packs/_official/duties/{dutyKey}/flow.json from {AppContext.BaseDirectory}");
     }
 
     [Fact]
@@ -514,7 +514,7 @@ public sealed class DutyFlowBossPullTests
     [Fact]
     public void Flow1314UsesRectArenaBoundsForBoss1AndPassesValidation()
     {
-        var path = FindRepoFlowPath("1314.flow.json");
+        var path = FindRepoFlowPath("d12mistwake");
         var doc = JsonSerializer.Deserialize(File.ReadAllText(path), DutyFlowJsonContext.Default.DutyFlowDocument)!;
         var validation = DutyFlowValidator.Validate(doc);
         Assert.True(validation.IsValid, string.Join("; ", validation.Issues.Select(i => $"{i.Code}:{i.Message}")));

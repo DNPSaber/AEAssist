@@ -1274,6 +1274,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
 
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_core_card").ExpectVisible();
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_radar_card").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, labelContains: App.Loc("mechanics.conflict_warning_tip")).ExpectVisible();
 
             var initialEnabled = mechanics.Enabled;
             var initialControlMovement = mechanics.ControlMovement;
@@ -1346,6 +1347,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var savedEntities = session.World.Entities.ToArray();
             var savedParty = session.World.Party.ToArray();
 
+            var mockPluginInterface = App.Resolve<IDalamudPluginInterface>() as MockPluginInterface;
             try
             {
                 if (App.Resolve<IMemApiData>() is MockMemApiData mockData)
@@ -1502,6 +1504,71 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 radarVisibility.SelectCombo(App.Loc("interface.visibility_always"));
                 Require(mechanics.Radar.Visibility == OverlayVisibilityMode.Always, "Radar visibility was not restored");
 
+                // 冲突插件互斥验证：机制避险与 2D 雷达运行中热启 BossModReborn，须立即关停、禁用开关并展示错误横幅。
+                if (mockPluginInterface is not null)
+                {
+                    mechanics.Enabled = true;
+                    session.AdvanceWorld(ticks: 2, stepMs: 50);
+                    session.StepFrame(4);
+                    Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should be visible before conflict injection");
+
+                    mockPluginInterface.SetInstalledPlugins([new MockExposedPlugin("BossModReborn")], notify: true);
+                    session.AdvanceWorld(ticks: 2, stepMs: 50);
+                    session.StepFrame(8);
+
+                    Require(!mechanics.Enabled, "Mechanics.Enabled must auto-disable when BossModReborn is loaded");
+                    Require(!mechanics.Radar.Enabled, "Mechanics.Radar.Enabled must auto-disable when BossModReborn is loaded");
+                    Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar window must close when BossModReborn is loaded");
+
+                    session.Locate(MainWin, UiWidgetRole.Text, labelContains: App.Loc("mechanics.conflict_blocked_tip", "BossModReborn")).ExpectVisible();
+                    session.Locate(MainWin, UiWidgetRole.Badge, label: App.Loc("mechanics.badge_conflict")).ExpectVisible();
+
+                    var conflictEnabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled")).ScrollIntoView();
+                    Require(conflictEnabledBox.Visible && conflictEnabledBox.Checked == false && !conflictEnabledBox.Enabled,
+                        "mechanics.enabled checkbox must be visible, unchecked, and disabled during plugin conflict");
+                    session.Input.MoveMouse(conflictEnabledBox.Center);
+                    session.StepFrame(1);
+                    session.Input.MouseButton(ImGuiMouseButton.Left, true);
+                    session.StepFrame(1);
+                    session.Input.MouseButton(ImGuiMouseButton.Left, false);
+                    session.StepFrame(2);
+                    Require(!mechanics.Enabled, "Clicking disabled mechanics.enabled must not enable Mechanics during plugin conflict");
+
+                    var conflictRadarBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_enabled")).ScrollIntoView();
+                    Require(conflictRadarBox.Visible && conflictRadarBox.Checked == false && !conflictRadarBox.Enabled,
+                        "mechanics.radar_enabled checkbox must be visible, unchecked, and disabled during plugin conflict");
+                    session.Input.MoveMouse(conflictRadarBox.Center);
+                    session.StepFrame(1);
+                    session.Input.MouseButton(ImGuiMouseButton.Left, true);
+                    session.StepFrame(1);
+                    session.Input.MouseButton(ImGuiMouseButton.Left, false);
+                    session.StepFrame(2);
+                    Require(!mechanics.Radar.Enabled, "Clicking disabled mechanics.radar_enabled must not enable Radar during plugin conflict");
+
+                    // 滚回顶部后截冲突态图，确保顶部错误横幅与禁用徽章完整入镜。
+                    session.Locate(MainWin, UiWidgetRole.Text, labelContains: App.Loc("mechanics.conflict_blocked_tip", "BossModReborn")).ScrollIntoView();
+                    session.Input.MoveMouse(new Vector2(1400f, 880f));
+                    session.StepFrame(8);
+                    session.CaptureWindow(MainWin, "05e_mechanics_conflict.png");
+
+                    // 移除冲突插件后应恢复常态警告横幅与可交互开关。
+                    mockPluginInterface.SetInstalledPlugins([], notify: true);
+                    session.StepFrame(8);
+                    session.Locate(MainWin, UiWidgetRole.Text, labelContains: App.Loc("mechanics.conflict_warning_tip")).ExpectVisible();
+                    var restoredEnabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled"));
+                    restoredEnabledBox.ExpectChecked(false);
+                    restoredEnabledBox.Click();
+                    Require(mechanics.Enabled, "Mechanics.Enabled should be clickable again after conflict plugin is removed");
+                    restoredEnabledBox.Click();
+                    Require(!mechanics.Enabled, "Mechanics.Enabled should toggle back off after conflict plugin is removed");
+
+                    // 恢复雷达开关供后续空态渲染验证使用。
+                    radarSwitch.Click();
+                    Require(mechanics.Radar.Enabled, "Mechanics.Radar.Enabled did not restore after conflict plugin removal");
+                    session.AdvanceWorld(ticks: 2, stepMs: 50);
+                    session.StepFrame(4);
+                }
+
                 // 空态渲染验证：清空敌方与小队，确认零异常渲染。
                 session.World.SetEntities([]);
                 session.World.SetParty([]);
@@ -1517,6 +1584,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             }
             finally
             {
+                mockPluginInterface?.SetInstalledPlugins([], notify: true);
                 mechanics.Enabled = initialEnabled;
                 mechanics.ControlMovement = initialControlMovement;
                 mechanics.AsyncSolverEnabled = initialAsyncSolver;

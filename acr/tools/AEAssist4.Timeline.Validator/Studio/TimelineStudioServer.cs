@@ -862,7 +862,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                     return;
                 }
 
-                var scriptsDirWithSep = StudioPathGuard.EnsureTrailingSeparator(Path.Combine(jobDir, "scripts"));
+                var jobDirWithSep = StudioPathGuard.EnsureTrailingSeparator(jobDir);
                 foreach (var (rel, _) in normalizedScripts)
                 {
                     if (!_pathGuard.TryResolveSafePath(rel, StudioPathGuard.AllowedScriptExtensions, requireInAllowedRoots: true, jobDir, out var safeScript, out var scErr, out var scErrCode, out var scErrArgs))
@@ -872,9 +872,9 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                         return;
                     }
 
-                    if (!safeScript.StartsWith(scriptsDirWithSep, StringComparison.OrdinalIgnoreCase))
+                    if (!safeScript.StartsWith(jobDirWithSep, StringComparison.OrdinalIgnoreCase))
                     {
-                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Script '{rel}' must reside inside the job 'scripts/' directory.", "STUDIO-SCRIPT-OUTSIDE-DIR", SingleArg("path", rel)))
+                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Script '{rel}' must reside inside the job directory.", "STUDIO-SCRIPT-OUTSIDE-DIR", SingleArg("path", rel)))
                             .ConfigureAwait(false);
                         return;
                     }

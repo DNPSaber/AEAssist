@@ -457,6 +457,7 @@ public sealed partial class CombatObjectiveBuilder
                 PartyPosition = partyPos,
                 Role = p.Role ?? PartyPositionResolver.InferRole(p.JobId, p.Role),
                 PositionXZ = pos,
+                PositionUnavailable = p.PositionYalms is null,
                 VelocityXZ = vel,
                 IsAlive = p.IsDead != true,
                 MoveSpeedYalmsPerSec = NormalMoveSpeedYalmsPerSec,

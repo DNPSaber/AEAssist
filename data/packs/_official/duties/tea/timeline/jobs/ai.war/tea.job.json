@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.war",
+  "id": "warrior-tea",
+  "title": "亚历山大绝境战 · 战士 (ai.war)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 战士 (ai.war)",
+    "en": "The Epic of Alexander (Ultimate) · Warrior (ai.war)"
+  },
+  "territoryId": 887,
+  "encounterId": "tea",
+  "encounterHash": "ed193c0450f54699",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 16 phase burst/hold windows (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]) across 7 phases.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/job-profiles/warrior.json",
+        "acr/config/timelines/_baseline/guides/ai.war.md"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering MT,ST (86 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes. Includes tank_swap-gated callbacks (11 provoke/shirk watches).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 86,
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "swapWatchCount": 11
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Warrior covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

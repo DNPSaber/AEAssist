@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.smn",
+  "id": "summoner-dsw2",
+  "title": "幻想龙诗绝境战 · 召唤师 (ai.smn)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 召唤师 (ai.smn)",
+    "en": "Dragonsong's Reprise (Ultimate) · Summoner (ai.smn)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D4 Pos-based branch with Addle/Magick Barrier/Tempera Grassa on targetable Magical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/summoner.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

@@ -34,7 +34,7 @@
       'flow.roleMatrix': 'T / H / D 职能行为矩阵',
       'flow.inspectorTitle': '流程编辑器 & 校验',
       'flow.validateBtn': '校验流程',
-      'flow.saveBtn': '保存 .flow.json',
+      'flow.saveBtn': '保存 flow.json',
       'flow.revertBtn': '重载',
       'flow.tabNode': '节点表单',
       'flow.tabDoc': '文档头',
@@ -124,7 +124,7 @@
       'flow.roleMatrix': 'T / H / D Role Behavior Matrix',
       'flow.inspectorTitle': 'Flow Editor & Validator',
       'flow.validateBtn': 'Validate',
-      'flow.saveBtn': 'Save .flow.json',
+      'flow.saveBtn': 'Save flow.json',
       'flow.revertBtn': 'Reload',
       'flow.tabNode': 'Node',
       'flow.tabDoc': 'Header',
@@ -844,8 +844,8 @@
     const isZh = getBaseLangCode(currentLang) === 'zh';
     showToast(
       isZh
-        ? (updated > 0 ? `已规范命名 ${updated} 个步骤，记得保存 .flow.json` : '所有步骤名称已规范，无需更改')
-        : (updated > 0 ? `Updated ${updated} step label(s). Remember to save .flow.json.` : 'All step labels are already readable.'),
+        ? (updated > 0 ? `已规范命名 ${updated} 个步骤，记得保存 flow.json` : '所有步骤名称已规范，无需更改')
+        : (updated > 0 ? `Updated ${updated} step label(s). Remember to save flow.json.` : 'All step labels are already readable.'),
       updated > 0 ? 'success' : 'info'
     );
     return updated;
@@ -1049,7 +1049,7 @@
     const doc = defaultFlowSkeleton(tid, cfcId, dutyKey, displayName, partySize);
     state.flow.currentMeta = localizedNames ? { territoryId: doc.territoryId, dutyKey: doc.dutyKey, localizedNames } : null;
     state.flow.doc = doc;
-    state.flow.fileName = `${doc.territoryId}.flow.json`;
+    state.flow.fileName = 'flow.json';
     state.flow.dirty = true;
     state.flow.isNewDraft = true;
     state.flow.selectedNodeId = doc.nodes[0].id;
@@ -1086,7 +1086,7 @@
 
       state.flow.currentMeta = data;
       state.flow.doc = parsed;
-      state.flow.fileName = data.fileName || `${parsed.territoryId}.flow.json`;
+      state.flow.fileName = data.fileName || 'flow.json';
       state.flow.dirty = false;
       state.flow.isNewDraft = false;
       state.flow.selectedNodeId = parsed.nodes[0]?.id || null;
@@ -1143,7 +1143,7 @@
       <span class="${statusClass}">${escapeHtml(statusText)}</span>
       ${doc.supportsTrust ? '<span class="meta-pill">Trust</span>' : ''}
       ${doc.supportsDutySupport ? '<span class="meta-pill">DutySupport</span>' : ''}`;
-    $('flow-file-label').textContent = `flows/${doc.territoryId}.flow.json`;
+    $('flow-file-label').textContent = `duties/${doc.dutyKey || doc.territoryId}/flow.json`;
     const badge = $('flow-dirty-badge');
     badge.classList.toggle('hidden', !state.flow.dirty);
     badge.classList.add('dirty');

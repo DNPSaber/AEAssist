@@ -6,95 +6,163 @@ using System.Text.Json;
 namespace AEAssist4.DutyDataGen.ContentPacks;
 
 /// <summary>
-/// <c>pack.json</c> 的确定性序列化：固定字段顺序、2 空格缩进、LF 换行、结尾换行、UTF-8 无 BOM；
-/// 不含时间戳/机器路径/随机值，同样输入两次生成字节一致。
+/// Pack v2 三层 Merkle 索引的确定性序列化：固定字段顺序、2 空格缩进、LF 换行、结尾换行、UTF-8 无 BOM；
+/// 不含时间戳/机器路径/随机值，同样输入两次生成字节完全一致。
 /// </summary>
 internal static class ContentPackIndexCodec
 {
-    /// <summary>序列化索引为确定性 JSON 文本（LF、结尾换行、无 BOM）。</summary>
-    public static string Serialize(ContentPackIndexDocument document)
+    private static readonly JsonWriterOptions WriterOptions = new()
     {
-        var options = new JsonWriterOptions
-        {
-            Indented = true,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        };
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer, options))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("schema", document.Schema);
-            writer.WriteNumber("schemaVersion", document.SchemaVersion);
-            writer.WriteString("packId", document.PackId);
-            writer.WriteString("origin", document.Origin);
-            writer.WriteString("sourceId", document.SourceId);
-            writer.WriteString("version", document.Version);
-            writer.WriteNumber("priority", document.Priority);
-            if (document.Shards.Count > 0)
-            {
-                writer.WriteStartArray("shards");
-                foreach (var shard in document.Shards)
-                    WriteShardDescriptor(writer, shard);
-                writer.WriteEndArray();
-            }
+        Indented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
-            writer.WriteStartArray("entries");
-            foreach (var entry in document.Entries)
-                WriteEntry(writer, entry);
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-            writer.Flush();
-        }
-
-        var text = Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (!text.EndsWith('\n'))
-            text += "\n";
-        return text;
-    }
-
-    /// <summary>序列化分片索引为确定性 JSON 文本（LF、结尾换行、无 BOM）。</summary>
-    public static string SerializeShard(ContentPackShardDocument document)
-    {
-        var options = new JsonWriterOptions
-        {
-            Indented = true,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        };
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer, options))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("schema", document.Schema);
-            writer.WriteNumber("schemaVersion", document.SchemaVersion);
-            writer.WriteString("packId", document.PackId);
-            writer.WriteString("sourceId", document.SourceId);
-            writer.WriteString("shardId", document.ShardId);
-            writer.WriteStartArray("entries");
-            foreach (var entry in document.Entries)
-                WriteEntry(writer, entry);
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-            writer.Flush();
-        }
-
-        var text = Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (!text.EndsWith('\n'))
-            text += "\n";
-        return text;
-    }
-
-    private static void WriteShardDescriptor(Utf8JsonWriter writer, ContentPackShardDescriptor shard)
+    /// <summary>序列化 L0 <c>pack.json</c> 根清单。</summary>
+    public static string Serialize(ContentPackIndexDocument document) => WriteJson(writer =>
     {
         writer.WriteStartObject();
-        writer.WriteString("id", shard.Id);
-        writer.WriteString("path", shard.Path);
-        writer.WriteString("sha256", shard.Sha256);
-        writer.WriteNumber("entryCount", shard.EntryCount);
-        WriteStringArray(writer, "roles", shard.Roles);
-        WriteStringArray(writer, "dutyKeys", shard.DutyKeys);
-        WriteUIntArray(writer, "territoryIds", shard.TerritoryIds);
-        WriteStringArray(writer, "encounterIds", shard.EncounterIds);
-        WriteStringArray(writer, "acrIds", shard.AcrIds);
+        writer.WriteString("schema", document.Schema);
+        writer.WriteNumber("schemaVersion", document.SchemaVersion);
+        writer.WriteString("packId", document.PackId);
+        writer.WriteString("origin", document.Origin);
+        writer.WriteString("sourceId", document.SourceId);
+        writer.WriteString("version", document.Version);
+        writer.WriteNumber("priority", document.Priority);
+
+        writer.WriteStartArray("static");
+        foreach (var entry in document.Static)
+            WriteEntry(writer, entry);
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("dutyIndexes");
+        foreach (var descriptor in document.DutyIndexes)
+            WriteDutyIndexDescriptor(writer, descriptor);
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("dutyBuckets");
+        foreach (var descriptor in document.DutyBuckets)
+            WriteDutyBucketDescriptor(writer, descriptor);
+        writer.WriteEndArray();
+
+        writer.WriteEndObject();
+    });
+
+    /// <summary>序列化 L1 高难副本索引（<c>index/duties/&lt;dutyKey&gt;.index.json</c>）。</summary>
+    public static string SerializeDutyIndex(ContentPackDutyIndexDocument document) => WriteJson(writer =>
+    {
+        writer.WriteStartObject();
+        writer.WriteString("schema", document.Schema);
+        writer.WriteNumber("schemaVersion", document.SchemaVersion);
+        writer.WriteString("packId", document.PackId);
+        writer.WriteString("sourceId", document.SourceId);
+        writer.WriteString("dutyKey", document.DutyKey);
+        WriteOptionalNumber(writer, "territoryId", document.TerritoryId);
+        WriteOptionalNumber(writer, "cfcId", document.CfcId);
+        WriteOptionalString(writer, "encounterId", document.EncounterId);
+
+        writer.WriteStartArray("entries");
+        foreach (var entry in document.Entries)
+            WriteEntry(writer, entry);
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("jobShards");
+        foreach (var shard in document.JobShards)
+            WriteJobShardDescriptor(writer, shard);
+        writer.WriteEndArray();
+
+        writer.WriteEndObject();
+    });
+
+    /// <summary>序列化 L1 常规副本大版本桶（<c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
+    public static string SerializeDutyBucket(ContentPackDutyBucketDocument document) => WriteJson(writer =>
+    {
+        writer.WriteStartObject();
+        writer.WriteString("schema", document.Schema);
+        writer.WriteNumber("schemaVersion", document.SchemaVersion);
+        writer.WriteString("packId", document.PackId);
+        writer.WriteString("sourceId", document.SourceId);
+        writer.WriteString("bucketId", document.BucketId);
+        writer.WriteString("expansion", document.Expansion);
+
+        writer.WriteStartArray("entries");
+        foreach (var entry in document.Entries)
+            WriteEntry(writer, entry);
+        writer.WriteEndArray();
+
+        writer.WriteEndObject();
+    });
+
+    /// <summary>序列化 L2 职业分片（<c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>）。</summary>
+    public static string SerializeJobShard(ContentPackJobShardDocument document) => WriteJson(writer =>
+    {
+        writer.WriteStartObject();
+        writer.WriteString("schema", document.Schema);
+        writer.WriteNumber("schemaVersion", document.SchemaVersion);
+        writer.WriteString("packId", document.PackId);
+        writer.WriteString("sourceId", document.SourceId);
+        writer.WriteString("dutyKey", document.DutyKey);
+        writer.WriteString("acrId", document.AcrId);
+
+        writer.WriteStartArray("entries");
+        foreach (var entry in document.Entries)
+            WriteEntry(writer, entry);
+        writer.WriteEndArray();
+
+        writer.WriteEndObject();
+    });
+
+    private static string WriteJson(Action<Utf8JsonWriter> write)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
+        {
+            write(writer);
+            writer.Flush();
+        }
+
+        var text = Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!text.EndsWith('\n'))
+            text += "\n";
+        return text;
+    }
+
+    private static void WriteDutyIndexDescriptor(Utf8JsonWriter writer, ContentPackDutyIndexDescriptor descriptor)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("dutyKey", descriptor.DutyKey);
+        WriteOptionalNumber(writer, "territoryId", descriptor.TerritoryId);
+        WriteOptionalNumber(writer, "cfcId", descriptor.CfcId);
+        WriteOptionalString(writer, "encounterId", descriptor.EncounterId);
+        writer.WriteString("path", descriptor.Path);
+        writer.WriteString("sha256", descriptor.Sha256);
+        writer.WriteNumber("entryCount", descriptor.EntryCount);
+        writer.WriteNumber("jobShardCount", descriptor.JobShardCount);
+        WriteStringArray(writer, "roles", descriptor.Roles);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteDutyBucketDescriptor(Utf8JsonWriter writer, ContentPackDutyBucketDescriptor descriptor)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("id", descriptor.Id);
+        writer.WriteString("expansion", descriptor.Expansion);
+        writer.WriteString("path", descriptor.Path);
+        writer.WriteString("sha256", descriptor.Sha256);
+        writer.WriteNumber("entryCount", descriptor.EntryCount);
+        WriteStringArray(writer, "roles", descriptor.Roles);
+        WriteUIntArray(writer, "territoryIds", descriptor.TerritoryIds);
+        WriteStringArray(writer, "dutyKeys", descriptor.DutyKeys);
+        WriteStringArray(writer, "scriptKeys", descriptor.ScriptKeys);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteJobShardDescriptor(Utf8JsonWriter writer, ContentPackJobShardDescriptor descriptor)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("acrId", descriptor.AcrId);
+        writer.WriteString("path", descriptor.Path);
+        writer.WriteString("sha256", descriptor.Sha256);
+        writer.WriteNumber("entryCount", descriptor.EntryCount);
         writer.WriteEndObject();
     }
 
@@ -122,7 +190,6 @@ internal static class ContentPackIndexCodec
         WriteOptionalNumber(writer, "mapId", entry.MapId);
         WriteOptionalString(writer, "unknownStepResult", entry.UnknownStepResult);
         WriteStringArray(writer, "scriptSteps", entry.ScriptSteps);
-        WriteStringArray(writer, "scripts", entry.Scripts);
         WriteStringArray(writer, "phaseIds", entry.PhaseIds);
         WriteStringArray(writer, "branchTargets", entry.BranchTargets);
         if (entry.ScriptNodes.Count > 0)
@@ -150,6 +217,8 @@ internal static class ContentPackIndexCodec
                 writer.WriteStartObject();
                 writer.WriteString("path", file.Path);
                 writer.WriteString("sha256", file.Sha256);
+                if (file.PhaseIds is { Count: > 0 })
+                    WriteStringArray(writer, "phaseIds", file.PhaseIds);
                 writer.WriteEndObject();
             }
 

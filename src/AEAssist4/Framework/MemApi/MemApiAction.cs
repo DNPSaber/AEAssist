@@ -650,6 +650,81 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     // 返回 0 会让 FrameQuery.ActionReadySoon 误判为"即将就绪"而提前开闸；落帧后 (long)+∞ 饱和为 long.MaxValue。
     private const float CooldownUnknownMs = float.PositiveInfinity;
 
+    /// <summary>单次批采样热键/支援技能 UI 状态，复用同一次原生 ActionManager 指针与调整后 ID。</summary>
+    public unsafe HotkeyActionUiSnapshot SampleHotkeyUiState(
+        uint spellId,
+        bool checkActionChange = false,
+        bool includeConditionChecks = true,
+        bool targetSelfForConditions = false)
+    {
+        var am = ReadableInstance();
+        if (am == null)
+            return new HotkeyActionUiSnapshot(spellId, CooldownUnknownMs, CooldownUnknownMs, 0u, 0, false, false, false, false);
+
+        var actualId = checkActionChange ? am->GetAdjustedActionId(spellId) : spellId;
+        if (actualId == 0)
+            actualId = spellId;
+        var adjusted = checkActionChange ? actualId : am->GetAdjustedActionId(actualId);
+
+        var effectiveLevel = EffectivePlayerLevel;
+        var chargeCap = Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)Math.Max(0, effectiveLevel)), 1);
+        var mainGroup = am->GetRecastGroup((int)ActionType.Action, adjusted);
+        var ready = mainGroup < 0 ? 0f : GroupReadyInSeconds(am, adjusted, mainGroup, chargeCap);
+        var extra = am->GetAdditionalRecastGroup(ActionType.Action, adjusted);
+        if (extra >= 0)
+            ready = MathF.Max(ready, GroupRemainingSeconds(am, extra));
+        var cooldownMs = ready * 1000f;
+
+        var currentCharges = am->GetCurrentCharges(actualId);
+        var adjustedCharges = adjusted == actualId ? currentCharges : am->GetCurrentCharges(adjusted);
+        var nextChargeMs = ComputeNextChargeMs(am, adjusted, mainGroup, chargeCap, adjustedCharges);
+
+        if (!includeConditionChecks)
+            return new HotkeyActionUiSnapshot(actualId, cooldownMs, nextChargeMs, currentCharges, chargeCap, false, false, false, false);
+
+        var unlocked = am->GetActionStatus(ActionType.Action, actualId) != 559;
+        var local = _objectTable.LocalPlayer;
+        var levelEnough = local != null && IsLevelEnoughForLevel(actualId, effectiveLevel);
+        var resourceOk = unlocked && am->CheckActionResources(ActionType.Action, adjusted) == 0;
+        var targetId = 0xE000_0000UL;
+        bool conditionsMet;
+        if (targetSelfForConditions)
+        {
+            conditionsMet = local != null
+                && am->GetActionStatus(ActionType.Action, adjusted, local.EntityId,
+                    checkRecastActive: false, checkCastingActive: false) == 0;
+        }
+        else
+        {
+            conditionsMet = am->GetActionStatus(ActionType.Action, adjusted, targetId,
+                checkRecastActive: false, checkCastingActive: false) == 0;
+        }
+
+        return new HotkeyActionUiSnapshot(actualId, cooldownMs, nextChargeMs, currentCharges, chargeCap,
+            unlocked, levelEnough, resourceOk, conditionsMet);
+    }
+
+    private unsafe float GroupReadyInSeconds(ActionManager* am, uint adjusted, int group, int chargeCap)
+    {
+        var detail = Detail(am, group);
+        return detail == null ? CooldownUnknownMs
+            : detail->IsActive ? MathF.Max(0f, MainPerChargeSeconds(am, adjusted, group, chargeCap) - detail->Elapsed) : 0f;
+    }
+
+    private static unsafe float ComputeNextChargeMs(ActionManager* am, uint adjusted, int group, int cap, uint currentCharges)
+    {
+        if (cap <= 1 || currentCharges >= cap)
+            return 0f;
+        var detail = Detail(am, group);
+        if (detail == null)
+            return CooldownUnknownMs;
+        var perCharge = SingleChargeSeconds(adjusted);
+        if (perCharge <= 0f)
+            return 0f;
+        var progress = detail->Elapsed % perCharge;
+        return (progress <= 0f ? perCharge : perCharge - progress) * 1000f;
+    }
+
     /// <summary>下一层充能还要多久（ms）；已经满充能时为 0，读不到时为 <see cref="float.PositiveInfinity"/>。
     /// 与 <see cref="GetCooldownMs"/> 的区别：后者回答"现在能不能按"，这个回答"再攒一层要多久"。</summary>
     public unsafe float GetNextChargeMs(uint spellId)

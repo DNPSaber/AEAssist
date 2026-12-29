@@ -1115,7 +1115,7 @@ public sealed class ProductionAcceptanceTests
 
         public void Advance() { Source.NowMs += 10; _coordinator.OnFrameworkUpdate(); }
 
-        // 走真磁盘双文件布局 + 真加载器（schema v4 .encounter.json + .job.json + scripts/*.cs）。
+        // 走真磁盘 Pack v2 双文件布局 + 真加载器（duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/*.job.json,Opener.cs}）。
         public void InstallTimeline(string name, string mutationKey = "burst.off", string acrId = "ai.bard", bool writeEncounter = true)
         {
             const string encounterJson = """
@@ -1134,20 +1134,20 @@ public sealed class ProductionAcceptanceTests
                   }
                 }
                 """;
+            var configRoot = Path.Combine(_root, "config");
             if (writeEncounter)
             {
-                var encDir = Path.Combine(_root, "config", "Packs", "_official", "timeline", "encounters", "default");
-                Directory.CreateDirectory(encDir);
-                File.WriteAllText(Path.Combine(encDir, "opener-arena.encounter.json"), encounterJson);
+                var encPath = TimelinePackTestFixture.DutyEncounterPath(configRoot, "opener-arena");
+                Directory.CreateDirectory(Path.GetDirectoryName(encPath)!);
+                File.WriteAllText(encPath, encounterJson);
             }
 
             using var encDoc = JsonDocument.Parse(encounterJson);
-            var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), "opener-arena.encounter.json"));
+            var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), "encounter.json"));
 
-            var jobDir = Path.Combine(_root, "config", "Packs", "_official", "timeline", "jobs", "default", acrId);
-            var scriptsDir = Path.Combine(jobDir, "scripts");
-            Directory.CreateDirectory(scriptsDir);
-            File.WriteAllText(Path.Combine(scriptsDir, "Opener.cs"), BuildOpenerScript(mutationKey));
+            var jobDir = TimelinePackTestFixture.DutyJobDirectory(configRoot, "opener-arena", acrId);
+            Directory.CreateDirectory(jobDir);
+            File.WriteAllText(Path.Combine(jobDir, "Opener.cs"), BuildOpenerScript(mutationKey));
 
             var jobJson = $$"""
                 {
@@ -1157,11 +1157,11 @@ public sealed class ProductionAcceptanceTests
                   "acrId": "{{acrId}}",
                   "encounterId": "opener-arena",
                   "encounterHash": "{{encHash}}",
-                  "scripts": ["scripts/Opener.cs"]
+                  "scripts": ["Opener.cs"]
                 }
                 """;
             File.WriteAllText(Path.Combine(jobDir, name + ".job.json"), jobJson);
-            TimelinePackTestFixture.EnsureIndex(Path.Combine(_root, "config"));
+            TimelinePackTestFixture.EnsureIndex(configRoot);
         }
 
         public Assembly GetCallbackAssembly(PackageSessionKey sessionKey)

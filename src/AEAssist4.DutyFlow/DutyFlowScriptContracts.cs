@@ -201,4 +201,16 @@ public interface IDutyFlowScriptResolver
     /// <param name="script">成功时返回解析到的脚本实例。</param>
     /// <param name="error">失败时返回可读错误原因。</param>
     bool TryResolve(string scriptKey, out IDutyFlowScript? script, out string error);
+
+    /// <summary>
+    /// 尝试按 <paramref name="scriptKey"/> 与可选的 <paramref name="dutyKey"/>/<paramref name="territoryId"/> 定位提示解析脚本实例，
+    /// 便于宿主在 Pack v2 下按单副本索引/桶 O(1) 定位 <c>duties/&lt;dutyKey&gt;/flow-script.cs</c>。
+    /// </summary>
+    /// <param name="scriptKey">脚本唯一标识键。</param>
+    /// <param name="dutyKey">当前流程所属规范副本键（可为空）。</param>
+    /// <param name="territoryId">当前流程所属地图 TerritoryId（0 表示未提供）。</param>
+    /// <param name="script">成功时返回解析到的脚本实例。</param>
+    /// <param name="error">失败时返回可读错误原因。</param>
+    bool TryResolve(string scriptKey, string? dutyKey, uint territoryId, out IDutyFlowScript? script, out string error)
+        => TryResolve(scriptKey, out script, out error);
 }

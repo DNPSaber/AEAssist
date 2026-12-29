@@ -48,6 +48,20 @@ public interface IMemApiData
     /// 判定依据是物品表自己的字段（FilterGroup / ItemAction / ItemFood），不是硬编码 id 清单。</summary>
     IReadOnlyList<PotionItemInfo> GetPotionItems();
 
+    /// <summary>按物品 ID 查询单个爆发药条目（单行索引查询，避免整表扫描）；非爆发药或物品表不可用时返回 <c>null</c>。</summary>
+    PotionItemInfo? TryGetPotionItem(uint itemId)
+    {
+        if (itemId == 0)
+            return null;
+        var potions = GetPotionItems();
+        for (var i = 0; i < potions.Count; i++)
+        {
+            if (potions[i].ItemId == itemId)
+                return potions[i];
+        }
+        return null;
+    }
+
     /// <summary>列出全部食物，按物品品级降序；来源未提供时返回空表。</summary>
     IReadOnlyList<FoodItemInfo> GetFoodItems() => [];
 

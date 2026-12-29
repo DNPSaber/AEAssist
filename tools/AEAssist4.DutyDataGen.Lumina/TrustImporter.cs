@@ -92,9 +92,10 @@ internal static class TrustImporter
         var enpcResZh = TryGetExcelSheet<ENpcResident>(gameData, Language.ChineseSimplified);
         var enpcResEn = TryGetExcelSheet<ENpcResident>(gameData, Language.English);
 
-        var metaByTerr = Program.LoadDutyMetadata(dataDir);
-        var flowsDir = Path.Combine(dataDir, "flows");
-        Directory.CreateDirectory(flowsDir);
+        var packRoot = Program.ResolvePackRoot(dataDir);
+        var metaByTerr = Program.LoadDutyMetadata(packRoot);
+        var dutiesDir = Path.Combine(packRoot, "duties");
+        Directory.CreateDirectory(dutiesDir);
 
         var report = new ImportTrustReport
         {
@@ -108,7 +109,12 @@ internal static class TrustImporter
 
         foreach (var duty in audit.Duties)
         {
-            var outFile = Path.Combine(flowsDir, $"{duty.TerritoryId}.flow.json");
+            var resolvedKey = !string.IsNullOrWhiteSpace(duty.DutyKey)
+                ? duty.DutyKey
+                : metaByTerr.TryGetValue(duty.TerritoryId, out var m) && !string.IsNullOrWhiteSpace(m.DutyKey)
+                    ? m.DutyKey
+                    : $"duty_{duty.TerritoryId}";
+            var outFile = Path.Combine(dutiesDir, resolvedKey, "flow.json");
             var existedBefore = File.Exists(outFile);
             var dutyReport = new ImportTrustDutyReport
             {
@@ -118,7 +124,7 @@ internal static class TrustImporter
                 DisplayName = !string.IsNullOrWhiteSpace(duty.DutyKey) ? duty.DutyKey : $"duty_{duty.TerritoryId}",
                 MinLevel = duty.MinLevel,
                 PrimaryTrustFile = duty.PrimaryTrustFile,
-                OutputFile = $"flows/{duty.TerritoryId}.flow.json"
+                OutputFile = $"duties/{resolvedKey}/flow.json"
             };
             report.Duties.Add(dutyReport);
 

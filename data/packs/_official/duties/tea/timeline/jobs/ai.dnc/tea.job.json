@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.dnc",
+  "id": "dancer-tea",
+  "title": "亚历山大绝境战 · 舞者 (ai.dnc)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 舞者 (ai.dnc)",
+    "en": "The Epic of Alexander (Ultimate) · Dancer (ai.dnc)"
+  },
+  "territoryId": 887,
+  "encounterId": "tea",
+  "encounterHash": "ed193c0450f54699",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 14 allowed burst windows and 3 downtime holds across P1-P6 (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "sources": [
+        "acr/config/job-profiles/dancer.json",
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D3 (22 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 22,
+        "positions": [
+          "D3"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Dancer covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

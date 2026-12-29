@@ -73,8 +73,8 @@ public sealed class DutyFlowScriptReferenceTests
         {
             var dataDirectory = Path.Combine(rootPath, dataName);
             var layout = RuntimePathLayout.Resolve(assemblyDirectory, dataDirectory, dataDirectory);
-            var scriptsDirectory = Directory.CreateDirectory(Path.Combine(layout.OfficialDutiesDirectory, "flow-scripts")).FullName;
-            File.WriteAllText(Path.Combine(scriptsDirectory, "reference_probe.cs"), """
+            var dutyScriptDir = Directory.CreateDirectory(Path.Combine(layout.LocalDutiesDirectory, "reference_probe_duty")).FullName;
+            File.WriteAllText(Path.Combine(dutyScriptDir, "flow-script.cs"), """
                 public sealed class ReferenceProbe : IDutyFlowScript
                 {
                     public string ScriptKey => "reference_probe";
@@ -85,7 +85,7 @@ public sealed class DutyFlowScriptReferenceTests
                 """);
 
             using var host = new DutyFlowScriptHost(new Configuration(), layout);
-            var resolved = host.TryResolve("reference_probe", out var script, out var error);
+            var resolved = host.TryResolve("reference_probe", "reference_probe_duty", 0u, out var script, out var error);
             if (expectedSuccess)
             {
                 Assert.True(resolved, error);

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.rdm",
+  "id": "redmage-ucob",
+  "title": "巴哈姆特绝境战 · 赤魔法师 (ai.rdm)",
+  "titleI18n": {
+    "zh-CN": "巴哈姆特绝境战 · 赤魔法师 (ai.rdm)",
+    "en": "The Unending Coil of Bahamut (Ultimate) · Red Mage (ai.rdm)"
+  },
+  "territoryId": 733,
+  "encounterId": "ucob",
+  "encounterHash": "de678a8424f30faf",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P1End.cs",
+    "P03_P2.cs",
+    "P04_P2End.cs",
+    "P05_P3.cs",
+    "P06_P4.cs",
+    "P07_P5.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 22 allowed burst windows and 1 downtime hold (120s/60s Red Mage cycle across P1-P5).",
+      "sources": [
+        "acr/config/job-profiles/redmage.json",
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json"
+      ]
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.rdm ucob timeline to 8-position Pos-based plan (14 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14
+      }
+    }
+  ],
+  "unresolved": []
+}

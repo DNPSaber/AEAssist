@@ -1,12 +1,11 @@
 namespace AEAssist4.DutyDataGen.ContentPacks;
 
-/// <summary>工具侧内容包角色常量（与宿主 <c>AEAssist4.ContentPacks.ContentPackRoles</c> 对齐）。</summary>
+/// <summary>工具侧内容包 v2 角色常量（9 个角色，jobScript 已折叠进 jobAxis.files[]）。</summary>
 internal static class ContentPackRoleIds
 {
     public const string EncounterScript = "encounterScript";
     public const string EncounterAxis = "encounterAxis";
     public const string JobAxis = "jobAxis";
-    public const string JobScript = "jobScript";
     public const string Forecast = "forecast";
     public const string Flow = "flow";
     public const string FlowScript = "flowScript";
@@ -16,25 +15,27 @@ internal static class ContentPackRoleIds
 
     public static readonly string[] All =
     [
-        EncounterScript, EncounterAxis, JobAxis, JobScript, Forecast, Flow, FlowScript, Strategy, Waymark, Static,
+        EncounterScript, EncounterAxis, JobAxis, Forecast, Flow, FlowScript, Strategy, Waymark, Static,
     ];
 
     public static bool IsKnown(string? role) => role is not null && Array.IndexOf(All, role) >= 0;
 }
 
-/// <summary>逻辑索引清单 schema 与根别名常量。</summary>
+/// <summary>Pack v2 三层 Merkle 索引 schema 与根别名常量。</summary>
 internal static class ContentPackSchema
 {
-    public const string Name = "aeassist4-content-pack-v1";
-    public const int Version = 1;
-    public const string ShardSchemaName = "aeassist4-content-pack-shard-v1";
-    public const int ShardSchemaVersion = 1;
-    public const string DutiesRootAlias = "duties";
-    public const string TimelineRootAlias = "timeline";
+    public const string Name = "aeassist4-content-pack-v2";
+    public const int Version = 2;
+    public const string DutyIndexSchemaName = "aeassist4-content-pack-duty-v2";
+    public const int DutyIndexSchemaVersion = 2;
+    public const string BucketIndexSchemaName = "aeassist4-content-pack-bucket-v2";
+    public const int BucketIndexSchemaVersion = 2;
+    public const string JobShardSchemaName = "aeassist4-content-pack-job-shard-v2";
+    public const int JobShardSchemaVersion = 2;
     public const string BundleRootAlias = "bundle";
 }
 
-/// <summary>生成参数：包物理根（唯一根，内含 duties/、timeline/）与包元数据。</summary>
+/// <summary>生成参数：包物理根（含 <c>global/</c> 与 <c>duties/</c>）与包元数据。</summary>
 internal sealed record ContentPackIndexOptions(
     string PackDirectory,
     string PackId,
@@ -43,8 +44,11 @@ internal sealed record ContentPackIndexOptions(
     string Version,
     int Priority);
 
-/// <summary>多文件编译组内的单个文件（根内相对路径 + 小写 SHA-256）。</summary>
-internal sealed record ContentPackFileRef(string Path, string Sha256);
+/// <summary>文件组内的单个文件（<c>encounterScript</c> 仅 path+sha256；<c>jobAxis</c> 含 phaseIds）。</summary>
+internal sealed record ContentPackFileRef(
+    string Path,
+    string Sha256,
+    IReadOnlyList<string>? PhaseIds = null);
 
 /// <summary>流程 Script 节点（步骤、脚本键与超时秒数）。</summary>
 internal sealed record ContentPackFlowNode(string Id, string ScriptKey, string ScriptStep, int? ScriptTimeoutSec);
@@ -74,45 +78,98 @@ internal sealed class ContentPackIndexEntry
     public uint? MapId { get; init; }
     public string? UnknownStepResult { get; init; }
     public IReadOnlyList<string> ScriptSteps { get; init; } = [];
-    public IReadOnlyList<string> Scripts { get; init; } = [];
     public IReadOnlyList<string> PhaseIds { get; init; } = [];
     public IReadOnlyList<string> BranchTargets { get; init; } = [];
     public IReadOnlyList<ContentPackFlowNode> ScriptNodes { get; init; } = [];
     public IReadOnlyList<ContentPackFileRef> Files { get; init; } = [];
 }
 
-/// <summary>根 <c>pack.json</c> 中声明的单个分片路由描述符。</summary>
-internal sealed class ContentPackShardDescriptor
+/// <summary>L0 <c>pack.json</c> 中的单个高难副本 L1 索引描述符。</summary>
+internal sealed class ContentPackDutyIndexDescriptor
+{
+    public string DutyKey { get; init; } = string.Empty;
+    public uint? TerritoryId { get; init; }
+    public uint? CfcId { get; init; }
+    public string? EncounterId { get; init; }
+    public string Path { get; init; } = string.Empty;
+    public string Sha256 { get; init; } = string.Empty;
+    public int EntryCount { get; init; }
+    public int JobShardCount { get; init; }
+    public IReadOnlyList<string> Roles { get; init; } = [];
+}
+
+/// <summary>L0 <c>pack.json</c> 中的单个常规副本大版本桶 L1 描述符。</summary>
+internal sealed class ContentPackDutyBucketDescriptor
 {
     public string Id { get; init; } = string.Empty;
+    public string Expansion { get; init; } = string.Empty;
     public string Path { get; init; } = string.Empty;
     public string Sha256 { get; init; } = string.Empty;
     public int EntryCount { get; init; }
     public IReadOnlyList<string> Roles { get; init; } = [];
-    public IReadOnlyList<string> DutyKeys { get; init; } = [];
     public IReadOnlyList<uint> TerritoryIds { get; init; } = [];
-    public IReadOnlyList<string> EncounterIds { get; init; } = [];
-    public IReadOnlyList<string> AcrIds { get; init; } = [];
+    public IReadOnlyList<string> DutyKeys { get; init; } = [];
+    public IReadOnlyList<string> ScriptKeys { get; init; } = [];
 }
 
-/// <summary>分片清单文件内容（写为 <c>shards/.../*.shard.json</c>）。</summary>
-internal sealed class ContentPackShardDocument
+/// <summary>L1 高难副本索引中的单个 L2 职业分片描述符。</summary>
+internal sealed class ContentPackJobShardDescriptor
 {
-    public string Schema { get; init; } = ContentPackSchema.ShardSchemaName;
-    public int SchemaVersion { get; init; } = ContentPackSchema.ShardSchemaVersion;
+    public string AcrId { get; init; } = string.Empty;
+    public string Path { get; init; } = string.Empty;
+    public string Sha256 { get; init; } = string.Empty;
+    public int EntryCount { get; init; }
+}
+
+/// <summary>L1 高难副本索引文档（<c>index/duties/&lt;dutyKey&gt;.index.json</c>）。</summary>
+internal sealed class ContentPackDutyIndexDocument
+{
+    public string Schema { get; init; } = ContentPackSchema.DutyIndexSchemaName;
+    public int SchemaVersion { get; init; } = ContentPackSchema.DutyIndexSchemaVersion;
     public string PackId { get; init; } = string.Empty;
     public string SourceId { get; init; } = string.Empty;
-    public string ShardId { get; init; } = string.Empty;
+    public string DutyKey { get; init; } = string.Empty;
+    public uint? TerritoryId { get; init; }
+    public uint? CfcId { get; init; }
+    public string? EncounterId { get; init; }
+    public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
+    public IReadOnlyList<ContentPackJobShardDescriptor> JobShards { get; init; } = [];
+}
+
+/// <summary>L1 常规副本大版本桶文档（<c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
+internal sealed class ContentPackDutyBucketDocument
+{
+    public string Schema { get; init; } = ContentPackSchema.BucketIndexSchemaName;
+    public int SchemaVersion { get; init; } = ContentPackSchema.BucketIndexSchemaVersion;
+    public string PackId { get; init; } = string.Empty;
+    public string SourceId { get; init; } = string.Empty;
+    public string BucketId { get; init; } = string.Empty;
+    public string Expansion { get; init; } = string.Empty;
     public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
 }
 
-/// <summary>已序列化的分片产物（供自检与原子落盘）。</summary>
-internal sealed record ContentPackShardFile(
-    ContentPackShardDescriptor Descriptor,
-    ContentPackShardDocument Document,
-    string Json);
+/// <summary>L2 职业分片文档（<c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>）。</summary>
+internal sealed class ContentPackJobShardDocument
+{
+    public string Schema { get; init; } = ContentPackSchema.JobShardSchemaName;
+    public int SchemaVersion { get; init; } = ContentPackSchema.JobShardSchemaVersion;
+    public string PackId { get; init; } = string.Empty;
+    public string SourceId { get; init; } = string.Empty;
+    public string DutyKey { get; init; } = string.Empty;
+    public string AcrId { get; init; } = string.Empty;
+    public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
+}
 
-/// <summary>生成出的完整逻辑索引文档（写为 <c>pack.json</c>）。</summary>
+/// <summary>单个已序列化的 L1/L2 索引文件产物（供暂存自检与原子落盘）。</summary>
+internal sealed record ContentPackGeneratedIndexFile(
+    string Kind,
+    string Id,
+    string Path,
+    string Sha256,
+    string Json,
+    IReadOnlyList<ContentPackIndexEntry> Entries);
+
+/// <summary>生成出的 L0 薄 Merkle 根索引文档（写为 <c>pack.json</c>）及所有子索引文件。</summary>
 internal sealed class ContentPackIndexDocument
 {
     public string Schema { get; init; } = ContentPackSchema.Name;
@@ -122,9 +179,10 @@ internal sealed class ContentPackIndexDocument
     public string SourceId { get; init; } = string.Empty;
     public string Version { get; init; } = "1.0.0";
     public int Priority { get; init; }
-    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; init; } = [];
-    public IReadOnlyList<ContentPackIndexEntry> Entries { get; init; } = [];
-    public IReadOnlyList<ContentPackShardFile> ShardFiles { get; init; } = [];
+    public IReadOnlyList<ContentPackIndexEntry> Static { get; init; } = [];
+    public IReadOnlyList<ContentPackDutyIndexDescriptor> DutyIndexes { get; init; } = [];
+    public IReadOnlyList<ContentPackDutyBucketDescriptor> DutyBuckets { get; init; } = [];
+    public IReadOnlyList<ContentPackGeneratedIndexFile> IndexFiles { get; init; } = [];
 }
 
 /// <summary>工具侧校验问题（带条目定位）。</summary>
@@ -144,12 +202,12 @@ internal sealed record ContentPackIssue(
         string location;
         if (EntryIndex is { } index)
         {
-            var shardPrefix = string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"shard={ShardId} ";
+            var shardPrefix = string.IsNullOrWhiteSpace(ShardId) ? string.Empty : $"index={ShardId} ";
             location = $"{shardPrefix}entries[{index}] (packId={PackId ?? "-"}, dutyKey={DutyKey ?? "-"}, role={Role ?? "-"}, variant={Variant ?? "-"}, path={Path ?? "-"})";
         }
         else if (!string.IsNullOrWhiteSpace(ShardId))
         {
-            location = $"shard={ShardId} (packId={PackId ?? "-"}, path={Path ?? "-"})";
+            location = $"index={ShardId} (packId={PackId ?? "-"}, path={Path ?? "-"})";
         }
         else
         {
@@ -160,17 +218,18 @@ internal sealed record ContentPackIssue(
     }
 }
 
-/// <summary>工具侧根映射：仅 bundle=包目录；duties/timeline 只是包内物理子目录。</summary>
+/// <summary>工具侧根映射：唯一根别名 <c>bundle</c>=包目录；<c>global/</c>、<c>duties/</c>、<c>index/</c> 为包内物理子目录。</summary>
 internal sealed record ContentPackRootMap(string BundleRoot)
 {
+    public string GlobalRoot => Path.Combine(BundleRoot, "global");
     public string DutiesRoot => Path.Combine(BundleRoot, "duties");
-    public string TimelineRoot => Path.Combine(BundleRoot, "timeline");
+    public string IndexRoot => Path.Combine(BundleRoot, "index");
 
-    public static bool IsAllowedAlias(string? alias) => alias == "bundle";
+    public static bool IsAllowedAlias(string? alias) => alias == ContentPackSchema.BundleRootAlias;
 
     public bool TryGetRoot(string? alias, out string rootDirectory)
     {
-        if (alias == "bundle" && !string.IsNullOrWhiteSpace(BundleRoot))
+        if (alias == ContentPackSchema.BundleRootAlias && !string.IsNullOrWhiteSpace(BundleRoot))
         {
             rootDirectory = BundleRoot;
             return true;
@@ -181,7 +240,7 @@ internal sealed record ContentPackRootMap(string BundleRoot)
     }
 }
 
-/// <summary>工具侧 pack.json 校验结果（保留解析条目供定位与计数）。</summary>
+/// <summary>工具侧 Pack v2 整包校验结果（保留解析条目与 L0/L1/L2 描述符计数）。</summary>
 internal sealed class ContentPackPackValidationResult
 {
     public ContentPackPackValidationResult(
@@ -194,7 +253,9 @@ internal sealed class ContentPackPackValidationResult
         int? priority,
         IReadOnlyList<ContentPackIndexEntry> entries,
         IReadOnlyList<ContentPackIssue> issues,
-        IReadOnlyList<ContentPackShardDescriptor>? shards = null)
+        IReadOnlyList<ContentPackDutyIndexDescriptor>? dutyIndexes = null,
+        IReadOnlyList<ContentPackDutyBucketDescriptor>? dutyBuckets = null,
+        int jobShardCount = 0)
     {
         Schema = schema;
         SchemaVersion = schemaVersion;
@@ -205,7 +266,9 @@ internal sealed class ContentPackPackValidationResult
         Priority = priority;
         Entries = entries;
         Issues = issues;
-        Shards = shards ?? [];
+        DutyIndexes = dutyIndexes ?? [];
+        DutyBuckets = dutyBuckets ?? [];
+        JobShardCount = jobShardCount;
     }
 
     public string? Schema { get; }
@@ -215,7 +278,9 @@ internal sealed class ContentPackPackValidationResult
     public string? SourceId { get; }
     public string? Version { get; }
     public int? Priority { get; }
-    public IReadOnlyList<ContentPackShardDescriptor> Shards { get; }
+    public IReadOnlyList<ContentPackDutyIndexDescriptor> DutyIndexes { get; }
+    public IReadOnlyList<ContentPackDutyBucketDescriptor> DutyBuckets { get; }
+    public int JobShardCount { get; }
     public IReadOnlyList<ContentPackIndexEntry> Entries { get; }
     public IReadOnlyList<ContentPackIssue> Issues { get; }
     public bool IsValid => Issues.Count == 0;

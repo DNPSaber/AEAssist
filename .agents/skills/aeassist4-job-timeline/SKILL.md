@@ -121,7 +121,7 @@ dotnet $CliDll validate `
   --job <fight.job.json> `
   --capabilities $CapabilitiesDir
 
-# Deploy validated encounter + job + scripts[] to <packsDir>/<packId>/timeline/{encounters,jobs}/ (with .bak backup)
+# Deploy validated encounter + job + flat scripts[] to <packsDir>/<packId>/duties/<dutyKey>/timeline/ (with .bak backup)
 dotnet $CliDll deploy --encounter <fight.encounter.json> --job <fight.job.json> --packs-dir <packsDir> --pack-id <id>
 ```
 
@@ -131,21 +131,14 @@ dotnet $CliDll deploy --encounter <fight.encounter.json> --job <fight.job.json> 
 
 ### 6. Content Pack Layout & Index Validation
 
-Schema v4 axes/scripts (plus optional `<slug>.forecast.json`) are the only authoring format and live in the content pack bundle:
-official `data/packs/_official/timeline/{encounters,jobs}` (shipped as `Packs/_official/timeline/...`), user/deployed
-`Packs/<packId>/timeline/...`. At runtime the host reads official content from `Packs/_official` only — legacy standalone
-`Duties/`/`Timelines/_baseline/` roots and the v1 timeline repository installer are retired. `deploy --packs-dir <packsDir> --pack-id <id>`
-is the write path.
+Schema v4 axes/scripts (plus optional sibling `forecast.json`, or `<slug>.forecast.json` for external `.encounter.json`) are the only authoring format and live in the Pack v2 content pack bundle: official `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}` (shipped as `Packs/_official/duties/<dutyKey>/timeline/...`, with flat `P*.cs` scripts folded into `jobAxis.files[]`), user/deployed `<packsDir>/<packId>/duties/<dutyKey>/timeline/...`. At runtime the host reads official content from `Packs/_official` only — legacy standalone `Duties/`/`Timelines/_baseline/` roots and the v1 timeline repository installer are retired. `deploy --packs-dir <packsDir> --pack-id <id>` is the write path.
 
-In an AEAssist4 repository checkout, `data/packs/_official/pack.json` is the read-only bundle index; validate it (index + job/encounter
-hashes + forecast bindings, L1–L3) from the repo root — this is read-only and does not deploy or rewrite anything:
+In an AEAssist4 repository checkout, `data/packs/_official/pack.json` + `index/` is the read-only Pack v2 3-tier Merkle bundle index; validate it (index + job/encounter hashes + folded script hashes + forecast bindings, L1–L3) from the repo root — this is read-only and does not deploy or rewrite anything:
 
 ```powershell
 dotnet $CliDll validate --level=all --pack data/packs/_official
 ```
 
-`--pack` cannot be combined with `--encounter`/`--job`/`--file`. After editing pack timeline job axes/scripts or encounter/forecast files,
-regenerate the index with the repo-only `dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official`
-and re-run the `--pack` check. Per-axis `validate --level=all --encounter ... --job ...` remains the L4/L5 path.
+`--pack` cannot be combined with `--encounter`/`--job`/`--file`. After editing pack timeline job axes/scripts or encounter/forecast files, regenerate the index with the repo-only `dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official` and re-run the `--pack` check. Per-axis `validate --level=all --encounter ... --job ...` remains the L4/L5 path.
 
 See [references/job-schema-v4.md](references/job-schema-v4.md) for the `.job.json` schema v4 and `JobPlanProjection` reference.

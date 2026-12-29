@@ -1,0 +1,47 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m11s",
+  "acrId": "ai.smn",
+  "entries": [
+    {
+      "dutyKey": "m11s",
+      "role": "jobAxis",
+      "variant": "ai.smn",
+      "root": "bundle",
+      "path": "duties/m11s/timeline/jobs/ai.smn/m11s.job.json",
+      "sha256": "d4423a50aee43f30b48194b0d92af2810c42a010379594743db2a618880fd145",
+      "sourceId": "_official",
+      "territoryId": 1325,
+      "encounterId": "m11s",
+      "acrId": "ai.smn",
+      "axisId": "summoner-m11s",
+      "encounterHash": "6f660c1bf081ba74",
+      "files": [
+        {
+          "path": "duties/m11s/timeline/jobs/ai.smn/P01_P1.cs",
+          "sha256": "1cda21c28cf1c46a538e5dfec5261a24160dff50e481f4cc1787fd4501a08e37",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m11s/timeline/jobs/ai.smn/P02_P2.cs",
+          "sha256": "9fd33430b91ff3883da9e73b5d3c7c0cfc9c04889706efc63d0c485da5395754",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m11s/timeline/jobs/ai.smn/P03_P3.cs",
+          "sha256": "06e7cb5f11283c75472b2b52997c775115cd095f6fab2f0201a86466ccf8d56b",
+          "phaseIds": [
+            "p3"
+          ]
+        }
+      ]
+    }
+  ]
+}

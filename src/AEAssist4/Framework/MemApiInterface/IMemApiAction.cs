@@ -141,6 +141,29 @@ public interface IMemApiAction
 
     // ── 执行 ───────────────────────────────────────────────────────────
 
+    /// <summary>单次批采样热键/支援技能 UI 状态，避免同一技能每帧多次调用原生动作管理器。</summary>
+    HotkeyActionUiSnapshot SampleHotkeyUiState(
+        uint spellId,
+        bool checkActionChange = false,
+        bool includeConditionChecks = true,
+        bool targetSelfForConditions = false)
+    {
+        var actualId = checkActionChange ? CheckActionChange(spellId) : spellId;
+        if (actualId == 0)
+            actualId = spellId;
+        var cooldownMs = GetCooldownMs(actualId);
+        var nextChargeMs = GetNextChargeMs(actualId);
+        var currentCharges = CurrentCharges(actualId);
+        var maxCharges = MaxCharges(actualId);
+        var unlocked = includeConditionChecks && IsUnlocked(actualId);
+        var levelEnough = includeConditionChecks && IsLevelEnough(actualId);
+        var resourceOk = includeConditionChecks && unlocked && IsResourceSufficient(actualId);
+        var conditionsMet = includeConditionChecks && AreUseConditionsMet(actualId, targetSelfForConditions);
+        return new HotkeyActionUiSnapshot(
+            actualId, cooldownMs, nextChargeMs, currentCharges, maxCharges,
+            unlocked, levelEnough, resourceOk, conditionsMet);
+    }
+
     /// <summary>执行动作</summary>
     ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target);
 }
@@ -282,3 +305,15 @@ public static class ItemIdResolver
         return baseItemId;
     }
 }
+
+/// <summary>热键与支援技能 UI 单次批采样快照（零堆分配）。</summary>
+public readonly record struct HotkeyActionUiSnapshot(
+    uint ActualActionId,
+    float CooldownMs,
+    float NextChargeMs,
+    uint CurrentCharges,
+    int MaxCharges,
+    bool IsUnlocked,
+    bool IsLevelEnough,
+    bool IsResourceSufficient,
+    bool AreConditionsMet);

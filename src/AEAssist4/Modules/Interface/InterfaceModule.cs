@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
@@ -73,6 +74,15 @@ internal sealed class InterfaceModule : IModule
     private string _capsulePreviewLabel = string.Empty;
     private string _overlayResetLabel = string.Empty;
     private string _overlayResetPositionsLabel = string.Empty;
+    private string _tsIconSizeLabel = string.Empty;
+    private string _tsBackgroundAlphaLabel = string.Empty;
+    private string _tsResetPositionLabel = string.Empty;
+    private readonly string[] _tsSlotLabels = new string[TankSupportBarSettings.SlotCount];
+    private readonly string[] _tsRecordLabels = new string[TankSupportBarSettings.SlotCount];
+    private readonly string[] _tsCancelLabels = new string[TankSupportBarSettings.SlotCount];
+    private readonly string[] _tsClearLabels = new string[TankSupportBarSettings.SlotCount];
+    private readonly (HotkeyChord Chord, string Text)[] _tsChordDescs = new (HotkeyChord, string)[TankSupportBarSettings.SlotCount];
+    private readonly Action _resetDockIconSizeAction;
     private string _languageChosen = string.Empty;
     private bool _languageChanged;
 
@@ -106,6 +116,7 @@ internal sealed class InterfaceModule : IModule
         _drawPositionalModeOptions = DrawPositionalModeOptions;
         _drawLanguageOptions = DrawLanguageOptions;
         _drawHudEditAction = hudEditMode is null ? null : DrawHudEditHeaderAction;
+        _resetDockIconSizeAction = () => { _configuration.DockIconSize = Configuration.DefaultDockIconSize; _configuration.Save(_pluginInterface); };
 
         _languageCard = new Card { Id = "interface-language", ContentsAction = _drawLanguage };
         _appearanceCard = new Card { Id = "interface-appearance", ContentsAction = _drawAppearance };
@@ -203,6 +214,21 @@ internal sealed class InterfaceModule : IModule
         _capsulePreviewLabel = $"{App.Loc("interface.capsule_activity_preview")}##interface-capsule-activity-preview"; // 预览决策提示
         _overlayResetLabel = $"{App.Loc("config.overlay_style_reset")}##cfg-style-reset"; // 恢复内置默认
         _overlayResetPositionsLabel = $"{App.Loc("config.overlay_reset_positions")}##cfg-overlay-reset-pos"; // 重置浮窗位置
+        _tsIconSizeLabel = $"{SettingSearch.Label("interface.tank_support_icon_size")}##ts-icon-size"; // 图标大小
+        _tsBackgroundAlphaLabel = $"{SettingSearch.Label("interface.tank_support_background")}##ts-background-alpha"; // 背景不透明度
+        _tsResetPositionLabel = $"{App.Loc("interface.tank_support_reset_position")}##ts-reset-position"; // 恢复默认位置
+        var bindText = App.Loc("interface.tank_support_bind"); // 录制
+        var cancelText = App.Loc("interface.tank_support_cancel"); // 取消
+        var clearText = App.Loc("interface.tank_support_clear"); // 清除
+        for (var i = 0; i < TankSupportBarSettings.SlotCount; i++)
+        {
+            var slot = (byte)(TankSupportBarSettings.FirstSlot + i);
+            _tsSlotLabels[i] = App.Loc("interface.tank_support_slot", slot); // {0} 号位
+            _tsRecordLabels[i] = $"{bindText}##ts-record-{slot}";
+            _tsCancelLabels[i] = $"{cancelText}##ts-record-{slot}";
+            _tsClearLabels[i] = $"{clearText}##ts-clear-{slot}";
+            _tsChordDescs[i] = default;
+        }
     }
 
     // 界面语言：只改插件自己的文案，不动游戏语言。默认跟随游戏客户端（Dalamud `UiLanguage`）；
@@ -331,9 +357,7 @@ internal sealed class InterfaceModule : IModule
                 Configuration.MaxDockIconSize,
                 out var sizeEdited,
                 description: App.Loc("config.dock_icon_size_hint"),
-                onReset: size != Configuration.DefaultDockIconSize
-                    ? () => { _configuration.DockIconSize = Configuration.DefaultDockIconSize; _configuration.Save(_pluginInterface); }
-                    : null,
+                onReset: size != Configuration.DefaultDockIconSize ? _resetDockIconSizeAction : null,
                 resetTooltip: App.Loc("config.dock_icon_reset"))) // 重置大小
         {
             _configuration.DockIconSize = size;
@@ -565,8 +589,9 @@ internal sealed class InterfaceModule : IModule
         }
         UiTooltip.ForLast(App.Loc("interface.tank_support_enable_hint")); // 仅在骑士、战士、暗黑骑士、绝枪战士且非 PvP 时显示。
 
+        EnsureButtonLabels();
         var iconSize = settings.IconSize;
-        if (UiInput.SliderFloat($"{SettingSearch.Label("interface.tank_support_icon_size")}##ts-icon-size", ref iconSize,
+        if (UiInput.SliderFloat(_tsIconSizeLabel, ref iconSize,
                 TankSupportBarSettings.MinIconSize, TankSupportBarSettings.MaxIconSize, "%.0f")) // 图标大小
             settings.IconSize = iconSize;
         if (ImGui.IsItemDeactivatedAfterEdit())
@@ -580,13 +605,13 @@ internal sealed class InterfaceModule : IModule
         }
 
         var background = settings.BackgroundAlpha * 100f;
-        if (UiInput.SliderFloat($"{SettingSearch.Label("interface.tank_support_background")}##ts-background-alpha", ref background,
+        if (UiInput.SliderFloat(_tsBackgroundAlphaLabel, ref background,
                 0f, 100f, "%.0f%%")) // 背景不透明度
             settings.BackgroundAlpha = Math.Clamp(background / 100f, 0f, 1f);
         if (ImGui.IsItemDeactivatedAfterEdit())
             _configuration.Save(_pluginInterface);
 
-        if (ScaledButton.Draw($"{App.Loc("interface.tank_support_reset_position")}##ts-reset-position")) // 恢复默认位置
+        if (ScaledButton.Draw(_tsResetPositionLabel)) // 恢复默认位置
         {
             settings.X = null;
             settings.Y = null;
@@ -605,24 +630,31 @@ internal sealed class InterfaceModule : IModule
                 SettingSearch.Mark(slotId, ImGui.GetCursorScreenPos(), 26f * ImGuiHelpers.GlobalScale);
             using (ImRaii.PushId(slotId))
             {
-                UiText.Label(App.Loc("interface.tank_support_slot", slot)); // {0} 号位
+                UiText.Label(_tsSlotLabels[i]); // {0} 号位
                 ImGui.SameLine();
                 var recording = _tankSupport is { IsRecording: true } && _tankSupport.RecordingSlot == slot;
                 var chord = settings.GetChord(i);
-                var text = recording
-                    ? App.Loc("interface.tank_support_recording") // 等待输入…
-                    : chord.KeyCode > 0
-                        ? HotkeyFormatter.Describe(chord)
-                        : App.Loc("interface.tank_support_unbound"); // 未绑定
+                string text;
+                if (recording)
+                {
+                    text = App.Loc("interface.tank_support_recording"); // 等待输入…
+                }
+                else if (chord.KeyCode > 0)
+                {
+                    if (_tsChordDescs[i].Chord != chord || string.IsNullOrEmpty(_tsChordDescs[i].Text))
+                        _tsChordDescs[i] = (chord, HotkeyFormatter.Describe(chord));
+                    text = _tsChordDescs[i].Text;
+                }
+                else
+                {
+                    text = App.Loc("interface.tank_support_unbound"); // 未绑定
+                }
                 if (chord.KeyCode > 0 || recording)
                     UiText.Label(text);
                 else
                     UiText.Disabled(text);
                 ImGui.SameLine();
-                var recordLabel = (recording
-                    ? App.Loc("interface.tank_support_cancel") // 取消
-                    : App.Loc("interface.tank_support_bind")) // 录制
-                    + $"##ts-record-{slot}";
+                var recordLabel = recording ? _tsCancelLabels[i] : _tsRecordLabels[i];
                 if (_tankSupport is not null && ScaledButton.Draw(recordLabel, 64f, 26f))
                 {
                     if (recording)
@@ -631,7 +663,7 @@ internal sealed class InterfaceModule : IModule
                         _tankSupport.BeginRecording(slot);
                 }
                 ImGui.SameLine();
-                if (ScaledButton.Draw(App.Loc("interface.tank_support_clear") + $"##ts-clear-{slot}", 56f, 26f)) // 清除
+                if (ScaledButton.Draw(_tsClearLabels[i], 56f, 26f)) // 清除
                 {
                     settings.ClearBinding(i);
                     _configuration.Save(_pluginInterface);

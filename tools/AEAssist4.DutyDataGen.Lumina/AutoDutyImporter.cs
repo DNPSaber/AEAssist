@@ -90,10 +90,10 @@ internal static partial class AutoDutyImporter
         var eobjZh = gameData.GetExcelSheet<EObjName>(Language.ChineseSimplified)!;
         var eobjEn = TryGetExcelSheet<EObjName>(gameData, Language.English);
 
-        var metaByTerr = LoadDutyMetadata(dataDir);
-        var flowsDir = Path.Combine(dataDir, "flows");
-        var scriptsDir = Path.Combine(dataDir, "scripts");
-        Directory.CreateDirectory(flowsDir);
+        var packRoot = ResolvePackRoot(dataDir);
+        var metaByTerr = LoadDutyMetadata(packRoot);
+        var dutiesDir = Path.Combine(packRoot, "duties");
+        Directory.CreateDirectory(dutiesDir);
 
         var targets = dawnEntries.Values
             .Where(d => territoryFilter is null || territoryFilter.Contains(d.TerritoryId))
@@ -112,7 +112,9 @@ internal static partial class AutoDutyImporter
 
         foreach (var dawn in targets)
         {
-            var outFile = Path.Combine(flowsDir, $"{dawn.TerritoryId}.flow.json");
+            var meta = metaByTerr.GetValueOrDefault(dawn.TerritoryId);
+            var dutyKey = meta?.DutyKey ?? $"duty_{dawn.TerritoryId}";
+            var outFile = Path.Combine(dutiesDir, dutyKey, "flow.json");
             if (File.Exists(outFile))
             {
                 skippedExisting++;
@@ -132,8 +134,6 @@ internal static partial class AutoDutyImporter
                 continue;
             }
 
-            var meta = metaByTerr.GetValueOrDefault(dawn.TerritoryId);
-            var dutyKey = meta?.DutyKey ?? $"duty_{dawn.TerritoryId}";
             var adDoc = JsonSerializer.Deserialize<AutoDutyPathDoc>(File.ReadAllText(adPath), ReadOpts)
                 ?? throw new InvalidDataException($"Failed to parse AutoDuty JSON: {adPath}");
 
@@ -142,7 +142,7 @@ internal static partial class AutoDutyImporter
                 bgPath = terrRow.Bg.ToString();
 
             var lgbObjects = LoadLgbInteractables(gameData, bgPath, eobjZh, eobjEn);
-            var scriptBosses = ExtractScriptBosses(scriptsDir, dutyKey);
+            var scriptBosses = ExtractScriptBosses(dutiesDir, dutyKey);
 
             var doc = BuildFlowDocument(dawn, dutyKey, adDoc, lgbObjects, scriptBosses, meta?.DefaultArena, out var notes);
             var issues = FlowSelfValidator.Validate(doc, steepOnlyElevationWarning: true);
@@ -793,10 +793,10 @@ internal static partial class AutoDutyImporter
         return null;
     }
 
-    private static List<ScriptBossInfo> ExtractScriptBosses(string scriptsDir, string dutyKey)
+    private static List<ScriptBossInfo> ExtractScriptBosses(string dutiesDir, string dutyKey)
     {
         var list = new List<ScriptBossInfo>();
-        var dir = Path.Combine(scriptsDir, dutyKey);
+        var dir = Path.Combine(dutiesDir, dutyKey, "scripts");
         if (!Directory.Exists(dir)) return list;
 
         var fullText = string.Join("\n", Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories)

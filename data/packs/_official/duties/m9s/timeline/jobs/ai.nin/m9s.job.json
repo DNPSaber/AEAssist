@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.nin",
+  "id": "ninja-m9s",
+  "title": "阿卡狄亚零式登天斗技场 重量级1 · 忍者 (ai.nin)",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级1 · 忍者 (ai.nin)",
+    "en": "AAC Heavyweight M1 (Savage) · Ninja (ai.nin)"
+  },
+  "territoryId": 1321,
+  "encounterId": "m9s",
+  "encounterHash": "368c71e41a82cf33",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-plan-reference",
+      "claim": "Refactored to 8-position Pos-based timeline (D1/D2) with 10 watches aligned to FFLogs v2 (n=9), mainstream M9S guides, damage-type rules, and zero-overlap staggered party mitigations. M9S has no mandatory tank swaps and no mandatory knockback immunity windows.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/savage/m9s.encounter.json",
+        "acr/config/timelines/_baseline/plans/m9s.pos-plan.json",
+        "artifacts/pos-evidence/m9s.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 10,
+        "positions": [
+          "D1",
+          "D2"
+        ],
+        "fflogsSampleCount": 9
+      }
+    }
+  ],
+  "unresolved": []
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "tea",
+  "acrId": "ai.drk",
+  "entries": [
+    {
+      "dutyKey": "tea",
+      "role": "jobAxis",
+      "variant": "ai.drk",
+      "root": "bundle",
+      "path": "duties/tea/timeline/jobs/ai.drk/tea.job.json",
+      "sha256": "79ff12287f850503186d6988e05b9dec53b5d64023416eee1a25922479688baf",
+      "sourceId": "_official",
+      "territoryId": 887,
+      "encounterId": "tea",
+      "acrId": "ai.drk",
+      "axisId": "darkknight-tea",
+      "encounterHash": "ed193c0450f54699",
+      "files": [
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P01_P1.cs",
+          "sha256": "63863c5b39d02e36989dcc0112ae101c06ceb5256bd199c8cb9d6695d0473fcb",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P02_P2.cs",
+          "sha256": "68f7698ff4dc7165c75824b771e1cfdfbd61c4c7ed2e45acf9858fe87775e002",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P03_P3.cs",
+          "sha256": "5c50286e7d54c053396c9721e1c49378ac0e879f23872b79022150ac2cc07965",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P04_P4.cs",
+          "sha256": "359bdc320a1b22141414fe29ad6816e05d9ce8bc27289c15939392710a8b5761",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P05_P5.cs",
+          "sha256": "265fc230552b549498cae69653c38b534bada95ca2e0ae67ad55aff4f86f5c15",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P06_P5End.cs",
+          "sha256": "b1d897ea9896d78cc6d5ade366936812eec39fc94a73aad246f477e8c90ab2ad",
+          "phaseIds": [
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.drk/P07_P6.cs",
+          "sha256": "95fe5be0f8e5111e255acb948032005f44052c95f4596d5ea8b44ad7bce8c694",
+          "phaseIds": [
+            "p6"
+          ]
+        }
+      ]
+    }
+  ]
+}

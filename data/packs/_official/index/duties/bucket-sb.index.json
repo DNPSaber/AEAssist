@@ -1,0 +1,1221 @@
+{
+  "schema": "aeassist4-content-pack-bucket-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "bucketId": "duties/bucket-sb",
+  "expansion": "sb",
+  "entries": [
+    {
+      "dutyKey": "a11mateus",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/a11mateus/scripts",
+      "sha256": "223cfcf84b7b7958443b6b941e0e65faa0c836912da2f375ccc22c669c05170f",
+      "sourceId": "_official",
+      "territoryId": 734,
+      "scriptDirectory": "duties/a11mateus/scripts",
+      "files": [
+        {
+          "path": "duties/a11mateus/scripts/A11mateusEncounterScript.cs",
+          "sha256": "e0deb1a6ff738c9991238899b229f2e98c0a936286df9aa9cb95832175bcc00c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "a21famfrit",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/a21famfrit/scripts",
+      "sha256": "4d038ee11498d17683d5f1eebffca607d1075f9b739968c25fba71fdd4a9d1fe",
+      "sourceId": "_official",
+      "territoryId": 776,
+      "scriptDirectory": "duties/a21famfrit/scripts",
+      "files": [
+        {
+          "path": "duties/a21famfrit/scripts/A21famfritEncounterScript.cs",
+          "sha256": "2f262b3f76fafb149eade023258b9545cc106d713f16b32565d9f8494509dc87"
+        }
+      ]
+    },
+    {
+      "dutyKey": "a31mustadio",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/a31mustadio/scripts",
+      "sha256": "a1257eda6ce4fe77633b1396a842aa7a9adde6fc049da49396f30317e1870362",
+      "sourceId": "_official",
+      "territoryId": 826,
+      "scriptDirectory": "duties/a31mustadio/scripts",
+      "files": [
+        {
+          "path": "duties/a31mustadio/scripts/A31mustadioEncounterScript.cs",
+          "sha256": "8d0ed8e9e3a8efee0e8f25e3bfced0a216cf23c997104051623f9779a7b9f01a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ba1art",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ba1art/scripts",
+      "sha256": "b051a60756aff0a7b6764da4aadda83e883a2654a58c13d05ee597bfed278864",
+      "sourceId": "_official",
+      "territoryId": 827,
+      "scriptDirectory": "duties/ba1art/scripts",
+      "files": [
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.BA1Art.cs",
+          "sha256": "478839c3dc8312dec1c775bb8c650dea0679001596157d88a7ad990bce5c3d86"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.BA1Owain.cs",
+          "sha256": "ff2d597794e65ca6cf536130ec046100cf94add8c100bccfbaac95de6ea5b64e"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.BA2Raiden.cs",
+          "sha256": "0e5a3102fdbf8ff634ea41459aee666fa3321441109c20f05caf3f300142f319"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.BA3AbsoluteVirtue.cs",
+          "sha256": "19408fcb0a162eabc363d6097ce01feb756ac19e324829be70a29b65a8ca71c0"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.BA4ProtoOzma.cs",
+          "sha256": "6f4b2d8e0629d60cfe477f810a8219ad759db085f0ae47953a54154600be6b13"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.HydatosNMs.cs",
+          "sha256": "79cafcc066d1497a1e21dbc3990b7f956fedfd5f5b13196978f926d57e95f9f8"
+        },
+        {
+          "path": "duties/ba1art/scripts/Ba1artEncounterScript.cs",
+          "sha256": "39ae01bebb0d289fd518fc2b1a315a7cc5fc61f443257c30e7734cfeaf224bdc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d02shisui_of_the_violet_tides/scripts",
+      "sha256": "a576b514b47329a479494947f08aff7123b26143850f8e12e25060e2dab98695",
+      "sourceId": "_official",
+      "territoryId": 1367,
+      "scriptDirectory": "duties/d02shisui_of_the_violet_tides/scripts",
+      "files": [
+        {
+          "path": "duties/d02shisui_of_the_violet_tides/scripts/D02shisuiOfTheVioletTidesEncounterScript.cs",
+          "sha256": "095efc7430c2c2ff6d0602155f4707c28cefc008aee23480ba8e77bf060ca83f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d02shisui_of_the_violet_tides/flow.json",
+      "sha256": "84b01f83b35a89cebf7338000dca7c6b9290fc0c9c1c5b00aac536549229322c",
+      "sourceId": "_official",
+      "territoryId": 1367,
+      "cfcId": 235
+    },
+    {
+      "dutyKey": "d03bardams_mettle",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d03bardams_mettle/scripts",
+      "sha256": "49444a462b671fa4baf870df2ec511feb3dc8615d924dda1ab7d6b410026ee82",
+      "sourceId": "_official",
+      "territoryId": 1143,
+      "scriptDirectory": "duties/d03bardams_mettle/scripts",
+      "files": [
+        {
+          "path": "duties/d03bardams_mettle/scripts/D03bardamsMettleEncounterScript.cs",
+          "sha256": "16bbf18dc1d0de576ba9ce44242a38dae0ef655df4e4cb1f5cd04c6ebc0959d2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d03bardams_mettle",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d03bardams_mettle/flow.json",
+      "sha256": "2fbd265d0f2ca3c42cac8109623d3d761201bc8f4eacffdc4ef5d779d06df644",
+      "sourceId": "_official",
+      "territoryId": 1143,
+      "cfcId": 240
+    },
+    {
+      "dutyKey": "d04doma_castle",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d04doma_castle/scripts",
+      "sha256": "6a490010254a967fefd277863e4972f3349957e04b8e08a725128f20638b7822",
+      "sourceId": "_official",
+      "territoryId": 1144,
+      "scriptDirectory": "duties/d04doma_castle/scripts",
+      "files": [
+        {
+          "path": "duties/d04doma_castle/scripts/D04domaCastleEncounterScript.cs",
+          "sha256": "ea03cf1ed2ee2b4f21bfc6a3f83f871330a5b4a3c2db983dd1e864a165dbabd3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d04doma_castle",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d04doma_castle/flow.json",
+      "sha256": "5f5903b32ef828846c93625c5b959989832e5f654cb1e7f9f0b4af4250a31648",
+      "sourceId": "_official",
+      "territoryId": 1144,
+      "cfcId": 241
+    },
+    {
+      "dutyKey": "d06ala_mhigo",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d06ala_mhigo/scripts",
+      "sha256": "51c2f995e4114061f08dad83c9d1969508a5e466740d001fe769d84d4a9cb4e7",
+      "sourceId": "_official",
+      "territoryId": 1146,
+      "scriptDirectory": "duties/d06ala_mhigo/scripts",
+      "files": [
+        {
+          "path": "duties/d06ala_mhigo/scripts/D06alaMhigoEncounterScript.cs",
+          "sha256": "076f647d262fa452ee666a989a72fb28aa7614d0d8fc2c39d03fd516a263cf54"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d06ala_mhigo",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d06ala_mhigo/flow.json",
+      "sha256": "d03d89940e3afec4a0ea6d0dd6def2ef61ef55cb7902a75a3afa62bd716e6735",
+      "sourceId": "_official",
+      "territoryId": 1146,
+      "cfcId": 247
+    },
+    {
+      "dutyKey": "d07kuganecastle",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d07kuganecastle/scripts",
+      "sha256": "bd4d1c4c676bf150978c96110d4d9de78411dc686a7bfb1ad39b58b4372dc604",
+      "sourceId": "_official",
+      "territoryId": 662,
+      "scriptDirectory": "duties/d07kuganecastle/scripts",
+      "files": [
+        {
+          "path": "duties/d07kuganecastle/scripts/D07kuganecastleEncounterScript.cs",
+          "sha256": "cd32fe9864cef06448f867f56098b954138ed45608569046d501b3fe4972057d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d08temple_of_the_fist",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d08temple_of_the_fist/scripts",
+      "sha256": "03af9efc09db46bb72cb9a013f003d2107dd74025230064cb83bd48da82716d0",
+      "sourceId": "_official",
+      "territoryId": 663,
+      "scriptDirectory": "duties/d08temple_of_the_fist/scripts",
+      "files": [
+        {
+          "path": "duties/d08temple_of_the_fist/scripts/D08templeOfTheFistEncounterScript.cs",
+          "sha256": "601e8002da604df2cee338222cf327a61e989f9829a8f688666cc2fee6c68ecf"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d09drowned_city_of_skalla",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d09drowned_city_of_skalla/scripts",
+      "sha256": "41cd647119cc50febe8b73c01769772d8ca97519207e13a8d644f5e42d575a40",
+      "sourceId": "_official",
+      "territoryId": 1172,
+      "scriptDirectory": "duties/d09drowned_city_of_skalla/scripts",
+      "files": [
+        {
+          "path": "duties/d09drowned_city_of_skalla/scripts/D09drownedCityOfSkallaEncounterScript.cs",
+          "sha256": "87ad853c3726db34deef2dea35294d35262d78fdc664ee752d59cfae473abcbe"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d09drowned_city_of_skalla",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d09drowned_city_of_skalla/flow.json",
+      "sha256": "9f34cf4e6e933dfec7abb6245bd02cac95bf0e4f05498b930c70e964f6fdc84a",
+      "sourceId": "_official",
+      "territoryId": 1172,
+      "cfcId": 279
+    },
+    {
+      "dutyKey": "d10hellslid",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d10hellslid/scripts",
+      "sha256": "aa0c070676f8e19ae959b1c74beb13072ce7d7e7ffea5473dda858bba04a5c06",
+      "sourceId": "_official",
+      "territoryId": 742,
+      "scriptDirectory": "duties/d10hellslid/scripts",
+      "files": [
+        {
+          "path": "duties/d10hellslid/scripts/D10hellslidEncounterScript.cs",
+          "sha256": "4fa70845b27264af8720e5992080f01c6094e5b5df6f0b84065eb98f1153fc05"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d11fractalcontinuumhard",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d11fractalcontinuumhard/scripts",
+      "sha256": "8ac599fef4199a7bf9bc49fcc4c6494afd02e7a4fae1bbb4ff9f0782e6f1b719",
+      "sourceId": "_official",
+      "territoryId": 743,
+      "scriptDirectory": "duties/d11fractalcontinuumhard/scripts",
+      "files": [
+        {
+          "path": "duties/d11fractalcontinuumhard/scripts/D11fractalcontinuumhardEncounterScript.cs",
+          "sha256": "6828205921cc15d25b01e3a27f3bb5b6a5a241ac1344b879573e3f4c1b2bf569"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d12swallows_compass",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d12swallows_compass/scripts",
+      "sha256": "fba68a50dda0679171c830e03897147f8936399e6b05e7a21215dc2c2df217ac",
+      "sourceId": "_official",
+      "territoryId": 768,
+      "scriptDirectory": "duties/d12swallows_compass/scripts",
+      "files": [
+        {
+          "path": "duties/d12swallows_compass/scripts/D12swallowsCompassEncounterScript.cs",
+          "sha256": "16808d67145063d3ee4b30dedae2151e36b7a5177d4a62f9174624e6b89e49d1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d13burn",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d13burn/scripts",
+      "sha256": "8cdc1270bef85eed8ff6e54c6e52328c115d4eb102dbf199cdb74529b06fd2f7",
+      "sourceId": "_official",
+      "territoryId": 1173,
+      "scriptDirectory": "duties/d13burn/scripts",
+      "files": [
+        {
+          "path": "duties/d13burn/scripts/D13burnEncounterScript.cs",
+          "sha256": "ab2b556623cc2172b57c247dd0a33ed7d288aa8c9074e6d5196ef849a2f8891d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d13burn",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d13burn/flow.json",
+      "sha256": "5057af130d4d33f79789ccf1d8c582e22d43a64a4b69056894d4d34aed1e064e",
+      "sourceId": "_official",
+      "territoryId": 1173,
+      "cfcId": 585
+    },
+    {
+      "dutyKey": "d14saint_mociannes_arboretum_hard",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d14saint_mociannes_arboretum_hard/scripts",
+      "sha256": "2355351f37738b052ea38f10e246b0668e4b1243a80fc4ac2192e2728b086c64",
+      "sourceId": "_official",
+      "territoryId": 788,
+      "scriptDirectory": "duties/d14saint_mociannes_arboretum_hard/scripts",
+      "files": [
+        {
+          "path": "duties/d14saint_mociannes_arboretum_hard/scripts/D14saintMociannesArboretumHardEncounterScript.cs",
+          "sha256": "8c4533ff80e71ab2d63822d3178569fd8f0441b8a41ebc43a0c0062ce6e569b1"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d15ghimlyt_dark",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d15ghimlyt_dark/scripts",
+      "sha256": "f267c383cf412e3c82fdd3bb06a65c5726cfcfd98ca97d3b90f753acadf348e0",
+      "sourceId": "_official",
+      "territoryId": 1174,
+      "scriptDirectory": "duties/d15ghimlyt_dark/scripts",
+      "files": [
+        {
+          "path": "duties/d15ghimlyt_dark/scripts/D15ghimlytDarkEncounterScript.cs",
+          "sha256": "69a7c7c4c946821ae23f984210f8f5d5e822a3fdfe34710ef518454a654fb1b6"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d15ghimlyt_dark",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d15ghimlyt_dark/flow.json",
+      "sha256": "d97d6b7af6472d3c143e99fef5a6f8801fd1e9116d2aae3ea3303fd61b138b50",
+      "sourceId": "_official",
+      "territoryId": 1174,
+      "cfcId": 611
+    },
+    {
+      "dutyKey": "d_g3d1_1145",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d_g3d1_1145/scripts",
+      "sha256": "6a57af079846718e2e5506f530e70a2ef5e13be139f34b24238eb7b19d10d6e2",
+      "sourceId": "_official",
+      "territoryId": 1145,
+      "scriptDirectory": "duties/d_g3d1_1145/scripts",
+      "files": [
+        {
+          "path": "duties/d_g3d1_1145/scripts/DG3d11145EncounterScript.cs",
+          "sha256": "ef044985c8554aa7501d123ab53ba6a1d43fcedf11e0d7d6e3b87d6cbe9ab890"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d_g3d1_1145",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d_g3d1_1145/flow.json",
+      "sha256": "3505c2f0a9ffa3c27fed5d73d32615504f683a9d2603231c0428940016ef7557",
+      "sourceId": "_official",
+      "territoryId": 1145,
+      "cfcId": 242
+    },
+    {
+      "dutyKey": "d_o3d1_1142",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/d_o3d1_1142/scripts",
+      "sha256": "39c011aa5b88519e36daeed22ab20e07b675ff8b0c04bc8d48587cfe060d2176",
+      "sourceId": "_official",
+      "territoryId": 1142,
+      "scriptDirectory": "duties/d_o3d1_1142/scripts",
+      "files": [
+        {
+          "path": "duties/d_o3d1_1142/scripts/DO3d11142EncounterScript.cs",
+          "sha256": "8adf3858c9330be0fa4e6c4b1eb4c1153a433a0b49a4d21dbd23d035a1825427"
+        }
+      ]
+    },
+    {
+      "dutyKey": "d_o3d1_1142",
+      "role": "flow",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/d_o3d1_1142/flow.json",
+      "sha256": "c13ddc97feb42a6c2de53a069526830c3668fe468b0ea33ee5cb5dfb28afff08",
+      "sourceId": "_official",
+      "territoryId": 1142,
+      "cfcId": 238
+    },
+    {
+      "dutyKey": "deepdungeon_770",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_770/scripts",
+      "sha256": "57273c4971ec492b041e46cbfe74b62b9b26a1442a79be59b5b6370c7f905064",
+      "sourceId": "_official",
+      "territoryId": 770,
+      "scriptDirectory": "duties/deepdungeon_770/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_770/scripts/Deepdungeon770EncounterScript.cs",
+          "sha256": "b4c05662e71462e829e1f3b8542bf1c15b68d0a889b08a01e327dacaa8c32383"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_771",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_771/scripts",
+      "sha256": "4bbc80e9f7561f71850cfa8066622e21a49d1acda12132921cee63e12bf0d685",
+      "sourceId": "_official",
+      "territoryId": 771,
+      "scriptDirectory": "duties/deepdungeon_771/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_771/scripts/Deepdungeon771EncounterScript.cs",
+          "sha256": "63f19748b5d495fc38f20709d8f3db71105ee4dcf5fe598244c5183ce3fb5118"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_772",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_772/scripts",
+      "sha256": "8a6dce987216b03a9fc121bccda99d4e23b45b6cd3db11bda73da3573649e4a3",
+      "sourceId": "_official",
+      "territoryId": 772,
+      "scriptDirectory": "duties/deepdungeon_772/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_772/scripts/Deepdungeon772EncounterScript.cs",
+          "sha256": "89957df0f6a7bf7caf896b03270a2197f9be3ad585054e569df8297cdad124e3"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_773",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_773/scripts",
+      "sha256": "86552cb5affba37b073011d175e3cd27462e135f3b5dcd87319e39511b95813a",
+      "sourceId": "_official",
+      "territoryId": 773,
+      "scriptDirectory": "duties/deepdungeon_773/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_773/scripts/Deepdungeon773EncounterScript.cs",
+          "sha256": "a7cb691f42fe14d26cc710b94600e979fa29ee23f9bdf9cc1b002e0fc86f2100"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_774",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_774/scripts",
+      "sha256": "54222ff15c43147ce2fa9e0cd3b8eefa7d5424d5eda69b00e0a1f69406abe70e",
+      "sourceId": "_official",
+      "territoryId": 774,
+      "scriptDirectory": "duties/deepdungeon_774/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_774/scripts/Deepdungeon774EncounterScript.cs",
+          "sha256": "2747c5260fd53b2ac7cfef3766627d11d3e1c144c6d3ace878260294c876698e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_775",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_775/scripts",
+      "sha256": "2b79432cf2ee3a9c0648bc26003346fac4aa4684e3d77687aeeec768db39fad1",
+      "sourceId": "_official",
+      "territoryId": 775,
+      "scriptDirectory": "duties/deepdungeon_775/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_775/scripts/Deepdungeon775EncounterScript.cs",
+          "sha256": "bf6d4a05004a8420703b2b4917cd2952a4ff4a4301a3b3c1fdf2f7d071462ab5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_782",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_782/scripts",
+      "sha256": "ec5eb64d24992d1b40bb0b9f9127ea268d7346187dace7933bf35eee6ec24dc9",
+      "sourceId": "_official",
+      "territoryId": 782,
+      "scriptDirectory": "duties/deepdungeon_782/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_782/scripts/Deepdungeon782EncounterScript.cs",
+          "sha256": "e304fb1b391824a76a659ff53326985f571c8fbd252e2c7b4ea335bd3c1315ae"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_783",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_783/scripts",
+      "sha256": "660af22f632e7a15c4060948043e49c49c31593baa816a444ffdd50e0a03df10",
+      "sourceId": "_official",
+      "territoryId": 783,
+      "scriptDirectory": "duties/deepdungeon_783/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_783/scripts/Deepdungeon783EncounterScript.cs",
+          "sha256": "c3c8b447070b9092e1cc13a18b1cffb6c6796898392ba801536a7d639f87993b"
+        }
+      ]
+    },
+    {
+      "dutyKey": "deepdungeon_784",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/deepdungeon_784/scripts",
+      "sha256": "c12c254e3d3e4f64510fbdf21323c71784814a96947f9a5461256f034a846374",
+      "sourceId": "_official",
+      "territoryId": 784,
+      "scriptDirectory": "duties/deepdungeon_784/scripts",
+      "files": [
+        {
+          "path": "duties/deepdungeon_784/scripts/Deepdungeon784EncounterScript.cs",
+          "sha256": "9f7aa61d3054cdc9b39859a15c0e2f6a2b743f439c0c5cb7ef52ffd1fbf68dda"
+        }
+      ]
+    },
+    {
+      "dutyKey": "eureka_anemos",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/eureka_anemos/scripts",
+      "sha256": "673667695f4da8b2ace056cdc54256891426294705634b6713dcfb62f1f6f2d2",
+      "sourceId": "_official",
+      "territoryId": 732,
+      "scriptDirectory": "duties/eureka_anemos/scripts",
+      "files": [
+        {
+          "path": "duties/eureka_anemos/scripts/EurekaAnemosEncounterScript.cs",
+          "sha256": "95b16ee443848e59a37c3b6c2b1c5f5a918cde61fcb2d23d4783be8c90b635ea"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex1susano",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex1susano/scripts",
+      "sha256": "5727ff55d0a05fd4775ceffbca42fd6feda991337e1f4093416399b96a24cc6b",
+      "sourceId": "_official",
+      "territoryId": 677,
+      "scriptDirectory": "duties/ex1susano/scripts",
+      "files": [
+        {
+          "path": "duties/ex1susano/scripts/Ex1susanoEncounterScript.cs",
+          "sha256": "3280e02f548c75643b5486f80fbd659ee54a7e7a5a61b914ea31271a50fc4100"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex2lakshmi",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex2lakshmi/scripts",
+      "sha256": "a01ca93a7db9b12a772c24250c79427792db915dd32f09798ce3288c5f4c1ac8",
+      "sourceId": "_official",
+      "territoryId": 720,
+      "scriptDirectory": "duties/ex2lakshmi/scripts",
+      "files": [
+        {
+          "path": "duties/ex2lakshmi/scripts/Ex2lakshmiEncounterScript.cs",
+          "sha256": "34350ae67cc8ca4e0975ace0529b0a3ff057723f191884972060d88cdb9f2617"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex3shinryu",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex3shinryu/scripts",
+      "sha256": "66fe53926e2ab86909a81aa6063b47e2b6e2084b6f14cdc11059993d2e313d26",
+      "sourceId": "_official",
+      "territoryId": 730,
+      "scriptDirectory": "duties/ex3shinryu/scripts",
+      "files": [
+        {
+          "path": "duties/ex3shinryu/scripts/Ex3shinryuEncounterScript.cs",
+          "sha256": "caf2d013bb96e53383c2c612dea9939d6788eeeffeeafcf2f94b51d4409d6f5c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex4tsukuyomi",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex4tsukuyomi/scripts",
+      "sha256": "6a3094eba067cedf5ad5f0d0db79eb127b89f75cbfc2a14633946ac7bb981280",
+      "sourceId": "_official",
+      "territoryId": 779,
+      "scriptDirectory": "duties/ex4tsukuyomi/scripts",
+      "files": [
+        {
+          "path": "duties/ex4tsukuyomi/scripts/Ex4tsukuyomiEncounterScript.cs",
+          "sha256": "670f74623bb558ee999cb1995cd35469d795373b266aedb010e6e0ef10ad42cb"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex5rathalos",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex5rathalos/scripts",
+      "sha256": "ef2b9e728fe1b1240e121f258b3ff529fb2061ece2c1f17c4bc550d17c82b7f0",
+      "sourceId": "_official",
+      "territoryId": 762,
+      "scriptDirectory": "duties/ex5rathalos/scripts",
+      "files": [
+        {
+          "path": "duties/ex5rathalos/scripts/Ex5rathalosEncounterScript.cs",
+          "sha256": "ebbe183a598314dcd44860f96001287de20249568d7a42d84f085edf84a0168c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex6byakko",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex6byakko/scripts",
+      "sha256": "46051eb4bbc27db4d5136dcbaa8a9693a13f605eb6dab0f03c331c4337ae240a",
+      "sourceId": "_official",
+      "territoryId": 758,
+      "scriptDirectory": "duties/ex6byakko/scripts",
+      "files": [
+        {
+          "path": "duties/ex6byakko/scripts/Ex6byakkoEncounterScript.cs",
+          "sha256": "d3bfd891b71f8326338d0fad1da5ac8eb8e6109ff7152db794c7a2417d2af90c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex7suzaku",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex7suzaku/scripts",
+      "sha256": "3e93563e0b08badceb6539d1fff2197b45e8e3d3226f9ee1c69c6c84464d8410",
+      "sourceId": "_official",
+      "territoryId": 811,
+      "scriptDirectory": "duties/ex7suzaku/scripts",
+      "files": [
+        {
+          "path": "duties/ex7suzaku/scripts/Ex7suzakuEncounterScript.cs",
+          "sha256": "74a54e87cc8305cfc0b25030630082b17380f77ad28d2cef867f109819ac66fa"
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex8seiryu",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/ex8seiryu/scripts",
+      "sha256": "cc7469e318df2981d0f06965e3da5a35a6ee2d727aa90fb22517ba2c894f9b7e",
+      "sourceId": "_official",
+      "territoryId": 825,
+      "scriptDirectory": "duties/ex8seiryu/scripts",
+      "files": [
+        {
+          "path": "duties/ex8seiryu/scripts/Ex8seiryuEncounterScript.cs",
+          "sha256": "8e5beee7f23fb9b646e27e9320bf2ad7217091d6722c27092b9fab92925909b2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o10nmidgardsormr",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o10nmidgardsormr/scripts",
+      "sha256": "0b508e79073ebce69757cc1abed5e1448221ad42fcc331a1fd2fa6b67d77f979",
+      "sourceId": "_official",
+      "territoryId": 799,
+      "scriptDirectory": "duties/o10nmidgardsormr/scripts",
+      "files": [
+        {
+          "path": "duties/o10nmidgardsormr/scripts/O10nmidgardsormrEncounterScript.cs",
+          "sha256": "9db4e208715a9e42847343081013845f7d489bcc46e031b6864985015f2ce317"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o11nomega",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o11nomega/scripts",
+      "sha256": "05a9cc7916d60b441f73b26f32f47347013dea3e57e648359de3f00276ad09fd",
+      "sourceId": "_official",
+      "territoryId": 800,
+      "scriptDirectory": "duties/o11nomega/scripts",
+      "files": [
+        {
+          "path": "duties/o11nomega/scripts/O11nomegaEncounterScript.cs",
+          "sha256": "e92cbf26c4ba9b80c0fda34b26f4f25b3cc4d7caa3a676899b18b61a064cf65f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o12nomegamf",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o12nomegamf/scripts",
+      "sha256": "9d2cb58e72ae9aec84304dd2fa81510500cb65ccaca96c19c20b9cc76d0442c8",
+      "sourceId": "_official",
+      "territoryId": 801,
+      "scriptDirectory": "duties/o12nomegamf/scripts",
+      "files": [
+        {
+          "path": "duties/o12nomegamf/scripts/O12nomegamfEncounterScript.cs",
+          "sha256": "e13efb9d0e77f93b23946b4f8ce4a72b71f1c0c1058596ef723f5143de110666"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o1nalteroite",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o1nalteroite/scripts",
+      "sha256": "a3cff9d1a05b1e7f0ef10ec270a4a55a9a1815f0095d2f1fad5980a590e18bb9",
+      "sourceId": "_official",
+      "territoryId": 691,
+      "scriptDirectory": "duties/o1nalteroite/scripts",
+      "files": [
+        {
+          "path": "duties/o1nalteroite/scripts/O1nalteroiteEncounterScript.cs",
+          "sha256": "93b6596e6637b5ffda5d70a075f498e9666578dd33dbcb55c5537b4e0fcd6b36"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o2ncatastrophe",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o2ncatastrophe/scripts",
+      "sha256": "bb6cc08aaaf46d1768816c354084da1075e2e924e2211757b3268cb886048c46",
+      "sourceId": "_official",
+      "territoryId": 692,
+      "scriptDirectory": "duties/o2ncatastrophe/scripts",
+      "files": [
+        {
+          "path": "duties/o2ncatastrophe/scripts/O2ncatastropheEncounterScript.cs",
+          "sha256": "81222f88465dc1c8c377f38f5313e62f7e1db8dc435c721f08378ba7d6f5bfa4"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o3nhalicarnassus",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o3nhalicarnassus/scripts",
+      "sha256": "0571254ae3acbea2a756eb6d4ce476757ce71591f2e1eb1c89335f52a2f73edb",
+      "sourceId": "_official",
+      "territoryId": 693,
+      "scriptDirectory": "duties/o3nhalicarnassus/scripts",
+      "files": [
+        {
+          "path": "duties/o3nhalicarnassus/scripts/O3nhalicarnassusEncounterScript.cs",
+          "sha256": "122e8e57cd336164ac35df551d09d231dfbb883746f8e962330587cdbe412de0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o4nexdeath",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o4nexdeath/scripts",
+      "sha256": "4562214a197a98989047ca8899708404a93ce7ef0a6ae7e615055e227c2c1809",
+      "sourceId": "_official",
+      "territoryId": 694,
+      "scriptDirectory": "duties/o4nexdeath/scripts",
+      "files": [
+        {
+          "path": "duties/o4nexdeath/scripts/O4nexdeathEncounterScript.cs",
+          "sha256": "380c5dec51f0c2589c025cdbea1e9ae143f72fd4a54c18934f3267af7bfb1479"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o5nphantomtrain",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o5nphantomtrain/scripts",
+      "sha256": "94449d4356d209092a76180c03a993e6c011fee7c3862c4274f1b648d80f1793",
+      "sourceId": "_official",
+      "territoryId": 748,
+      "scriptDirectory": "duties/o5nphantomtrain/scripts",
+      "files": [
+        {
+          "path": "duties/o5nphantomtrain/scripts/O5nphantomtrainEncounterScript.cs",
+          "sha256": "849afd59b001bb069031efa53794dae9e79e5d25e74eee961f38d782d26eef9d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o5sphantomtrain",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o5sphantomtrain/scripts",
+      "sha256": "c5c7e4931de9fe1eeb00a16275c323c489671babb0cc36d8bac889818c8fd672",
+      "sourceId": "_official",
+      "territoryId": 752,
+      "scriptDirectory": "duties/o5sphantomtrain/scripts",
+      "files": [
+        {
+          "path": "duties/o5sphantomtrain/scripts/O5sphantomtrainEncounterScript.cs",
+          "sha256": "26ad5fa032eac97c4ef09009b1d97df9bbdbf1775efe2fbd9f374aae3b86713d"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o6nchadarnook",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o6nchadarnook/scripts",
+      "sha256": "31a5e65398b59eea7db5b804426a4e90cc3a4afdd14424d5a9d509667cd961d2",
+      "sourceId": "_official",
+      "territoryId": 749,
+      "scriptDirectory": "duties/o6nchadarnook/scripts",
+      "files": [
+        {
+          "path": "duties/o6nchadarnook/scripts/O6nchadarnookEncounterScript.cs",
+          "sha256": "e57f2760ebcec01b4ac31ffe0d93e5fe60bbdbfa78f6cbfaab80d53ad9b4a7f2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o7nguardian",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o7nguardian/scripts",
+      "sha256": "720ff22016749cf012f2d61d4f637cc65611ca4195c98d1c7a8af2acf0b4dc7f",
+      "sourceId": "_official",
+      "territoryId": 750,
+      "scriptDirectory": "duties/o7nguardian/scripts",
+      "files": [
+        {
+          "path": "duties/o7nguardian/scripts/O7nguardianEncounterScript.cs",
+          "sha256": "08d0fe755df9a225c226fa7dff48aff450c6f5044df90cfc4c6f3ff0bcd1c8a2"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o8nkefka",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o8nkefka/scripts",
+      "sha256": "10aa7bd1b31700877221f7003e87c9abf9273d9869b8788df4dde97630fcc200",
+      "sourceId": "_official",
+      "territoryId": 751,
+      "scriptDirectory": "duties/o8nkefka/scripts",
+      "files": [
+        {
+          "path": "duties/o8nkefka/scripts/O8nkefkaEncounterScript.cs",
+          "sha256": "a02ae750d06f55714962293e74be2cf5d19535ef2fb79ebf07abd69cb2ab265f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "o9nchaos",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/o9nchaos/scripts",
+      "sha256": "6fd7ef28879b91bed0dd2ba051ddd9124bd4e4b4fba90bc561b330ca26c90ace",
+      "sourceId": "_official",
+      "territoryId": 798,
+      "scriptDirectory": "duties/o9nchaos/scripts",
+      "files": [
+        {
+          "path": "duties/o9nchaos/scripts/O9nchaosEncounterScript.cs",
+          "sha256": "fba083d61aee734b241b21e1dd68c7b803e1bcb9c5720c1b42b9ac2acaeebfba"
+        }
+      ]
+    },
+    {
+      "dutyKey": "paladin",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/paladin/scripts",
+      "sha256": "5b50c40ea4f0ace6ff62cf06626967fdf5e38f507cb608bdccc9a7aa1572106a",
+      "sourceId": "_official",
+      "territoryId": 706,
+      "scriptDirectory": "duties/paladin/scripts",
+      "files": [
+        {
+          "path": "duties/paladin/scripts/PaladinEncounterScript.cs",
+          "sha256": "0136a928aebb4a4c4cd14a67b64da2b02656364c575607a6c21d2c50454a9f76"
+        }
+      ]
+    },
+    {
+      "dutyKey": "scholar",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/scholar/scripts",
+      "sha256": "e9201a04b8b70882ccdff3816ba8a0001219d6a6ce3a277f544571f910807729",
+      "sourceId": "_official",
+      "territoryId": 722,
+      "scriptDirectory": "duties/scholar/scripts",
+      "files": [
+        {
+          "path": "duties/scholar/scripts/ScholarEncounterScript.cs",
+          "sha256": "78197bb80f341dc214bdb335a42de5662907bfcac53fa0b05757bd1a5b004fd0"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t01susano",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t01susano/scripts",
+      "sha256": "fa4dab9bde15be045af1fe0b6aebf50d463e500c33d6d9c42bf5d4a833fee6b6",
+      "sourceId": "_official",
+      "territoryId": 674,
+      "scriptDirectory": "duties/t01susano/scripts",
+      "files": [
+        {
+          "path": "duties/t01susano/scripts/T01susanoEncounterScript.cs",
+          "sha256": "9d430a3f4c46730394d8425f8c14c03c91b4ebecf752a6875323bcd284270f4e"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t02lakshmi",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t02lakshmi/scripts",
+      "sha256": "4c9a35d8ccb038d2d740ea2b1bb6e99e0f5ee9f0a9717f7a5732c2282f736fe7",
+      "sourceId": "_official",
+      "territoryId": 719,
+      "scriptDirectory": "duties/t02lakshmi/scripts",
+      "files": [
+        {
+          "path": "duties/t02lakshmi/scripts/T02lakshmiEncounterScript.cs",
+          "sha256": "40b9d5b84e751a12e0e59a12da1529ffe05498c23737d444520d38ae599c51aa"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t03shinryu",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t03shinryu/scripts",
+      "sha256": "c8f34bd06fecd2d495c7eb780d83a6804e5d8aeace38a67a9d7969f5b6100fa9",
+      "sourceId": "_official",
+      "territoryId": 679,
+      "scriptDirectory": "duties/t03shinryu/scripts",
+      "files": [
+        {
+          "path": "duties/t03shinryu/scripts/T03shinryuEncounterScript.cs",
+          "sha256": "3d4fa1bf9aa2db990ec8eddd87a9b25575f02d035ce62fb93a271aa820cb2a61"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t04tsukuyomi",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t04tsukuyomi/scripts",
+      "sha256": "6fdddbc4ad89201c4d78cfabc59ef045282286ce3270f010c0d3b045ebfbb785",
+      "sourceId": "_official",
+      "territoryId": 778,
+      "scriptDirectory": "duties/t04tsukuyomi/scripts",
+      "files": [
+        {
+          "path": "duties/t04tsukuyomi/scripts/T04tsukuyomiEncounterScript.cs",
+          "sha256": "31666304f629a3a3f199881b7d18de1ad7d02c755e62793590bf5817a833b48c"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t05yojimbo",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t05yojimbo/scripts",
+      "sha256": "f6c4f711ff008ee4b5161ce499edc95df0a6ddaaee04c6e46ea33de1b46de98f",
+      "sourceId": "_official",
+      "territoryId": 806,
+      "scriptDirectory": "duties/t05yojimbo/scripts",
+      "files": [
+        {
+          "path": "duties/t05yojimbo/scripts/T05yojimboEncounterScript.cs",
+          "sha256": "4d546e72a1e94146ba0490293de5fd32d94ccc70b6ad3bc3d44523a353ab7f89"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t06rathalos",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t06rathalos/scripts",
+      "sha256": "aade8498f034a9743c322fbe5107c3046f946fdcf307452357390bb1cb9e03c1",
+      "sourceId": "_official",
+      "territoryId": 761,
+      "scriptDirectory": "duties/t06rathalos/scripts",
+      "files": [
+        {
+          "path": "duties/t06rathalos/scripts/T06rathalosEncounterScript.cs",
+          "sha256": "07a6df4eaab4eb9c3f0ce9978ef734dcb79c40f15793e4b7375971a44638ec1a"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t07byakko",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t07byakko/scripts",
+      "sha256": "08bf997972d910d3b1f36c577703b618ca6009bb3a3378323dd128622862a929",
+      "sourceId": "_official",
+      "territoryId": 746,
+      "scriptDirectory": "duties/t07byakko/scripts",
+      "files": [
+        {
+          "path": "duties/t07byakko/scripts/T07byakkoEncounterScript.cs",
+          "sha256": "987b069392f00555d8c508fdbb4029c45d4b2758271c828bf344ea10921a3199"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t08suzaku",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t08suzaku/scripts",
+      "sha256": "26446888abe9a97a65ae6cf1239af3d870407da96517b3a7baa469fbe650c404",
+      "sourceId": "_official",
+      "territoryId": 810,
+      "scriptDirectory": "duties/t08suzaku/scripts",
+      "files": [
+        {
+          "path": "duties/t08suzaku/scripts/T08suzakuEncounterScript.cs",
+          "sha256": "13b067a540806f319830cc6e41b0e045d881353ff4367dddaaa55746d63bbb45"
+        }
+      ]
+    },
+    {
+      "dutyKey": "t09seiryu",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/t09seiryu/scripts",
+      "sha256": "6519065136818decfc85e951adf3089f49638d89e22208fa3acb32b50550b12e",
+      "sourceId": "_official",
+      "territoryId": 824,
+      "scriptDirectory": "duties/t09seiryu/scripts",
+      "files": [
+        {
+          "path": "duties/t09seiryu/scripts/T09seiryuEncounterScript.cs",
+          "sha256": "334c1349b291169f077a7b4952bbef498698ace66f69ab98cc5b35de8b5b46ab"
+        }
+      ]
+    },
+    {
+      "dutyKey": "thehiddencanalsofuznair",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/thehiddencanalsofuznair/scripts",
+      "sha256": "bebe972acb854a3f5a8e5ee839c9a4773f4de0be3f31b1ccfe7195da2e469826",
+      "sourceId": "_official",
+      "territoryId": 725,
+      "scriptDirectory": "duties/thehiddencanalsofuznair/scripts",
+      "files": [
+        {
+          "path": "duties/thehiddencanalsofuznair/scripts/ThehiddencanalsofuznairEncounterScript.cs",
+          "sha256": "1e9b618bd59c57449de78079066b9c02eff01d8643a556f8d2016ddcf6a67ed7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "thelostcanalsofuznair",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/thelostcanalsofuznair/scripts",
+      "sha256": "f2d76a152ee8c4979918383553f7bdff42a2ad39661ec426ac8490dda24d72b4",
+      "sourceId": "_official",
+      "territoryId": 712,
+      "scriptDirectory": "duties/thelostcanalsofuznair/scripts",
+      "files": [
+        {
+          "path": "duties/thelostcanalsofuznair/scripts/ThelostcanalsofuznairEncounterScript.cs",
+          "sha256": "1f6b1a80c867af02eee3a1a399214c968d12a7a404345c533bad996d17bfbd85"
+        }
+      ]
+    },
+    {
+      "dutyKey": "theshiftingaltarsofuznair",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/theshiftingaltarsofuznair/scripts",
+      "sha256": "9dec787355c0f1995526646dd1c4dd4a87d725ffd2e87e31ff40786f429d28ee",
+      "sourceId": "_official",
+      "territoryId": 794,
+      "scriptDirectory": "duties/theshiftingaltarsofuznair/scripts",
+      "files": [
+        {
+          "path": "duties/theshiftingaltarsofuznair/scripts/TheshiftingaltarsofuznairEncounterScript.cs",
+          "sha256": "6a00094164563167cef5e4d85068e1f267ac40202a6b0121938748df18521dbe"
+        }
+      ]
+    }
+  ]
+}

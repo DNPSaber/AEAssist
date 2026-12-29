@@ -11,10 +11,9 @@ namespace AEAssist4.DutyDataGen.Bmr;
 /// <summary>
 /// CLI 子命令 <c>export-bmr-extras</c>：一次性导出 BMR 剩余资产：
 /// <list type="bullet">
-/// <item><c>deepdungeon/</c>: <c>trash-casts.json</c>、<c>traps.json</c>、<c>floors.json</c></item>
-/// <item><c>quest-battles/</c>: <c>quest-flows.json</c>、<c>roleplay-ids.json</c></item>
-/// <item><c>strategies/</c> 与 <c>waymarks/</c>: 从 BMR <c>*Config.cs</c> 补齐缺失高难脚手架（不覆盖已有文件）</item>
-/// <item><c>metadata/duties.json</c>: 富化 BMR <c>BossModuleInfo</c> 元数据字段并修正分类误标</item>
+/// <item><c>global/deepdungeon/</c>: <c>trash-casts.json</c>、<c>traps.json</c>、<c>floors.json</c></item>
+/// <item><c>global/quest-battles/</c>: <c>quest-flows.json</c>、<c>roleplay-ids.json</c></item>
+/// <item><c>global/duties/metadata.json</c>: 富化 BMR <c>BossModuleInfo</c> 元数据字段并修正分类误标</item>
 /// </list>
 /// 绝不复制 <c>ObstacleMaps/*.bmp</c>。
 /// </summary>
@@ -37,7 +36,7 @@ internal static class BmrExtrasExporter
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  export-bmr-extras --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties>");
+        Console.WriteLine("  export-bmr-extras --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official>");
     }
 
     internal static int Run(string[] args)
@@ -76,12 +75,12 @@ internal static class BmrExtrasExporter
             ? Path.Combine(fullBmr, "BossMod")
             : fullBmr;
         var modulesRoot = Path.Combine(bossModRoot, "Modules");
-        var fullData = Path.GetFullPath(dataDir);
+        var fullData = DutyDataValidator.ResolvePackRoot(dataDir);
 
-        var (trashCasts, trapCoords, floorSets) = ExportDeepDungeon(bossModRoot, modulesRoot, Path.Combine(fullData, "deepdungeon"));
-        var (questFlows, roleplayAids, roleplaySids) = ExportQuestBattles(bossModRoot, Path.Combine(fullData, "quest-battles"));
-        var (stratCreated, wmCreated) = ExportConfigScaffolds(modulesRoot, fullData);
-        var dutiesEnriched = EnrichDutiesMetadata(modulesRoot, Path.Combine(fullData, "metadata", "duties.json"));
+        var (trashCasts, trapCoords, floorSets) = ExportDeepDungeon(bossModRoot, modulesRoot, Path.Combine(fullData, "global", "deepdungeon"));
+        var (questFlows, roleplayAids, roleplaySids) = ExportQuestBattles(bossModRoot, Path.Combine(fullData, "global", "quest-battles"));
+        var (stratCreated, wmCreated) = (0, 0);
+        var dutiesEnriched = EnrichDutiesMetadata(modulesRoot, Path.Combine(fullData, "global", "duties", "metadata.json"));
 
         return new ExtrasExportSummary(trashCasts, trapCoords, floorSets, questFlows, roleplayAids, roleplaySids, stratCreated, wmCreated, dutiesEnriched);
     }
@@ -378,86 +377,6 @@ internal static class BmrExtrasExporter
             }.ToJsonString(JsonWriteOptions));
 
         return (flows.Count, aids.Count, sids.Count);
-    }
-
-    private static (int StrategiesCreated, int WaymarksCreated) ExportConfigScaffolds(string modulesRoot, string dataDir)
-    {
-        if (!Directory.Exists(modulesRoot))
-            return (0, 0);
-
-        var stratDir = Path.Combine(dataDir, "strategies");
-        var wmDir = Path.Combine(dataDir, "waymarks");
-        Directory.CreateDirectory(stratDir);
-        Directory.CreateDirectory(wmDir);
-
-        var configFiles = Directory.GetFiles(modulesRoot, "*Config.cs", SearchOption.AllDirectories)
-            .Where(f =>
-            {
-                var name = Path.GetFileName(f);
-                return name is not ("ModuleConfig.cs" or "GlobalConfig.cs" or "Config.cs"
-                    or "DawntrailConfig.cs" or "EndwalkerConfig.cs" or "ShadowbringersConfig.cs"
-                    or "StormbloodConfig.cs" or "HeavenswardConfig.cs" or "RealmRebornConfig.cs");
-            })
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-
-        var stratCreated = 0;
-        var wmCreated = 0;
-
-        foreach (var file in configFiles)
-        {
-            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(file), ParseOptions, file).GetCompilationUnitRoot();
-            var cls = root.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-            if (cls is null)
-                continue;
-
-            var key = cls.Identifier.ValueText;
-            if (key.EndsWith("Config", StringComparison.Ordinal))
-                key = key[..^"Config".Length];
-            var dutyKey = key.ToLowerInvariant();
-
-            var stratPath = Path.Combine(stratDir, $"{dutyKey}.strategies.json");
-            if (!File.Exists(stratPath))
-            {
-                var optionsArr = new JsonArray();
-                foreach (var en in cls.DescendantNodes().OfType<EnumDeclarationSyntax>())
-                {
-                    var choices = new JsonArray();
-                    foreach (var m in en.Members)
-                        choices.Add(m.Identifier.ValueText);
-                    optionsArr.Add(new JsonObject
-                    {
-                        ["key"] = en.Identifier.ValueText,
-                        ["choices"] = choices
-                    });
-                }
-
-                var stratDoc = new JsonObject
-                {
-                    ["schemaVersion"] = 1,
-                    ["dutyKey"] = dutyKey,
-                    ["source"] = Path.GetFileName(file),
-                    ["options"] = optionsArr
-                };
-                Program.WriteTextAtomic(stratPath, stratDoc.ToJsonString(JsonWriteOptions));
-                stratCreated++;
-            }
-
-            var wmPath = Path.Combine(wmDir, $"{dutyKey}.waymarks.json");
-            if (!File.Exists(wmPath))
-            {
-                var wmDoc = new JsonObject
-                {
-                    ["schemaVersion"] = 1,
-                    ["dutyKey"] = dutyKey,
-                    ["source"] = Path.GetFileName(file),
-                    ["presets"] = new JsonArray()
-                };
-                Program.WriteTextAtomic(wmPath, wmDoc.ToJsonString(JsonWriteOptions));
-                wmCreated++;
-            }
-        }
-
-        return (stratCreated, wmCreated);
     }
 
     private static int EnrichDutiesMetadata(string modulesRoot, string dutiesPath)

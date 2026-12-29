@@ -1,0 +1,54 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m9s",
+  "acrId": "ai.nin",
+  "entries": [
+    {
+      "dutyKey": "m9s",
+      "role": "jobAxis",
+      "variant": "ai.nin",
+      "root": "bundle",
+      "path": "duties/m9s/timeline/jobs/ai.nin/m9s.job.json",
+      "sha256": "5b1c52f580972b61df35749098f4bea183c1b023fb61bde7ffc464bfd2eddc0a",
+      "sourceId": "_official",
+      "territoryId": 1321,
+      "encounterId": "m9s",
+      "acrId": "ai.nin",
+      "axisId": "ninja-m9s",
+      "encounterHash": "368c71e41a82cf33",
+      "files": [
+        {
+          "path": "duties/m9s/timeline/jobs/ai.nin/P01_P1.cs",
+          "sha256": "a82e59bd4fbf850f46122f4335110b085bec21354558380a215ad671c4ff6e9d",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m9s/timeline/jobs/ai.nin/P02_P2.cs",
+          "sha256": "89cc50bc12d95a6ec25779f539145b392991a2834bb37581227ab14f05438be7",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m9s/timeline/jobs/ai.nin/P03_P3.cs",
+          "sha256": "1e94337ae74e34caaa4a54fdd8f0b4e30f60295ed6e8d33a6a1fb493e06c0f62",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/m9s/timeline/jobs/ai.nin/P04_P4.cs",
+          "sha256": "3d299e919f874f5956274843e2369819c9051f60591995bbd1b013108658212f",
+          "phaseIds": [
+            "p4"
+          ]
+        }
+      ]
+    }
+  ]
+}

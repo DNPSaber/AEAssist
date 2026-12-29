@@ -192,6 +192,11 @@ public sealed class DutyFlowRecorder
     /// <summary>当前录制目标 TerritoryId。</summary>
     public uint RecordedTerritoryId => _territoryId;
 
+    /// <summary>当前录制目标规范副本键（未指定时回退 <c>duty_&lt;territoryId&gt;</c>）。</summary>
+    public string RecordedDutyKey => string.IsNullOrWhiteSpace(_dutyKey)
+        ? (_territoryId != 0u ? $"duty_{_territoryId}" : string.Empty)
+        : _dutyKey;
+
     /// <summary>当前已采样的节点数量。</summary>
     public int NodeCount => _nodes.Count;
 
@@ -615,9 +620,20 @@ public sealed class DutyFlowRecorder
         if (_territoryId == 0u)
             return new DutyFlowRecordSaveResult(false, string.Empty, "TerritoryId is zero.", []);
 
+        return ValidateAndSaveToPath(Path.Combine(flowsDirectory, $"{_territoryId}.flow.json"), entryMode);
+    }
+
+    /// <summary>执行 <see cref="DutyFlowValidator.Validate"/> 严格校验并原子落盘到指定完整路径（用于 Pack v2 <c>duties/&lt;dutyKey&gt;/flow.json</c>）。</summary>
+    public DutyFlowRecordSaveResult ValidateAndSaveToPath(string targetPath, DutyEntryMode entryMode)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+            return new DutyFlowRecordSaveResult(false, string.Empty, "Target path is empty.", []);
+
+        if (_territoryId == 0u)
+            return new DutyFlowRecordSaveResult(false, string.Empty, "TerritoryId is zero.", []);
+
         var doc = BuildDocument(entryMode);
         var validation = DutyFlowValidator.Validate(doc);
-        var targetPath = Path.Combine(flowsDirectory, $"{_territoryId}.flow.json");
         if (!validation.IsValid)
         {
             var firstErr = "Validation failed.";
@@ -634,10 +650,12 @@ public sealed class DutyFlowRecorder
             return new DutyFlowRecordSaveResult(false, targetPath, firstErr, validation.Issues);
         }
 
+        var parentDir = Path.GetDirectoryName(targetPath);
         var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            Directory.CreateDirectory(flowsDirectory);
+            if (!string.IsNullOrWhiteSpace(parentDir))
+                Directory.CreateDirectory(parentDir);
             var json = JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument);
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, targetPath, overwrite: true);
@@ -661,15 +679,28 @@ public sealed class DutyFlowRecorder
         if (_territoryId == 0u)
             return new DutyFlowRecordSaveResult(false, string.Empty, "TerritoryId is zero.", []);
 
+        return ValidateAndSaveRecordingToPath(Path.Combine(flowsDirectory, $"{_territoryId}.recording.json"), entryMode);
+    }
+
+    /// <summary>原子落盘原始录制数据到指定完整路径（用于 Pack v2 <c>duties/&lt;dutyKey&gt;/recording.json</c>）。</summary>
+    public DutyFlowRecordSaveResult ValidateAndSaveRecordingToPath(string targetPath, DutyEntryMode entryMode)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+            return new DutyFlowRecordSaveResult(false, string.Empty, "Target path is empty.", []);
+
+        if (_territoryId == 0u)
+            return new DutyFlowRecordSaveResult(false, string.Empty, "TerritoryId is zero.", []);
+
         if (_recordingSamples.Count == 0)
             return new DutyFlowRecordSaveResult(false, string.Empty, "No recorded samples.", []);
 
         RecordFinalRawSample();
-        var targetPath = Path.Combine(flowsDirectory, $"{_territoryId}.recording.json");
+        var parentDir = Path.GetDirectoryName(targetPath);
         var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            Directory.CreateDirectory(flowsDirectory);
+            if (!string.IsNullOrWhiteSpace(parentDir))
+                Directory.CreateDirectory(parentDir);
             var json = JsonSerializer.Serialize(BuildRecording(entryMode), DutyFlowJsonContext.Default.DutyFlowRecordingDocument);
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, targetPath, overwrite: true);

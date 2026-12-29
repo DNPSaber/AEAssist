@@ -38,7 +38,7 @@ public sealed class PhaseForecastOrderingTests : IDisposable
     private readonly List<ServiceProvider> _providers = [];
     private readonly List<MockDalamudHost> _hosts = [];
 
-    private string TimelinesDir => TimelinePackTestFixture.TimelineRoot(_rootDir);
+    private string TimelinesDir => TimelinePackTestFixture.PackRoot(_rootDir);
 
     public void Dispose()
     {
@@ -1299,9 +1299,9 @@ public sealed class PhaseForecastOrderingTests : IDisposable
 
     private void WriteEncounter(string id, string scheduleJson)
     {
-        var dir = Path.Combine(TimelinesDir, "encounters", "default");
+        var dir = TimelinePackTestFixture.DutyTimelineDir(_rootDir, id);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, $"{id}.encounter.json"), $$"""
+        File.WriteAllText(Path.Combine(dir, "encounter.json"), $$"""
             {
               "schemaVersion": 4,
               "kind": "encounter",
@@ -1311,14 +1311,14 @@ public sealed class PhaseForecastOrderingTests : IDisposable
               "schedule": {{scheduleJson}}
             }
             """);
-        TimelinePackTestFixture.EnsureIndex(_rootDir);
+        TimelinePackTestFixture.EnsureIndex(_rootDir, Territory);
     }
 
     private void WriteTimelineWithJobScript(string encounterId, string rotationId, string scheduleJson, string scriptSource)
     {
-        var encounterDir = Path.Combine(TimelinesDir, "encounters", "default");
+        var encounterDir = TimelinePackTestFixture.DutyTimelineDir(_rootDir, encounterId);
         Directory.CreateDirectory(encounterDir);
-        var encounterPath = Path.Combine(encounterDir, $"{encounterId}.encounter.json");
+        var encounterPath = Path.Combine(encounterDir, "encounter.json");
         var encounterJson = $$"""
             {
               "schemaVersion": 4,
@@ -1333,7 +1333,7 @@ public sealed class PhaseForecastOrderingTests : IDisposable
         using var doc = JsonDocument.Parse(encounterJson);
         var hash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encounterPath));
 
-        var jobDir = Path.Combine(TimelinesDir, "jobs", Territory.ToString(), rotationId);
+        var jobDir = TimelinePackTestFixture.JobDir(_rootDir, encounterId, rotationId);
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Script.cs"), scriptSource);
@@ -1347,7 +1347,7 @@ public sealed class PhaseForecastOrderingTests : IDisposable
               "scripts": [ "scripts/Script.cs" ]
             }
             """);
-        TimelinePackTestFixture.EnsureIndex(_rootDir);
+        TimelinePackTestFixture.EnsureIndex(_rootDir, Territory);
     }
 
     private static void SetupInDuty(SimulatedCombatWorld world, bool inCombat = true)

@@ -10,8 +10,8 @@ namespace AEAssist4.Timeline.Validator.Studio;
 /// </summary>
 internal sealed class StudioPathGuard
 {
-    public static readonly string[] AllowedTimelineExtensions = [".encounter.json", ".job.json"];
-    public static readonly string[] AllowedEncounterExtensions = [".encounter.json"];
+    public static readonly string[] AllowedTimelineExtensions = ["encounter.json", ".encounter.json", ".job.json"];
+    public static readonly string[] AllowedEncounterExtensions = ["encounter.json", ".encounter.json"];
     public static readonly string[] AllowedJobExtensions = [".job.json"];
     public static readonly string[] AllowedScriptExtensions = [".cs"];
 
@@ -139,10 +139,20 @@ internal sealed class StudioPathGuard
             candidate = Path.GetFullPath(Path.Combine(_packsDir, trimmed));
         }
 
+        var fileName = Path.GetFileName(candidate);
         var hasAllowedExt = false;
         for (var i = 0; i < allowedExtensions.Count; i++)
         {
-            if (candidate.EndsWith(allowedExtensions[i], StringComparison.OrdinalIgnoreCase))
+            var rule = allowedExtensions[i];
+            if (rule.StartsWith('.'))
+            {
+                if (fileName.EndsWith(rule, StringComparison.OrdinalIgnoreCase) && fileName.Length > rule.Length)
+                {
+                    hasAllowedExt = true;
+                    break;
+                }
+            }
+            else if (string.Equals(fileName, rule, StringComparison.OrdinalIgnoreCase))
             {
                 hasAllowedExt = true;
                 break;

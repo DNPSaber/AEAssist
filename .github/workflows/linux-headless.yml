@@ -79,7 +79,7 @@ jobs:
                 continue
                 ;;
               data/packs/*)
-                # 内容包（索引、duties、timeline 轴、预报 *.forecast.json、i18n 词典）变更：两侧都跑
+                # 内容包（Pack v2 索引、global、duties、timeline 轴、forecast.json、i18n 词典）变更：两侧都跑
                 # （宿主 validate-pack 核对索引，ACR validate --pack 核对索引/预报/轴分层绑定与哈希）。
                 run_host=true
                 run_acr=true
@@ -196,7 +196,7 @@ jobs:
           test -f artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
           mkdir -p artifacts/content-pack
           dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official | tee artifacts/content-pack/host-validate-pack.log
-          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official/duties --strict-warnings | tee artifacts/content-pack/host-duty-validate.log
+          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official --strict-warnings | tee artifacts/content-pack/host-duty-validate.log
 
       - name: Timeline schema verify and ACR smoke
         if: steps.scope.outputs.run_acr == 'true'

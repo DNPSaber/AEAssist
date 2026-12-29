@@ -403,6 +403,9 @@ public sealed class DutyCycleOrchestrator
     /// <summary>当前循环状态。</summary>
     public DutyCycleState State => _state;
 
+    /// <summary>当前选中的副本键（无选中时为空串）。</summary>
+    public string SelectedDutyKey => _selectedDocument?.DutyKey ?? string.Empty;
+
     /// <summary>当前是否处于原地暂停状态。</summary>
     public bool IsPaused => _isPaused;
 

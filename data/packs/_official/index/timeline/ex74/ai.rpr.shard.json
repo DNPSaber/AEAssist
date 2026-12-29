@@ -1,0 +1,61 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ex74",
+  "acrId": "ai.rpr",
+  "entries": [
+    {
+      "dutyKey": "ex74",
+      "role": "jobAxis",
+      "variant": "ai.rpr",
+      "root": "bundle",
+      "path": "duties/ex74/timeline/jobs/ai.rpr/ex74.job.json",
+      "sha256": "03035cfd45f52ffd8a116c0ef65de4360c66289c214130c954cca448f82a2e57",
+      "sourceId": "_official",
+      "territoryId": 1308,
+      "encounterId": "ex74",
+      "acrId": "ai.rpr",
+      "axisId": "reaper-ex74",
+      "encounterHash": "0adc56a8fbc17a21",
+      "files": [
+        {
+          "path": "duties/ex74/timeline/jobs/ai.rpr/P01_P1.cs",
+          "sha256": "88630c5fbf247eb668a120a934280a38f10004d23bd309ebf35f74249d5055df",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.rpr/P02_P2.cs",
+          "sha256": "959607772288ec135b5d9ea66cba6961622886a18110b9c3b72214f92484671e",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.rpr/P03_P3.cs",
+          "sha256": "b9329facd2dfbab729a42a61a47e21f952e90ca4321f1582e0ddd40b3cb72f9c",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.rpr/P04_P4.cs",
+          "sha256": "f7211ea43a6e14adaae60ef247bc804d84f1680a2c2c0fadfd684bbec5d49d56",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.rpr/P05_P5.cs",
+          "sha256": "d4fcbbd5b57f05937471abdf885222f26c6237ba0682fc6f1e1a6fd69a025dab",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

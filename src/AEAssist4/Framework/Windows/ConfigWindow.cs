@@ -47,6 +47,15 @@ internal sealed class ConfigWindow
     private string? _combatLogActionStatus;
     private string _dataRootInput;
     private string _lastSyncedDataRootOverride;
+    private string? _cachedBundledPacksPath;
+    private bool _cachedBundledPacksExists;
+    private string? _cachedBundledAcrPath;
+    private bool _cachedBundledAcrExists;
+    private string? _cachedInstallDirPath;
+    private string? _cachedInstallDirLabel;
+    private string? _cachedDataDirPath;
+    private string? _cachedDataDirLabel;
+    private string? _cachedStorageLang;
     private string? _dataRootStatus;
     private bool _dataRootStatusIsError;
 
@@ -186,21 +195,37 @@ internal sealed class ConfigWindow
         var installDir = _pathLayout?.RuntimeRoot ?? App.BaseDirectory;
         var dataRootDir = _pathLayout?.EffectiveDataRootDirectory ?? string.Empty;
         var installHint = App.Loc("config.storage_open_install_hint"); // 本地修改在下次更新时会被覆盖；如需自定义请改到下方用户数据目录。
+        if (!string.Equals(_cachedStorageLang, installHint, StringComparison.Ordinal))
+        {
+            _cachedStorageLang = installHint;
+            _cachedInstallDirLabel = null;
+            _cachedDataDirLabel = null;
+        }
+        if (_cachedInstallDirLabel is null || !string.Equals(_cachedInstallDirPath, installDir, StringComparison.Ordinal))
+        {
+            _cachedInstallDirPath = installDir;
+            _cachedInstallDirLabel = App.Loc("config.storage_install_dir", installDir); // 安装目录：{0}
+        }
+        if (_cachedDataDirLabel is null || !string.Equals(_cachedDataDirPath, dataRootDir, StringComparison.Ordinal))
+        {
+            _cachedDataDirPath = dataRootDir;
+            _cachedDataDirLabel = App.Loc("config.storage_data_dir", dataRootDir); // 用户数据目录：{0}
+        }
 
         UiLayout.Spacer();
-        UiText.Disabled(App.Loc("config.storage_install_dir", installDir)); // 安装目录：{0}
+        UiText.Disabled(_cachedInstallDirLabel);
         UiText.Wrapped(App.Loc("config.storage_install_hint")); // 只读内置基线；本地修改在下次更新时会被覆盖，如需自定义请放到下方用户数据目录。
         if (ScaledButton.Draw(App.Loc("config.storage_open_install"))) // 打开安装目录
             _openInstallDirAction();
         UiTooltip.ForLast(installHint);
-        if (HasExistingDirectory(_pathLayout?.BundledPacksDirectory))
+        if (HasCachedDirectory(_pathLayout?.BundledPacksDirectory, ref _cachedBundledPacksPath, ref _cachedBundledPacksExists))
         {
             UiLayout.SameLine();
             if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_packs"))) // 内置内容包
                 _openBundledPacksDirAction();
             UiTooltip.ForLast(installHint);
         }
-        if (HasExistingDirectory(_pathLayout?.BundledAcrRootDirectory))
+        if (HasCachedDirectory(_pathLayout?.BundledAcrRootDirectory, ref _cachedBundledAcrPath, ref _cachedBundledAcrExists))
         {
             UiLayout.SameLine();
             if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_acr"))) // 内置 ACR
@@ -209,7 +234,7 @@ internal sealed class ConfigWindow
         }
 
         UiLayout.Spacer();
-        UiText.Disabled(App.Loc("config.storage_data_dir", dataRootDir)); // 用户数据目录：{0}
+        UiText.Disabled(_cachedDataDirLabel);
         UiText.Wrapped(App.Loc("config.storage_data_hint")); // 可写持久化，更新时保留；无自定义内容时子目录为空属正常。
         if (ScaledButton.Draw(App.Loc("config.storage_open_log"))) // 日志
             _openLogDirAction();
@@ -322,6 +347,16 @@ internal sealed class ConfigWindow
 
     private static bool HasExistingDirectory(string? directory)
         => !string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory);
+
+    private static bool HasCachedDirectory(string? directory, ref string? cachedPath, ref bool cachedExists)
+    {
+        if (!string.Equals(cachedPath, directory, StringComparison.Ordinal))
+        {
+            cachedPath = directory;
+            cachedExists = HasExistingDirectory(directory);
+        }
+        return cachedExists;
+    }
 
     private void OpenExistingDirectorySafe(string? directory)
     {

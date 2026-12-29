@@ -7,7 +7,7 @@
 | 目录 | 用途 |
 |---|---|
 | `job-profiles/*.json` | 21 个高难标准战斗职业（坦克 `warrior` / `paladin` / `darkknight` / `gunbreaker`；治疗 `whitemage` / `scholar` / `astrologian` / `sage`；近战 `monk` / `dragoon` / `ninja` / `samurai` / `reaper` / `viper`；远敏 `bard` / `machinist` / `dancer`；法系 `blackmage` / `summoner` / `redmage` / `pictomancer`）能力档案，供 `AEAssist4.Timeline.Validator` 生成和校验 `.job.json` 时间轴 |
-| `timelines/` | 离线作者资产（`guides/`、`plans/`、`reports/`、`fights.*`、`_bmr_drafts/`、再生成脚本 `tools/`）；运行时副本轴/职业轴已迁入 `data/packs/_official/timeline/`，说明见 `timelines/README.md` 与 `timelines/BASELINE-README.md` |
+| `timelines/` | 离线作者资产（`guides/`、`plans/`、`reports/`、`fights.*`、`_bmr_drafts/`、再生成脚本 `tools/`）；运行时副本轴/职业轴已迁入 `data/packs/_official/duties/<dutyKey>/timeline/`，说明见 `timelines/README.md` 与 `timelines/BASELINE-README.md` |
 
 ## 职业档案字段
 

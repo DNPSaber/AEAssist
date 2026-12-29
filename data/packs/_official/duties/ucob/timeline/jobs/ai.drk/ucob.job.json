@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.drk",
+  "id": "darkknight-ucob",
+  "title": "巴哈姆特绝境战 · 暗黑骑士 (ai.drk)",
+  "titleI18n": {
+    "zh-CN": "巴哈姆特绝境战 · 暗黑骑士 (ai.drk)",
+    "en": "The Unending Coil of Bahamut (Ultimate) · Dark Knight (ai.drk)"
+  },
+  "territoryId": 733,
+  "encounterId": "ucob",
+  "encounterHash": "de678a8424f30faf",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P1End.cs",
+    "P03_P2.cs",
+    "P04_P2End.cs",
+    "P05_P3.cs",
+    "P06_P4.cs",
+    "P07_P5.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 15 burst windows (6 minor) and 0 downtime holds (cycle=120000ms, minorCycle=60000ms, potionPreferredMin=[0,6]).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/job-profiles/darkknight.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.drk ucob timeline to 8-position Pos-based plan (155 watches across 7 phases) with tank_swap option, staggered party mits, and Lv70 availability notes.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/ucob.encounter.json",
+        "acr/config/timelines/_baseline/plans/ucob.pos-plan.json",
+        "artifacts/pos-evidence/ucob.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 155
+      }
+    }
+  ],
+  "unresolved": []
+}

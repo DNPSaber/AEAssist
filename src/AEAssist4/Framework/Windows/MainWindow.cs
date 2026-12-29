@@ -32,7 +32,10 @@ internal sealed class MainWindow : Window
     private readonly GlobalSearchOverlay? _globalSearch;
     private readonly ICombatRoutineService? _combatRoutine;
     private readonly Configuration? _configuration;
+    private readonly Mechanics.MechanicsPluginConflictGuard? _mechanicsConflictGuard;
     private readonly Action<SettingSearchEntry> _navigateAction;
+    private readonly Action _drawLeftPanelAction;
+    private readonly Action _drawRightPanelAction;
     private enum ActiveView { Module, ReleaseNotesRecent, ReleaseNotesHistory, Settings, About }
     private ActiveView _activeView;
     private readonly string _versionText;
@@ -135,7 +138,8 @@ internal sealed class MainWindow : Window
         CoreVersionInfo version,
         GlobalSearchOverlay? globalSearch = null,
         ICombatRoutineService? combatRoutine = null,
-        Configuration? configuration = null)
+        Configuration? configuration = null,
+        Mechanics.MechanicsPluginConflictGuard? mechanicsConflictGuard = null)
         : base("AEAssist4##MainWindow")
     {
         _moduleManager = moduleManager;
@@ -146,7 +150,10 @@ internal sealed class MainWindow : Window
         _globalSearch = globalSearch;
         _combatRoutine = combatRoutine;
         _configuration = configuration;
+        _mechanicsConflictGuard = mechanicsConflictGuard;
         _navigateAction = NavigateToResult;
+        _drawLeftPanelAction = DrawLeftPanel;
+        _drawRightPanelAction = DrawRightPanel;
 
         // 标题栏只留关闭按钮：三条杠菜单对主界面没有用，还容易和关闭按钮点混。
         AllowPinning = false;
@@ -193,7 +200,7 @@ internal sealed class MainWindow : Window
         if (_activeView == ActiveView.Module && _releaseNotes.Pending)
             _activeView = ActiveView.ReleaseNotesRecent;
         SettingSearch.BeginFrame();
-        NavRailLayout.Draw("##main-nav", RailLogicalWidth, DrawLeftPanel, DrawRightPanel);
+        NavRailLayout.Draw("##main-nav", RailLogicalWidth, _drawLeftPanelAction, _drawRightPanelAction);
         UiWindow.ClampCurrentWindowToViewport();
         LastPosition = ImGui.GetWindowPos();
 
@@ -341,6 +348,7 @@ internal sealed class MainWindow : Window
         }
 
         if (string.Equals(id, "mechanics", StringComparison.OrdinalIgnoreCase)
+            && _mechanicsConflictGuard?.IsBlocked != true
             && _configuration?.Mechanics.ComputeIsEffectivelyActive() == true)
         {
             return UiColors.Info;

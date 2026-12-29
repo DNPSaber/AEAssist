@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 898,
+  "contentFinderConditionId": 714,
+  "dutyKey": "d10anamnesis_anyder",
+  "displayName": "d10anamnesis_anyder",
+  "minLevel": 80,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d101unknown",
+      "kind": "BossArena",
+      "label": "Unknown",
+      "position": {
+        "x": -41.2,
+        "y": 95,
+        "z": 289.25
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -99.004,
+          "y": 103.6,
+          "z": 376.66
+        },
+        {
+          "x": -100.609,
+          "y": 103.6,
+          "z": 372.236
+        },
+        {
+          "x": -92.988,
+          "y": 103.6,
+          "z": 371.552
+        },
+        {
+          "x": -86.42,
+          "y": 103.42,
+          "z": 369.15
+        }
+      ],
+      "bossKey": "d10anamnesis_anyder_b1",
+      "primaryBossDataId": 11481,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -40,
+          "y": 95,
+          "z": 290
+        },
+        "radius": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_2",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": -41.2,
+        "y": 95,
+        "z": 289.25
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 37.606,
+        "y": 100,
+        "z": 140.598
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_3",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 37.606,
+        "y": 100,
+        "z": 140.598
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "wp_3b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 24.968,
+        "y": 100,
+        "z": 64.069
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 24.092,
+          "y": 99,
+          "z": 124.692
+        },
+        {
+          "x": 41.401,
+          "y": 99,
+          "z": 102.499
+        },
+        {
+          "x": 24.149,
+          "y": 99,
+          "z": 78.436
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 53.505,
+        "y": 105,
+        "z": 16.329
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "boss_2_d102kyklops",
+      "kind": "BossArena",
+      "label": "Kyklops",
+      "position": {
+        "x": 19.82,
+        "y": 110,
+        "z": -81.68
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 21.391,
+          "y": 110,
+          "z": -23.138
+        },
+        {
+          "x": 20.399,
+          "y": 110,
+          "z": -48.045
+        }
+      ],
+      "bossKey": "d10anamnesis_anyder_b2",
+      "primaryBossDataId": 11518,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 20,
+          "y": 110,
+          "z": -80.1
+        },
+        "halfWidth": 14.5,
+        "halfDepth": 14.4
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_5",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": 19.82,
+        "y": 110,
+        "z": -81.68
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 70.179,
+        "y": 92,
+        "z": -245.004
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_6",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 70.179,
+        "y": 92,
+        "z": -245.004
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_7",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -22.191,
+        "y": 92,
+        "z": -216.638
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 23.994,
+          "y": 92,
+          "z": -230.821
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "wp_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 20.011,
+        "y": 92.5,
+        "z": -328.358
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 19.97,
+          "y": 92,
+          "z": -299.34
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_9",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 20.011,
+        "y": 92.5,
+        "z": -328.358
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 0.3,
+        "y": -200,
+        "z": -449.94
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d103rukshsdheem",
+      "kind": "BossArena",
+      "label": "Rukshs Dheem",
+      "position": {
+        "x": 0.3,
+        "y": -200,
+        "z": -449.94
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d10anamnesis_anyder_b3",
+      "primaryBossDataId": 11519,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 0,
+          "y": -200,
+          "z": -450
+        },
+        "halfWidth": 15.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

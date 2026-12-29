@@ -489,9 +489,9 @@ public sealed partial class HybridAvoidanceSolver
                 if (float.IsNaN(sdf))
                     continue;
 
-                // 绝不因迟滞锁死在不安全（bestSdf < 0）的旧应急目标上而拒绝真正安全（sdf >= 0）的候选点。
-                var isSafeUpgrade = sdf >= 0f && bestSdf < 0f;
-                if (!isSafeUpgrade && hasCommitted)
+                // 绝不因迟滞锁死在不安全（committedSdf < 0）的旧应急目标上而拒绝真正安全（sdf >= 0）的候选点。
+                var bypassesUnsafeCommitment = sdf >= 0f && committedSdf < 0f;
+                if (!bypassesUnsafeCommitment && hasCommitted)
                 {
                     if (inMinCommitWindow)
                         continue;
@@ -505,8 +505,7 @@ public sealed partial class HybridAvoidanceSolver
                 }
 
                 var dSq = Vector2.DistanceSquared(selfPos, c);
-                var isTieBreakCloser = MathF.Abs(sdf - bestSdf) <= 0.05f && dSq < bestDistSq - 0.01f;
-                if (isSafeUpgrade || isTieBreakCloser || (sdf > switchThresholdSdf && sdf > bestSdf))
+                if (ShouldAcceptEmergencyCandidate(sdf, bestSdf, dSq, bestDistSq, switchThresholdSdf))
                 {
                     bestSdf = sdf;
                     switchThresholdSdf = sdf;
@@ -528,8 +527,8 @@ public sealed partial class HybridAvoidanceSolver
                 if (float.IsNaN(sdf))
                     continue;
 
-                var isSafeUpgrade = sdf >= 0f && bestSdf < 0f;
-                if (!isSafeUpgrade && hasCommitted)
+                var bypassesUnsafeCommitment = sdf >= 0f && committedSdf < 0f;
+                if (!bypassesUnsafeCommitment && hasCommitted)
                 {
                     if (inMinCommitWindow)
                         continue;
@@ -542,8 +541,7 @@ public sealed partial class HybridAvoidanceSolver
                 }
 
                 var dSq = Vector2.DistanceSquared(selfPos, c);
-                var isTieBreakCloser = MathF.Abs(sdf - bestSdf) <= 0.05f && dSq < bestDistSq - 0.01f;
-                if (isSafeUpgrade || isTieBreakCloser || (sdf > switchThresholdSdf && sdf > bestSdf))
+                if (ShouldAcceptEmergencyCandidate(sdf, bestSdf, dSq, bestDistSq, switchThresholdSdf))
                 {
                     bestSdf = sdf;
                     switchThresholdSdf = sdf;
@@ -583,6 +581,30 @@ public sealed partial class HybridAvoidanceSolver
             }
         }
         return best;
+    }
+
+    private static bool ShouldAcceptEmergencyCandidate(
+        float candSdf,
+        float bestSdf,
+        float candDistSq,
+        float bestDistSq,
+        float switchThresholdSdf)
+    {
+        if (candSdf >= 0f && bestSdf < 0f)
+            return true;
+        if (candSdf >= 0f && bestSdf >= 0f)
+        {
+            // 双方均已满足硬安全边距（EvaluateMinSdf 已扣除 SafetyMarginYalms）：
+            // 优先最近安全点，避免在 Unavoidable 逃生时为了更大 SDF 一路追向场边。
+            if (candDistSq < bestDistSq - 0.01f)
+                return true;
+            return MathF.Abs(candDistSq - bestDistSq) <= 0.01f && candSdf > bestSdf;
+        }
+        if (bestSdf >= 0f)
+            return false;
+
+        var isTieBreakCloser = MathF.Abs(candSdf - bestSdf) <= 0.05f && candDistSq < bestDistSq - 0.01f;
+        return isTieBreakCloser || (candSdf > switchThresholdSdf && candSdf > bestSdf);
     }
 
     // SolverWorkspace.MaxHazards 为 64。每次求解扫描一次，逐候选只遍历实际踩中的圆。

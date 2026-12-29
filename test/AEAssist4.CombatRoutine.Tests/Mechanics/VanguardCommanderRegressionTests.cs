@@ -15,7 +15,7 @@ public sealed class VanguardCommanderRegressionTests
     public void ChargeCoversRecordedHitBetweenSentinelAndCastDestination(
         float fromX, float fromZ, float toX, float toZ, float hitX, float hitZ)
     {
-        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "d04vanguard", "D04vanguardEncounterScript.cs");
+        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "d04vanguard", "scripts", "D04vanguardEncounterScript.cs");
         var cache = Path.Combine(AppContext.BaseDirectory, "script-cache", nameof(VanguardCommanderRegressionTests));
         using var loaded = new EncounterScriptCompiler().CompileFromFile(path, cache);
         Assert.True(loaded.Succeeded, loaded.ErrorSummary);

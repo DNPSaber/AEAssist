@@ -169,7 +169,7 @@ public sealed class CrossDutyEngineRegressionTests
             var config = new Configuration();
             config.Mechanics.Enabled = true;
             config.Mechanics.ControlMovement = true;
-            config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties");
+            config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "packs", "_official");
 
             using var host = new EncounterHost(config, computeClock: new ZeroComputeClock(), scriptCacheDirectoryOverride: cacheDir);
             Assert.True(host.PrewarmTerritoryForReplay(1345u, TimeSpan.FromSeconds(30)));
@@ -702,7 +702,7 @@ public sealed class CrossDutyEngineRegressionTests
     [Fact]
     public void D13theClyteumScriptFixesMotionTrackerSpread48899AndBoss3Headmarkers()
     {
-        using var loaded = CompileDutyScript("data/packs/_official/duties/scripts/d13the_clyteum/D13theClyteumEncounterScript.cs", out var cache);
+        using var loaded = CompileDutyScript("data/packs/_official/duties/d13the_clyteum/scripts/D13theClyteumEncounterScript.cs", out var cache);
         try
         {
             var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);

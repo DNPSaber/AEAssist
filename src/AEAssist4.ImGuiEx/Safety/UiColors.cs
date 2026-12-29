@@ -237,6 +237,20 @@ public static class UiColors
     /// <summary>浮岛风格：胶囊开关关闭态的空心圆标记。</summary>
     public static readonly Vector4 IslandChipOffMark = StateStopped;
 
+    private static readonly float TextDarkLuminance = RelativeLuminance(TextDark);
+    private static readonly float TextOnAccentLuminance = RelativeLuminance(TextOnAccent);
+    private static readonly ReadableFillCacheEntry[] ReadableFillCache = new ReadableFillCacheEntry[8];
+    private static int _readableFillWriteIdx;
+
+    private struct ReadableFillCacheEntry
+    {
+        public bool Valid;
+        public Vector4 Fill;
+        public float MinContrast;
+        public Vector4 AdjustedFill;
+        public Vector4 Text;
+    }
+
     /// <summary>按 WCAG 2.x 公式计算 sRGB 颜色的相对亮度（先做伽马线性化，忽略透明度）。</summary>
     public static float RelativeLuminance(Vector4 color)
         => 0.2126f * Linearize(color.X) + 0.7152f * Linearize(color.Y) + 0.0722f * Linearize(color.Z);
@@ -249,9 +263,16 @@ public static class UiColors
         return (MathF.Max(a, b) + 0.05f) / (MathF.Min(a, b) + 0.05f);
     }
 
+    private static float ContrastRatioFromLuminance(float lumA, float lumB)
+        => (MathF.Max(lumA, lumB) + 0.05f) / (MathF.Min(lumA, lumB) + 0.05f);
+
     /// <summary>在深色字与纯白字之间选对比度更高的一个，保证实色底上的文字读得清。</summary>
     public static Vector4 ReadableTextOn(Vector4 backgroundColor)
-        => ContrastRatio(TextDark, backgroundColor) >= ContrastRatio(TextOnAccent, backgroundColor) ? TextDark : TextOnAccent;
+    {
+        var bgLum = RelativeLuminance(backgroundColor);
+        return ContrastRatioFromLuminance(TextDarkLuminance, bgLum) >= ContrastRatioFromLuminance(TextOnAccentLuminance, bgLum)
+            ? TextDark : TextOnAccent;
+    }
 
     /// <summary>
     /// 给实色底配一个读得清的文字色：先在深色字与白字里选对比度高的，
@@ -262,10 +283,31 @@ public static class UiColors
     {
         if (!float.IsFinite(fill.X) || !float.IsFinite(fill.Y) || !float.IsFinite(fill.Z) || !float.IsFinite(fill.W))
             fill = DarkAccentFallback;
+
+        for (var i = 0; i < ReadableFillCache.Length; i++)
+        {
+            ref readonly var entry = ref ReadableFillCache[i];
+            if (entry.Valid && entry.Fill == fill && entry.MinContrast == minContrast)
+            {
+                text = entry.Text;
+                return entry.AdjustedFill;
+            }
+        }
+
+        var origFill = fill;
         text = ReadableTextOn(fill);
+        var textLum = text == TextOnAccent ? TextOnAccentLuminance : TextDarkLuminance;
         var factor = text == TextOnAccent ? 0.95f : 1.06f;
-        for (var step = 0; step < 12 && ContrastRatio(text, fill) < minContrast; step++)
+        for (var step = 0; step < 12 && ContrastRatioFromLuminance(textLum, RelativeLuminance(fill)) < minContrast; step++)
             fill = ScaleRgb(fill, factor, fill.W);
+
+        ref var slot = ref ReadableFillCache[_readableFillWriteIdx];
+        _readableFillWriteIdx = (_readableFillWriteIdx + 1) & (ReadableFillCache.Length - 1);
+        slot.Valid = true;
+        slot.Fill = origFill;
+        slot.MinContrast = minContrast;
+        slot.AdjustedFill = fill;
+        slot.Text = text;
         return fill;
     }
 

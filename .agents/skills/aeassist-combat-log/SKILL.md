@@ -113,7 +113,7 @@ Forensic triage checklist:
   - **High-frequency target ping-pong**: alternating `trust.move.plan` targets right when `CastStarted` increases `hazards` count (duplicate `AutoHazardSensor` emission from unregistered visual cast ID) or multi-tower bouncing (looping `SubmitGoal` instead of `SubmitSlotAssignment`).
   - **Unnecessary Sprint / short-range mobility / cast-cancel**: inspect `trust.sprint.plan` (`reason`, `dist`, `ttiSec`), `sched.submit.ok` (`source=mechanics.mobility`, `decisionSource=HardMobility|ScheduledMobility`), and whether `sched.cast.cancel` fired within the native queue window or lacked wave `+1` `SubmitFutureHazard` lookahead.
   - **`trust.arena_mismatch`**: `script_walkable_but_floor_missing` on multi-chamber/island fights usually means a void-spanning bounding rect instead of per-chamber bounds + `PlatformIslandSpec`; `script_outside_but_floor_solid` indicates stale arena bounds or `BossArenaGate` mismatch.
-- **Cross-duty generalization**: after confirming a root cause against Lumina fields from `CastStarted`, `git grep` across `data/packs/_official/duties/scripts/` to fix systemic engine/component/script patterns across all duties rather than patching one territory in isolation.
+- **Cross-duty generalization**: after confirming a root cause against Lumina fields from `CastStarted`, `git grep` across `data/packs/_official/duties/*/scripts/` to fix systemic engine/component/script patterns across all duties rather than patching one territory in isolation.
 
 ### 5. Shareable Interactive HTML Report
 

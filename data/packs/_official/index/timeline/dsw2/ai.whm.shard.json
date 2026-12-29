@@ -1,0 +1,85 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "dsw2",
+  "acrId": "ai.whm",
+  "entries": [
+    {
+      "dutyKey": "dsw2",
+      "role": "jobAxis",
+      "variant": "ai.whm",
+      "root": "bundle",
+      "path": "duties/dsw2/timeline/jobs/ai.whm/dsw2.job.json",
+      "sha256": "2a6d437d84e515841438f56fc80850503f1f94a138e8a16e24aa1154dfdb474b",
+      "sourceId": "_official",
+      "territoryId": 968,
+      "encounterId": "dsw2",
+      "acrId": "ai.whm",
+      "axisId": "whitemage-dsw2",
+      "encounterHash": "cb1838d85b3fac98",
+      "files": [
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P01_P1.cs",
+          "sha256": "9a25416bb0fae90d469c04997c88dbde75680719cc7d37fb912eaab6f9cec1ce",
+          "phaseIds": [
+            "p1-door",
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P02_P2.cs",
+          "sha256": "97036dbae3573e2fffca0a841f8bdaa4bdde5ade3eaab03eb0bddace46595a2c",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P03_P3.cs",
+          "sha256": "7408809ee0752f7a598a02006b2a0f16a5e7a3efa94435d9874d0170369a4c47",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P04_P4.cs",
+          "sha256": "29b04c0bfca90a377a6633076c246aff6169cb75eae2b4c1f36ae86b7eff4cf5",
+          "phaseIds": [
+            "p4",
+            "p4-end",
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P05_P5.cs",
+          "sha256": "067099a12116cdee66475a2197a833afd7f5100480fc89544f2c4584fdd9f435",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P06_P5End.cs",
+          "sha256": "83987ee085248200267908b195e64e4b682f67999ca621602a1638b745cf3f30",
+          "phaseIds": [
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P07_P6.cs",
+          "sha256": "6490f5a8cfbb0c194147509c8b4716a9c30212f00dc5767901e5654bd430eb66",
+          "phaseIds": [
+            "p6"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.whm/P08_P7.cs",
+          "sha256": "78e8fa438b32a5ca4f10e78db20723368abf2ecb7d15d7280969e695041dfcd5",
+          "phaseIds": [
+            "p7"
+          ]
+        }
+      ]
+    }
+  ]
+}

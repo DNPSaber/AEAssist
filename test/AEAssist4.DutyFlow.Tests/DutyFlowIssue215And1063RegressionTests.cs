@@ -10,22 +10,22 @@ namespace AEAssist4.DutyFlow.Tests;
 /// </summary>
 public sealed class DutyFlowIssue215And1063RegressionTests
 {
-    private static string FindFlowPath(string fileName)
+    private static string FindFlowPath(string dutyKey)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows", fileName);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", dutyKey, "flow.json");
             if (File.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new FileNotFoundException($"Unable to locate data/packs/_official/duties/flows/{fileName}.");
+        throw new FileNotFoundException($"Unable to locate data/packs/_official/duties/{dutyKey}/flow.json.");
     }
 
-    private static DutyFlowDocument LoadOfficialFlow(string fileName)
+    private static DutyFlowDocument LoadOfficialFlow(string dutyKey)
     {
-        var json = File.ReadAllText(FindFlowPath(fileName));
+        var json = File.ReadAllText(FindFlowPath(dutyKey));
         var doc = JsonSerializer.Deserialize(json, DutyFlowJsonContext.Default.DutyFlowDocument);
         Assert.NotNull(doc);
         var validation = DutyFlowValidator.Validate(doc!);
@@ -36,7 +36,7 @@ public sealed class DutyFlowIssue215And1063RegressionTests
     [Fact]
     public void OfficialFlow837HasSurfaceFloorYAndConvexHillCrestWaypoints()
     {
-        var doc = LoadOfficialFlow("837.flow.json");
+        var doc = LoadOfficialFlow("d01holminster");
 
         var wp29 = Assert.Single(doc.Nodes, n => n.Id == "lgb_wp_29");
         Assert.InRange(wp29.Position.Y, 1.5f, 2.2f);
@@ -71,7 +71,7 @@ public sealed class DutyFlowIssue215And1063RegressionTests
     [Fact]
     public void OfficialFlow1063WaypointsProgressMonotonicallyWithoutBacktracking()
     {
-        var doc = LoadOfficialFlow("1063.flow.json");
+        var doc = LoadOfficialFlow("d29keeper_of_the_lake");
 
         var wp7 = Assert.Single(doc.Nodes, n => n.Id == "wp_7");
         var boss1 = Assert.Single(doc.Nodes, n => n.Id == "boss_1_d291einhander");

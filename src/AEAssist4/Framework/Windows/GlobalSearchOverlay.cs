@@ -100,8 +100,7 @@ internal sealed class GlobalSearchOverlay
         _open = false;
         _query = string.Empty;
         _focusInput = false;
-        _catalog = null;
-        _context = default;
+        // 保留 _catalog 与 _context，仅在下次打开且上下文变化时重建，消除按 Ctrl+K 的重复扫表开销。
         _previousQuery = null;
         _results.Clear();
     }
@@ -235,15 +234,15 @@ internal sealed class GlobalSearchOverlay
     private static bool DrawResultRow(SettingSearchEntry entry, bool selected, float scale)
     {
         var width = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
-        var catSize = ImGui.CalcTextSize(entry.Category);
-        var stacked = ImGui.CalcTextSize(entry.Title).X + catSize.X + 32f * scale > width;
         var lineHeight = ImGui.GetTextLineHeight();
-        var size = new Vector2(width, MathF.Max(34f * scale, (stacked ? 2f : 1f) * lineHeight + 10f * scale));
+        var size = new Vector2(width, MathF.Max(34f * scale, lineHeight + 10f * scale));
         var pressed = ImGui.InvisibleButton("##res", size);
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordLastItem(UiWidgetRole.Selectable, entry.Title + "##res", valueText: entry.Category);
         if (!ImGui.IsItemVisible())
             return pressed;
+        var catSize = ImGui.CalcTextSize(entry.Category);
+        var stacked = ImGui.CalcTextSize(entry.Title).X + catSize.X + 32f * scale > width;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var hovered = ImGui.IsItemHovered();

@@ -5,7 +5,7 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyDataGen.Bmr;
 
 /// <summary>
-/// CLI 子命令 <c>diff-facts</c>：跨版本对比两个 <c>data/packs/_official/duties</c> 目录的元数据与全部 Boss 阶段基础事实，
+/// CLI 子命令 <c>diff-facts</c>：跨版本对比两个 <c>data/packs/_official</c> 目录的元数据与全部 Boss 阶段基础事实，
 /// 防止架构重构意外丢失或篡改技能 ID、范围参数、原点策略、状态极性、场地边界或协同提示。
 /// </summary>
 internal static class Ae4FactDiffCommand
@@ -18,7 +18,7 @@ internal static class Ae4FactDiffCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  diff-facts --base <base-data/packs/_official/duties> --head <head-data/packs/_official/duties> [--duty <k1,k2>] [--json <out.json>] [--fail-on-regression]");
+        Console.WriteLine("  diff-facts --base <base-data/packs/_official> --head <head-data/packs/_official> [--duty <k1,k2>] [--json <out.json>] [--fail-on-regression]");
     }
 
     internal static int Run(string[] args)
@@ -36,10 +36,10 @@ internal static class Ae4FactDiffCommand
             return 1;
         }
 
-        var fullBaseDir = Path.GetFullPath(baseDir);
-        var fullHeadDir = Path.GetFullPath(headDir);
-        var baseDutiesPath = Path.Combine(fullBaseDir, "metadata", "duties.json");
-        var headDutiesPath = Path.Combine(fullHeadDir, "metadata", "duties.json");
+        var fullBaseDir = DutyDataValidator.ResolvePackRoot(baseDir);
+        var fullHeadDir = DutyDataValidator.ResolvePackRoot(headDir);
+        var baseDutiesPath = Path.Combine(fullBaseDir, "global", "duties", "metadata.json");
+        var headDutiesPath = Path.Combine(fullHeadDir, "global", "duties", "metadata.json");
         if (!File.Exists(baseDutiesPath))
             throw new FileNotFoundException($"Base duties.json not found: {baseDutiesPath}");
         if (!File.Exists(headDutiesPath))
@@ -63,8 +63,8 @@ internal static class Ae4FactDiffCommand
         var headByKey = headDoc.Duties.ToDictionary(d => d.DutyKey, StringComparer.OrdinalIgnoreCase);
         var report = new FactDiffReport();
 
-        var baseScriptsRoot = Path.Combine(fullBaseDir, "scripts");
-        var headScriptsRoot = Path.Combine(fullHeadDir, "scripts");
+        var baseDutiesRoot = Path.Combine(fullBaseDir, "duties");
+        var headDutiesRoot = Path.Combine(fullHeadDir, "duties");
 
         foreach (var bDuty in baseDoc.Duties.OrderBy(d => d.DutyKey, StringComparer.OrdinalIgnoreCase))
         {
@@ -96,8 +96,8 @@ internal static class Ae4FactDiffCommand
                     $"tid={hDuty.TerritoryId},cfc={hDuty.ContentFinderConditionId}"));
             }
 
-            var bStages = Ae4FactExtractor.ExtractFromDirectory(Path.Combine(baseScriptsRoot, bDuty.DutyKey), bDuty.DutyKey, bDuty.TerritoryId);
-            var hStages = Ae4FactExtractor.ExtractFromDirectory(Path.Combine(headScriptsRoot, bDuty.DutyKey), bDuty.DutyKey, hDuty.TerritoryId);
+            var bStages = Ae4FactExtractor.ExtractFromDirectory(Path.Combine(baseDutiesRoot, bDuty.DutyKey, "scripts"), bDuty.DutyKey, bDuty.TerritoryId);
+            var hStages = Ae4FactExtractor.ExtractFromDirectory(Path.Combine(headDutiesRoot, bDuty.DutyKey, "scripts"), bDuty.DutyKey, hDuty.TerritoryId);
             Ae4FactDiffer.CompareDutyStages(bDuty.DutyKey, bStages, hStages, report);
         }
 

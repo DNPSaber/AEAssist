@@ -26,7 +26,7 @@ public sealed class DutyDataBundle
         _strategiesPath = strategiesPath;
         _waymarksPath = waymarksPath;
         HasCustomScript = hasCustomScript;
-        ScriptDirectory = !string.IsNullOrWhiteSpace(scriptDirectory) ? scriptDirectory : $"scripts/{dutyKey}";
+        ScriptDirectory = !string.IsNullOrWhiteSpace(scriptDirectory) ? scriptDirectory : $"duties/{dutyKey}/scripts";
     }
 
     /// <summary>统一副本键。</summary>
@@ -35,7 +35,7 @@ public sealed class DutyDataBundle
     public DutyMetadataEntry Metadata { get; }
     /// <summary>是否包含自定义 C# 机制脚本。</summary>
     public bool HasCustomScript { get; }
-    /// <summary>脚本相对目录（默认 <c>scripts/&lt;dutyKey&gt;</c>）。</summary>
+    /// <summary>脚本相对包根目录（默认 <c>duties/&lt;dutyKey&gt;/scripts</c>）。</summary>
     public string ScriptDirectory { get; }
     /// <summary>多攻略 JSON 解析路径（可空）。</summary>
     public string? StrategiesPath => _strategiesPath;
@@ -147,11 +147,17 @@ public sealed class DutyCatalogLoadReport
 }
 
 /// <summary>
-/// 副本机制数据目录：以 <c>manifest.json</c> + <c>metadata/duties.json</c> 进行高速急切索引加载，
-/// 按副本 TerritoryId/DutyKey 懒加载 <c>strategies</c> 与 <c>waymarks</c>，并支持原子热重载与全量校验。
+/// 副本机制数据目录：以包根下的 <c>global/duties/manifest.json</c> + <c>global/duties/metadata.json</c> 进行高速急切索引加载，
+/// 按副本 TerritoryId/DutyKey 懒加载 <c>duties/&lt;dutyKey&gt;/strategies.json</c> 与 <c>duties/&lt;dutyKey&gt;/waymarks.json</c>，
+/// 并支持可选 <c>global/overworld/overworld.json</c>、原子热重载与全量校验。
 /// </summary>
 public sealed class DutyDataCatalog
 {
+    /// <summary>清单相对包根路径（<c>global/duties/manifest.json</c>）。</summary>
+    public const string ManifestRelativePath = "global/duties/manifest.json";
+
+    /// <summary>野外注册表相对包根路径（<c>global/overworld/overworld.json</c>）。</summary>
+    public const string OverworldRelativePath = "global/overworld/overworld.json";
     private sealed class CatalogSnapshot
     {
         public static readonly CatalogSnapshot Empty = new(
@@ -220,7 +226,7 @@ public sealed class DutyDataCatalog
     /// <summary>已索引野外/开放区域条目只读列表。</summary>
     public IReadOnlyList<OverworldEntry> OverworldEntries => Volatile.Read(ref _snapshot).OverworldEntries;
 
-    /// <summary>从单目录急切加载索引（<c>manifest.json</c> + <c>duties.json</c>），攻略与标点按需懒加载。</summary>
+    /// <summary>从单个包根目录急切加载索引（<c>global/duties/manifest.json</c> + <c>global/duties/metadata.json</c>），攻略与标点按需懒加载。</summary>
     public DutyCatalogLoadReport LoadFromDirectory(string rootDirectory, IMechanicLogger? logger = null)
     {
         var report = new DutyCatalogLoadReport();
@@ -267,8 +273,8 @@ public sealed class DutyDataCatalog
     }
 
     /// <summary>
-    /// 从只读内置目录与可写用户目录合并急切加载索引：
-    /// 先载内置基线索引；再叠加用户目录下的 <c>manifest.json</c> 条目及同相对路径覆写路径（攻略与标点仍按需懒加载）。
+    /// 从只读内置包根目录与可写用户包根目录合并急切加载索引：
+    /// 先载内置基线索引；再叠加用户目录下的 <c>global/duties/manifest.json</c> 条目及同相对路径覆写路径（攻略与标点仍按需懒加载）。
     /// </summary>
     public DutyCatalogLoadReport LoadFromDirectories(
         string? bundledRootDirectory,
@@ -294,9 +300,9 @@ public sealed class DutyDataCatalog
         var report = new DutyCatalogLoadReport();
         var log = logger ?? NullMechanicLogger.Instance;
 
-        var hasBundled = Directory.Exists(normalizedBundled) && File.Exists(Path.Combine(normalizedBundled, "manifest.json"));
+        var hasBundled = Directory.Exists(normalizedBundled) && File.Exists(GetManifestFilePath(normalizedBundled));
         var hasUser = normalizedUser is not null && Directory.Exists(normalizedUser);
-        var hasUserManifest = hasUser && File.Exists(Path.Combine(normalizedUser!, "manifest.json"));
+        var hasUserManifest = hasUser && File.Exists(GetManifestFilePath(normalizedUser!));
         if (!hasBundled && !hasUserManifest)
         {
             report.Errors.Add($"Manifest root directory not found: {normalizedBundled}");
@@ -548,7 +554,7 @@ public sealed class DutyDataCatalog
         List<OverworldEntry> nextEntries,
         DutyCatalogLoadReport report)
     {
-        var path = Path.Combine(rootDirectory, "overworld", "overworld.json");
+        var path = Path.Combine(rootDirectory, "global", "overworld", "overworld.json");
         if (!File.Exists(path))
             return;
 
@@ -598,11 +604,11 @@ public sealed class DutyDataCatalog
             ? new Dictionary<string, DutyMetadataEntry>(inheritedMetadata, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, DutyMetadataEntry>(StringComparer.OrdinalIgnoreCase);
 
-        var manifestPath = Path.Combine(rootDirectory, "manifest.json");
+        var manifestPath = GetManifestFilePath(rootDirectory);
         if (!File.Exists(manifestPath))
         {
             if (required)
-                report.Errors.Add($"Missing manifest.json at: {manifestPath}");
+                report.Errors.Add($"Missing {ManifestRelativePath} at: {manifestPath}");
             return null;
         }
 
@@ -614,19 +620,19 @@ public sealed class DutyDataCatalog
         }
         catch (Exception ex)
         {
-            report.Errors.Add($"Failed to parse manifest.json: {ex.Message}");
+            report.Errors.Add($"Failed to parse {ManifestRelativePath}: {ex.Message}");
             return null;
         }
 
         if (manifest is null)
         {
-            report.Errors.Add("manifest.json deserialized to null.");
+            report.Errors.Add($"{ManifestRelativePath} deserialized to null.");
             return null;
         }
 
         if (manifest.Entries is null || manifest.Entries.Exists(static entry => entry is null))
         {
-            report.Errors.Add("manifest.json entries must be an array of non-null duty definitions.");
+            report.Errors.Add($"{ManifestRelativePath} entries must be an array of non-null duty definitions.");
             return null;
         }
 
@@ -760,6 +766,9 @@ public sealed class DutyDataCatalog
             ? combined
             : null;
     }
+
+    private static string GetManifestFilePath(string packRoot)
+        => Path.Combine(packRoot, "global", "duties", "manifest.json");
 
     private static string? NormalizeOptionalDirectory(string? path)
         => string.IsNullOrWhiteSpace(path) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));

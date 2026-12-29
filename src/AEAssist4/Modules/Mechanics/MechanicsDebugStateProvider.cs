@@ -14,7 +14,8 @@ namespace AEAssist4.Mechanics;
 internal sealed class MechanicsDebugStateProvider(
     Configuration configuration,
     MechanicsCoordinator coordinator,
-    MovementArbiter movementArbiter) : IDebugStateProvider
+    MovementArbiter movementArbiter,
+    MechanicsPluginConflictGuard? conflictGuard = null) : IDebugStateProvider
 {
     private const string MechanicsSection = "mechanics";
     private readonly RadarHazardItem[] _hazardBuffer = new RadarHazardItem[RadarRenderSnapshot.MaxHazards];
@@ -38,6 +39,7 @@ internal sealed class MechanicsDebugStateProvider(
         var stats = coordinator.GetSolveStats();
         var res = stats.LastResult;
 
+        var conflictBlocked = conflictGuard?.IsBlocked == true;
         target["config"] = new JsonObject
         {
             ["enabled"] = settings.Enabled,
@@ -46,7 +48,9 @@ internal sealed class MechanicsDebugStateProvider(
             ["sceneGuideEnabled"] = settings.Radar.ShowWorld3DOverlay,
             ["asyncSolverEnabled"] = settings.AsyncSolverEnabled,
             ["autoSprintEnabled"] = settings.AutoSprintEnabled,
-            ["effectivelyActive"] = settings.ComputeIsEffectivelyActive()
+            ["pluginConflictBlocked"] = conflictBlocked,
+            ["conflictingPlugin"] = conflictGuard?.ConflictingPluginName ?? string.Empty,
+            ["effectivelyActive"] = !conflictBlocked && settings.ComputeIsEffectivelyActive()
         };
 
         target["engine"] = new JsonObject

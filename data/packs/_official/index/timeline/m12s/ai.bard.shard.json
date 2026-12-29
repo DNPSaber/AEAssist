@@ -1,0 +1,47 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m12s",
+  "acrId": "ai.bard",
+  "entries": [
+    {
+      "dutyKey": "m12s",
+      "role": "jobAxis",
+      "variant": "ai.bard",
+      "root": "bundle",
+      "path": "duties/m12s/timeline/jobs/ai.bard/m12s.job.json",
+      "sha256": "23fb789e2249bf4b0bf03306b6498a5972d5bc2d9b403faf4aec37e3e4299e49",
+      "sourceId": "_official",
+      "territoryId": 1327,
+      "encounterId": "m12s",
+      "acrId": "ai.bard",
+      "axisId": "bard-m12s",
+      "encounterHash": "8f87fd668ef02dd5",
+      "files": [
+        {
+          "path": "duties/m12s/timeline/jobs/ai.bard/P01_P1.cs",
+          "sha256": "0b700ef70ee553d0ceccabf476bb021961c2bb3e33ea9d8ac5075613c131a6b7",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.bard/P02_P2.cs",
+          "sha256": "c643252d039708cfa75f2e64270792b11bd6e9f6ea111c84d4a83e8f448e06f9",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.bard/P03_P3.cs",
+          "sha256": "6a361506d39b720b9f9e3220020d97727660d9cef62ae5717c1ab988b1461897",
+          "phaseIds": [
+            "p3"
+          ]
+        }
+      ]
+    }
+  ]
+}

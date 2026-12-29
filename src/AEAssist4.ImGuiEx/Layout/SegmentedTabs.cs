@@ -20,6 +20,13 @@ public static class SegmentedTabs
 
     private static readonly Dictionary<string, (int Index, LinkedListNode<string> Node)> Selected = new(StringComparer.Ordinal);
     private static readonly LinkedList<string> Recency = new();
+    private static readonly string[] CachedSegIds =
+    [
+        "##seg-0", "##seg-1", "##seg-2", "##seg-3",
+        "##seg-4", "##seg-5", "##seg-6", "##seg-7",
+        "##seg-8", "##seg-9", "##seg-10", "##seg-11",
+        "##seg-12", "##seg-13", "##seg-14", "##seg-15",
+    ];
 
     /// <summary>当前选中的索引，钳制到 <c>[0, count)</c>。</summary>
     public static int ActiveIndex(string id, int count)
@@ -160,7 +167,23 @@ public static class SegmentedTabs
             for (var i = 0; i < labels.Count; i++)
             {
                 ImGui.SetCursorScreenPos(barMin + new Vector2(lefts[i], tops[i]));
-                var pressed = ImGui.InvisibleButton($"##seg-{i}", new Vector2(widths[i], segHeight));
+                bool pressed;
+                if (i < CachedSegIds.Length)
+                {
+                    pressed = ImGui.InvisibleButton(CachedSegIds[i], new Vector2(widths[i], segHeight));
+                }
+                else
+                {
+                    ImGui.PushID(i);
+                    try
+                    {
+                        pressed = ImGui.InvisibleButton("##seg", new Vector2(widths[i], segHeight));
+                    }
+                    finally
+                    {
+                        ImGui.PopID();
+                    }
+                }
                 if (!disabled && ImGui.IsItemHovered())
                 {
                     hovered = i;

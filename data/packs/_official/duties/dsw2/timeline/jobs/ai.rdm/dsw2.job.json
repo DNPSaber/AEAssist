@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.rdm",
+  "id": "redmage-dsw2",
+  "title": "幻想龙诗绝境战 · 赤魔法师 (ai.rdm)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 赤魔法师 (ai.rdm)",
+    "en": "Dragonsong's Reprise (Ultimate) · Red Mage (ai.rdm)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 19 allowed burst windows and 4 downtime holds across P1-P7 (120s/60s Red Mage cycle, holding through Sanctity/meteors, Eyes transition, and Exaflare/Trinity phases).",
+      "sources": [
+        "acr/config/job-profiles/redmage.json",
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json"
+      ]
+    },
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D4 Pos-based branch with Addle/Magick Barrier/Tempera Grassa on targetable Magical events and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/redmage.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

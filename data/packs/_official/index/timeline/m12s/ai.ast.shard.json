@@ -1,0 +1,47 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m12s",
+  "acrId": "ai.ast",
+  "entries": [
+    {
+      "dutyKey": "m12s",
+      "role": "jobAxis",
+      "variant": "ai.ast",
+      "root": "bundle",
+      "path": "duties/m12s/timeline/jobs/ai.ast/m12s.job.json",
+      "sha256": "3d6519e741efb64447eb0a53345020668b9cc89eb5928864efa2e2c9e1959902",
+      "sourceId": "_official",
+      "territoryId": 1327,
+      "encounterId": "m12s",
+      "acrId": "ai.ast",
+      "axisId": "astrologian-m12s",
+      "encounterHash": "8f87fd668ef02dd5",
+      "files": [
+        {
+          "path": "duties/m12s/timeline/jobs/ai.ast/P01_P1.cs",
+          "sha256": "bbdfaf9c4160b06055a77023b6e9089165f90809c4e9274a16a4ca2834d38411",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.ast/P02_P2.cs",
+          "sha256": "69c985e62c9adacbfe16ca449c5aaa1b638dce9f0584f2b45a98df5bc1ae0bed",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.ast/P03_P3.cs",
+          "sha256": "d5730b69013881078cfa20cbfa8fb84e06b9d92cb13f8b6a91098d69d057b65b",
+          "phaseIds": [
+            "p3"
+          ]
+        }
+      ]
+    }
+  ]
+}

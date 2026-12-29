@@ -35,6 +35,19 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
     private readonly IMemApiDuty _duty;
     private readonly HudEditModeService? _hudEditMode;
     private bool _resetPositionPending;
+    private int _cachedNodeIndex = -1;
+    private int _cachedTotalNodes = -1;
+    private string? _cachedNodeId;
+    private string _cachedNodeOverlayText = string.Empty;
+    private int _cachedDistTenths = int.MinValue;
+    private string? _cachedDistTemplate;
+    private string _cachedDistText = string.Empty;
+    private int _cachedWaitTenths = int.MinValue;
+    private string? _cachedWaitTemplate;
+    private string _cachedWaitText = string.Empty;
+    private int _cachedCompletedRuns = -1;
+    private int _cachedTargetRuns = -1;
+    private string _cachedRunsText = string.Empty;
 
     /// <summary>构造副本流程精简浮层渲染器。</summary>
     public DutyFlowOverlayRenderer(
@@ -79,10 +92,10 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
         if (_configuration.ShouldDisableInPvp(_duty.IsPvP()))
             return;
 
-        var snap = _service.GetDebugSnapshot();
-        var inDuty = _duty.IsBoundByDuty();
-        if (!inDuty && snap.State == DutyCycleState.Stopped && !_service.IsRecording)
+        if (!_duty.IsBoundByDuty() && _service.CurrentState == DutyCycleState.Stopped && !_service.IsRecording)
             return;
+
+        var snap = _service.GetDebugSnapshot();
 
         var scale = ImGuiHelpers.GlobalScale;
         var style = new IslandPanelStyle(
@@ -123,9 +136,17 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
             if (flow.TotalNodes > 0)
             {
                 var nodeName = string.IsNullOrEmpty(flow.NodeId) ? "-" : flow.NodeId;
-                var overlayText = string.Create(CultureInfo.InvariantCulture, $"[{flow.NodeIndex}/{flow.TotalNodes}] {nodeName}");
+                if (_cachedNodeIndex != flow.NodeIndex
+                    || _cachedTotalNodes != flow.TotalNodes
+                    || !string.Equals(_cachedNodeId, nodeName, StringComparison.Ordinal))
+                {
+                    _cachedNodeIndex = flow.NodeIndex;
+                    _cachedTotalNodes = flow.TotalNodes;
+                    _cachedNodeId = nodeName;
+                    _cachedNodeOverlayText = string.Create(CultureInfo.InvariantCulture, $"[{flow.NodeIndex}/{flow.TotalNodes}] {nodeName}");
+                }
                 var fraction = Math.Clamp((float)flow.NodeIndex / flow.TotalNodes, 0f, 1f);
-                DrawNodeProgressBar(overlayText, fraction, snap.IsPaused ? UiColors.StatePaused : accent, scale);
+                DrawNodeProgressBar(_cachedNodeOverlayText, fraction, snap.IsPaused ? UiColors.StatePaused : accent, scale);
             }
             else
             {
@@ -135,7 +156,15 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
 
             // 指标行：弱化小字展示距离、剩余等待与本地化移动持锁；仅异常阶段显示防卡死徽章
             var owner = _movementArbiter.Owner;
-            var distText = App.Loc("dutyflow.overlay.dist_status", flow.Distance3DYalms); // 距离 {0:F1}y
+            var distTemplate = App.Loc("dutyflow.overlay.dist_status");
+            var distTenths = (int)MathF.Round(flow.Distance3DYalms * 10f);
+            if (_cachedDistTenths != distTenths || !string.Equals(_cachedDistTemplate, distTemplate, StringComparison.Ordinal))
+            {
+                _cachedDistTenths = distTenths;
+                _cachedDistTemplate = distTemplate;
+                _cachedDistText = string.Format(CultureInfo.CurrentCulture, distTemplate, distTenths * 0.1f); // 距离 {0:F1}y
+            }
+            var distText = _cachedDistText;
             var moveText = MovementOwnerLabels.Label(owner);
             var smallSize = UiFont.SmallSize;
             var mutedCol = ImGui.GetColorU32(UiColors.TextMuted());
@@ -151,7 +180,15 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
 
             if (flow.WaitRemainingSec > 0.05f)
             {
-                var waitText = App.Loc("dutyflow.overlay.wait_status", flow.WaitRemainingSec); // 余 {0:F1}s
+                var waitTemplate = App.Loc("dutyflow.overlay.wait_status");
+                var waitTenths = (int)MathF.Round(flow.WaitRemainingSec * 10f);
+                if (_cachedWaitTenths != waitTenths || !string.Equals(_cachedWaitTemplate, waitTemplate, StringComparison.Ordinal))
+                {
+                    _cachedWaitTenths = waitTenths;
+                    _cachedWaitTemplate = waitTemplate;
+                    _cachedWaitText = string.Format(CultureInfo.CurrentCulture, waitTemplate, waitTenths * 0.1f); // 余 {0:F1}s
+                }
+                var waitText = _cachedWaitText;
                 var sepSize = UiFont.Measure(sep, smallSize);
                 UiFont.Draw(drawList, new Vector2(x, rowMin.Y), mutedCol, sep, smallSize);
                 x += sepSize.X;
@@ -208,7 +245,7 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
             out _);
     }
 
-    private static void DrawHeaderRow(
+    private void DrawHeaderRow(
         string stateText,
         Vector4 stateColor,
         bool pulse,
@@ -247,9 +284,15 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
 
         if (targetRuns > 0)
         {
+            if (_cachedCompletedRuns != completedRuns || _cachedTargetRuns != targetRuns)
+            {
+                _cachedCompletedRuns = completedRuns;
+                _cachedTargetRuns = targetRuns;
+                _cachedRunsText = string.Create(CultureInfo.InvariantCulture, $"{completedRuns}/{targetRuns}");
+            }
             UiLayout.SameLine(0f, 8f * scale);
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                UiText.Label(string.Create(CultureInfo.InvariantCulture, $"{completedRuns}/{targetRuns}"));
+                UiText.Label(_cachedRunsText);
         }
     }
 

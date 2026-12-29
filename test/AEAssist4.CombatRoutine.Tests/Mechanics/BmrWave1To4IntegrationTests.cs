@@ -127,13 +127,13 @@ public sealed class BmrWave1To4IntegrationTests
         while (dir is not null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln"))
-                && Directory.Exists(Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "overworld")))
+                && Directory.Exists(Path.Combine(dir.FullName, "data", "packs", "_official", "global", "overworld")))
             {
                 return dir.FullName;
             }
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Could not locate repository root containing data/packs/_official/duties/overworld.");
+        throw new DirectoryNotFoundException("Could not locate repository root containing data/packs/_official/global/overworld.");
     }
 
     // 1. ThinIce + Misdirection (incl. Spinning 2973u) + CombatHintsComponent TargetPartyMask + DirectionalParry multi-side
@@ -594,9 +594,9 @@ public sealed class BmrWave1To4IntegrationTests
     public void DutyDataCatalogLoadsRealOverworldRegistryWith194Entries()
     {
         var repoRoot = FindRepoRoot();
-        var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official", "duties");
+        var packRoot = Path.Combine(repoRoot, "data", "packs", "_official");
         var catalog = new DutyDataCatalog();
-        var report = catalog.LoadFromDirectory(dutiesDir);
+        var report = catalog.LoadFromDirectory(packRoot);
 
         Assert.True(report.IsSuccess, string.Join(Environment.NewLine, report.Errors));
         Assert.Equal(194, catalog.OverworldEntries.Count);

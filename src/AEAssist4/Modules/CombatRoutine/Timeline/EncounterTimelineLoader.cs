@@ -62,7 +62,7 @@ public sealed record EncounterTimelineLoadResult(
 /// <summary>
 /// 某个场景下的一份候选时间轴：文件路径 + 它自己声明的 <c>acrId</c> + 显示名（文件名去扩展名）。
 /// 显示名同时是用户临时选择用的稳定键；若文档声明了 <c>title</c> / <c>titleI18n</c>，界面通过 <see cref="GetDisplayName"/> 动态按语言展示。
-/// 候选只来自官方内容包（<c>Packs/_official/timeline</c>）；<see cref="RepositoryId"/> 固定为兼容身份 <c>_baseline</c>。
+/// 候选只来自官方内容包（<c>Packs/_official/duties/&lt;dutyKey&gt;/timeline/</c>）；<see cref="RepositoryId"/> 固定为兼容身份 <c>_baseline</c>。
 /// </summary>
 public sealed record TimelineCandidate(
     // 时间轴 JSON 的完整路径。
@@ -93,10 +93,10 @@ public sealed record TimelineCandidate(
 }
 
 /// <summary>
-/// 从官方内容包加载时间轴（schema v4，bundle-only）：只读 <c>Packs/_official/timeline</c>（源码 <c>data/packs/_official/timeline</c>）：
+/// 从官方内容包加载时间轴（Pack v2，schema v4，bundle-only）：只读 <c>Packs/_official</c>（源码 <c>data/packs/_official</c>）：
 /// <list type="bullet">
-/// <item><c>timeline/encounters/{tier}/&lt;id&gt;.encounter.json</c>（encounterAxis 条目）</item>
-/// <item><c>timeline/jobs/{tier}/{acrId}/&lt;encounterId&gt;.job.json</c>（jobAxis 条目，按 <c>encounterId</c> 关联副本轴并校验 <c>encounterHash</c>）</item>
+/// <item><c>duties/&lt;dutyKey&gt;/timeline/encounter.json</c>（encounterAxis 条目）</item>
+/// <item><c>duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json</c>（jobAxis 条目，含平铺阶段脚本 <c>P*.cs</c>，按 <c>encounterId</c> 关联副本轴并校验 <c>encounterHash</c>）</item>
 /// </list>
 /// 旧 <c>Timelines/</c> 根、第三方仓库与旧根回退均已退役，仅保留“旧根已退役”的明确语义：不扫描、不回退。
 /// 读盘只发生在 rotation 或 territory 变化这些边界上，不在每帧热路径里。
@@ -137,20 +137,21 @@ public sealed class EncounterTimelineLoader
 
     /// <summary>
     /// 列出属于该 rotation/场景的官方候选时间轴：只读取官方内容包 <c>Packs/_official</c> 的
-    /// <c>timeline/jobs/.../*.job.json</c>（全部为 bundle 条目）；候选只来自该官方包，不扫描任何旧目录。
+    /// <c>duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json</c>（全部为 bundle 条目）；候选只来自该官方包，不扫描任何旧目录。
     /// <paramref name="configDirectory"/> 可为 Packs 根、包目录或运行时根；缺省时使用注入的运行时布局。
     /// </summary>
     public IReadOnlyList<TimelineCandidate> FindCandidates(string configDirectory, uint territoryId, string rotationId)
-        => FindCandidatesInTimelinesRoots(configDirectory, _pathLayout?.OfficialTimelineDirectory, territoryId, rotationId);
+        => FindCandidatesInTimelinesRoots(configDirectory, _pathLayout?.OfficialPackDirectory, territoryId, rotationId);
 
-    /// <summary>以任意可解析到官方包的路径（Packs 根/包目录/包内 timeline 目录）列出官方候选时间轴。</summary>
+    /// <summary>以任意可解析到官方包的路径（Packs 根/包目录/包内子目录）列出官方候选时间轴。</summary>
     public IReadOnlyList<TimelineCandidate> FindCandidatesInTimelinesRoot(string timelinesRoot, uint territoryId, string rotationId)
-        => FindCandidatesInTimelinesRoots(timelinesRoot, _pathLayout?.OfficialTimelineDirectory, territoryId, rotationId);
+        => FindCandidatesInTimelinesRoots(timelinesRoot, _pathLayout?.OfficialPackDirectory, territoryId, rotationId);
 
     /// <summary>
     /// 从官方内容包索引列出候选：按 <c>acrId</c> 与 <c>territoryId</c> 过滤 <c>jobAxis</c> 条目，
-    /// 返回 bundle 内的 <c>timeline/jobs/...</c> 绝对路径；候选显示键为文件 stem、标题取自文件、来源身份 <c>_baseline</c>。
-    /// 无对应职业轴时，未被覆盖的 <c>encounterAxis</c> 条目按 territory 作为独立副本轴候选返回。
+    /// 返回 bundle 内的 <c>duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json</c> 绝对路径；
+    /// 候选显示键为文件 stem、标题取自文件、来源身份 <c>_baseline</c>。
+    /// 无对应职业轴时，未被覆盖的 <c>encounterAxis</c> 条目按 territory 作为独立副本轴候选返回（候选名取 <c>encounterId ?? dutyKey</c>）。
     /// 不再有旧 <c>Timelines/</c> 根、第三方仓库或旧根回退。
     /// </summary>
     public IReadOnlyList<TimelineCandidate> FindCandidatesInTimelinesRoots(
@@ -229,15 +230,14 @@ public sealed class EncounterTimelineLoader
                 || resolution.Kind != ContentPackResolutionKind.Pack
                 || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
                 continue;
-            var fileName = Path.GetFileName(resolution.AbsolutePath);
-            var stem = fileName.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
-                ? fileName[..^".encounter.json".Length]
-                : Path.GetFileNameWithoutExtension(fileName);
+            var candidateName = !string.IsNullOrWhiteSpace(entry.EncounterId)
+                ? entry.EncounterId
+                : entry.DutyKey;
             TryReadPackJobMetadata(resolution.AbsolutePath, out var title, out var titleI18n);
             encounterCandidates.Add(new TimelineCandidate(
                 resolution.AbsolutePath,
                 rotationId,
-                stem,
+                candidateName,
                 OfficialRepositoryId,
                 Title: title,
                 TitleI18n: titleI18n,
@@ -375,6 +375,7 @@ public sealed class EncounterTimelineLoader
                 : null;
 
             isEncounterOnly = docKind == "encounter"
+                || string.Equals(Path.GetFileName(filePath), "encounter.json", StringComparison.OrdinalIgnoreCase)
                 || filePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
                 || (docKind is null && !root.TryGetProperty("acrId", out _) && root.TryGetProperty("schedule", out _));
 
@@ -494,11 +495,21 @@ public sealed class EncounterTimelineLoader
                 }
 
                 var canonicalDutyKey = ResolveCanonicalDutyKey(packResolver, encounterId, resolvedEncounterDutyKey);
+                IReadOnlyList<string>? forecastManifestCandidates = null;
+                if (packResolver is not null
+                    && packResolver.TryResolve(canonicalDutyKey, ContentPackRoles.Forecast, encounterId, out var packForecast)
+                    && packForecast.Kind == ContentPackResolutionKind.Pack
+                    && !string.IsNullOrWhiteSpace(packForecast.AbsolutePath))
+                {
+                    forecastManifestCandidates = [packForecast.AbsolutePath];
+                }
+
                 var forecastResult = new EncounterForecastLoader().LoadCompanion(
                     encounterFilePath,
                     schedule,
                     encounterId,
-                    expectedDutyKey: canonicalDutyKey);
+                    expectedDutyKey: canonicalDutyKey,
+                    manifestCandidates: forecastManifestCandidates);
                 forecastAnnotation = forecastResult.Annotation;
                 forecastSourcePath = forecastResult.SourcePath;
                 forecastIsolationReason = forecastResult.IsolationReason;
@@ -773,13 +784,21 @@ public sealed class EncounterTimelineLoader
                 return false;
             }
 
-            // S1 收尾：jobScript 枚举优先经内容包索引解析（包命中→复核路径/哈希）；缺失/未命中回退旧相对路径。
+            // Pack v2：职业阶段脚本折叠在 jobAxis.files[] 中，优先经内容包索引解析并复核路径与 SHA-256；
+            // 仅包内完整性校验明确失败时拒绝，包外独立测试轴沿用相对路径。
             var effectivePath = candidatePath;
             string? packScriptPath = null;
+            string? packScriptFailure = null;
             var packResolved = kind == TimelineScriptKind.Job
                 && packResolver is not null
-                && TryResolvePackJobScriptPath(packResolver, timelineFilePath, normalizedRel, out packScriptPath)
+                && TryResolvePackJobScriptPath(packResolver, timelineFilePath, normalizedRel, out packScriptPath, out packScriptFailure)
                 && !string.IsNullOrWhiteSpace(packScriptPath);
+            if (!packResolved && packScriptFailure is not null)
+            {
+                failureOutcome = EncounterTimelineLoadOutcome.InvalidReference;
+                failureDiagnostic = $"Pack integrity check failed for timeline script '{normalizedRel}': {packScriptFailure}.";
+                return false;
+            }
             if (packResolved)
                 effectivePath = packScriptPath!;
 
@@ -811,13 +830,13 @@ public sealed class EncounterTimelineLoader
         }
 
         string cacheDir;
-        if (TryLocateTimelinesRootAndTerritory(fullTimelinePath, out var timelinesRoot, out _, out _))
+        if (TryLocatePackRootFromJobPath(fullTimelinePath, out var packRoot, out _))
         {
-            // jobAxis 位于只读包根（Packs/_official/timeline/...）；编译缓存写用户可写 Packs 根下 .cache
-            // （无 RuntimePathLayout 的临时/解压运行根写 bundle timeline 下 .cache）。
+            // jobAxis 位于只读包根（Packs/_official/duties/<dutyKey>/timeline/jobs/...）；编译缓存写用户可写 Packs 根下 .cache
+            // （无 RuntimePathLayout 的临时/解压运行根写包根下 .cache）。
             var cacheRoot = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
                 ? _pathLayout.PacksDirectory
-                : timelinesRoot;
+                : packRoot;
             cacheDir = Path.Combine(cacheRoot, ".cache");
         }
         else
@@ -830,29 +849,55 @@ public sealed class EncounterTimelineLoader
         return true;
     }
 
-    /// <summary>按 job JSON 内相对路径（scripts/...）在已解析的官方内容包中定位 jobScript 条目并返回复核后的绝对路径。</summary>
+    /// <summary>按 job JSON 内平铺相对路径（如 <c>P01_P1.cs</c>）在官方内容包折叠 <c>jobAxis.files[]</c> 中定位并复核 SHA-256。</summary>
     private static bool TryResolvePackJobScriptPath(
         ContentPackResolver resolver,
         string timelineFilePath,
         string normalizedRel,
-        out string? resolvedPath)
+        out string? resolvedPath,
+        out string? integrityFailure)
     {
         resolvedPath = null;
+        integrityFailure = null;
         var timelineDir = Path.GetDirectoryName(Path.GetFullPath(timelineFilePath));
         if (string.IsNullOrEmpty(timelineDir))
             return false;
-        var combined = Path.GetFullPath(Path.Combine(timelineDir, normalizedRel)).Replace('\\', '/');
-        const string marker = "/jobs/";
-        var index = combined.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-            return false;
-        var rootRelative = combined[(index + 1)..];
-        if (!resolver.TryResolveJobScriptByRelativePath(rootRelative, out var resolution)
-            || resolution.Kind != ContentPackResolutionKind.Pack
-            || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
-            return false;
-        resolvedPath = resolution.AbsolutePath;
-        return true;
+
+        var combinedFull = Path.GetFullPath(Path.Combine(timelineDir, normalizedRel));
+        string packRelative;
+        if (TryLocatePackRootFromJobPath(timelineFilePath, out var packRoot, out _)
+            || ContentPackLocator.TryResolvePackDirectory(timelineDir, out packRoot))
+        {
+            var rel = Path.GetRelativePath(packRoot, combinedFull).Replace('\\', '/');
+            if (rel.StartsWith("../", StringComparison.Ordinal) || rel == ".." || Path.IsPathRooted(rel))
+                return false;
+            packRelative = rel;
+        }
+        else
+        {
+            var combined = combinedFull.Replace('\\', '/');
+            const string dutiesMarker = "/duties/";
+            var index = combined.LastIndexOf(dutiesMarker, StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+                return false;
+            packRelative = combined[(index + 1)..];
+        }
+
+        if (resolver.TryResolveJobScriptByRelativePath(packRelative, out var resolution)
+            && resolution.Kind == ContentPackResolutionKind.Pack
+            && !string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+        {
+            resolvedPath = resolution.AbsolutePath;
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolution.Reason)
+            && resolution.Reason.StartsWith("pack-entry-invalid:", StringComparison.Ordinal))
+        {
+            integrityFailure = resolution.Reason;
+        }
+
+        return false;
     }
 
     /// <summary>执行已准备好的时间轴脚本编译请求（纯 CPU/缓存 IO，可在后台线程调用）。</summary>
@@ -1299,7 +1344,7 @@ public sealed class EncounterTimelineLoader
         outcome = EncounterTimelineLoadOutcome.None;
         diagnostic = string.Empty;
 
-        if (!TryLocateTimelinesRootAndTerritory(jobFilePath, out var timelinesRoot, out _, out _))
+        if (!TryLocatePackRootFromJobPath(jobFilePath, out var packRoot, out _))
         {
             outcome = EncounterTimelineLoadOutcome.InvalidReference;
             diagnostic = $"Referenced encounter '{encounterId}' is not inside the official content pack timeline layout.";
@@ -1308,7 +1353,7 @@ public sealed class EncounterTimelineLoader
 
         // encounterAxis 只从同一官方内容包解析（bundle-only，无旧根回退）。
         string? encounterPath = null;
-        if (ContentPackLocator.TryCreate(timelinesRoot, out var contentPackResolver))
+        if (ContentPackLocator.TryCreate(packRoot, out var contentPackResolver))
         {
             packResolver = contentPackResolver;
             LastPackLoadDiagnostic = contentPackResolver.LoadIssues.Count > 0
@@ -1365,59 +1410,49 @@ public sealed class EncounterTimelineLoader
         }
     }
 
-    private static bool TryLocateTimelinesRootAndTerritory(
+    private static bool TryLocatePackRootFromJobPath(
         string jobFilePath,
-        out string timelinesRoot,
-        out string territoryFolder,
-        out string repositoryDirectory)
+        out string packRoot,
+        out string dutyKeyFolder)
     {
-        // 官方 bundle 布局：<pack>/timeline/jobs/{tier}/{acrId}/{name}.job.json，
-        // 其中 <pack> 为运行时 Packs/_official 或源码 data/packs/_official（IsBundleTimelineRoot 判定）。
+        // Pack v2 布局：<packRoot>/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json
         var acrDir = Path.GetDirectoryName(Path.GetFullPath(jobFilePath));
-        var tierDir = acrDir is null ? null : Path.GetDirectoryName(acrDir);
-        var jobsDir = tierDir is null ? null : Path.GetDirectoryName(tierDir);
+        var jobsDir = acrDir is null ? null : Path.GetDirectoryName(acrDir);
         var timelineDir = jobsDir is null ? null : Path.GetDirectoryName(jobsDir);
+        var dutyDir = timelineDir is null ? null : Path.GetDirectoryName(timelineDir);
+        var dutiesDir = dutyDir is null ? null : Path.GetDirectoryName(dutyDir);
+        var packDir = dutiesDir is null ? null : Path.GetDirectoryName(dutiesDir);
 
         if (acrDir is not null
-            && tierDir is not null
             && jobsDir is not null
             && timelineDir is not null
+            && dutyDir is not null
+            && dutiesDir is not null
+            && packDir is not null
             && string.Equals(Path.GetFileName(jobsDir), "jobs", StringComparison.OrdinalIgnoreCase)
-            && IsBundleTimelineRoot(timelineDir))
+            && string.Equals(Path.GetFileName(timelineDir), "timeline", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetFileName(dutiesDir), "duties", StringComparison.OrdinalIgnoreCase)
+            && (File.Exists(Path.Combine(packDir, "pack.json")) || IsOfficialPackDirectoryPath(packDir)))
         {
-            timelinesRoot = timelineDir;
-            territoryFolder = Path.GetFileName(tierDir)!;
-            repositoryDirectory = timelineDir;
+            packRoot = Path.TrimEndingDirectorySeparator(packDir);
+            dutyKeyFolder = Path.GetFileName(dutyDir)!;
             return true;
         }
 
-        timelinesRoot = string.Empty;
-        territoryFolder = string.Empty;
-        repositoryDirectory = string.Empty;
+        packRoot = string.Empty;
+        dutyKeyFolder = string.Empty;
         return false;
     }
 
-    /// <summary>判断目录是否为内容包 bundle 物理布局的 timeline 根：<c>.../Packs/_official/timeline</c> 或 <c>.../data/packs/_official/timeline</c>。</summary>
-    private static bool IsBundleTimelineRoot(string? path)
+    /// <summary>判断目录路径是否匹配官方包目录命名形态：<c>.../Packs/_official</c> 或 <c>.../data/packs/_official</c>。</summary>
+    private static bool IsOfficialPackDirectoryPath(string? packDir)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(packDir))
             return false;
-        string normalized;
-        try
-        {
-            normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(packDir));
+        if (!string.Equals(Path.GetFileName(normalized), "_official", StringComparison.OrdinalIgnoreCase))
             return false;
-        }
-
-        if (!string.Equals(Path.GetFileName(normalized), "timeline", StringComparison.OrdinalIgnoreCase))
-            return false;
-        var packDir = Path.GetDirectoryName(normalized);
-        if (packDir is null || !string.Equals(Path.GetFileName(packDir), "_official", StringComparison.OrdinalIgnoreCase))
-            return false;
-        var packsDir = Path.GetDirectoryName(packDir);
+        var packsDir = Path.GetDirectoryName(normalized);
         return packsDir is not null && string.Equals(Path.GetFileName(packsDir), "packs", StringComparison.OrdinalIgnoreCase);
     }
 

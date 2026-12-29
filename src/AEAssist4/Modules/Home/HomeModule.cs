@@ -203,14 +203,14 @@ internal sealed class HomeModule : IModule
         else if (failedCount > 0)
         {
             healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
-            healthValue = App.Loc("home.acr_load_failed_count", failedCount); // {0} 个 ACR 加载失败
+            healthValue = ResolveAcrHealthText(failedCount, _rotationManager.Snapshot.LoadedRotationCount, failed: true); // {0} 个 ACR 加载失败
             healthHint = view;
             healthColor = UiColors.Error;
         }
         else
         {
             healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
-            healthValue = App.Loc("home.acr_health_ok", _rotationManager.Snapshot.LoadedRotationCount); // 正常（已加载 {0} 个）
+            healthValue = ResolveAcrHealthText(failedCount, _rotationManager.Snapshot.LoadedRotationCount, failed: false); // 正常（已加载 {0} 个）
             healthHint = manage;
             healthColor = UiColors.Success;
         }
@@ -330,21 +330,48 @@ internal sealed class HomeModule : IModule
         if (_cachedPotionId == itemId && !string.IsNullOrEmpty(_cachedPotionName))
             return _cachedPotionName;
 
-        var items = _data.GetPotionItems();
-        for (var i = 0; i < items.Count; i++)
+        // O(1) 单行查表替代全量扫描 4 万+ 行 Item 表。
+        var name = _data.TryGetPotionItem(itemId)?.Name;
+        if (string.IsNullOrWhiteSpace(name))
+            name = _data.GetItemName(itemId);
+        if (!string.IsNullOrWhiteSpace(name))
         {
-            if (items[i].ItemId == itemId && !string.IsNullOrWhiteSpace(items[i].Name))
-            {
-                _cachedPotionId = itemId;
-                _cachedPotionName = items[i].Name;
-                return _cachedPotionName;
-            }
+            _cachedPotionId = itemId;
+            _cachedPotionName = name;
+            return _cachedPotionName;
         }
 
         return $"#{itemId}";
     }
 
+    private string ResolveAcrHealthText(int failedCount, int loadedCount, bool failed)
+    {
+        var lang = _localization.CurrentLanguage;
+        if (_cachedHealthFailed == failed
+            && _cachedHealthFailedCount == failedCount
+            && _cachedHealthLoadedCount == loadedCount
+            && string.Equals(_cachedHealthLang, lang, StringComparison.Ordinal)
+            && _cachedHealthText is not null)
+        {
+            return _cachedHealthText;
+        }
+
+        _cachedHealthFailed = failed;
+        _cachedHealthFailedCount = failedCount;
+        _cachedHealthLoadedCount = loadedCount;
+        _cachedHealthLang = lang;
+        _cachedHealthText = failed
+            ? App.Loc("home.acr_load_failed_count", failedCount) // {0} 个 ACR 加载失败
+            : App.Loc("home.acr_health_ok", loadedCount); // 正常（已加载 {0} 个）
+        return _cachedHealthText;
+    }
+
     private string? _cachedPotionLang;
+    private bool _cachedHealthFailed;
+    private int _cachedHealthFailedCount = -1;
+    private int _cachedHealthLoadedCount = -1;
+    private string? _cachedHealthLang;
+    private string? _cachedHealthText;
 
     private (string Text, Vector4 Color) ResolveOnlineDataSummary()
     {

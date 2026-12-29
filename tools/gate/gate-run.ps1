@@ -465,7 +465,7 @@ if ($narrowMode -eq 'content-pack-only') {
     }
 
     Step 'ContentPack validate-pack' { dotnet $dutyGenDll validate-pack --pack data/packs/_official }
-    Step 'Duty data validate' { dotnet $dutyGenDll validate --data data/packs/_official/duties --strict-warnings }
+    Step 'Duty data validate' { dotnet $dutyGenDll validate --data data/packs/_official --strict-warnings }
     Step 'Timeline pack validate' { dotnet $validatorDll validate --level=all --pack data/packs/_official }
 
     Write-Host ("{0,-32} skipped (Narrow=content-pack-only)" -f 'Host/ACR test suites')
@@ -546,7 +546,7 @@ if ($runPackValidate) {
         }
     }
     Step 'ContentPack validate-pack' { dotnet $packDutyDll validate-pack --pack data/packs/_official }
-    Step 'Duty data validate' { dotnet $packDutyDll validate --data data/packs/_official/duties --strict-warnings }
+    Step 'Duty data validate' { dotnet $packDutyDll validate --data data/packs/_official --strict-warnings }
     Step 'Timeline pack validate' { dotnet $packValidatorDll validate --level=all --pack data/packs/_official }
     if ($script:failed) {
         Write-Host ''

@@ -406,7 +406,7 @@ public sealed class IntentCommitmentP1BTests
     public void FruEncounterScriptCompilesUnderTrustPolicyAndEmitsStochasticPriors()
     {
         var repoRoot = FindRepoRoot();
-        var scriptPath = Path.Combine(repoRoot, "data", "packs", "_official", "duties", "scripts", "fru", "FruEncounterScript.cs");
+        var scriptPath = Path.Combine(repoRoot, "data", "packs", "_official", "duties", "fru", "scripts", "FruEncounterScript.cs");
         var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-p1b-fru-cache-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -490,7 +490,7 @@ public sealed class IntentCommitmentP1BTests
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
-        config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties");
+        config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "packs", "_official");
 
         var clock = new ZeroComputeClock();
         var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: scriptCacheDirectory);

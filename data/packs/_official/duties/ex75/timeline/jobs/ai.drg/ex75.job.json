@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.drg",
+  "id": "dragoon-ex75",
+  "title": "恩欧歼殛战 · 龙骑士 (ai.drg)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 龙骑士 (ai.drg)",
+    "en": "The Unmaking (Extreme) · Dragoon (ai.drg)"
+  },
+  "territoryId": 1362,
+  "encounterId": "ex75",
+  "encounterHash": "21b7700b7ecdfd06",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-matrix",
+      "claim": "Refactored ex75 (ai.drg) to full Pos-based schedule covering [D1, D2] (8 watches across p1..p4) with staggered CDs, strict damageType/effectiveAgainst checks, and preserved burst/hold windows.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/extreme/ex75.encounter.json",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.json",
+        "artifacts/pos-evidence/ex75.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 8,
+        "positions": [
+          "D1",
+          "D2"
+        ]
+      }
+    },
+    {
+      "kind": "tank-swap-analysis",
+      "claim": "Confirmed no mandatory tank swap in ex75 (FFLogs v2 n=9: all TankBuster swap pair rates 0%/0%/0%; Violent Burst hits both tanks simultaneously; P2 adds are tanked individually).",
+      "sources": [
+        "artifacts/pos-evidence/ex75.evidence.md",
+        "acr/config/timelines/_baseline/plans/ex75.pos-plan.md"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

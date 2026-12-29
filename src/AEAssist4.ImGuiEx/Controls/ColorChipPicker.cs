@@ -67,7 +67,6 @@ public static class ColorChipPicker
         var height = ImGui.GetFrameHeight();
         var width = MeasureWidth(showHex);
         var chipSize = new Vector2(width, height);
-        var popupId = $"{id}##color-popup";
 
         var clicked = ImGui.InvisibleButton(id, chipSize);
         var min = ImGui.GetItemRectMin();
@@ -90,71 +89,91 @@ public static class ColorChipPicker
         drawList.AddRectFilled(swatchMin, swatchMax, ImGui.GetColorU32(color with { W = 1f }), 5f * scale);
         drawList.AddRect(swatchMin, swatchMax, ImGui.GetColorU32(UiColors.IslandBorder), 5f * scale, ImDrawFlags.None, MathF.Max(1f, scale));
 
-        var hex = FormatHex(new Vector3(color.X, color.Y, color.Z));
+        Span<char> hexBuf = stackalloc char[7];
         if (showHex)
         {
+            FormatHexTo(new Vector3(color.X, color.Y, color.Z), hexBuf);
             var textPos = new Vector2(swatchMax.X + 6f * scale, min.Y + (height - ImGui.GetTextLineHeight()) * 0.5f);
-            UiFont.Text(drawList, textPos, ImGui.GetColorU32(UiColors.IslandText), hex);
+            UiFont.Text(drawList, textPos, ImGui.GetColorU32(UiColors.IslandText), hexBuf);
         }
 
         if (!string.IsNullOrEmpty(tooltip))
             UiTooltip.ForLast(tooltip);
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, id, valueText: hex);
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, id, valueText: FormatHex(new Vector3(color.X, color.Y, color.Z)));
 
+        using var scopeId = ImRaii.PushId(id);
         if (clicked)
-            ImGui.OpenPopup(popupId);
+            ImGui.OpenPopup("##color-popup");
 
         var changed = false;
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12f * scale, 12f * scale));
-        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, 10f * scale);
-        using var popup = ImRaii.Popup(popupId);
-        if (popup)
+        if (ImGui.IsPopupOpen("##color-popup"))
         {
-            var list = presets ?? DefaultPresets;
-            for (var i = 0; i < list.Count; i++)
+            using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12f * scale, 12f * scale));
+            using var rounding = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, 10f * scale);
+            using var popup = ImRaii.Popup("##color-popup");
+            if (popup)
             {
-                if (i > 0)
-                    ImGui.SameLine(0f, 6f * scale);
-                var p = list[i];
-                var pBtnSize = new Vector2(22f * scale, 22f * scale);
-                using var pid = ImRaii.PushId(i);
-                var pClicked = ImGui.InvisibleButton("##preset", pBtnSize);
-                var pMin = ImGui.GetItemRectMin();
-                var pMax = ImGui.GetItemRectMax();
-                var pHov = ImGui.IsItemHovered();
-                if (pHov)
-                    UiMouse.Hand();
-                drawList = ImGui.GetWindowDrawList();
-                drawList.AddRectFilled(pMin, pMax, ImGui.GetColorU32(new Vector4(p.X, p.Y, p.Z, 1f)), 6f * scale);
-                if (pHov)
-                    drawList.AddRect(pMin, pMax, ImGui.GetColorU32(UiColors.TextPrimary), 6f * scale, ImDrawFlags.None, MathF.Max(1.5f, 1.5f * scale));
-                if (pClicked)
+                var list = presets ?? DefaultPresets;
+                for (var i = 0; i < list.Count; i++)
                 {
-                    color = new Vector4(p.X, p.Y, p.Z, color.W);
-                    changed = true;
+                    if (i > 0)
+                        ImGui.SameLine(0f, 6f * scale);
+                    var p = list[i];
+                    var pBtnSize = new Vector2(22f * scale, 22f * scale);
+                    using var pid = ImRaii.PushId(i);
+                    var pClicked = ImGui.InvisibleButton("##preset", pBtnSize);
+                    var pMin = ImGui.GetItemRectMin();
+                    var pMax = ImGui.GetItemRectMax();
+                    var pHov = ImGui.IsItemHovered();
+                    if (pHov)
+                        UiMouse.Hand();
+                    drawList = ImGui.GetWindowDrawList();
+                    drawList.AddRectFilled(pMin, pMax, ImGui.GetColorU32(new Vector4(p.X, p.Y, p.Z, 1f)), 6f * scale);
+                    if (pHov)
+                        drawList.AddRect(pMin, pMax, ImGui.GetColorU32(UiColors.TextPrimary), 6f * scale, ImDrawFlags.None, MathF.Max(1.5f, 1.5f * scale));
+                    if (pClicked)
+                    {
+                        color = new Vector4(p.X, p.Y, p.Z, color.W);
+                        changed = true;
+                    }
                 }
-            }
 
-            UiLayout.Placeholder(new Vector2(1f, 6f * scale));
-            ImGui.SetNextItemWidth(220f * scale);
-            if (allowAlpha)
-            {
-                if (ImGui.ColorPicker4("##picker", ref color, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.NoSidePreview))
-                    changed = true;
-            }
-            else
-            {
-                var rgb = new Vector3(color.X, color.Y, color.Z);
-                if (ImGui.ColorPicker3("##picker", ref rgb, ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.NoSidePreview))
+                UiLayout.Placeholder(new Vector2(1f, 6f * scale));
+                ImGui.SetNextItemWidth(220f * scale);
+                if (allowAlpha)
                 {
-                    color = new Vector4(rgb.X, rgb.Y, rgb.Z, color.W);
-                    changed = true;
+                    if (ImGui.ColorPicker4("##picker", ref color, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.NoSidePreview))
+                        changed = true;
+                }
+                else
+                {
+                    var rgb = new Vector3(color.X, color.Y, color.Z);
+                    if (ImGui.ColorPicker3("##picker", ref rgb, ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.NoSidePreview))
+                    {
+                        color = new Vector4(rgb.X, rgb.Y, rgb.Z, color.W);
+                        changed = true;
+                    }
                 }
             }
         }
 
         return changed;
+    }
+
+    private static void FormatHexTo(Vector3 color, Span<char> destination)
+    {
+        const string HexDigits = "0123456789ABCDEF";
+        var r = Math.Clamp((int)MathF.Round(color.X * 255f), 0, 255);
+        var g = Math.Clamp((int)MathF.Round(color.Y * 255f), 0, 255);
+        var b = Math.Clamp((int)MathF.Round(color.Z * 255f), 0, 255);
+        destination[0] = '#';
+        destination[1] = HexDigits[r >> 4];
+        destination[2] = HexDigits[r & 0xF];
+        destination[3] = HexDigits[g >> 4];
+        destination[4] = HexDigits[g & 0xF];
+        destination[5] = HexDigits[b >> 4];
+        destination[6] = HexDigits[b & 0xF];
     }
 }

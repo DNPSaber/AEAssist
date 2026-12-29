@@ -1,0 +1,70 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "uwu",
+  "acrId": "ai.bard",
+  "entries": [
+    {
+      "dutyKey": "uwu",
+      "role": "jobAxis",
+      "variant": "ai.bard",
+      "root": "bundle",
+      "path": "duties/uwu/timeline/jobs/ai.bard/uwu.job.json",
+      "sha256": "9dd518d012364f2a4bde58f2dedde1fafe2ac4209fc4e48595800178bbba4025",
+      "sourceId": "_official",
+      "territoryId": 777,
+      "encounterId": "uwu",
+      "acrId": "ai.bard",
+      "axisId": "bard-uwu",
+      "encounterHash": "7829759fb3377dcc",
+      "files": [
+        {
+          "path": "duties/uwu/timeline/jobs/ai.bard/P1_Garuda.cs",
+          "sha256": "de88aeff7758ff25e65d22a47ceca417d1b04bedb8980b6c9f2b8ee3ae7245b9",
+          "phaseIds": [
+            "p1",
+            "wind-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.bard/P2_Ifrit.cs",
+          "sha256": "ffd807d117753fc04a96b5527677fe20c09a531eb5c8d2d13e8941724967bc77",
+          "phaseIds": [
+            "p2",
+            "fire-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.bard/P3_Titan.cs",
+          "sha256": "4636c9af25ed8c748d97b10e7caa1dcf69849a1bf2bb35d71ad2d892707e28d0",
+          "phaseIds": [
+            "p3",
+            "earth-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.bard/P4_P6_UltimaEarly.cs",
+          "sha256": "58afa24f1b842d21b58e3b0dff50d1bd3c883728bf903e51f82c76471bb377a2",
+          "phaseIds": [
+            "p4",
+            "p5",
+            "p6"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.bard/P7_P9_UltimaFinale.cs",
+          "sha256": "d8db3d614c9306bd3f968da3ac9633fb12abbfcbb942ba7ccd45b6da63a9d055",
+          "phaseIds": [
+            "p7",
+            "p8-wind",
+            "p8-fire",
+            "p8-earth",
+            "p9-enrage"
+          ]
+        }
+      ]
+    }
+  ]
+}

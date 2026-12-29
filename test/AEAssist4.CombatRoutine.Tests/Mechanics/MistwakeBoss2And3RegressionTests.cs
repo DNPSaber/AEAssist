@@ -46,7 +46,7 @@ public sealed class MistwakeBoss2And3RegressionTests
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_mistwake_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
         var scriptPath = Path.Combine(
-            FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "d12mistwake", "D12MistwakeEncounterScript.cs");
+            FindRepoRoot(), "data", "packs", "_official", "duties", "d12mistwake", "scripts", "D12MistwakeEncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"Mistwake script compile failed: {loaded.ErrorSummary}");

@@ -525,7 +525,7 @@ public sealed class RadarAoeResidualRegressionTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
             dir = dir.Parent;
-        return Path.Combine(Assert.IsType<DirectoryInfo>(dir).FullName, "data", "packs", "_official", "duties");
+        return Path.Combine(Assert.IsType<DirectoryInfo>(dir).FullName, "data", "packs", "_official");
     }
 
     private sealed class ZeroClock : IComputeClock

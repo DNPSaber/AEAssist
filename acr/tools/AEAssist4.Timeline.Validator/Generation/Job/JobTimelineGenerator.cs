@@ -31,14 +31,14 @@ public sealed record JobGenerationOptions
     /// <summary>可选 FFLogs 观测到的实际爆发施放时间点（毫秒）。</summary>
     public IReadOnlyList<long>? ObservedBurstCastMs { get; init; }
 
-    /// <summary>可选脚本输出子目录（如 <c>m9s</c> 时生成 <c>scripts/m9s/P01_*.cs</c>），避免多副本共用同职业目录时文件名冲突。</summary>
+    /// <summary>可选脚本输出子目录（如 <c>m9s</c> 时生成 <c>m9s/P01_*.cs</c>）；缺省为空时按 Pack v2 规范平铺生成 <c>P01_*.cs</c>。</summary>
     public string? ScriptsSubdir { get; init; }
 }
 
 /// <summary>
 /// 职业时间轴多脚本脚手架生成器：
 /// 依据 <see cref="JobProfileDocument"/> 与 schema v4 <see cref="TimelineSchedule"/>，
-/// 生成精简 <c>.job.json</c> 清单与按逻辑阶段组拆分的 <c>scripts/P*.cs</c>（<see cref="ITimelineJobScript"/>），
+/// 生成精简 <c>.job.json</c> 清单与按逻辑阶段组拆分的 <c>P*.cs</c>（<see cref="ITimelineJobScript"/>），
 /// 包含阶段声明、爆发允许/禁止窗与 <c>OnMechanic(..., TimelineAnchor.Impact)</c> 减伤监听链。
 /// </summary>
 public static class JobTimelineGenerator
@@ -217,8 +217,8 @@ public static class JobTimelineGenerator
         var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var scriptsPrefix = string.IsNullOrWhiteSpace(options.ScriptsSubdir)
-            ? "scripts"
-            : $"scripts/{SanitizePathSegment(options.ScriptsSubdir!)}";
+            ? string.Empty
+            : SanitizePathSegment(options.ScriptsSubdir!) + "/";
 
         var targetBalanceOptionEmitted = false;
         for (var i = 0; i < groups.Count; i++)
@@ -226,11 +226,11 @@ public static class JobTimelineGenerator
             var group = groups[i];
             var prefix = $"P{i + 1:00}";
             var safeName = SanitizePascalIdentifier(group.PrimaryPhaseId);
-            var relPath = $"{scriptsPrefix}/{prefix}_{safeName}.cs";
+            var relPath = $"{scriptsPrefix}{prefix}_{safeName}.cs";
             var suffix = 2;
             while (!usedPaths.Add(relPath))
             {
-                relPath = $"{scriptsPrefix}/{prefix}_{safeName}_{suffix}.cs";
+                relPath = $"{scriptsPrefix}{prefix}_{safeName}_{suffix}.cs";
                 suffix++;
             }
 

@@ -13,15 +13,14 @@ def category(slug):
 
 def main():
     src_dir = 'artifacts/timeline-gen/final'
-    dst_root = 'data/packs/_official/timeline/encounters'
+    dst_root = 'data/packs/_official/duties'
     for name in sorted(os.listdir(src_dir)):
         if not name.endswith('.encounter.json'):
             continue
         slug = name.replace('.encounter.json', '')
         if slug.endswith('-p2'):
             continue  # 作为 M12S 合并输入，不单独分发
-        cat = category(slug)
-        dst = os.path.join(dst_root, cat, name)
+        dst = os.path.join(dst_root, slug, 'timeline', 'encounter.json')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(os.path.join(src_dir, name), dst)
         print('STAGE', dst)

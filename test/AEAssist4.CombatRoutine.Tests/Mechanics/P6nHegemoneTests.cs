@@ -50,7 +50,7 @@ public sealed class P6nHegemoneTests : IDisposable
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "p6nhegemone", "P6nhegemoneEncounterScript.cs");
+        var path = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "p6nhegemone", "scripts", "P6nhegemoneEncounterScript.cs");
         var cache = Path.Combine(AppContext.BaseDirectory, "script-cache", nameof(P6nHegemoneTests));
         _loaded = new EncounterScriptCompiler().CompileFromFile(path, cache);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);

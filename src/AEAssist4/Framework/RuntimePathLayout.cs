@@ -5,7 +5,7 @@ namespace AEAssist4.Framework;
 /// 与持久化用户数据目录（生产布局默认位于 <c>pluginConfigs/AEAssist4/</c>，可通过 <c>Configuration.DataRootOverride</c> 覆盖：
 /// Log、用户/第三方 ACR、Packs 与外部编辑器 Tools），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
 /// 开发布局（<c>Output/&lt;Debug|Release&gt;/AEAssist4</c> 且未设置覆盖根目录）保持原有兄弟目录布局。
-/// 官方内容包位于 <c>Packs/_official</c>（正文 <c>duties/</c>、<c>timeline/</c>）；不再存在旧 <c>Duties/</c>、<c>Timelines/</c> 根。
+/// 官方内容包位于 <c>Packs/_official</c>（Pack v2 正文 <c>global/</c>、<c>duties/</c>、<c>index/</c>）；不再存在旧 <c>Duties/</c>、<c>Timelines/</c> 根。
 /// </summary>
 public sealed record RuntimePathLayout(
     string RuntimeRoot,
@@ -38,14 +38,17 @@ public sealed record RuntimePathLayout(
     /// <summary>解析官方包目录：优先内置 <c>Packs/_official</c>（存在 pack.json），否则用户 <c>Packs/_official</c>；都无时返回内置（或用户）候选路径。</summary>
     public string OfficialPackDirectory => ResolveOfficialPackDirectory();
 
+    /// <summary>用户本地可写内容包目录（<c>Packs/local</c>；仅在写入或显式打开目录时创建，不随插件更新覆盖）。</summary>
+    public string LocalPackDirectory => Path.Combine(PacksDirectory, "local");
+
+    /// <summary>官方内容包内的全局共享表目录（<c>Packs/_official/global</c>）。</summary>
+    public string OfficialGlobalDirectory => Path.Combine(ResolveOfficialPackDirectory(), "global");
+
     /// <summary>官方内容包内的 duties 根（<c>Packs/_official/duties</c>）。</summary>
     public string OfficialDutiesDirectory => Path.Combine(ResolveOfficialPackDirectory(), "duties");
 
     /// <summary>用户本地可写 duties 根（<c>Packs/local/duties</c>；仅在写入或显式打开目录时创建，不随插件更新覆盖）。</summary>
     public string LocalDutiesDirectory => Path.Combine(PacksDirectory, "local", "duties");
-
-    /// <summary>官方内容包内的 timeline 根（<c>Packs/_official/timeline</c>）。</summary>
-    public string OfficialTimelineDirectory => Path.Combine(ResolveOfficialPackDirectory(), "timeline");
 
     /// <summary>解析官方包目录（见 <see cref="OfficialPackDirectory"/>）。</summary>
     public string ResolveOfficialPackDirectory()
@@ -94,7 +97,7 @@ public sealed record RuntimePathLayout(
             toolsDirectory = null;
             logDirectory = ResolveLogDirectory(runtimeRoot, pluginConfigDirectory: null);
             dataRootDirectory = configDir ?? Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot;
-            // 开发布局：Output/<Config>/Packs（stage 脚本铺官方包 _official 与 duties/timeline 正文）。
+            // 开发布局：Output/<Config>/Packs（stage 脚本铺官方包 _official 与 global/duties/index 正文）。
             packsDirectory = Path.Combine(Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot, "Packs");
             bundledPacksDirectory = null;
         }

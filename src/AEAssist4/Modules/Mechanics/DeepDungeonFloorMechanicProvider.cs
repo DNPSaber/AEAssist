@@ -44,7 +44,7 @@ public readonly record struct DeepDungeonTrapEntry(
 /// <summary>
 /// 深层迷宫（死宫/天宫/正统/朝圣等）非首领楼层轻量机制提供器（零 Dalamud 依赖、零堆分配）：
 /// 统一处理凝视、需打断/眩晕读条、月环、需视线遮挡（LoS）、击退、已显露陷阱与 PalacePal 陷阱危险区。
-/// Wave 4 可直接从 <c>data/packs/_official/duties/deepdungeon/</c> JSON 装载规则表。
+/// Wave 4 可直接从 <c>data/packs/_official/global/deepdungeon/</c> JSON 装载规则表。
 /// </summary>
 public sealed class DeepDungeonFloorMechanicProvider
 {

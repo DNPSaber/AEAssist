@@ -48,7 +48,6 @@ internal sealed class ActionsModule : IModule
     private string? _cachedPotionEntryTemplate;
     private CombatRoutineSettings? _activePotionSettings;
     private PotionStat _activePotionStat;
-    private IReadOnlyList<PotionItemInfo>? _activePotionItems;
     private uint _activePotionChosen;
 
     private bool _actionControlExpanded;
@@ -215,22 +214,13 @@ internal sealed class ActionsModule : IModule
             UiText.Wrapped(App.Loc("config.potion_hint")); // 爆发药说明
         UiLayout.Spacer();
 
-        var items = _data.GetPotionItems();
-        if (items.Count == 0)
-        {
-            if (SettingSearch.Target is { } key && key != "config.potion_section" && SettingSearch.CategoryKey == "actions.cat_item_control")
-                SettingSearch.Mark(key);
-            UiText.Wrapped(App.Loc("config.potion_empty")); // 物品表里没有找到爆发药
-            return;
-        }
-
         var currentJobStat = _potions.StatForJob(_client.CurrentJob);
         var settings = _configuration.CombatRoutine;
         EnsurePotionComboLabels();
         for (var i = 0; i < PotionStats.Length; i++)
         {
             var stat = PotionStats[i];
-            DrawPotionCombo(settings, i, stat, items, stat == currentJobStat);
+            DrawPotionCombo(settings, i, stat, stat == currentJobStat);
         }
     }
 
@@ -412,25 +402,41 @@ internal sealed class ActionsModule : IModule
         }
     }
 
-    private void DrawPotionCombo(CombatRoutineSettings settings, int statIndex, PotionStat stat, IReadOnlyList<PotionItemInfo> items, bool isCurrentJobStat)
+    private void DrawPotionCombo(CombatRoutineSettings settings, int statIndex, PotionStat stat, bool isCurrentJobStat)
     {
         var label = isCurrentJobStat ? _potionComboCurrentLabels[statIndex] : _potionComboLabels[statIndex];
         var chosen = settings.PotionChoices.TryGetValue(stat, out var picked) ? picked : 0u;
         _activePotionSettings = settings;
         _activePotionStat = stat;
-        _activePotionItems = items;
         _activePotionChosen = chosen;
         SettingSearch.Mark(StatLabelKey(stat));
+        // 未展开下拉框时仅按 O(1) 单行查表解析预览名；真正展开时才加载全量爆发药列表。
         using (UiLayout.WithLabeledItemWidth(PotionComboWidth, label))
-            UiSelect.Combo(label, PreviewOf(items, chosen), _drawPotionOptions);
+            UiSelect.Combo(label, ResolvePotionPreview(chosen), _drawPotionOptions);
+    }
+
+    private string ResolvePotionPreview(uint chosen)
+    {
+        if (chosen == 0)
+            return App.Loc("config.potion_none"); // （未设置）
+        var potion = _data.TryGetPotionItem(chosen);
+        if (potion is { } found && !string.IsNullOrWhiteSpace(found.Name))
+            return found.Name;
+        return App.Loc("config.potion_unknown"); // （已失效，请重新选择）
     }
 
     private void DrawPotionOptions()
     {
         var settings = _activePotionSettings;
-        var items = _activePotionItems;
-        if (settings is null || items is null)
+        if (settings is null)
             return;
+
+        var items = _data.GetPotionItems();
+        if (items.Count == 0)
+        {
+            UiText.Wrapped(App.Loc("config.potion_empty")); // 物品表里没有找到爆发药
+            return;
+        }
 
         var stat = _activePotionStat;
         var chosen = _activePotionChosen;
@@ -492,7 +498,11 @@ internal sealed class ActionsModule : IModule
     private ImTextureID? TryGetPotionIconHandle(uint itemId)
     {
         var iconId = _icons.GetPotionIconId(itemId);
-        if (iconId <= 0 || _textures.GetIcon((uint)iconId) is not { } icon)
+        if (iconId <= 0)
+            return null;
+        if (_icons.GetIconTexture(iconId, out var wrap) && wrap is not null)
+            return wrap.Handle;
+        if (_textures.GetIcon((uint)iconId) is not { } icon)
             return null;
         return new ImTextureID(icon.ImGuiHandle);
     }
@@ -505,39 +515,11 @@ internal sealed class ActionsModule : IModule
         if (_cachedSummaryPotionId == id)
             return _cachedSummaryPotionName;
 
-        var items = _data.GetPotionItems();
-        if (items.Count == 0)
-        {
-            _cachedSummaryPotionId = 0;
-            _cachedSummaryPotionName = null;
-            return null;
-        }
-
+        // O(1) 单行查表，避免打开「共通技能」页时全量扫描 4 万+ 行 Item 表。
+        var potion = _data.TryGetPotionItem(id);
         _cachedSummaryPotionId = id;
-        _cachedSummaryPotionName = null;
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i].ItemId == id && !string.IsNullOrWhiteSpace(items[i].Name))
-            {
-                _cachedSummaryPotionName = items[i].Name;
-                break;
-            }
-        }
-
+        _cachedSummaryPotionName = potion is { } found && !string.IsNullOrWhiteSpace(found.Name) ? found.Name : null;
         return _cachedSummaryPotionName;
-    }
-
-    private static string PreviewOf(IReadOnlyList<PotionItemInfo> items, uint chosen)
-    {
-        if (chosen == 0)
-            return App.Loc("config.potion_none"); // （未设置）
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i].ItemId == chosen)
-                return items[i].Name;
-        }
-
-        return App.Loc("config.potion_unknown"); // （已失效，请重新选择）
     }
 
     private static string StatLabelKey(PotionStat stat) => stat switch

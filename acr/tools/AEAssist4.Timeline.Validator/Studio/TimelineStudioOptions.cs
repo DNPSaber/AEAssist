@@ -6,13 +6,13 @@ namespace AEAssist4.Timeline.Validator.Studio;
 /// </summary>
 public sealed record TimelineStudioOptions
 {
-    /// <summary>初始加载的副本轴文件路径（<c>.encounter.json</c>）。</summary>
+    /// <summary>初始加载的副本轴文件路径（<c>encounter.json</c> 或 <c>*.encounter.json</c>）。</summary>
     public string? EncounterPath { get; init; }
 
     /// <summary>初始加载的职业轴文件路径（<c>.job.json</c>）。</summary>
     public string? JobPath { get; init; }
 
-    /// <summary>AEAssist4 用户可写 <c>Packs/</c> 根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/timeline/{encounters,jobs}</c>）。</summary>
+    /// <summary>AEAssist4 用户可写 <c>Packs/</c> 根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...</c>）。</summary>
     public string? PacksDir { get; init; }
 
     /// <summary>可选的只读内置 <c>Packs/</c> 根目录（生产环境为安装目录下的 <c>Packs/</c>；仅可读、禁止原位覆盖保存）。</summary>

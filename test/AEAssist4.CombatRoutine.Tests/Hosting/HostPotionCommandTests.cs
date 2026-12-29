@@ -21,9 +21,9 @@ public sealed class HostPotionCommandTests
     public async Task HostPotion_ExecutesDuringCountdownPrePullViaTimelineScriptWithoutAcrPotionCatalogEntry()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
-        WriteCountdownPotionTimeline(timelinesRoot);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
+        WriteCountdownPotionTimeline(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, TestTerritoryId);
         var (service, world, actionStub, uiSession, hotkeys, timeline, dispatcher) = CreateHarness(
             dir.Path,
             configurePotion: true,
@@ -81,9 +81,9 @@ public sealed class HostPotionCommandTests
     public async Task HostPotion_AllowedDuringTimelineHoldBurstButBlockedByManualBurstOff()
     {
         using var dir = new TemporaryDirectory();
-        var timelinesRoot = TimelinePackTestFixture.TimelineRoot(dir.Path);
-        WriteHoldBurstAndPotionTimeline(timelinesRoot);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        var timelinesRoot = TimelinePackTestFixture.PackRoot(dir.Path);
+        WriteHoldBurstAndPotionTimeline(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, TestTerritoryId);
 
         var (service, world, actionStub, uiSession, hotkeys, timeline, dispatcher) = CreateHarness(
             dir.Path,
@@ -263,7 +263,7 @@ public sealed class HostPotionCommandTests
         return (service, world, actionStub, uiSession, hotkeys, timeline, dispatcher);
     }
 
-    private static void WriteCountdownPotionTimeline(string timelinesRoot)
+    private static void WriteCountdownPotionTimeline(string rootDir)
     {
         const string encounterJson = """
             {
@@ -281,15 +281,15 @@ public sealed class HostPotionCommandTests
               }
             }
             """;
-        var encounterDir = Path.Combine(timelinesRoot, "encounters", "default");
+        var encounterDir = TimelinePackTestFixture.DutyTimelineDir(rootDir, "countdown-potion");
         Directory.CreateDirectory(encounterDir);
-        var encPath = Path.Combine(encounterDir, "countdown-potion.encounter.json");
+        var encPath = Path.Combine(encounterDir, "encounter.json");
         File.WriteAllText(encPath, encounterJson);
         using var encDoc = JsonDocument.Parse(encounterJson);
         var hash = TimelineScheduleHash.Of(
             TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        var jobDir = Path.Combine(timelinesRoot, "jobs", TestTerritoryId.ToString(), "mch");
+        var jobDir = TimelinePackTestFixture.JobDir(rootDir, "countdown-potion", "mch");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "CountdownPotion.cs"), """
@@ -316,7 +316,7 @@ public sealed class HostPotionCommandTests
             """);
     }
 
-    private static void WriteHoldBurstAndPotionTimeline(string timelinesRoot)
+    private static void WriteHoldBurstAndPotionTimeline(string rootDir)
     {
         const string encounterJson = """
             {
@@ -334,15 +334,15 @@ public sealed class HostPotionCommandTests
               }
             }
             """;
-        var encounterDir = Path.Combine(timelinesRoot, "encounters", "default");
+        var encounterDir = TimelinePackTestFixture.DutyTimelineDir(rootDir, "hold-potion");
         Directory.CreateDirectory(encounterDir);
-        var encPath = Path.Combine(encounterDir, "hold-potion.encounter.json");
+        var encPath = Path.Combine(encounterDir, "encounter.json");
         File.WriteAllText(encPath, encounterJson);
         using var encDoc = JsonDocument.Parse(encounterJson);
         var hash = TimelineScheduleHash.Of(
             TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        var jobDir = Path.Combine(timelinesRoot, "jobs", TestTerritoryId.ToString(), "mch");
+        var jobDir = TimelinePackTestFixture.JobDir(rootDir, "hold-potion", "mch");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "HoldAndPotion.cs"), """

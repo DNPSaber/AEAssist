@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.whm",
+  "id": "whitemage-dsw2",
+  "title": "幻想龙诗绝境战 · 白魔法师 (ai.whm)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 白魔法师 (ai.whm)",
+    "en": "Dragonsong's Reprise (Ultimate) · White Mage (ai.whm)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 13 phase-local burst windows and downtime holds across p1..p7 (cycle=120000ms, openerOffset=5000ms, potionPreferredMin=[0,6]).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/job-profiles/whitemage.json",
+        "acr/config/timelines/_baseline/guides/ai.whm.md"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to full H1/H2 Pos-based branches with targeted mit.ally.* (mt/st) and staggered AoE mitigation across P1-P7 (Lv100 caveats noted for seraphism/philosophia). Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/whitemage.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

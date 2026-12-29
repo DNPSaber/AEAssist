@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Timeline.Validator.Studio;
 using AEAssist4.Timeline.Validator.Validation;
@@ -9,7 +12,7 @@ namespace AEAssist4.Timeline.Validator;
 /// <summary>时间轴一键部署选项。</summary>
 public sealed record TimelineDeployOptions
 {
-    /// <summary>可选副本轴文件路径（<c>.encounter.json</c>）。</summary>
+    /// <summary>可选副本轴文件路径（<c>encounter.json</c> 或 <c>*.encounter.json</c>）。</summary>
     public string? EncounterPath { get; init; }
 
     /// <summary>可选职业轴文件路径（<c>.job.json</c>）。</summary>
@@ -21,7 +24,7 @@ public sealed record TimelineDeployOptions
     /// <summary>可选的脚本源根目录（缺省为 <see cref="JobPath"/> 所在目录）。</summary>
     public string? ScriptsBaseDir { get; init; }
 
-    /// <summary>目标用户内容包 id（<c>Packs/&lt;packId&gt;/timeline/...</c>）；缺省写入 <c>local</c>；<c>_official</c> 只读不可写。</summary>
+    /// <summary>目标用户内容包 id（<c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...</c>）；缺省写入 <c>local</c>；<c>_official</c> 只读不可写。</summary>
     public string? PackId { get; init; }
 
     /// <summary>覆盖既有文件前是否创建 <c>.bak.&lt;timestamp&gt;</c> 备份（默认 true）。</summary>
@@ -51,14 +54,21 @@ public sealed record TimelineDeployResult
 }
 
 /// <summary>
-/// 时间轴部署器：先用 <see cref="TimelineDocumentValidator"/> 校验源文档，再按宿主
-/// 内容包目录规范写入 <c>Packs/&lt;packId&gt;/timeline/encounters/</c>、
-/// <c>Packs/&lt;packId&gt;/timeline/jobs/</c> 与关联 <c>scripts[]</c>，并在覆盖前自动备份。
-/// 官方包 <c>_official</c> 只读，部署只写用户可写 <c>Packs/</c> 根。
+/// 时间轴部署器：先用 <see cref="TimelineDocumentValidator"/> 校验源文档，再按 Pack v2
+/// 内容包目录规范写入 <c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/encounter.json</c>、
+/// <c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json</c> 与扁平 <c>P*.cs</c>，并在覆盖前自动备份。
+/// 官方包 <c>_official</c> 只读，部署只写用户可写 <c>Packs/</c> 根，永不创建 <c>timeline-repo.json</c>。
 /// </summary>
 public static class TimelineDeployer
 {
-    /// <summary>执行校验并部署时间轴文件到 AEAssist4 用户 <c>Packs/&lt;packId&gt;/timeline/</c> 目录。</summary>
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly JsonSerializerOptions FlatJobWriteOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>执行校验并部署时间轴文件到 AEAssist4 用户 <c>Packs/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/</c> 目录。</summary>
     public static TimelineDeployResult Deploy(TimelineDeployOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -72,7 +82,6 @@ public static class TimelineDeployer
         var packId = ResolvePackId(options, out var packError);
         if (packId is null)
             throw new ArgumentException(packError, nameof(options));
-        var timelineDir = StudioPackLayout.GetTimelineDirectory(packsDir, packId);
 
         var deployedFiles = new List<string>();
         var backupFiles = new List<string>();
@@ -80,7 +89,6 @@ public static class TimelineDeployer
         string? encounterTargetPath = null;
         string? jobTargetPath = null;
 
-        string territoryFolder = "default";
         string? encSourcePath = null;
         string? encJson = null;
         string? encounterIdFromEncounter = null;
@@ -98,20 +106,19 @@ public static class TimelineDeployer
             using var encDoc = JsonDocument.Parse(encJson);
             var root = encDoc.RootElement;
 
-            if (TryReadTerritoryId(root, out var tid))
-                territoryFolder = tid.ToString(CultureInfo.InvariantCulture);
-
-            encounterIdFromEncounter = ReadEncounterId(root, encSourcePath, ".encounter");
+            encounterIdFromEncounter = ReadEncounterId(root, encSourcePath);
+            var encDutyKey = encounterIdFromEncounter.ToLowerInvariant();
             if (root.TryGetProperty("schedule", out var deployedScheduleElement))
                 deployedEncounterSchedule = TimelineScheduleReader.Read(deployedScheduleElement, encSourcePath);
-            var encDestDir = Path.Combine(timelineDir, StudioPackLayout.EncountersFolderName, territoryFolder);
-            encounterTargetPath = Path.GetFullPath(Path.Combine(encDestDir, $"{encounterIdFromEncounter}.encounter.json"));
+
+            encounterTargetPath = Path.GetFullPath(StudioPackLayout.GetDutyEncounterPath(packsDir, packId, encDutyKey));
         }
 
         string? jobSourcePath = null;
         string? jobJson = null;
+        string? deployedJobJson = null;
         string? jobDestDir = null;
-        List<(string RelativePath, string SourcePath, string DestPath)> scriptCopies = [];
+        List<ScriptCopy> scriptCopies = [];
 
         if (hasJob)
         {
@@ -126,72 +133,69 @@ public static class TimelineDeployer
             // 只有职业轴声明的 encounterId 命中本次部署的副本轴，副本轴才是它的配套轴；
             // 配套轴已知时下传 phaseGraph 可用性，未知时交给校验器按文档内联 schedule 推断。
             var hasCompanionEncounter = deployedEncounterSchedule is not null
-                && string.Equals(TryGetNonEmptyString(root, "encounterId"), encounterIdFromEncounter, StringComparison.Ordinal);
+                && string.Equals(TryGetNonEmptyString(root, "encounterId"), encounterIdFromEncounter, StringComparison.OrdinalIgnoreCase);
             TimelineDocumentValidator.Validate(
                 root,
                 jobSourcePath,
                 requireAcrId: true,
                 encounterHasPhaseGraph: hasCompanionEncounter ? deployedEncounterSchedule!.PhaseGraph is not null : null);
 
-            if (territoryFolder == "default" && TryReadTerritoryId(root, out var jobTid))
-                territoryFolder = jobTid.ToString(CultureInfo.InvariantCulture);
-
             var acrId = SanitizePathSegment(
                 TryGetNonEmptyString(root, "acrId")
                 ?? throw new FormatException($"{jobSourcePath}: missing required top-level 'acrId'."),
                 "acrId");
 
-            var encounterId = SanitizePathSegment(
-                TryGetNonEmptyString(root, "encounterId")
+            var rawEncounterId = TryGetNonEmptyString(root, "encounterId")
                 ?? encounterIdFromEncounter
                 ?? TryGetNonEmptyString(root, "id")
-                ?? StripCompoundExtension(jobSourcePath, ".job"),
-                "encounterId");
+                ?? StripCompoundExtension(jobSourcePath, ".job");
+            var dutyKey = SanitizePathSegment(rawEncounterId, "encounterId").ToLowerInvariant();
 
-            jobDestDir = Path.GetFullPath(Path.Combine(timelineDir, StudioPackLayout.JobsFolderName, territoryFolder, acrId));
+            jobDestDir = Path.GetFullPath(StudioPackLayout.GetDutyJobDirectory(packsDir, packId, dutyKey, acrId));
             var jobDestDirWithSep = EnsureTrailingSeparator(jobDestDir);
-            jobTargetPath = Path.GetFullPath(Path.Combine(jobDestDir, $"{encounterId}.job.json"));
+            jobTargetPath = Path.GetFullPath(StudioPackLayout.GetDutyJobPath(packsDir, packId, dutyKey, acrId));
 
             var sourceScriptsBase = !string.IsNullOrWhiteSpace(options.ScriptsBaseDir)
                 ? Path.GetFullPath(options.ScriptsBaseDir)
                 : Path.GetDirectoryName(jobSourcePath)!;
             var sourceScriptsBaseWithSep = EnsureTrailingSeparator(sourceScriptsBase);
 
-            // 先校验所有脚本路径和源存在性，避免部分写入后失败。
+            // 先校验所有脚本路径和源存在性，并将 legacy scripts/<slug>/... 拍平到 <jobDestDir>/<fileName>.cs。
             scriptCopies = CollectScriptCopies(root, jobSourcePath, sourceScriptsBase, sourceScriptsBaseWithSep, jobDestDir, jobDestDirWithSep);
+            deployedJobJson = RewriteScriptsIfFlattened(jobJson, scriptCopies);
         }
 
-        ValidateBeforeDeploy(encJson, encSourcePath, jobJson, jobSourcePath, scriptCopies);
+        ValidateBeforeDeploy(encJson, encSourcePath, deployedJobJson, jobSourcePath, scriptCopies);
 
         if (hasEncounter && encounterTargetPath is not null && encJson is not null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(encounterTargetPath)!);
             if (BackupIfExists(encounterTargetPath, options.Backup) is { } encBackup)
                 backupFiles.Add(encBackup);
-            File.WriteAllText(encounterTargetPath, encJson);
+            File.WriteAllText(encounterTargetPath, encJson, Utf8NoBom);
             deployedFiles.Add(encounterTargetPath);
         }
 
-        if (hasJob && jobDestDir is not null && jobTargetPath is not null && jobJson is not null)
+        if (hasJob && jobDestDir is not null && jobTargetPath is not null && deployedJobJson is not null)
         {
             Directory.CreateDirectory(jobDestDir);
             if (BackupIfExists(jobTargetPath, options.Backup) is { } jobBackup)
                 backupFiles.Add(jobBackup);
-            File.WriteAllText(jobTargetPath, jobJson);
+            File.WriteAllText(jobTargetPath, deployedJobJson, Utf8NoBom);
             deployedFiles.Add(jobTargetPath);
 
-            foreach (var (_, srcScript, destScript) in scriptCopies)
+            foreach (var copy in scriptCopies)
             {
-                var destParent = Path.GetDirectoryName(destScript);
+                var destParent = Path.GetDirectoryName(copy.DestPath);
                 if (!string.IsNullOrEmpty(destParent))
                     Directory.CreateDirectory(destParent);
 
-                if (BackupIfExists(destScript, options.Backup) is { } scriptBackup)
+                if (BackupIfExists(copy.DestPath, options.Backup) is { } scriptBackup)
                     backupFiles.Add(scriptBackup);
 
-                File.Copy(srcScript, destScript, overwrite: true);
-                scriptTargets.Add(destScript);
-                deployedFiles.Add(destScript);
+                File.Copy(copy.SourcePath, copy.DestPath, overwrite: true);
+                scriptTargets.Add(copy.DestPath);
+                deployedFiles.Add(copy.DestPath);
             }
         }
 
@@ -205,15 +209,32 @@ public static class TimelineDeployer
         };
     }
 
+    private sealed record ScriptCopy(string OriginalRelativePath, string DeployedRelativePath, string SourcePath, string DestPath);
+
+    private static string RewriteScriptsIfFlattened(string originalJobJson, List<ScriptCopy> scriptCopies)
+    {
+        if (scriptCopies.Count == 0 || scriptCopies.All(static c => string.Equals(c.OriginalRelativePath, c.DeployedRelativePath, StringComparison.Ordinal)))
+            return originalJobJson;
+
+        var parsed = JsonNode.Parse(originalJobJson) as JsonObject
+            ?? throw new FormatException("Job timeline JSON root must be an object.");
+        var flatArray = new JsonArray();
+        foreach (var copy in scriptCopies)
+            flatArray.Add(copy.DeployedRelativePath);
+        parsed["scripts"] = flatArray;
+
+        return parsed.ToJsonString(FlatJobWriteOptions).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+    }
+
     private static void ValidateBeforeDeploy(
         string? encJson,
         string? encSourcePath,
         string? jobJson,
         string? jobSourcePath,
-        List<(string RelativePath, string SourcePath, string DestPath)> scriptCopies)
+        List<ScriptCopy> scriptCopies)
     {
         IReadOnlyList<(string RelativePath, string Content)>? scriptOverrides = scriptCopies.Count > 0
-            ? scriptCopies.Select(static s => (s.RelativePath, File.ReadAllText(s.SourcePath))).ToArray()
+            ? scriptCopies.Select(static s => (s.DeployedRelativePath, File.ReadAllText(s.SourcePath))).ToArray()
             : null;
 
         var report = TimelineValidatorRunner.Run(new ValidationRequest
@@ -259,7 +280,7 @@ public static class TimelineDeployer
         return Path.GetFullPath(TimelineCliConfig.DetectDefaultPacksDir());
     }
 
-    private static List<(string RelativePath, string SourcePath, string DestPath)> CollectScriptCopies(
+    private static List<ScriptCopy> CollectScriptCopies(
         JsonElement jobRoot,
         string jobSourcePath,
         string sourceBaseDir,
@@ -267,10 +288,11 @@ public static class TimelineDeployer
         string destJobDir,
         string destJobDirWithSep)
     {
-        var copies = new List<(string, string, string)>();
+        var copies = new List<ScriptCopy>();
         if (!jobRoot.TryGetProperty("scripts", out var scriptsEl) || scriptsEl.ValueKind != JsonValueKind.Array)
             return copies;
 
+        var seenFlatNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in scriptsEl.EnumerateArray())
         {
             string? rawPath = entry.ValueKind switch
@@ -293,36 +315,26 @@ public static class TimelineDeployer
             if (!File.Exists(srcFull))
                 throw new FileNotFoundException($"Referenced timeline script not found: {srcFull}", srcFull);
 
-            var destFull = Path.GetFullPath(Path.Combine(destJobDir, normalized));
+            // Pack v2 职业脚本平铺到 <jobDestDir>/<fileName>.cs。
+            var flatName = Path.GetFileName(normalized);
+            if (!seenFlatNames.Add(flatName))
+                throw new FormatException($"{jobSourcePath}: duplicate flattened script filename '{flatName}' from '{rawPath}'.");
+
+            var destFull = Path.GetFullPath(Path.Combine(destJobDir, flatName));
             if (!destFull.StartsWith(destJobDirWithSep, StringComparison.OrdinalIgnoreCase))
                 throw new FormatException($"{jobSourcePath}: script path '{rawPath}' escapes target job directory.");
 
-            copies.Add((normalized, srcFull, destFull));
+            copies.Add(new ScriptCopy(normalized, flatName, srcFull, destFull));
         }
 
         return copies;
     }
 
-    private static bool TryReadTerritoryId(JsonElement root, out uint territoryId)
-    {
-        territoryId = 0;
-        if (!root.TryGetProperty("territoryId", out var tidEl)
-            || tidEl.ValueKind != JsonValueKind.Number
-            || !tidEl.TryGetUInt32(out var parsed)
-            || parsed == 0)
-        {
-            return false;
-        }
-
-        territoryId = parsed;
-        return true;
-    }
-
-    private static string ReadEncounterId(JsonElement root, string sourcePath, string suffixToStrip)
+    private static string ReadEncounterId(JsonElement root, string sourcePath)
     {
         var raw = TryGetNonEmptyString(root, "encounterId")
             ?? TryGetNonEmptyString(root, "id")
-            ?? StripCompoundExtension(sourcePath, suffixToStrip);
+            ?? StudioPackLayout.InferEncounterIdFromPath(sourcePath);
 
         return SanitizePathSegment(raw, "encounterId");
     }

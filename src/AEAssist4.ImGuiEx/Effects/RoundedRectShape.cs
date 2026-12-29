@@ -23,43 +23,66 @@ public static class RoundedRectShape
     /// 返回落点相对矩形中心的偏移。
     /// </summary>
     public static Vector2 PointAt(float distance, float halfWidth, float halfHeight, float radius)
+        => new Contour(halfWidth, halfHeight, radius).PointAt(distance);
+
+    /// <summary>预计算轮廓参数，供单帧内多次采样（虚线框、跑马灯）复用。</summary>
+    public readonly struct Contour
     {
-        var r = ClampRadius(halfWidth, halfHeight, radius);
-        var sx = halfWidth - r;
-        var sy = halfHeight - r;
-        var horizontal = sx * 2f;
-        var vertical = sy * 2f;
-        var arc = MathF.PI * 0.5f * r;
-        var perimeter = 2f * horizontal + 2f * vertical + 4f * arc;
-        if (!(perimeter > 0f) || !float.IsFinite(perimeter) || !float.IsFinite(distance))
-            return Vector2.Zero;
+        public readonly float HalfWidth;
+        public readonly float HalfHeight;
+        public readonly float Radius;
+        private readonly float _sx;
+        private readonly float _sy;
+        private readonly float _horizontal;
+        private readonly float _vertical;
+        private readonly float _arc;
+        public readonly float Perimeter;
 
-        var d = distance % perimeter;
-        if (d < 0f)
-            d += perimeter;
+        public Contour(float halfWidth, float halfHeight, float radius)
+        {
+            HalfWidth = halfWidth;
+            HalfHeight = halfHeight;
+            Radius = ClampRadius(halfWidth, halfHeight, radius);
+            _sx = halfWidth - Radius;
+            _sy = halfHeight - Radius;
+            _horizontal = _sx * 2f;
+            _vertical = _sy * 2f;
+            _arc = MathF.PI * 0.5f * Radius;
+            Perimeter = 2f * _horizontal + 2f * _vertical + 4f * _arc;
+        }
 
-        if (d < horizontal)
-            return new Vector2(-sx + d, -halfHeight);
-        d -= horizontal;
-        if (d < arc)
-            return Corner(sx, -sy, r, -MathF.PI * 0.5f + d / r);
-        d -= arc;
-        if (d < vertical)
-            return new Vector2(halfWidth, -sy + d);
-        d -= vertical;
-        if (d < arc)
-            return Corner(sx, sy, r, d / r);
-        d -= arc;
-        if (d < horizontal)
-            return new Vector2(sx - d, halfHeight);
-        d -= horizontal;
-        if (d < arc)
-            return Corner(-sx, sy, r, MathF.PI * 0.5f + d / r);
-        d -= arc;
-        if (d < vertical)
-            return new Vector2(-halfWidth, sy - d);
-        d -= vertical;
-        return Corner(-sx, -sy, r, MathF.PI + d / MathF.Max(r, 0.0001f));
+        public Vector2 PointAt(float distance)
+        {
+            if (!(Perimeter > 0f) || !float.IsFinite(Perimeter) || !float.IsFinite(distance))
+                return Vector2.Zero;
+
+            var d = distance % Perimeter;
+            if (d < 0f)
+                d += Perimeter;
+
+            if (d < _horizontal)
+                return new Vector2(-_sx + d, -HalfHeight);
+            d -= _horizontal;
+            if (d < _arc)
+                return Corner(_sx, -_sy, Radius, -MathF.PI * 0.5f + d / Radius);
+            d -= _arc;
+            if (d < _vertical)
+                return new Vector2(HalfWidth, -_sy + d);
+            d -= _vertical;
+            if (d < _arc)
+                return Corner(_sx, _sy, Radius, d / Radius);
+            d -= _arc;
+            if (d < _horizontal)
+                return new Vector2(_sx - d, HalfHeight);
+            d -= _horizontal;
+            if (d < _arc)
+                return Corner(-_sx, _sy, Radius, MathF.PI * 0.5f + d / Radius);
+            d -= _arc;
+            if (d < _vertical)
+                return new Vector2(-HalfWidth, _sy - d);
+            d -= _vertical;
+            return Corner(-_sx, -_sy, Radius, MathF.PI + d / MathF.Max(Radius, 0.0001f));
+        }
     }
 
     private static Vector2 Corner(float centerX, float centerY, float radius, float angle)

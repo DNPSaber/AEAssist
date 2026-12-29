@@ -459,27 +459,28 @@ public sealed class PhaseChoreographyAndSoftValueTests
     public void DutyDataCatalog_ValidateAllAssetsCatchesInvalidWaymarkAndReversedLeads()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"aeassist_choreo_val_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(Path.Combine(tempDir, "global", "duties"));
+        Directory.CreateDirectory(Path.Combine(tempDir, "duties", "bad_duty"));
         try
         {
-            File.WriteAllText(Path.Combine(tempDir, "manifest.json"), """
+            File.WriteAllText(Path.Combine(tempDir, "global", "duties", "manifest.json"), """
                 {
                   "schemaVersion": 1,
-                  "dutiesFile": "duties.json",
+                  "dutiesFile": "global/duties/metadata.json",
                   "entries": [
                     {
                       "dutyKey": "bad_duty",
                       "territoryId": 9999,
-                      "strategiesFile": "bad.strategies.json",
-                      "waymarksFile": "bad.waymarks.json"
+                      "strategiesFile": "duties/bad_duty/strategies.json",
+                      "waymarksFile": "duties/bad_duty/waymarks.json"
                     }
                   ]
                 }
                 """);
-            File.WriteAllText(Path.Combine(tempDir, "duties.json"), """
+            File.WriteAllText(Path.Combine(tempDir, "global", "duties", "metadata.json"), """
                 { "schemaVersion": 1, "duties": [ { "dutyKey": "bad_duty", "territoryId": 9999, "name": "BadDuty" } ] }
                 """);
-            File.WriteAllText(Path.Combine(tempDir, "bad.waymarks.json"), """
+            File.WriteAllText(Path.Combine(tempDir, "duties", "bad_duty", "waymarks.json"), """
                 {
                   "schemaVersion": 1,
                   "dutyKey": "bad_duty",
@@ -487,7 +488,7 @@ public sealed class PhaseChoreographyAndSoftValueTests
                   "presets": [ { "mapId": 1, "strategyId": "s1", "marks": { "A": { "x": 0, "y": 0, "z": -5 } } } ]
                 }
                 """);
-            File.WriteAllText(Path.Combine(tempDir, "bad.strategies.json"), """
+            File.WriteAllText(Path.Combine(tempDir, "duties", "bad_duty", "strategies.json"), """
                 {
                   "schemaVersion": 1,
                   "dutyKey": "bad_duty",

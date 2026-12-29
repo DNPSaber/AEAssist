@@ -1646,9 +1646,8 @@ public sealed class TimelineFiveLevelValidationTests
     [Trait("suite", "slow")]
     public void UwuBardBaselinePilotPassesAllFiveValidationLevels()
     {
-        var acrRoot = RepositoryRoots.Find();
-        var encPath = Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters", "ultimate", "uwu.encounter.json");
-        var jobPath = Path.Combine(RepositoryRoots.PackTimelineRoot, "jobs", "ultimate", "ai.bard", "uwu.job.json");
+        var encPath = RepositoryRoots.DutyEncounterPath("uwu");
+        var jobPath = RepositoryRoots.DutyJobPath("uwu", "ai.bard");
 
         var report = TimelineValidatorRunner.Run(new ValidationRequest
         {

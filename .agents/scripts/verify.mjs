@@ -337,13 +337,13 @@ function main() {
     }
   }
 
-  // Non-csproj content/planning changes (full migration: data/packs/** + author sources acr/config/timelines/{tools,plans}).
+  // Non-csproj content/planning changes (Pack v2: data/packs/** + author sources acr/config/timelines/{tools,plans}).
   // Legacy runtime roots (standalone duties dir / timelines baseline) are retired and no longer routed/required.
   const changedPackFiles = changedFiles.filter(f => f.startsWith('data/packs/') && !/\.md$/i.test(f))
-  const changedForecastFiles = changedFiles.filter(f => /(^|\/)[^/]+\.forecast\.json$/i.test(f))
+  const changedForecastFiles = changedFiles.filter(f => /(^|\/)forecast\.json$/i.test(f) || /(^|\/)[^/]+\.forecast\.json$/i.test(f))
   const changedScheduleFiles = changedFiles.filter(f => f.startsWith('test/AEAssist4.Simulation/Schedules/'))
   const changedAxisFiles = changedPackFiles.filter(
-    f => f.startsWith('data/packs/_official/timeline/encounters/') || f.startsWith('data/packs/_official/timeline/jobs/'),
+    f => /^data\/packs\/_official\/duties\/[^/]+\/timeline\//i.test(f),
   )
   const changedPlanningFiles = changedFiles.filter(
     f => !/\.md$/i.test(f) && (
@@ -352,9 +352,9 @@ function main() {
       || (f.startsWith('acr/config/timelines/') && /pos[-_]?plan|pos[-_]?evidence|evidence/i.test(f))
     ),
   )
-  // 校时点覆盖表校验：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/timeline/encounters）变更时都要跑。
+  // 校时点覆盖表校验：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/duties/*/timeline/encounter.json）变更时都要跑。
   const timelineSyncTouched = changedFiles.some(
-    f => f.startsWith('acr/config/timelines/tools/') || /sync-overrides/i.test(f) || f.startsWith('data/packs/_official/timeline/encounters/'),
+    f => f.startsWith('acr/config/timelines/tools/') || /sync-overrides/i.test(f) || /^data\/packs\/_official\/duties\/[^/]+\/timeline\/(?:encounter|forecast)\.json$/i.test(f),
   )
   const timelineToolsTouched = changedFiles.some(
     f => f.startsWith('acr/config/timelines/tools/') || (f.startsWith('acr/config/timelines/') && /sync-overrides/i.test(f)),
@@ -365,35 +365,42 @@ function main() {
   const packValidateDirs = []
   const packDutyFilters = new Map()
   for (const pf of changedPackFiles) {
-    const m = pf.match(/^data\/packs\/([^/]+)\//)
+    const m = pf.match(/^data\/packs\/([^/]+)\/(.+)$/)
     if (!m) continue
     const dir = `data/packs/${m[1]}`
+    const packRel = m[2]
     if (existsSync(join(ROOT, dir, 'pack.json')) && !packValidateDirs.includes(dir)) packValidateDirs.push(dir)
-    const dutyPrefix = `${dir}/duties/`
-    if (pf.startsWith(dutyPrefix)) {
+    if (/^global\/duties\//i.test(packRel)) {
       let state = packDutyFilters.get(dir)
       if (!state) {
         state = { keys: new Set(), validateAll: false }
         packDutyFilters.set(dir, state)
       }
-      const sub = pf.slice(dutyPrefix.length)
-      const mScript = sub.match(/^scripts\/([^/]+)\//)
-      const mAsset = sub.match(/^(?:strategies|waymarks)\/([^/]+?)(?:\.(?:strategies|waymarks))?\.json$/)
-      if (mScript) state.keys.add(mScript[1])
-      else if (mAsset) state.keys.add(mAsset[1])
-      else state.validateAll = true
+      state.validateAll = true
+    } else {
+      const mDuty = packRel.match(/^duties\/([^/]+)\/(.+)$/i)
+      if (mDuty && !/^timeline\//i.test(mDuty[2])) {
+        let state = packDutyFilters.get(dir)
+        if (!state) {
+          state = { keys: new Set(), validateAll: false }
+          packDutyFilters.set(dir, state)
+        }
+        state.keys.add(mDuty[1])
+      }
     }
   }
   const forecastParents = []
   for (const ff of changedForecastFiles) {
-    const parentEncounter = ff.replace(/\.forecast\.json$/i, '.encounter.json')
+    const parentEncounter = /(^|\/)forecast\.json$/i.test(ff)
+      ? ff.replace(/forecast\.json$/i, 'encounter.json')
+      : ff.replace(/\.forecast\.json$/i, '.encounter.json')
     if (existsSync(join(ROOT, parentEncounter)) && !forecastParents.includes(parentEncounter)) forecastParents.push(parentEncounter)
   }
   const changedEncounterAxes = changedAxisFiles.filter(
-    f => f.startsWith('data/packs/_official/timeline/encounters/') && /\.encounter\.json$/i.test(f) && existsSync(join(ROOT, f)),
+    f => /^data\/packs\/_official\/duties\/[^/]+\/timeline\/encounter\.json$/i.test(f) && existsSync(join(ROOT, f)),
   )
   const changedJobAxes = changedAxisFiles.filter(
-    f => f.startsWith('data/packs/_official/timeline/jobs/') && /\.job\.json$/i.test(f) && existsSync(join(ROOT, f)),
+    f => /^data\/packs\/_official\/duties\/[^/]+\/timeline\/jobs\/[^/]+\/[^/]+\.job\.json$/i.test(f) && existsSync(join(ROOT, f)),
   )
   const runScheduleCheck = changedScheduleFiles.length > 0 || changedPlanningFiles.length > 0
   const hasDataChecks = changedPackFiles.length > 0 || changedForecastFiles.length > 0
@@ -630,7 +637,7 @@ function main() {
       }
     }
 
-    // ── 校时点覆盖表：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/timeline/encounters）变更时都要跑 ──
+    // ── 校时点覆盖表：工具/覆盖表自身变更，或基准副本轴（data/packs/_official/duties/*/timeline/encounter.json）变更时都要跑 ──
     if (timelineSyncTouched) {
       const python = findPython()
       if (python) {
@@ -650,10 +657,9 @@ function main() {
         }
         const dutyFilter = packDutyFilters.get(pd)
         if (dutyFilter) {
-          const dutiesDir = `${pd}/duties`
           if (requireTool('DutyDataGen validate (cached)', dutyDll, 'tools/AEAssist4.DutyDataGen')) {
-            const valArgs = [dutyDll, 'validate', '--data', dutiesDir, '--strict-warnings']
-            let suffix = `--data ${dutiesDir}`
+            const valArgs = [dutyDll, 'validate', '--data', pd, '--strict-warnings']
+            let suffix = `--data ${pd}`
             if (!dutyFilter.validateAll && dutyFilter.keys.size > 0) {
               const dutyArg = [...dutyFilter.keys].sort().join(',')
               valArgs.push('--duty', dutyArg)
@@ -672,10 +678,10 @@ function main() {
       }
     }
 
-    // ── 预报 *.forecast.json：伴生 L1 校验（同目录副本轴）；索引绑定由 --pack 覆盖 ──
+    // ── 预报 forecast.json：伴生 L1 校验（同目录 encounter.json）；索引绑定由 --pack 覆盖 ──
     if (changedForecastFiles.length > 0) {
       if (forecastParents.length === 0) {
-        console.log('note : forecast changed but no sibling <slug>.encounter.json found; rely on Timeline pack validate for index binding.')
+        console.log('note : forecast changed but no sibling encounter.json found; rely on Timeline pack validate for index binding.')
       } else if (requireTool('Timeline forecast companion L1', valDll, 'acr/tools/AEAssist4.Timeline.Validator')) {
         const lists = forecastParents.map(ep => [valDll, 'validate', '--level=L1', '--encounter', ep])
         if (!runCheckedGroup('Timeline forecast companion L1', 'dotnet', lists, `files=${forecastParents.length}`)) checkFailed = true
@@ -684,7 +690,7 @@ function main() {
       }
     }
 
-    // ── 旧轴校验对象 data/packs/_official/timeline/{encounters,jobs}/**：逐文件直接校验（索引面由 --pack 核对） ──
+    // ── 时间轴校验对象 data/packs/_official/duties/<dutyKey>/timeline/**：逐文件直接校验（索引面由 --pack 核对） ──
     if (changedEncounterAxes.length > 0) {
       if (requireTool('Timeline encounter axis L1,L2', valDll, 'acr/tools/AEAssist4.Timeline.Validator')) {
         const lists = changedEncounterAxes.map(ep => [valDll, 'validate', '--level=L1,L2', '--encounter', ep])

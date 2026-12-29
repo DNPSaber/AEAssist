@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1050,
+  "contentFinderConditionId": 844,
+  "dutyKey": "d09alzadaals_legacy",
+  "displayName": "d09alzadaals_legacy",
+  "minLevel": 90,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d091ambujam",
+      "kind": "BossArena",
+      "label": "Ambujam",
+      "position": {
+        "x": 124.01,
+        "y": 303,
+        "z": -90.5
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d09alzadaals_legacy_b1",
+      "primaryBossDataId": 14457,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 124.05,
+          "y": 303,
+          "z": -89.88
+        },
+        "radius": 19
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_1",
+      "kind": "Interactable",
+      "label": "Salt-encrusted Teleporter",
+      "position": {
+        "x": 123.98,
+        "y": 305.6,
+        "z": -149.978
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 123.91,
+          "y": 303.4,
+          "z": -126.47
+        },
+        {
+          "x": 123.78,
+          "y": 305.6,
+          "z": -146.8
+        }
+      ],
+      "dataId": 2012779,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 59.25,
+        "y": 0,
+        "z": 111.07
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 59.25,
+        "y": 0,
+        "z": 111.07
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_4",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": 59.25,
+        "y": 0,
+        "z": 111.07
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": -13.01,
+        "y": 0,
+        "z": -22.66
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "trans_automove_5",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": 0.02,
+        "y": -8,
+        "z": -132.09
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -13.01,
+          "y": 0,
+          "z": -22.66
+        },
+        {
+          "x": -6.475,
+          "y": -2.715,
+          "z": -72.965
+        },
+        {
+          "x": 0.06,
+          "y": -5.43,
+          "z": -123.27
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
+      "expectedDestination": {
+        "x": -0.11,
+        "y": -16,
+        "z": -182.38
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 10
+    },
+    {
+      "id": "boss_2_d092armoredchariot",
+      "kind": "BossArena",
+      "label": "Armored Chariot",
+      "position": {
+        "x": -0.11,
+        "y": -16,
+        "z": -182.38
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d09alzadaals_legacy_b2",
+      "primaryBossDataId": 14444,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 0,
+          "y": -16,
+          "z": -182
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 19.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_automove_6",
+      "kind": "Transition",
+      "label": "auto_move_for",
+      "position": {
+        "x": -0.1,
+        "y": -18.74,
+        "z": -243.9
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 0.03,
+          "y": -16,
+          "z": -195.45
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 9,
+      "expectedDestination": {
+        "x": -27,
+        "y": -350.1,
+        "z": -25.41
+      },
+      "transitionMinDisplacementYalms": 20,
+      "transitionTimeoutSec": 15
+    },
+    {
+      "id": "wp_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -27,
+        "y": -350.1,
+        "z": -25.41
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_9",
+      "kind": "Transition",
+      "label": "auto_transition",
+      "position": {
+        "x": -27,
+        "y": -350.1,
+        "z": -25.41
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 116.09,
+        "y": -350.1,
+        "z": 6.24
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "boss_3_d093kapikulu",
+      "kind": "BossArena",
+      "label": "Kapikulu",
+      "position": {
+        "x": 109.94,
+        "y": -350,
+        "z": -67.31
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 116.09,
+          "y": -350.1,
+          "z": 6.24
+        }
+      ],
+      "bossKey": "d09alzadaals_legacy_b3",
+      "primaryBossDataId": 14017,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 110,
+          "y": -350,
+          "z": -68
+        },
+        "halfWidth": 19.5,
+        "halfDepth": 24.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "end_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 109.81,
+        "y": -350,
+        "z": -79.08
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

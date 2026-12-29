@@ -79,19 +79,13 @@ dotnet $CliDll deploy --encounter <fight.encounter.json> --job <fight.job.json> 
 
 ### 5. Content Pack Layout & Index Validation
 
-Schema v4 encounter/job axes and scripts (plus optional `<slug>.forecast.json`) remain the only authoring format and live in the content
-pack bundle: official `data/packs/_official/timeline/{encounters,jobs}`, user/deployed `<packsDir>/<packId>/timeline/...`.
-`deploy --packs-dir <packsDir> --pack-id <id>` writes the user pack (default `local`; `_official` is read-only); legacy standalone
-roots and the v1 repository installer are retired — runtime reads `Packs/_official` only.
+Schema v4 encounter/job axes and flat `P*.cs` scripts (plus optional sibling `forecast.json`, or `<slug>.forecast.json` for external `.encounter.json`) remain the only authoring format and live in the Pack v2 content pack bundle: official `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`, user/deployed `<packsDir>/<packId>/duties/<dutyKey>/timeline/...`. `deploy --packs-dir <packsDir> --pack-id <id>` writes the user pack (default `local`; `_official` is read-only); legacy standalone roots and the v1 repository installer are retired — runtime reads `Packs/_official` only.
 
-In an AEAssist4 repository checkout the official bundle is indexed read-only at `data/packs/_official/pack.json`. After changing
-pack timeline axes, scripts or forecasts, regenerate and validate the index from the repository root:
+In an AEAssist4 repository checkout the official bundle is indexed read-only at `data/packs/_official/pack.json` + `index/` (Pack v2 3-tier Merkle index). After changing pack timeline axes, scripts or forecasts, regenerate and validate the index from the repository root:
 
 ```powershell
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official
 dotnet $CliDll validate --level=all --pack data/packs/_official
 ```
 
-`validate --pack` is read-only, checks index/forecast/axis bindings and hashes, and cannot be combined with
-`--encounter`/`--job`/`--file`; the standalone `TimelineSkills/` bundle ships only the Validator, so the `index` command is repo-only.
-`sync-encounter` cascades hashes to job axes but never rewrites forecasts — rebuild/validate forecasts explicitly.
+`validate --pack` is read-only, checks index/forecast/axis bindings and hashes, and cannot be combined with `--encounter`/`--job`/`--file`; the standalone `TimelineSkills/` bundle ships only the Validator, so the `index` command is repo-only. `sync-encounter` cascades hashes to job axes but never rewrites forecasts — rebuild/validate forecasts explicitly.

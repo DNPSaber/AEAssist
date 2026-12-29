@@ -11,7 +11,7 @@
 
 `docs/` 只放现行参考，不设 plans/archive/history/design 子目录。
 仓库分两半：宿主以 `AEAssist4.sln` 为根，ACR 以 `acr/AEAssist.ACR.sln` 为根。开源模式下，外部 ACR 直接拉取仓库源码以 `ProjectReference` 引用宿主工程（`Private=false`，不向包目录复制宿主 DLL；起步模板见 `templates/ExternalAcr/`），构建产物放入 `ACR/<Name>/` 由宿主目录加载；旧 `acr-repo.json` v1 仓库安装器已退役（[contracts/external-acr-repo-v1.md](contracts/external-acr-repo-v1.md) 仅作历史参考）。
-发布构建（`build-release.bat`）将插件本体、23 个内置 `ACR/`、官方内容包 `Packs/_official/`（含 `pack.json`、`duties/`、`timeline/`）与 `TimelineSkills/` 打包为扁平的 `Output/<Config>/AEAssist4.zip` 与 `Output/<Config>/pluginmaster.json`，经 GitHub Releases 与 Dalamud 自定义插件仓库分发。运行时只有 `Packs/_official` 一个内容根（旧 `Duties/`、`Timelines/_baseline/` 已删除）。
+发布构建（`build-release.bat`）将插件本体、23 个内置 `ACR/`、官方内容包 `Packs/_official/`（Pack v2：`pack.json`、`index/`、`global/`、`duties/`）打包为扁平的 `Output/<Config>/AEAssist4.zip` 与 `Output/<Config>/pluginmaster.json`（`TimelineSkills/` 与 `Studio/` 另打入 `AEAssist4-Tools.zip`），经 GitHub Releases 与 Dalamud 自定义插件仓库分发。运行时只有 `Packs/_official` 一个官方内容根（旧 `Duties/`、`Timelines/_baseline/` 已删除）。
 
 ## `AGENTS.md` 索引
 
@@ -46,8 +46,8 @@
 
 - [architecture.md](architecture.md) — 工程组成、依赖方向、三条接入路径、DI 组合根、每帧管线与游戏数据访问层。
 - [target-selector.md](target-selector.md) — 自动选敌设置、场景策略、候选来源与副本规则接入。
-- [mechanics-and-dutyflow.md](mechanics-and-dutyflow.md) — 机制避险、纯 JSON 副本流程与统一运动仲裁架构（三层分离、`MemApiMovement` 原生 `RMIWalk` + `SetFacing`、黑板归位 `TimelineInterpreter`、`data/packs/_official/duties/` 真实覆盖现状与边界、`DutyDataGen`/`CombatReplay`/`Studio` 工具入口及随包 `Packs/_official` 数据分发）。
-- [content-packs.md](content-packs.md) — 官方内容包 `data/packs/_official/pack.json`（2446 条目全部 `root=bundle`、角色/变体/关联键、唯一 `bundle` 根别名；`duties/` 795 文件、`timeline/` 1864 文件、overworld 195 文件不入索引）、`DutyDataGen index`/`validate-pack`、`Timeline.Validator validate --pack`（L1–L3 + forecast v1）、宿主只读 `Packs/_official`（无旧根回退、无 `LegacyFallback`）、安装/授权/本地稿/临时回放核心（未接 UI）、Studio Packs 布局与指针 v2、`Packs/_official` staging 与 ZIP 回读、verify/gate/CI 增量路由、overworld 激活/Studio/真机等边界；旧 v1 时间轴/外部 ACR 仓库安装器已退役。
+- [mechanics-and-dutyflow.md](mechanics-and-dutyflow.md) — 机制避险、纯 JSON 副本流程与统一运动仲裁架构（三层分离、`MemApiMovement` 原生 `RMIWalk` + `SetFacing`、黑板归位 `TimelineInterpreter`、`data/packs/_official/` 真实覆盖现状与边界、`DutyDataGen`/`CombatReplay`/`Studio` 工具入口及随包 `Packs/_official` 数据分发）。
+- [content-packs.md](content-packs.md) — 官方内容包 Pack v2（`pack.json` + `index/{duties,timeline}` + `global/` 203 文件 + `duties/` 2,407 文件；三层 Merkle 索引、870 条目 / 9 角色、折叠 `jobAxis.files[]` 覆盖 1,576 职业脚本、`global/overworld/` 195 文件不入索引）、`ContentPackResolver` 三层惰性加载与 `DutyFlowService` 单图惰性加载、`DutyDataGen index`/`validate-pack`/`validate --data data/packs/_official`、`Timeline.Validator validate --pack`（L1–L3 + forecast v1）、安装/授权/本地稿/临时回放核心（未接 UI）、Studio/Deployer Pack v2 布局与指针 v2、`Packs/_official` staging 与 ZIP 回读、verify/gate/CI 增量路由与边界；旧 v1 时间轴/外部 ACR 仓库安装器已退役。
 - [combat-routine-release-baseline.md](combat-routine-release-baseline.md) — 发布门禁命令、CI 流水线、目录约束与客户端基线。
 - [combat-routine-timeline-format.md](combat-routine-timeline-format.md) — 外部时间轴 JSON 格式（schemaVersion 4）。
 - [combat-routine-capacity-and-overflow.md](combat-routine-capacity-and-overflow.md) — 固定容量 profile 表与溢出规则。
@@ -65,7 +65,7 @@
 - [contracts/jobs.md](contracts/jobs.md) — 内置职业契约：`IJobDefinition` / `IJobWorld` / `IJobClient` / `IJobGaugeSource` / `IJobSimulationHooks`、无状态要求、量谱方向、`WORLD` 行、量谱字段查询与只读目录。
 - [contracts/external-acr-repo-v1.md](contracts/external-acr-repo-v1.md) — **已退役**：外部 ACR 仓库规范（`acr-repo.json` v1）历史契约；现行外部 ACR 从 `ACR/<Name>/` 目录加载（见 [combat-routine-package-authoring.md](combat-routine-package-authoring.md) 与 [templates/ExternalAcr/README.md](../templates/ExternalAcr/README.md)），无下载/安装/更新 UI。
 - [contracts/fight-schedule.md](contracts/fight-schedule.md) — 副本轴 JSON 格式（schema 4）、可选预报伴随文件（forecast v1）、应对轴信封与边界规则。
-- [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md) — **已退役**：时间轴仓库规范（`Timelines/<repo>/`、`timeline-repo.json` v1、`_baseline` 独占、界面检测/更新/下载安装）历史契约；现行内容为官方内容包 `Packs/_official/timeline/` + Studio Packs 布局（见 [content-packs.md](content-packs.md)），无用户/第三方文本仓库扫描或旧根回退。
+- [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md) — **已退役**：时间轴仓库规范（`Timelines/<repo>/`、`timeline-repo.json` v1、`_baseline` 独占、界面检测/更新/下载安装）历史契约；现行内容为官方内容包 `Packs/_official/duties/<dutyKey>/timeline/` + Studio Pack v2 布局（见 [content-packs.md](content-packs.md)），无用户/第三方文本仓库扫描或旧根回退。
 - [combat-log-schema-v1.md](combat-log-schema-v1.md) — 单场战斗结构化日志（`combat-log-v1` `.jsonl`）事件模式（含 `cat="trust"` 10 类事件与 `--focus trust`）及打包分析口径。
 - ACR 侧文档与职业基线见 [acr/docs/README.md](../acr/docs/README.md)。
 

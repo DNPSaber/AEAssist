@@ -7,17 +7,20 @@ using AEAssist4.ContentPacks;
 namespace AEAssist4.CombatRoutine.Tests.Content;
 
 /// <summary>
-/// S0 内容包解析测试夹具：临时双根目录、确定性 pack.json 夹具写入、条目构造与标准符号链接/联接创建。
-/// 校验/解析实现来自宿主 <c>AEAssist4.ContentPacks</c>（真实公开入口），不复用生产加载器内部状态。
+/// Pack v2 内容包测试夹具：临时包目录、确定性 L0/L1/L2 Merkle 索引写入、条目构造与符号链接/联接创建。
+/// 校验与解析均走宿主 <c>AEAssist4.ContentPacks</c> 真实公开入口。
 /// </summary>
 internal static class ContentPackTestFixtures
 {
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private static long _packWriteTickCounter;
+
     /// <summary>临时目录包装：Dispose 时尽力删除整棵目录树。</summary>
     public sealed class TempDirectory : IDisposable
     {
         public TempDirectory(string prefix)
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae4-s0-pack-{prefix}-{Guid.NewGuid():N}");
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae4-packv2-{prefix}-{Guid.NewGuid():N}");
             Directory.CreateDirectory(Path);
         }
 
@@ -37,14 +40,14 @@ internal static class ContentPackTestFixtures
     }
 
     /// <summary>
-    /// 测试用 bundle 根（临时目录下 <c>{name}pack/</c>），其下创建 <c>duties/</c> 与 <c>timeline/</c> 物理子目录；
-    /// 全 bundle 布局下 <c>ContentPackRoots.BundleRoot</c> 即包目录，旧 <c>root="duties"/"timeline"</c> 语义由夹具翻译。
+    /// 创建测试用 Pack v2 包根（临时目录下 <c>{name}pack/</c>），预建 <c>global/</c>、<c>duties/</c> 与 <c>index/</c>。
     /// </summary>
     public static ContentPackRoots CreateRoots(TempDirectory temp, string name = "")
     {
         var packRoot = System.IO.Path.Combine(temp.Path, name + "pack");
+        Directory.CreateDirectory(System.IO.Path.Combine(packRoot, "global"));
         Directory.CreateDirectory(System.IO.Path.Combine(packRoot, "duties"));
-        Directory.CreateDirectory(System.IO.Path.Combine(packRoot, "timeline"));
+        Directory.CreateDirectory(System.IO.Path.Combine(packRoot, "index"));
         return new ContentPackRoots(packRoot);
     }
 
@@ -57,24 +60,20 @@ internal static class ContentPackTestFixtures
         return ContentPackPathPolicy.Sha256File(full);
     }
 
-    /// <summary>在 bundle 根下定位文件（返回绝对路径）；duties/timeline 为包内物理子目录。</summary>
+    /// <summary>在包根或已知子目录下定位文件（返回绝对路径）。</summary>
     public static string RootFile(ContentPackRoots roots, string rootAlias, string relativePath)
     {
         var root = rootAlias switch
         {
-            "duties" => roots.DutiesRoot,
-            "timeline" => roots.TimelineRoot,
             "bundle" => roots.BundleRoot,
+            "duties" => roots.DutiesRoot,
+            "global" => roots.GlobalRoot,
             _ => throw new ArgumentOutOfRangeException(nameof(rootAlias), rootAlias, "unknown root alias"),
         };
         return System.IO.Path.Combine(root, relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar));
     }
 
-    /// <summary>
-    /// 构造一个包条目 JsonObject（核心字段 + 可选角色关联键）。
-    /// 全 bundle 布局下所有条目根统一为 <c>bundle</c>：旧测试的 <c>duties</c>/<c>timeline</c> 根与相对路径
-    /// 在夹具内翻译为 <c>duties/...</c> / <c>timeline/...</c>；越界/绝对路径保持原样以继续覆盖校验器拒绝路径。
-    /// </summary>
+    /// <summary>构造一个 Pack v2 包条目 JsonObject（不做旧根路径改写，以便负向测试覆盖真实校验规则）。</summary>
     public static JsonObject Entry(
         string dutyKey,
         string role,
@@ -84,88 +83,414 @@ internal static class ContentPackTestFixtures
         string sha256,
         Action<JsonObject>? configure = null)
     {
-        var (bundleRoot, bundlePath) = TranslateRootAndPath(root, path);
         var entry = new JsonObject
         {
             ["dutyKey"] = dutyKey,
             ["role"] = role,
             ["variant"] = variant,
-            ["root"] = bundleRoot,
-            ["path"] = bundlePath,
+            ["root"] = root,
+            ["path"] = path,
             ["sha256"] = sha256,
         };
         configure?.Invoke(entry);
-        PrefixConfiguredPaths(entry, root);
         return entry;
     }
 
-    private static (string Root, string Path) TranslateRootAndPath(string root, string path)
-    {
-        if (root is not ("duties" or "timeline"))
-            return (root, path);
-
-        // 绝对路径与穿越路径保持原样：校验器必须仍然拒绝它们。
-        if (System.IO.Path.IsPathRooted(path)
-            || path.Contains('\\')
-            || path.StartsWith("../", StringComparison.Ordinal)
-            || path.Contains("/../", StringComparison.Ordinal)
-            || path == "..")
-            return ("bundle", path);
-
-        var normalized = path.Replace('\\', '/');
-        return ("bundle", $"{root}/{normalized}");
-    }
-
-    private static void PrefixConfiguredPaths(JsonObject entry, string legacyRoot)
-    {
-        if (legacyRoot is not ("duties" or "timeline"))
-            return;
-
-        string Prefix(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value) || System.IO.Path.IsPathRooted(value))
-                return value;
-            var normalized = value.Replace('\\', '/');
-            return normalized.StartsWith("duties/", StringComparison.OrdinalIgnoreCase)
-                || normalized.StartsWith("timeline/", StringComparison.OrdinalIgnoreCase)
-                ? normalized
-                : $"{legacyRoot}/{normalized}";
-        }
-
-        if (entry["scriptDirectory"] is JsonValue directoryValue
-            && directoryValue.TryGetValue<string>(out var directory))
-        {
-            entry["scriptDirectory"] = Prefix(directory);
-        }
-
-        if (entry["scripts"] is JsonArray scripts)
-        {
-            for (var i = 0; i < scripts.Count; i++)
-            {
-                if (scripts[i] is JsonValue scriptValue && scriptValue.TryGetValue<string>(out var script))
-                    scripts[i] = Prefix(script);
-            }
-        }
-
-        if (entry["files"] is JsonArray files)
-        {
-            for (var i = 0; i < files.Count; i++)
-            {
-                if (files[i] is JsonObject file && file["path"] is JsonValue pathValue && pathValue.TryGetValue<string>(out var filePath))
-                    file["path"] = Prefix(filePath);
-            }
-        }
-    }
-
-    /// <summary>构造 static 角色条目（@global + tableId 必填）。</summary>
-    public static JsonObject StaticEntry(string variant, string root, string path, string sha256, string? tableId = null, Action<JsonObject>? configure = null) =>
+    /// <summary>构造 static 角色条目（<c>@global</c> + <c>tableId</c> 必填，路径须位于 <c>global/</c> 下）。</summary>
+    public static JsonObject StaticEntry(
+        string variant,
+        string path,
+        string sha256,
+        string? tableId = null,
+        string root = "bundle",
+        Action<JsonObject>? configure = null) =>
         Entry("@global", ContentPackRoles.Static, variant, root, path, sha256, entry =>
         {
             entry["tableId"] = tableId ?? variant;
             configure?.Invoke(entry);
         });
 
-    /// <summary>写出 pack.json 夹具并返回包目录。entries 为原始 JsonObject 列表。</summary>
+    /// <summary>构造折叠进 <c>jobAxis.files[]</c> 的阶段脚本对象。</summary>
+    public static JsonObject JobAxisFile(string path, string sha256, params string[] phaseIds)
+    {
+        var obj = new JsonObject
+        {
+            ["path"] = path,
+            ["sha256"] = sha256,
+        };
+        if (phaseIds.Length > 0)
+        {
+            var arr = new JsonArray();
+            foreach (var phaseId in phaseIds)
+                arr.Add(phaseId);
+            obj["phaseIds"] = arr;
+        }
+        return obj;
+    }
+
+    /// <summary>构造 Pack v2 L0 <c>pack.json</c> 文档对象。</summary>
+    public static JsonObject PackDocument(
+        string packId,
+        string origin,
+        string? sourceId,
+        IEnumerable<JsonObject>? staticEntries = null,
+        IEnumerable<JsonObject>? dutyIndexes = null,
+        IEnumerable<JsonObject>? dutyBuckets = null,
+        string version = "1.0.0",
+        int priority = 0)
+    {
+        var staticArr = new JsonArray();
+        if (staticEntries is not null)
+        {
+            foreach (var entry in staticEntries)
+                staticArr.Add(entry);
+        }
+
+        var dutyArr = new JsonArray();
+        if (dutyIndexes is not null)
+        {
+            foreach (var desc in dutyIndexes)
+                dutyArr.Add(desc);
+        }
+
+        var bucketArr = new JsonArray();
+        if (dutyBuckets is not null)
+        {
+            foreach (var desc in dutyBuckets)
+                bucketArr.Add(desc);
+        }
+
+        return new JsonObject
+        {
+            ["schema"] = ContentPackValidator.ExpectedSchema,
+            ["schemaVersion"] = ContentPackValidator.ExpectedSchemaVersion,
+            ["packId"] = packId,
+            ["origin"] = origin,
+            ["sourceId"] = sourceId ?? packId,
+            ["version"] = version,
+            ["priority"] = priority,
+            ["static"] = staticArr,
+            ["dutyIndexes"] = dutyArr,
+            ["dutyBuckets"] = bucketArr,
+        };
+    }
+
+    /// <summary>写出 L2 职业轴分片 <c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c> 并返回 L1 描述符。</summary>
+    public static JsonObject WriteJobShard(
+        string packDir,
+        string packId,
+        string sourceId,
+        string dutyKey,
+        string acrId,
+        IEnumerable<JsonObject> entries,
+        string? pathOverride = null)
+    {
+        var relPath = pathOverride ?? $"index/timeline/{dutyKey}/{acrId}.shard.json";
+        var arr = new JsonArray();
+        foreach (var entry in entries)
+            arr.Add((JsonObject)entry.DeepClone());
+
+        var doc = new JsonObject
+        {
+            ["schema"] = ContentPackValidator.ExpectedJobShardSchema,
+            ["schemaVersion"] = ContentPackValidator.ExpectedJobShardSchemaVersion,
+            ["packId"] = packId,
+            ["sourceId"] = sourceId,
+            ["dutyKey"] = dutyKey,
+            ["acrId"] = acrId,
+            ["entries"] = arr,
+        };
+        var sha = WriteCanonicalJson(packDir, relPath, doc);
+        return new JsonObject
+        {
+            ["acrId"] = acrId,
+            ["path"] = relPath,
+            ["sha256"] = sha,
+            ["entryCount"] = arr.Count,
+        };
+    }
+
+    /// <summary>写出 L1 高难副本索引 <c>index/duties/&lt;dutyKey&gt;.index.json</c> 并返回 L0 描述符。</summary>
+    public static JsonObject WriteDutyIndex(
+        string packDir,
+        string packId,
+        string sourceId,
+        string dutyKey,
+        IEnumerable<JsonObject> entries,
+        IEnumerable<JsonObject>? jobShards = null,
+        uint? territoryId = null,
+        uint? cfcId = null,
+        string? encounterId = null,
+        IEnumerable<string>? rolesOverride = null,
+        string? pathOverride = null)
+    {
+        var relPath = pathOverride ?? $"index/duties/{dutyKey}.index.json";
+        var entryArr = new JsonArray();
+        var roleSet = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            entryArr.Add((JsonObject)entry.DeepClone());
+            if (entry["role"] is JsonValue rv && rv.TryGetValue<string>(out var role) && !string.IsNullOrWhiteSpace(role))
+                roleSet.Add(role);
+        }
+
+        var jobShardArr = new JsonArray();
+        if (jobShards is not null)
+        {
+            foreach (var shard in jobShards)
+            {
+                jobShardArr.Add((JsonObject)shard.DeepClone());
+                if (shard["entryCount"] is JsonValue cv && cv.TryGetValue<int>(out var cnt) && cnt > 0)
+                    roleSet.Add(ContentPackRoles.JobAxis);
+            }
+        }
+
+        var doc = new JsonObject
+        {
+            ["schema"] = ContentPackValidator.ExpectedDutyIndexSchema,
+            ["schemaVersion"] = ContentPackValidator.ExpectedDutyIndexSchemaVersion,
+            ["packId"] = packId,
+            ["sourceId"] = sourceId,
+            ["dutyKey"] = dutyKey,
+        };
+        if (territoryId is { } tid)
+            doc["territoryId"] = tid;
+        if (cfcId is { } cid)
+            doc["cfcId"] = cid;
+        if (!string.IsNullOrWhiteSpace(encounterId))
+            doc["encounterId"] = encounterId;
+        doc["entries"] = entryArr;
+        doc["jobShards"] = jobShardArr;
+
+        var sha = WriteCanonicalJson(packDir, relPath, doc);
+        var roles = new JsonArray();
+        foreach (var role in rolesOverride ?? roleSet)
+            roles.Add(role);
+
+        var desc = new JsonObject
+        {
+            ["dutyKey"] = dutyKey,
+            ["path"] = relPath,
+            ["sha256"] = sha,
+            ["entryCount"] = entryArr.Count,
+            ["jobShardCount"] = jobShardArr.Count,
+            ["roles"] = roles,
+        };
+        if (territoryId is { } dtid)
+            desc["territoryId"] = dtid;
+        if (cfcId is { } dcid)
+            desc["cfcId"] = dcid;
+        if (!string.IsNullOrWhiteSpace(encounterId))
+            desc["encounterId"] = encounterId;
+        return desc;
+    }
+
+    /// <summary>写出 L1 资料片分桶索引 <c>index/duties/bucket-&lt;expansion&gt;.index.json</c> 并返回 L0 描述符。</summary>
+    public static JsonObject WriteBucketIndex(
+        string packDir,
+        string packId,
+        string sourceId,
+        string expansion,
+        IEnumerable<JsonObject> entries,
+        string? bucketIdOverride = null,
+        string? pathOverride = null)
+    {
+        var bucketId = bucketIdOverride ?? $"duties/bucket-{expansion}";
+        var relPath = pathOverride ?? $"index/duties/bucket-{expansion}.index.json";
+        var entryArr = new JsonArray();
+        var dutyKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var territoryIds = new SortedSet<uint>();
+        var scriptKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roles = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in entries)
+        {
+            entryArr.Add((JsonObject)entry.DeepClone());
+            if (entry["dutyKey"] is JsonValue dv && dv.TryGetValue<string>(out var dk) && !string.IsNullOrWhiteSpace(dk))
+                dutyKeys.Add(dk);
+            if (entry["role"] is JsonValue rv && rv.TryGetValue<string>(out var role) && !string.IsNullOrWhiteSpace(role))
+            {
+                roles.Add(role);
+                if (role == ContentPackRoles.FlowScript
+                    && entry["scriptKey"] is JsonValue sv
+                    && sv.TryGetValue<string>(out var sk)
+                    && !string.IsNullOrWhiteSpace(sk))
+                {
+                    scriptKeys.Add(sk);
+                }
+            }
+            if (entry["territoryId"] is JsonValue tv && tv.TryGetValue<uint>(out var tid) && tid != 0u)
+                territoryIds.Add(tid);
+        }
+
+        var doc = new JsonObject
+        {
+            ["schema"] = ContentPackValidator.ExpectedBucketIndexSchema,
+            ["schemaVersion"] = ContentPackValidator.ExpectedBucketIndexSchemaVersion,
+            ["packId"] = packId,
+            ["sourceId"] = sourceId,
+            ["bucketId"] = bucketId,
+            ["expansion"] = expansion,
+            ["entries"] = entryArr,
+        };
+        var sha = WriteCanonicalJson(packDir, relPath, doc);
+
+        var desc = new JsonObject
+        {
+            ["id"] = bucketId,
+            ["expansion"] = expansion,
+            ["path"] = relPath,
+            ["sha256"] = sha,
+            ["entryCount"] = entryArr.Count,
+            ["dutyKeys"] = new JsonArray(dutyKeys.Select(k => (JsonNode)k).ToArray()),
+            ["territoryIds"] = new JsonArray(territoryIds.Select(t => (JsonNode)t).ToArray()),
+            ["roles"] = new JsonArray(roles.Select(r => (JsonNode)r).ToArray()),
+        };
+        if (scriptKeys.Count > 0)
+            desc["scriptKeys"] = new JsonArray(scriptKeys.Select(k => (JsonNode)k).ToArray());
+        return desc;
+    }
+
+    /// <summary>
+    /// 按 Pack v2 规范把一组逻辑条目自动分配至 L0 <c>static[]</c>、L1 <c>index/duties/</c>（高难副本或分桶）与
+    /// L2 <c>index/timeline/</c> 并写出完整 Merkle 校验的 <c>pack.json</c>。
+    /// </summary>
+    public static void WritePackV2(
+        string packDir,
+        string packId,
+        string origin,
+        string? sourceId,
+        IEnumerable<JsonObject> entries,
+        string version = "1.0.0",
+        int priority = 0,
+        string defaultBucketExpansion = "arr",
+        bool forceDutyIndex = false)
+    {
+        Directory.CreateDirectory(packDir);
+        var effectiveSourceId = string.IsNullOrWhiteSpace(sourceId) ? packId : sourceId;
+
+        var indexDir = System.IO.Path.Combine(packDir, "index");
+        if (Directory.Exists(indexDir))
+            Directory.Delete(indexDir, recursive: true);
+
+        var staticEntries = new List<JsonObject>();
+        var nonStaticByDuty = new Dictionary<string, List<JsonObject>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entry in entries)
+        {
+            var dutyKey = entry["dutyKey"]?.GetValue<string>() ?? string.Empty;
+            var role = entry["role"]?.GetValue<string>() ?? string.Empty;
+            if (string.Equals(role, ContentPackRoles.Static, StringComparison.Ordinal)
+                || string.Equals(dutyKey, "@global", StringComparison.Ordinal))
+            {
+                staticEntries.Add((JsonObject)entry.DeepClone());
+                continue;
+            }
+
+            if (!nonStaticByDuty.TryGetValue(dutyKey, out var list))
+            {
+                list = [];
+                nonStaticByDuty[dutyKey] = list;
+            }
+
+            list.Add((JsonObject)entry.DeepClone());
+        }
+
+        var dutyIndexDescriptors = new List<JsonObject>();
+        var bucketEntries = new List<JsonObject>();
+
+        foreach (var dutyKey in nonStaticByDuty.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+        {
+            var group = nonStaticByDuty[dutyKey];
+            var hasTimelineRole = group.Any(e =>
+            {
+                var r = e["role"]?.GetValue<string>();
+                return r is ContentPackRoles.EncounterAxis or ContentPackRoles.JobAxis or ContentPackRoles.Forecast;
+            });
+            var hasStrategyOrWaymarkOnly = !group.Any(e =>
+            {
+                var r = e["role"]?.GetValue<string>();
+                return r is ContentPackRoles.Flow or ContentPackRoles.FlowScript or ContentPackRoles.EncounterScript;
+            });
+
+            if (forceDutyIndex || hasTimelineRole || hasStrategyOrWaymarkOnly)
+            {
+                var dutyEntries = new List<JsonObject>();
+                var jobAxesByAcr = new Dictionary<string, List<JsonObject>>(StringComparer.OrdinalIgnoreCase);
+                uint? territoryId = null;
+                uint? cfcId = null;
+                string? encounterId = null;
+                var hasWildcardJobAxis = false;
+
+                foreach (var item in group)
+                {
+                    var role = item["role"]?.GetValue<string>();
+                    if (role == ContentPackRoles.EncounterAxis)
+                    {
+                        territoryId ??= ReadUInt(item, "territoryId");
+                        cfcId ??= ReadUInt(item, "cfcId");
+                        encounterId ??= ReadString(item, "encounterId");
+                    }
+
+                    if (role == ContentPackRoles.JobAxis)
+                    {
+                        var acrId = ReadString(item, "acrId") ?? ReadString(item, "variant") ?? "unknown";
+                        if (!jobAxesByAcr.TryGetValue(acrId, out var jobList))
+                        {
+                            jobList = [];
+                            jobAxesByAcr[acrId] = jobList;
+                        }
+
+                        jobList.Add(item);
+                        var jobTid = ReadUInt(item, "territoryId");
+                        if (jobTid is null)
+                            hasWildcardJobAxis = true;
+                        else
+                            territoryId ??= jobTid;
+                        encounterId ??= ReadString(item, "encounterId");
+                    }
+                    else
+                    {
+                        dutyEntries.Add(item);
+                    }
+                }
+
+                if (hasWildcardJobAxis)
+                    territoryId = null;
+
+                var jobShards = new List<JsonObject>();
+                foreach (var acrId in jobAxesByAcr.Keys.OrderBy(a => a, StringComparer.OrdinalIgnoreCase))
+                {
+                    jobShards.Add(WriteJobShard(packDir, packId, effectiveSourceId, dutyKey, acrId, jobAxesByAcr[acrId]));
+                }
+
+                dutyIndexDescriptors.Add(WriteDutyIndex(
+                    packDir,
+                    packId,
+                    effectiveSourceId,
+                    dutyKey,
+                    dutyEntries,
+                    jobShards,
+                    territoryId,
+                    cfcId,
+                    encounterId));
+            }
+            else
+            {
+                bucketEntries.AddRange(group);
+            }
+        }
+
+        var bucketDescriptors = new List<JsonObject>();
+        if (bucketEntries.Count > 0)
+        {
+            bucketDescriptors.Add(WriteBucketIndex(packDir, packId, effectiveSourceId, defaultBucketExpansion, bucketEntries));
+        }
+
+        WritePackFile(packDir, PackDocument(packId, origin, effectiveSourceId, staticEntries, dutyIndexDescriptors, bucketDescriptors, version, priority));
+    }
+
+    /// <summary>在临时目录下创建子目录并写出完整 Pack v2 索引，返回包目录。</summary>
     public static string WritePack(
         TempDirectory temp,
         string packDirectoryName,
@@ -174,45 +499,26 @@ internal static class ContentPackTestFixtures
         string? sourceId,
         IEnumerable<JsonObject> entries,
         string version = "1.0.0",
-        int priority = 0)
+        int priority = 0,
+        string defaultBucketExpansion = "arr",
+        bool forceDutyIndex = false)
     {
         var packDir = System.IO.Path.Combine(temp.Path, packDirectoryName);
-        Directory.CreateDirectory(packDir);
-        WritePackFile(packDir, PackDocument(packId, origin, sourceId, entries, version, priority));
+        WritePackV2(packDir, packId, origin, sourceId, entries, version, priority, defaultBucketExpansion, forceDutyIndex);
         return packDir;
     }
 
-    /// <summary>构造 pack.json 文档对象（供写入任意目录）。</summary>
-    public static JsonObject PackDocument(
-        string packId,
-        string origin,
-        string? sourceId,
-        IEnumerable<JsonObject> entries,
-        string version = "1.0.0",
-        int priority = 0)
-    {
-        var entryArray = new JsonArray();
-        foreach (var entry in entries)
-            entryArray.Add(entry);
-        return new JsonObject
-        {
-            ["schema"] = "aeassist4-content-pack-v1",
-            ["schemaVersion"] = 1,
-            ["packId"] = packId,
-            ["origin"] = origin,
-            ["sourceId"] = sourceId ?? packId,
-            ["version"] = version,
-            ["priority"] = priority,
-            ["entries"] = entryArray,
-        };
-    }
-
-    /// <summary>把 JsonObject 条目数组写成 pack.json（覆盖已有文件）。</summary>
+    /// <summary>把 JsonObject 写成 pack.json（UTF-8 无 BOM + LF）并单调递增修改时间以精确失效单包缓存（不清空其它包的全局缓存）。</summary>
     public static void WritePackFile(string packDir, JsonObject document)
     {
         Directory.CreateDirectory(packDir);
-        var json = document.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(System.IO.Path.Combine(packDir, "pack.json"), json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var packPath = System.IO.Path.Combine(packDir, "pack.json");
+        var prevTicks = File.Exists(packPath) ? File.GetLastWriteTimeUtc(packPath).Ticks : 0L;
+        var json = document.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        File.WriteAllText(packPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var nowTicks = File.GetLastWriteTimeUtc(packPath).Ticks;
+        var bump = Interlocked.Increment(ref _packWriteTickCounter) * TimeSpan.TicksPerMillisecond;
+        File.SetLastWriteTimeUtc(packPath, new DateTime(Math.Max(prevTicks, nowTicks) + bump, DateTimeKind.Utc));
     }
 
     /// <summary>创建目录符号链接；若本机权限不允许则回退到 NTFS junction（cmd mklink /J，无需管理员）。</summary>
@@ -248,4 +554,16 @@ internal static class ContentPackTestFixtures
             return false;
         }
     }
+
+    private static string WriteCanonicalJson(string packDir, string relativePath, JsonObject document)
+    {
+        var json = document.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        return WriteFile(packDir, relativePath, json);
+    }
+
+    private static string? ReadString(JsonObject obj, string property) =>
+        obj[property] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    private static uint? ReadUInt(JsonObject obj, string property) =>
+        obj[property] is JsonValue v && v.TryGetValue<uint>(out var u) ? u : null;
 }

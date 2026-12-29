@@ -367,14 +367,14 @@ public sealed class BmrTranspilerTests
                 public enum SID : uint { Trans = 100 }
                 """);
 
-            Directory.CreateDirectory(Path.Combine(dataDir, "metadata"));
-            File.WriteAllText(Path.Combine(dataDir, "metadata", "duties.json"),
+            Directory.CreateDirectory(Path.Combine(dataDir, "global", "duties"));
+            File.WriteAllText(Path.Combine(dataDir, "global", "duties", "metadata.json"),
                 JsonSerializer.Serialize(new DutiesMetadataDocument(), MechanicsJsonContext.Default.DutiesMetadataDocument));
 
             var owSummary = BmrOverworldImporter.ExportOverworld(bmrDir, dataDir);
             Assert.Equal(1, owSummary.HuntCount);
             Assert.Equal(1, owSummary.RegistryEntries);
-            var owJson = File.ReadAllText(Path.Combine(dataDir, "overworld", "overworld.json"));
+            var owJson = File.ReadAllText(Path.Combine(dataDir, "global", "overworld", "overworld.json"));
             var owDoc = JsonSerializer.Deserialize(owJson, MechanicsJsonContext.Default.OverworldRegistryDocument);
             Assert.NotNull(owDoc);
             Assert.Single(owDoc!.Entries);

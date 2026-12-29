@@ -1,0 +1,85 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "dsw2",
+  "acrId": "ai.dnc",
+  "entries": [
+    {
+      "dutyKey": "dsw2",
+      "role": "jobAxis",
+      "variant": "ai.dnc",
+      "root": "bundle",
+      "path": "duties/dsw2/timeline/jobs/ai.dnc/dsw2.job.json",
+      "sha256": "6d3707af4e6a16bb47409357eb6bb05a47f30739dcd8f905cfaeeeadf5bf2f5f",
+      "sourceId": "_official",
+      "territoryId": 968,
+      "encounterId": "dsw2",
+      "acrId": "ai.dnc",
+      "axisId": "dancer-dsw2",
+      "encounterHash": "cb1838d85b3fac98",
+      "files": [
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P01_P1.cs",
+          "sha256": "655967b343e8667ac6efc9cb8de9e17a10cd6a665c544d57840d33be83bf63d5",
+          "phaseIds": [
+            "p1-door",
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P02_P2.cs",
+          "sha256": "c2712b5f5e828f08804ba4145f374595efd3886deb8c131b1b9521130f26d433",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P03_P3.cs",
+          "sha256": "b04c54ad68d88471029d349da9d0af773697ce0ef8863c09be5aa0bbcc26f689",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P04_P4.cs",
+          "sha256": "1f76246da9d8dc33e81463ae9e22088c38c83e22afbb3c6fa69b460653db0114",
+          "phaseIds": [
+            "p4",
+            "p4-end",
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P05_P5.cs",
+          "sha256": "c07a985479cbc0cdd423fb7f952776c409c32eca7fea2332b43d8981949b1234",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P06_P5End.cs",
+          "sha256": "90ab1825b521ffa036fc78b56575f29fc0868ab59495d488726934779ad99023",
+          "phaseIds": [
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P07_P6.cs",
+          "sha256": "d81130b117382011d5aa3c3374c8b2abcd7e8c72be4e8d56fed4d2bb9d237b8f",
+          "phaseIds": [
+            "p6"
+          ]
+        },
+        {
+          "path": "duties/dsw2/timeline/jobs/ai.dnc/P08_P7.cs",
+          "sha256": "8f265658745730b61257d9a4548770a25a5016311ffa4ace3119879b035a46a4",
+          "phaseIds": [
+            "p7"
+          ]
+        }
+      ]
+    }
+  ]
+}

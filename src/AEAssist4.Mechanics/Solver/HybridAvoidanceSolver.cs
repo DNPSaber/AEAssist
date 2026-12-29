@@ -49,6 +49,14 @@ public sealed partial class HybridAvoidanceSolver
     private const float SafeTargetCommitOverrideCostYalms = 4.0f;
     private const float SafeTargetSwitchResetRadiusYalms = 1.0f;
     private const float AftermathOverrideL0MarginYalms = 0.85f;
+    private const float DetourRelaxTriggerDistYalms = 6.0f;
+    private const float DetourRelaxMinSavingsYalms = 3.5f;
+    private const float DetourRelaxMaxDistRatio = 0.65f;
+    private const float DetourRelaxHardMinSlackYalms = 0.10f;
+    private const float DetourRelaxHardMassiveSavingsYalms = 5.0f;
+    private const float DetourRelaxHardMassiveDistRatio = 0.55f;
+    private const float DetourRelaxMinRimClearanceYalms = 3.0f;
+    private const float DetourRelaxRimRegressionToleranceYalms = 0.5f;
 
     private bool _hasLastEmergencyTarget;
     private Vector2 _lastEmergencyTarget;
@@ -365,8 +373,9 @@ public sealed partial class HybridAvoidanceSolver
                     in res, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective, nowSec, selfInStationAnchor,
                     out var abandonedHard, out var abandonedStation, out var abandonedAttackRange,
                     out var abandonedCast, out var abandonedAnchor, out var tightDeadline);
-                var needsRelax = res.Tier == SolveTier.Unavoidable
+                var hasPrimaryTrigger = res.Tier == SolveTier.Unavoidable
                     || abandonedHard || abandonedStation || abandonedAttackRange || abandonedCast || abandonedAnchor || tightDeadline;
+                var needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res);
 
                 if (needsRelax)
                     SaveWorkspacePlanSnapshot(workspace);
@@ -389,17 +398,35 @@ public sealed partial class HybridAvoidanceSolver
                         in midRes, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective, nowSec, selfInStationAnchor,
                         out var midAbandonedHard, out var midAbandonedStation, out var midAbandonedRange,
                         out var midAbandonedCast, out var midAbandonedAnchor, out var midTight);
-                    if (midRes.Tier != SolveTier.Unavoidable
+                    var midClean = midRes.Tier != SolveTier.Unavoidable
                         && !midAbandonedHard && !midAbandonedStation && !midAbandonedRange
-                        && !midAbandonedCast && !midAbandonedAnchor && !midTight)
+                        && !midAbandonedCast && !midAbandonedAnchor && !midTight;
+                    var midRescuesPrimary = hasPrimaryTrigger && midClean;
+                    var midRescuesUnavoidable = res.Tier == SolveTier.Unavoidable && midRes.Tier != SolveTier.Unavoidable;
+                    var midRescuesDetour = IsExcessiveDetour(in res)
+                        && midRes.Tier != SolveTier.Unavoidable
+                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, midRes.TargetPoint)
+                        && !RegressesRelaxationTriggers(
+                            abandonedHard, abandonedStation, abandonedAttackRange, abandonedCast, abandonedAnchor, tightDeadline,
+                            midAbandonedHard, midAbandonedStation, midAbandonedRange, midAbandonedCast, midAbandonedAnchor, midTight)
+                        && QualifiesForDetourSavings(
+                            GetEffectiveMoveDistance(in res), GetEffectiveMoveDistance(in midRes),
+                            DetourRelaxMinSavingsYalms, DetourRelaxMaxDistRatio);
+
+                    if (midRescuesPrimary || midRescuesUnavoidable || midRescuesDetour)
                     {
                         res = midRes;
-                        needsRelax = false;
-                    }
-                    else if (res.Tier == SolveTier.Unavoidable && midRes.Tier != SolveTier.Unavoidable)
-                    {
-                        res = midRes;
-                        SaveWorkspacePlanSnapshot(workspace);
+                        abandonedHard = midAbandonedHard;
+                        abandonedStation = midAbandonedStation;
+                        abandonedAttackRange = midAbandonedRange;
+                        abandonedCast = midAbandonedCast;
+                        abandonedAnchor = midAbandonedAnchor;
+                        tightDeadline = midTight;
+                        hasPrimaryTrigger = res.Tier == SolveTier.Unavoidable
+                            || abandonedHard || abandonedStation || abandonedAttackRange || abandonedCast || abandonedAnchor || tightDeadline;
+                        needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res);
+                        if (needsRelax)
+                            SaveWorkspacePlanSnapshot(workspace);
                     }
                 }
 
@@ -413,7 +440,7 @@ public sealed partial class HybridAvoidanceSolver
                     EvaluateRelaxationTriggers(
                         in hardRes, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective, nowSec, selfInStationAnchor,
                         out var hardAbandonedHard, out var hardAbandonedStation, out var hardAbandonedRange,
-                        out var hardAbandonedCast, out var hardAbandonedAnchor, out _);
+                        out var hardAbandonedCast, out var hardAbandonedAnchor, out var hardTight);
                     var hardRescuesDeadline = tightDeadline && hardRes.Tier != SolveTier.Unavoidable && !hardRes.MustInterruptCast && hardRes.SlackToDeadlineSec >= 0f;
                     var minStationRescueSlack = MathF.Min(0.25f, MathF.Max(0.15f, config.ArrivalDeadbandYalms * 0.75f));
                     var hardRescuesStationSafely = abandonedStation
@@ -422,13 +449,28 @@ public sealed partial class HybridAvoidanceSolver
                     var hardRescuesDps = (abandonedAttackRange && !hardAbandonedRange)
                         || (abandonedCast && !hardAbandonedCast)
                         || (abandonedAnchor && !hardAbandonedAnchor);
+                    var currentDist = GetEffectiveMoveDistance(in res);
+                    var hardDist = GetEffectiveMoveDistance(in hardRes);
+                    var hardNoRegress = !RegressesRelaxationTriggers(
+                        abandonedHard, abandonedStation, abandonedAttackRange, abandonedCast, abandonedAnchor, tightDeadline,
+                        hardAbandonedHard, hardAbandonedStation, hardAbandonedRange, hardAbandonedCast, hardAbandonedAnchor, hardTight);
+                    var hardQualifiesNormalDetour = hardRes.TargetMinHazardSdf >= DetourRelaxHardMinSlackYalms
+                        && QualifiesForDetourSavings(currentDist, hardDist, DetourRelaxMinSavingsYalms, DetourRelaxMaxDistRatio);
+                    var hardQualifiesMassiveDetour = hardRes.TargetMinHazardSdf >= 0f
+                        && QualifiesForDetourSavings(currentDist, hardDist, DetourRelaxHardMassiveSavingsYalms, DetourRelaxHardMassiveDistRatio);
+                    var hardRescuesDetour = IsExcessiveDetour(in res)
+                        && hardRes.Tier != SolveTier.Unavoidable
+                        && hardNoRegress
+                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, hardRes.TargetPoint)
+                        && (hardQualifiesNormalDetour || hardQualifiesMassiveDetour);
 
                     if (res.Tier == SolveTier.Unavoidable
                         || (hardRes.Tier != SolveTier.Unavoidable
                             && ((abandonedHard && !hardAbandonedHard)
                                 || hardRescuesStationSafely
                                 || hardRescuesDps
-                                || hardRescuesDeadline)))
+                                || hardRescuesDeadline
+                                || hardRescuesDetour)))
                     {
                         res = hardRes;
                     }

@@ -64,10 +64,11 @@ public sealed class TacticalActuationBridge
     private CombatScheduler? _combatSchedulerOverride;
     private bool _probesRegistered;
 
-    // 显式外置的 4 份纯值会话状态。
+    // 显式外置的 5 份纯值会话状态。
     private MobilitySessionState _mobilityState = MobilitySessionState.CreateDefault();
     private SprintSessionState _sprintState;
     private StationDwellState _stationDwellState;
+    private FreezingOrbitState _freezingOrbitState;
     private TrustLogEdgeState _logState = new()
     {
         LastDutyKey = string.Empty,
@@ -139,6 +140,7 @@ public sealed class TacticalActuationBridge
     /// <summary>处理控制移动开关由开转关时的即时释放。</summary>
     public void HandleControlMovementDisabled()
     {
+        _freezingOrbitState.Reset();
         LatestMicroRequest = MicroMovementRequest.None;
         _hintsChannel.Deactivate();
         SprintReservationSystem.Cancel(ref _sprintState, ResolveCachedCombatRoutineService());
@@ -153,6 +155,7 @@ public sealed class TacticalActuationBridge
     {
         _actuationCoordinator?.Reset();
         _stationDwellState.Reset();
+        _freezingOrbitState.Reset();
         _logState.PrevNeedsMove = false;
         _sprintState.PrevWantSprint = false;
         MobilityFsmSystem.CancelAll(ref _mobilityState, _actuationCoordinator, _combatSchedulerOverride);
@@ -164,6 +167,7 @@ public sealed class TacticalActuationBridge
     /// <summary>在跳帧或不可执行帧立即释放移动意图、冲刺/位移预约与世界提示通道。</summary>
     public void ClearForUnavailableFrame(bool resetActuationCoordinator)
     {
+        _freezingOrbitState.Reset();
         LatestMicroRequest = MicroMovementRequest.None;
         LastTakeoverActive = false;
         LastTakeoverReason = MechanicsTakeoverReason.None;
@@ -180,6 +184,7 @@ public sealed class TacticalActuationBridge
     public void DeactivateAndRelease()
     {
         _stationDwellState.Reset();
+        _freezingOrbitState.Reset();
         _logState.ResetAll();
         _probesRegistered = false;
         _probeObjectiveBuilder = null;
@@ -319,7 +324,19 @@ public sealed class TacticalActuationBridge
             in latencyBudget,
             _movementArbiter);
         if (gate.EffectiveSpecialMode != WorldSpecialMode.Freezing)
+        {
             freezingPreferredDir = Vector2.Zero;
+            _freezingOrbitState.Reset();
+        }
+        else if (freezingPreferredDir.LengthSquared() < 1e-4f)
+        {
+            // 调用方显式清空方向（含首次进入冻结）时同步复位局部绕圈圆心。
+            _freezingOrbitState.Reset();
+        }
+        else if (!_freezingOrbitState.HasOrbitAnchor)
+        {
+            _freezingOrbitState.PreferredDir = freezingPreferredDir;
+        }
 
         // System 2：离散位移状态机系统。
         if (_actuationCoordinator is not null
@@ -479,7 +496,9 @@ public sealed class TacticalActuationBridge
             holdPositionForPreFacing,
             effectiveLockedFacingRad,
             settings.Coop.SafetyMarginYalms,
-            ref freezingPreferredDir);
+            ref _freezingOrbitState);
+        if (gate.EffectiveSpecialMode == WorldSpecialMode.Freezing)
+            freezingPreferredDir = _freezingOrbitState.PreferredDir;
 
         // System 5：日志边沿记录与世界提示发布系统。
         WorldHintsAndEdgeLogSystem.LogMoveAndContextEdges(

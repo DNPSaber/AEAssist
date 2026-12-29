@@ -74,7 +74,11 @@ public static class CollapsibleCard
 
         var enter = UiAnim.EaseOutCubic(UiAnim.Enter(itemId));
         var slide = MathF.Floor((1f - enter) * EnterSlideLogical * scale);
-        using var fade = ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, enter));
+        var pushedEnterFade = enter < 1f;
+        if (pushedEnterFade)
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, enter));
+        try
+        {
 
         var start = ImGui.GetCursorScreenPos() + new Vector2(0f, slide);
         ImGui.SetCursorScreenPos(start);
@@ -207,11 +211,21 @@ public static class CollapsibleCard
 
             var bodyTop = headerMax.Y + bodyPadTop;
             ImGui.SetCursorScreenPos(new Vector2(start.X + bodyPadX, bodyTop));
-            using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.05f, expandT)))
-            using (ImRaii.TextWrapPos(start.X + width - bodyPadX))
-            using (ImRaii.Group())
+            var pushedExpandFade = expandT < 1f;
+            if (pushedExpandFade)
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.05f, expandT));
+            try
             {
-                contentsAction();
+                using (ImRaii.TextWrapPos(start.X + width - bodyPadX))
+                using (ImRaii.Group())
+                {
+                    contentsAction();
+                }
+            }
+            finally
+            {
+                if (pushedExpandFade)
+                    ImGui.PopStyleVar();
             }
 
             var bodyBottom = MathF.Max(bodyTop + ImGui.GetTextLineHeight(), ImGui.GetItemRectMax().Y);
@@ -230,6 +244,12 @@ public static class CollapsibleCard
             UiAutomationProbe.RecordCustom(UiWidgetRole.Card, probeRawLabel, start, cardEnd, valueText: label);
 
         return pressed;
+        }
+        finally
+        {
+            if (pushedEnterFade)
+                ImGui.PopStyleVar();
+        }
     }
 
     private static void DrawCardFrameBody(

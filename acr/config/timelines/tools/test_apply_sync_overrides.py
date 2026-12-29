@@ -16,8 +16,8 @@ class SyncOverrideTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.encounter = self.root / 'savage' / 'dummy.encounter.json'
-        self.encounter.parent.mkdir()
+        self.encounter = self.root / 'dummy' / 'timeline' / 'encounter.json'
+        self.encounter.parent.mkdir(parents=True)
         self.overrides = self.root / 'overrides.json'
         self.cast = {'kind': 'ability-cast', 'actionId': 46298}
         self.point = {'expectedOffsetMs': 25978, 'windowBeforeMs': 3000, 'windowAfterMs': 3000,
@@ -180,8 +180,8 @@ class SyncOverrideTests(unittest.TestCase):
         self.assertEqual(self.encounter.read_bytes(), original)
 
     def test_encounter_without_override_is_skipped(self):
-        other = self.root / 'extreme' / 'other.encounter.json'
-        other.parent.mkdir()
+        other = self.root / 'other' / 'timeline' / 'encounter.json'
+        other.parent.mkdir(parents=True)
         other.write_text(json.dumps({'id': 'other', 'schedule': {}}), encoding='utf-8')
         applied = self.run_tool('--encounter', self.encounter)
         self.assertEqual(applied.returncode, 0, applied.stderr)

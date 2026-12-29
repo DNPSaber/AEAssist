@@ -40,7 +40,7 @@ TOOL_NAME = "audit-legacy"
 TOOL_VERSION = 1
 
 DEFAULT_TERRITORIES = (1308, 1321, 1323, 1325, 1327, 1362, 1363)
-DEFAULT_ENCOUNTERS = os.path.join("data", "packs", "_official", "timeline", "encounters")
+DEFAULT_ENCOUNTERS = os.path.join("data", "packs", "_official", "duties")
 
 # 复合模式判定：出现任一正则元字符即视为“不是单个 id/name”。
 COMPOSITE_RE = re.compile(r"[|\[\]()\\*+?^$.{}]")
@@ -274,8 +274,9 @@ def build_event_index(encounters_dir):
     files = []
     anomalies = collections.Counter()
     for root, _dirs, names in os.walk(encounters_dir):
+        is_timeline_dir = os.path.basename(root) == "timeline"
         for name in sorted(names):
-            if not name.endswith(".encounter.json"):
+            if not ((is_timeline_dir and name == "encounter.json") or name.endswith(".encounter.json")):
                 continue
             path = os.path.join(root, name)
             files.append(name)

@@ -184,7 +184,7 @@ echo ============================================================
 echo  fast build finished ^(scope=%FAST_SCOPE%^)
 if /i not "%FAST_SCOPE%"=="acr" echo    plugin  Output\%CONFIG%\AEAssist4\  ^(AEAssist4.dll + AEAssist4.json + AEAssist4.deps.json^)
 if /i not "%FAST_SCOPE%"=="host" echo    ACR     Output\%CONFIG%\ACR\  ^(23 built-in ACR packages + BaseClassAI^)
-echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline^)
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: pack.json + index + global + duties^)
 echo    skip    tests, tools ^(Simulator/Studio/TimelineSkills^), export-api, smoke, zips
 echo            ^(pass "full" to run the complete release build and package zips^)
 echo ============================================================
@@ -308,7 +308,7 @@ echo ============================================================
 echo  release build finished
 echo    plugin  Output\%CONFIG%\AEAssist4\
 echo    ACR     Output\%CONFIG%\ACR\
-echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline^)
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: pack.json + index + global + duties^)
 echo    skills  Output\%CONFIG%\TimelineSkills\
 echo    zip     Output\%CONFIG%\AEAssist4.zip
 echo    tools   Output\%CONFIG%\AEAssist4-Tools.zip
@@ -453,7 +453,7 @@ echo ============================================================
 echo  build finished
 echo    plugin  Output\%CONFIG%\AEAssist4\  ^(AEAssist4.dll + AEAssist4.json + AEAssist4.deps.json^)
 echo    ACR     Output\%CONFIG%\ACR\  ^(23 built-in ACR packages^)
-echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: index + duties + timeline; also used by the Simulator^)
+echo    packs   Output\%CONFIG%\Packs\_official\  ^(content pack: pack.json + index + global + duties; also used by the Simulator^)
 echo    skills  Output\%CONFIG%\TimelineSkills\
 echo    zip     Output\%CONFIG%\AEAssist4.zip  ^(flat Dalamud custom repo package^)
 echo    tools   Output\%CONFIG%\AEAssist4-Tools.zip  ^(standalone Timeline Studio + AEAssist4.Studio bundle^)

@@ -28,15 +28,19 @@ public static class UiAnim
     /// <summary>弹簧的默认阻尼比：1 是刚好不回弹，0.72 会冲过目标约 4% 再回来。</summary>
     public const float SpringDamping = 0.72f;
 
-    private const int Capacity = 1024;
+    private const int Capacity = 2048;
     private const int ProbeLimit = 12;
     private const int KickCapacity = 64;
     private static readonly Entry[] Entries = new Entry[Capacity];
     private static readonly Kicked[] Kicks = new Kicked[KickCapacity];
+    private static double _lastKickTime = double.NegativeInfinity;
+    private static int _activeKickCount;
 
     /// <summary>纯函数：把 current 朝 target 匀速推进 deltaSeconds；走完全程要 seconds 秒，不会越过目标。</summary>
     public static float Step(float current, float target, float deltaSeconds, float seconds)
     {
+        if (current == target && float.IsFinite(current))
+            return target;
         if (!float.IsFinite(target))
             return float.IsFinite(current) ? current : 0f;
         if (!(seconds > 0f) || !float.IsFinite(seconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
@@ -77,6 +81,8 @@ public static class UiAnim
     /// <summary>纯函数：指数跟随——把 current 朝 target 拉近，halfLifeSeconds 秒走完剩余距离的一半；数值条平滑变化时用。</summary>
     public static float FollowStep(float current, float target, float deltaSeconds, float halfLifeSeconds)
     {
+        if (current == target && float.IsFinite(current))
+            return target;
         if (!float.IsFinite(target))
             return float.IsFinite(current) ? current : 0f;
         if (!(halfLifeSeconds > 0f) || !float.IsFinite(halfLifeSeconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
@@ -92,6 +98,8 @@ public static class UiAnim
     /// </summary>
     public static float GlideStep(float current, float target, float deltaSeconds, float seconds)
     {
+        if (current == target && float.IsFinite(current))
+            return target;
         if (!float.IsFinite(target))
             return float.IsFinite(current) ? current : 0f;
         if (!(seconds > 0f) || !float.IsFinite(seconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
@@ -108,6 +116,8 @@ public static class UiAnim
     /// </summary>
     public static void SpringStep(ref float value, ref float velocity, float target, float deltaSeconds, float stiffness = SpringStiffness, float dampingRatio = SpringDamping)
     {
+        if (value == target && velocity == 0f && float.IsFinite(value))
+            return;
         if (!float.IsFinite(target))
         {
             if (!float.IsFinite(value)) value = 0f;
@@ -153,7 +163,7 @@ public static class UiAnim
             entry.Value = target;
             entry.Velocity = 0f;
         }
-        else if (entry.LastFrame != frame)
+        else if (entry.LastFrame != frame && (entry.Value != target || entry.Velocity != 0f))
         {
             SpringStep(ref entry.Value, ref entry.Velocity, target, ImGui.GetIO().DeltaTime, stiffness, dampingRatio);
         }
@@ -181,10 +191,10 @@ public static class UiAnim
         ref var entry = ref Find(id, out var fresh, out var frame);
         if (fresh)
         {
-            entry.Value = GlideStep(initial, target, ImGui.GetIO().DeltaTime, seconds);
+            entry.Value = initial == target ? target : GlideStep(initial, target, ImGui.GetIO().DeltaTime, seconds);
             entry.Key = 0;
         }
-        else if (entry.LastFrame != frame)
+        else if (entry.LastFrame != frame && entry.Value != target)
         {
             // 同一帧里画第二次（同一个控件被量了两遍）不重复推进。
             entry.Value = GlideStep(entry.Value, target, ImGui.GetIO().DeltaTime, seconds);
@@ -210,7 +220,7 @@ public static class UiAnim
             entry.Key = key;
             entry.Value = 0f;
         }
-        else if (entry.LastFrame != frame)
+        else if (entry.LastFrame != frame && entry.Value != 1f)
         {
             entry.Value = Step(entry.Value, 1f, ImGui.GetIO().DeltaTime, seconds);
         }
@@ -225,7 +235,7 @@ public static class UiAnim
         ref var entry = ref Find(id, out var fresh, out var frame);
         if (fresh)
             entry.Value = target;
-        else if (entry.LastFrame != frame)
+        else if (entry.LastFrame != frame && entry.Value != target)
             entry.Value = FollowStep(entry.Value, target, ImGui.GetIO().DeltaTime, halfLifeSeconds);
 
         entry.LastFrame = frame;
@@ -264,18 +274,45 @@ public static class UiAnim
                 oldest = i;
         }
 
+        if (!Kicks[oldest].Used)
+            _activeKickCount++;
         Kicks[oldest].Used = true;
         Kicks[oldest].Id = id;
         Kicks[oldest].At = now;
+        _lastKickTime = now;
     }
 
     /// <summary>这个控件当前的回弹量（约 [-1, 1]）；没被点过、或回弹已经结束时为 0。</summary>
     public static float Bounce(uint id, float seconds = BounceSeconds)
     {
+        if (_activeKickCount <= 0)
+            return 0f;
+
+        var now = ImGui.GetTime();
+        if (now - _lastKickTime >= seconds)
+        {
+            if (seconds >= BounceSeconds)
+            {
+                Array.Clear(Kicks);
+                _activeKickCount = 0;
+            }
+            return 0f;
+        }
+
         for (var i = 0; i < Kicks.Length; i++)
         {
-            if (Kicks[i].Used && Kicks[i].Id == id)
-                return BounceAt((float)(ImGui.GetTime() - Kicks[i].At), seconds);
+            ref var kick = ref Kicks[i];
+            if (!kick.Used)
+                continue;
+            var elapsed = (float)(now - kick.At);
+            if (elapsed >= BounceSeconds && seconds <= BounceSeconds)
+            {
+                kick.Used = false;
+                _activeKickCount--;
+                continue;
+            }
+            if (kick.Id == id)
+                return BounceAt(elapsed, seconds);
         }
 
         return 0f;
@@ -286,6 +323,8 @@ public static class UiAnim
     {
         Array.Clear(Entries);
         Array.Clear(Kicks);
+        _lastKickTime = double.NegativeInfinity;
+        _activeKickCount = 0;
     }
 
     // 开放寻址：按 ID 散列到起点，往后探几格；找到自己就用，找不到就占一格已经过期（两帧没画）的。

@@ -152,9 +152,9 @@ JSON 示例：
 ```text
 Schedules/m1s.json                       副本轴（schema 4，不含 burstWindows）
 Schedules/responses/m1s.json             应对轴（通用信封 burstWindows/scheduleHash + 职业专属字段）
-Packs/_official/timeline/encounters/{territoryId|category}/   官方副本轴（*.encounter.json；唯一运行时内容根）
-Packs/_official/timeline/jobs/{territoryId|category}/{acrId}/ 职业对策轴（*.job.json，通过 encounterId + encounterHash 绑定）+ scripts/*.cs
-data/packs/_official/timeline/...                             仓库源码布局（运行时 Packs/_official/；旧 Timelines/<repo>/ 已退役）
+Packs/_official/duties/<dutyKey>/timeline/encounter.json                 官方副本轴（schema 4；唯一运行时内容根）
+Packs/_official/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json 职业对策轴（通过 encounterId + encounterHash 绑定）+ 平铺 P*.cs
+data/packs/_official/duties/<dutyKey>/timeline/...                       仓库源码布局（运行时 Packs/_official/；旧 Timelines/<repo>/ 已退役）
 ```
 
 1. **宿主与加载方（职业无关）**：`FightScheduleFile.Load`、`EncounterTimelineLoader.Load` 等调用 `TimelineResponseWindows.Bind(schedule, json, origin)`：

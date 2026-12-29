@@ -1,0 +1,61 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ex74",
+  "acrId": "ai.sge",
+  "entries": [
+    {
+      "dutyKey": "ex74",
+      "role": "jobAxis",
+      "variant": "ai.sge",
+      "root": "bundle",
+      "path": "duties/ex74/timeline/jobs/ai.sge/ex74.job.json",
+      "sha256": "5088ca4188dbf3ea465741d0b3e39f31d40b0c46c65aeaf3a7d5023ec55a5121",
+      "sourceId": "_official",
+      "territoryId": 1308,
+      "encounterId": "ex74",
+      "acrId": "ai.sge",
+      "axisId": "sage-ex74",
+      "encounterHash": "0adc56a8fbc17a21",
+      "files": [
+        {
+          "path": "duties/ex74/timeline/jobs/ai.sge/P01_P1.cs",
+          "sha256": "a12951d78092de3a89ded8c885a345fb1f0ee61a5d2aad3e9ed64b2a8e89d31c",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.sge/P02_P2.cs",
+          "sha256": "d770d0e7f52dbcbb8a6a9fc5e37ec474a9ae04fa3c98543a4facbbdd12362688",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.sge/P03_P3.cs",
+          "sha256": "9d30cd75d67be9d3f4f90a68d778123d7d078fd874ecdee486908096052b6111",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.sge/P04_P4.cs",
+          "sha256": "4a4c01d833f975f2571e8d87883f1a2a598b0b72a47ad931e867291f41e8d743",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.sge/P05_P5.cs",
+          "sha256": "1e7c594ba13775cce7929b06af902297dd0f25763c316ed21bb24380e47e4a0d",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

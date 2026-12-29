@@ -31,6 +31,10 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<uint, string?> _territoryDutyNameCache = new();
     private readonly Dictionary<uint, byte?> _territoryExVersionCache = new();
     private readonly Dictionary<byte, string?> _exVersionNameCache = new();
+    private readonly Dictionary<uint, string?> _actionNameCache = new();
+    private readonly Dictionary<uint, string?> _statusNameCache = new();
+    private readonly Dictionary<uint, string?> _itemNameCache = new();
+    private readonly Dictionary<uint, PotionItemInfo?> _potionItemByIdCache = new();
     private readonly Dictionary<uint, FoodItemInfo?> _foodItemByIdCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private IReadOnlyList<FoodItemInfo>? _foodItems;
@@ -46,10 +50,13 @@ internal sealed class MemApiData : IMemApiData
 
     public string? GetActionName(uint actionId)
     {
-        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet
-            || !sheet.TryGetRow(actionId, out var row))
+        if (_actionNameCache.TryGetValue(actionId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet)
             return null;
-        return row.Name.ToString();
+        var name = sheet.TryGetRow(actionId, out var row) ? row.Name.ToString() : null;
+        _actionNameCache[actionId] = name;
+        return name;
     }
 
     public JobId? GetBaseJob(JobId job)
@@ -78,9 +85,16 @@ internal sealed class MemApiData : IMemApiData
         };
     }
 
-    public string? GetStatusName(uint statusId) =>
-        _dataManager.GetExcelSheet<Status>() is { } sheet && sheet.TryGetRow(statusId, out var row)
-            ? row.Name.ToString() : null;
+    public string? GetStatusName(uint statusId)
+    {
+        if (_statusNameCache.TryGetValue(statusId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<Status>() is not { } sheet)
+            return null;
+        var name = sheet.TryGetRow(statusId, out var row) ? row.Name.ToString() : null;
+        _statusNameCache[statusId] = name;
+        return name;
+    }
 
     public byte? GetStatusCategory(uint statusId) =>
         _dataManager.GetExcelSheet<Status>() is { } sheet && sheet.TryGetRow(statusId, out var row)
@@ -170,9 +184,45 @@ internal sealed class MemApiData : IMemApiData
 
     public string? GetItemName(uint itemId)
     {
-        if (_dataManager.GetExcelSheet<Item>() is not { } sheet || !sheet.TryGetRow(itemId, out var row))
+        if (_itemNameCache.TryGetValue(itemId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet)
             return null;
-        return row.Name.ToString();
+        var name = sheet.TryGetRow(itemId, out var row) ? row.Name.ToString() : null;
+        _itemNameCache[itemId] = name;
+        return name;
+    }
+
+    public PotionItemInfo? TryGetPotionItem(uint itemId)
+    {
+        if (itemId == 0)
+            return null;
+        if (_potionItemByIdCache.TryGetValue(itemId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<ItemFood>() is not { } foodSheet
+            || _dataManager.GetExcelSheet<Item>() is not { } itemSheet)
+            return null;
+
+        PotionItemInfo? resolved = null;
+        if (itemSheet.TryGetRow(itemId, out var item)
+            && item.FilterGroup is 5 or 6
+            && item.ItemAction.TryGetValue(out var itemAction))
+        {
+            var action = itemAction.Data;
+            if (action[0] == ConsumableActionType
+                && action[FoodRowIndex] != 0
+                && action[2] is 15 or 30
+                && foodSheet.TryGetRow(action[FoodRowIndex], out var food)
+                && food.Params[1].BaseParam.RowId == 0)
+            {
+                var statId = (byte)food.Params[0].BaseParam.RowId;
+                if (Enum.IsDefined((PotionStat)statId))
+                    resolved = new PotionItemInfo(item.RowId, item.Name.ToString(), (PotionStat)statId, item.LevelItem.RowId);
+            }
+        }
+
+        _potionItemByIdCache[itemId] = resolved;
+        return resolved;
     }
 
     // 遍历整张物品表筛出爆发药。只在设置界面用到，所以结果缓存一次——

@@ -1,0 +1,61 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ex74",
+  "acrId": "ai.blm",
+  "entries": [
+    {
+      "dutyKey": "ex74",
+      "role": "jobAxis",
+      "variant": "ai.blm",
+      "root": "bundle",
+      "path": "duties/ex74/timeline/jobs/ai.blm/ex74.job.json",
+      "sha256": "728bec31b280f1ccebcc4dfcbef894abaa6d86e707b3441c7cf38dbf9c3a4ef2",
+      "sourceId": "_official",
+      "territoryId": 1308,
+      "encounterId": "ex74",
+      "acrId": "ai.blm",
+      "axisId": "blackmage-ex74",
+      "encounterHash": "0adc56a8fbc17a21",
+      "files": [
+        {
+          "path": "duties/ex74/timeline/jobs/ai.blm/P01_P1.cs",
+          "sha256": "0b38f7558b46888c5d6d4fb63a38d3b8227c6fad1e25412d822a469db65348e7",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.blm/P02_P2.cs",
+          "sha256": "53f3a46ba3daff0dbb37eb7c5409c520e78ae874bc3f92f0b699d620388784cf",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.blm/P03_P3.cs",
+          "sha256": "3f98822912fdbb13cf464442d3104f9a76b6f4856e04ad53dcd085af28b1962e",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.blm/P04_P4.cs",
+          "sha256": "346055dc75d12f8d084209538813c3e40a1450099fdf496e55772b9cbb9861e2",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/ex74/timeline/jobs/ai.blm/P05_P5.cs",
+          "sha256": "be5fd86e0f356e6f48ba34fce5eb84f65d6eed586223e024694c6cfaf3b4a574",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

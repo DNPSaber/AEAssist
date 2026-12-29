@@ -221,4 +221,166 @@ public sealed class FreezingContinuousMoveOrbitTests
         Assert.Equal(0, reversals);
         Assert.Equal(totalTicks, inRangeTicks);
     }
+
+    [Fact]
+    public void WalkAndFacingArbiterSystem_T1195WallBossFreezing_OrbitsLocallyNearStartAwayFromWalls()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(
+            new Vector2(100f, 100f),
+            halfWidthYalms: 20f,
+            halfLengthYalms: 15f));
+        var bossXZ = new Vector2(100f, 85f);
+        const float hitboxRadius = 20f;
+        const float maxMeleeRange = hitboxRadius + 3.0f; // 23.0y
+        var startPos = new Vector2(98.4f, 99.6f);
+        var playerPos = startPos;
+        var orbitState = default(FreezingOrbitState);
+        var prevDir = Vector2.Zero;
+        var hasPrevDir = false;
+        var reversals = 0;
+        var totalMoved = 0f;
+        var maxDistFromStart = 0f;
+        var minWallClearanceX = float.PositiveInfinity;
+        const int totalTicks = 80; // 4.0s at 20Hz
+        const float stepPerTick = 0.30f;
+
+        var combatValue = CombatValueField.CreateMelee(
+            bossXZ, targetHitboxRadiusYalms: hitboxRadius, targetFacingRad: 0f, desiredPositional: PositionalSide.Any);
+        var objective = new CombatObjectiveFrameOutput
+        {
+            EffectiveCombatValue = combatValue
+        };
+        var gate = new GuardGateOutput { EffectiveSpecialMode = WorldSpecialMode.Freezing };
+        var budget = LatencyBudgetModel.Default;
+        var actuationOut = default(MechanicsActuationOutput);
+
+        for (var tick = 0; tick < totalTicks; tick++)
+        {
+            var nowSec = tick * 0.05f;
+            var perception = new PerceptionFrameSnapshot
+            {
+                NowSec = nowSec,
+                PlayerPos3D = new Vector3(playerPos.X, 0f, playerPos.Y),
+                PlayerXZ = playerPos
+            };
+            var solveOut = new TacticalSolveFrameOutput
+            {
+                Result = new SolverResult { NeedsMove = false, TargetPoint = playerPos, NextWaypoint = playerPos },
+                Domain = domain
+            };
+
+            var req = WalkAndFacingArbiterSystem.BuildMicroRequest(
+                in perception,
+                in objective,
+                in solveOut,
+                in domain,
+                ReadOnlySpan<HazardPrimitive>.Empty,
+                ReadOnlySpan<ForbiddenFacingArc>.Empty,
+                in budget,
+                in gate,
+                in actuationOut,
+                controlMove: true,
+                takeoverActive: false,
+                hasActiveHazardOrBranch: false,
+                hasActiveBranchMask: false,
+                mobilityRequestedPreFacing: false,
+                holdPositionForPreFacing: false,
+                effectiveLockedFacingRad: null,
+                safetyMarginYalms: 0.25f,
+                ref orbitState);
+
+            Assert.True(req.IsActive, $"Tick {tick}: expected active Freezing local-orbit move.");
+            Assert.False(req.HoldPosition);
+
+            var targetXZ = new Vector2(req.TargetPoint3D.X, req.TargetPoint3D.Z);
+            var delta = targetXZ - playerPos;
+            Assert.True(delta.Length() > 0.5f, $"Tick {tick}: expected continuous target offset > 0.5y, got {delta.Length():F2}y.");
+            Assert.True(domain.ContainsWalkable(targetXZ, nowSec), $"Tick {tick}: target {targetXZ} must stay inside walkable arena.");
+
+            var dir = Vector2.Normalize(delta);
+            if (hasPrevDir && Vector2.Dot(dir, prevDir) < -0.2f)
+                reversals++;
+            prevDir = dir;
+            hasPrevDir = true;
+
+            playerPos += dir * stepPerTick;
+            totalMoved += stepPerTick;
+
+            Assert.True(domain.ContainsWalkable(playerPos, nowSec), $"Tick {tick}: player {playerPos} left walkable arena.");
+            var distFromStart = Vector2.Distance(playerPos, startPos);
+            if (distFromStart > maxDistFromStart)
+                maxDistFromStart = distFromStart;
+
+            var wallClearanceX = MathF.Min(playerPos.X - 80f, 120f - playerPos.X);
+            if (wallClearanceX < minWallClearanceX)
+                minWallClearanceX = wallClearanceX;
+
+            Assert.True(distFromStart <= 6.0f, $"Tick {tick}: expected compact local orbit <= 6.0y from start, got {distFromStart:F2}y at {playerPos}.");
+            Assert.True(wallClearanceX >= 5.0f, $"Tick {tick}: expected >= 5.0y clearance from West/East walls, got {wallClearanceX:F2}y at X={playerPos.X:F2}.");
+            Assert.True(Vector2.Distance(playerPos, bossXZ) <= maxMeleeRange + 0.05f, $"Tick {tick}: player {playerPos} left wall-boss melee range.");
+        }
+
+        Assert.Equal(0, reversals);
+        Assert.True(totalMoved >= 23.5f, $"Expected continuous movement over 80 ticks, got {totalMoved:F2}y.");
+        Assert.True(maxDistFromStart <= 6.0f);
+        Assert.True(minWallClearanceX >= 5.0f);
+    }
+
+    [Fact]
+    public void TryPickContinuousMoveTarget_ReanchorsLocallyAfterHazardDisplacementWithoutReversal()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(
+            new Vector2(100f, 100f),
+            halfWidthYalms: 20f,
+            halfLengthYalms: 15f));
+        var orbitState = default(FreezingOrbitState);
+
+        var posA = new Vector2(98.4f, 99.6f);
+        Assert.True(StopAndGuardGateSystem.TryPickContinuousMoveTarget(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            posA,
+            nowSec: 0f,
+            safetyMargin: 0.25f,
+            ref orbitState,
+            out _,
+            hasCombatTarget: true,
+            combatTargetXZ: new Vector2(100f, 85f),
+            combatMaxRangeYalms: 23f));
+        var anchorA = orbitState.OrbitCenterXZ;
+
+        // 模拟中途真实危险区迫使玩家横向位移 8y 后恢复 Freezing 绕圈。
+        var displacedStart = new Vector2(106.5f, 102.0f);
+        var playerPos = displacedStart;
+        var prevDir = orbitState.PreferredDir;
+        var reversals = 0;
+
+        for (var tick = 0; tick < 40; tick++)
+        {
+            var nowSec = 1.0f + (tick * 0.05f);
+            Assert.True(StopAndGuardGateSystem.TryPickContinuousMoveTarget(
+                in domain,
+                ReadOnlySpan<HazardPrimitive>.Empty,
+                playerPos,
+                nowSec,
+                safetyMargin: 0.25f,
+                ref orbitState,
+                out var targetXZ,
+                hasCombatTarget: true,
+                combatTargetXZ: new Vector2(100f, 85f),
+                combatMaxRangeYalms: 23f));
+
+            var dir = Vector2.Normalize(targetXZ - playerPos);
+            if (Vector2.Dot(dir, prevDir) < -0.2f)
+                reversals++;
+            prevDir = dir;
+            playerPos += dir * 0.30f;
+
+            Assert.True(Vector2.Distance(playerPos, displacedStart) <= 6.0f,
+                $"Tick {tick}: expected re-anchored local orbit <= 6.0y from {displacedStart}, got {Vector2.Distance(playerPos, displacedStart):F2}y.");
+        }
+
+        Assert.NotEqual(anchorA, orbitState.OrbitCenterXZ);
+        Assert.Equal(0, reversals);
+    }
 }

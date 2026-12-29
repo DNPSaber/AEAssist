@@ -1,17 +1,15 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace AEAssist4.DutyDataGen.ContentPacks;
 
 /// <summary>
-/// 全量 bundle 索引生成器：只读唯一包根 <c>data/packs/_official</c> 下的 <c>duties/</c> 与 <c>timeline/</c>，
-/// 生成确定性 <c>pack.json</c> 文档（旧根 <c>data/duties</c> 与 <c>acr/config/timelines/_baseline</c> 已删除）。
-/// 输出完全确定：无时间戳/绝对路径，条目与文件均按序数排序，SHA-256 由文件内容计算，多文件编译组用统一聚合哈希。
-/// 野外（overworld/**）按 S0a 结论故意不进入索引（物理保留在包内，不激活）。
+/// Pack v2 三层 Merkle 索引生成器：从包物理根（<c>global/</c> + <c>duties/</c>）全量枚举内容，
+/// 生成确定性 L0 <c>pack.json</c>、L1 <c>index/duties/{&lt;dutyKey&gt;,bucket-&lt;exp&gt;}.index.json</c> 与
+/// L2 <c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>（职业脚本折叠进 <c>jobAxis.files[]</c>）。
+/// 输出完全确定：无时间戳/绝对路径，条目与文件均按序数排序，野外（<c>global/overworld/**</c>）永不入索引。
 /// </summary>
-internal static class ContentPackIndexBuilder
+internal static partial class ContentPackIndexBuilder
 {
     private sealed record ManifestRow(
         string DutyKey,
@@ -21,417 +19,314 @@ internal static class ContentPackIndexBuilder
         string? WaymarksFile,
         bool HasCustomScript);
 
-    private sealed record EncounterInfo(string Id, string DutyKey, uint TerritoryId, uint CfcId, string Tier, string RelativePath);
+    private sealed record EncounterInfo(
+        string Id,
+        string DutyKey,
+        uint TerritoryId,
+        uint CfcId,
+        string RelativePath);
 
-    private sealed record FlowInfo(string DutyKey, uint TerritoryId, uint CfcId, string RelativePath, IReadOnlyList<ContentPackFlowNode> Nodes);
+    private sealed record FlowInfo(
+        string DutyKey,
+        uint TerritoryId,
+        uint CfcId,
+        string RelativePath,
+        IReadOnlyList<ContentPackFlowNode> Nodes);
 
-    private sealed record JobScriptInfo(string DutyKey, string EncounterId, string AcrId, string RelativePath, string RootAlias, string Path, string FullPath, string Variant, IReadOnlyList<string> Phases);
+    private static readonly (string Variant, string TableId, string RelativePath)[] OfficialStaticTables =
+    [
+        ("deepdungeon/floors", "floors", "global/deepdungeon/floors.json"),
+        ("deepdungeon/traps", "traps", "global/deepdungeon/traps.json"),
+        ("deepdungeon/trash-casts", "trash-casts", "global/deepdungeon/trash-casts.json"),
+        ("duties/manifest", "manifest", "global/duties/manifest.json"),
+        ("duties/metadata", "metadata", "global/duties/metadata.json"),
+        ("quest-battles/quest-flows", "quest-flows", "global/quest-battles/quest-flows.json"),
+        ("quest-battles/roleplay-ids", "roleplay-ids", "global/quest-battles/roleplay-ids.json"),
+        ("timeline/game-dict", "game-dict", "global/i18n/game-dict.json"),
+    ];
 
-    /// <summary>一个逻辑文件的来源：恒为包根下的 bundle 副本（旧根已删除）。</summary>
-    private sealed record SourceLocation(string FullPath, string RootAlias, string Path);
+    [GeneratedRegex(@"\bScriptKey\b\s*(?:=>|=)\s*""([^""]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex FlowScriptKeyRegex();
 
-    /// <summary>从唯一包根构建完整索引文档；任何源数据不一致都抛出 <see cref="InvalidOperationException"/> 使生成失败。</summary>
+    /// <summary>从唯一包根构建完整 Pack v2 三层 Merkle 索引文档；任何源数据不一致都抛出 <see cref="InvalidOperationException"/>。</summary>
     public static ContentPackIndexDocument Build(ContentPackIndexOptions options)
     {
         var packRoot = Path.GetFullPath(options.PackDirectory);
         var dutiesRoot = Path.Combine(packRoot, "duties");
-        var timelineRoot = Path.Combine(packRoot, "timeline");
-        var entries = new List<ContentPackIndexEntry>();
+        var globalRoot = Path.Combine(packRoot, "global");
+        var isOfficial = string.Equals(options.Origin, "official", StringComparison.Ordinal);
 
-        // 全量 bundle 布局：所有内容均位于 <packDir>/<duties|timeline>/<相对路径>，根别名恒为 bundle。
-        SourceLocation LocateFile(string rootAlias, string oldRelativePath)
+        if (!Directory.Exists(dutiesRoot))
+            throw new InvalidOperationException($"duties/ directory not found under '{packRoot}'.");
+        if (isOfficial && !Directory.Exists(globalRoot))
+            throw new InvalidOperationException($"global/ directory not found under '{packRoot}'.");
+
+        var manifestPath = Path.Combine(packRoot, "global", "duties", "manifest.json");
+        var metadataPath = Path.Combine(packRoot, "global", "duties", "metadata.json");
+        var hasManifest = File.Exists(manifestPath);
+        if (isOfficial && !hasManifest)
+            throw new InvalidOperationException($"global/duties/manifest.json not found under '{packRoot}'.");
+        if (isOfficial && !File.Exists(metadataPath))
+            throw new InvalidOperationException($"global/duties/metadata.json not found under '{packRoot}'.");
+
+        var manifestByKey = new Dictionary<string, ManifestRow>(StringComparer.OrdinalIgnoreCase);
+        var manifestByTerritory = new Dictionary<uint, ManifestRow>();
+        var manifestByCfc = new Dictionary<uint, ManifestRow>();
+        if (hasManifest)
+            ReadManifest(manifestPath, manifestByKey, manifestByTerritory, manifestByCfc);
+
+        var expansionByKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(metadataPath))
+            ReadMetadataExpansions(metadataPath, expansionByKey);
+
+        var staticEntries = new List<ContentPackIndexEntry>();
+        foreach (var (variant, tableId, relPath) in OfficialStaticTables)
         {
-            var normalized = oldRelativePath.Replace('\\', '/');
-            var bundleRelative = $"{rootAlias}/{normalized}";
-            return new SourceLocation(Path.Combine(packRoot, bundleRelative.Replace('/', Path.DirectorySeparatorChar)), ContentPackSchema.BundleRootAlias, bundleRelative);
-        }
-
-        SourceLocation LocateDirectory(string rootAlias, string oldRelativePath)
-        {
-            var normalized = oldRelativePath.Replace('\\', '/');
-            var bundleRelative = $"{rootAlias}/{normalized}";
-            return new SourceLocation(Path.Combine(packRoot, bundleRelative.Replace('/', Path.DirectorySeparatorChar)), ContentPackSchema.BundleRootAlias, bundleRelative);
-        }
-
-        var manifestSource = LocateFile(ContentPackSchema.DutiesRootAlias, "manifest.json");
-        if (!File.Exists(manifestSource.FullPath))
-            throw new InvalidOperationException($"manifest.json not found under '{dutiesRoot}' (or bundle '{packRoot}').");
-        var metadataSource = LocateFile(ContentPackSchema.DutiesRootAlias, "metadata/duties.json");
-        if (!File.Exists(metadataSource.FullPath))
-            throw new InvalidOperationException($"metadata/duties.json not found under '{dutiesRoot}' (or bundle '{packRoot}').");
-        var manifestPath = manifestSource.FullPath;
-
-        var manifest = ReadManifest(manifestPath, out var byKey, out var byTerritory, out var byCfc);
-
-        // ── 副本轴 + 可选预报 ──
-        var encounterBySlug = new Dictionary<string, EncounterInfo>(StringComparer.OrdinalIgnoreCase);
-        var canonicalToEncounter = new Dictionary<string, EncounterInfo>(StringComparer.OrdinalIgnoreCase);
-        var encounterDir = Path.Combine(timelineRoot, "encounters");
-        foreach (var file in EnumerateFiles(encounterDir, "*.encounter.json", recursive: true))
-        {
-            var relative = ToRelative(timelineRoot, file);
-            var axisSource = LocateFile(ContentPackSchema.TimelineRootAlias, relative);
-            var tier = Path.GetFileName(Path.GetDirectoryName(file)!)!;
-            using var document = JsonDocument.Parse(File.ReadAllText(axisSource.FullPath));
-            var root = document.RootElement;
-            var id = RequiredString(root, "id", relative);
-            var territoryId = RequiredUInt(root, "territoryId", relative);
-            var cfcId = RequiredUInt(root, "contentId", relative);
-            var byTerritoryMatch = byTerritory.TryGetValue(territoryId, out var m1) ? m1 : null;
-            var byCfcMatch = byCfc.TryGetValue(cfcId, out var m2) ? m2 : null;
-            if (byTerritoryMatch is null || byCfcMatch is null || !string.Equals(byTerritoryMatch.DutyKey, byCfcMatch.DutyKey, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"encounter '{id}' (territoryId={territoryId}, cfcId={cfcId}) does not resolve uniquely to one manifest dutyKey.");
-            var dutyKey = byTerritoryMatch.DutyKey;
-            if (!encounterBySlug.TryAdd(id, new EncounterInfo(id, dutyKey, territoryId, cfcId, tier, relative)))
-                throw new InvalidOperationException($"duplicate encounterId '{id}'.");
-            if (!canonicalToEncounter.TryAdd(dutyKey, new EncounterInfo(id, dutyKey, territoryId, cfcId, tier, relative)))
-                throw new InvalidOperationException($"multiple encounter axes resolve to dutyKey '{dutyKey}'.");
-
-            var phaseIds = ReadPhaseIds(root, relative, out var branchTargets);
-            entries.Add(new ContentPackIndexEntry
+            var full = Path.Combine(packRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(full))
             {
-                DutyKey = dutyKey,
-                Role = ContentPackRoleIds.EncounterAxis,
-                Variant = id,
-                Root = axisSource.RootAlias,
-                Path = axisSource.Path,
-                Sha256 = ContentPackPathHelpers.FileSha256(axisSource.FullPath),
-                SourceId = options.SourceId,
-                EncounterId = id,
-                TerritoryId = territoryId,
-                CfcId = cfcId,
-                PhaseIds = phaseIds,
-                BranchTargets = branchTargets,
-            });
-
-            // 可选预报：同目录同名 <slug>.forecast.json；不存在则 0 条，不伪造。
-            var forecastFile = Path.Combine(Path.GetDirectoryName(file)!, $"{id}.forecast.json");
-            var forecastSource = LocateFile(ContentPackSchema.TimelineRootAlias, ToRelative(timelineRoot, forecastFile));
-            if (File.Exists(forecastSource.FullPath))
-            {
-                var forecastRelative = forecastSource.Path;
-                using var forecastDoc = JsonDocument.Parse(File.ReadAllText(forecastSource.FullPath));
-                var froot = forecastDoc.RootElement;
-                if (TryGetString(froot, "dutyKey") is { Length: > 0 } forecastDuty && !string.Equals(forecastDuty, dutyKey, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"forecast '{forecastRelative}' dutyKey '{forecastDuty}' does not match canonical dutyKey '{dutyKey}'.");
-                if (TryGetString(froot, "encounterId") is { Length: > 0 } forecastEncounter && !string.Equals(forecastEncounter, id, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"forecast '{forecastRelative}' encounterId '{forecastEncounter}' does not match '{id}'.");
-                var forecastHash = TryGetString(froot, "encounterHash");
-                if (string.IsNullOrWhiteSpace(forecastHash))
-                    throw new InvalidOperationException($"forecast '{forecastRelative}' is missing encounterHash.");
-                entries.Add(new ContentPackIndexEntry
-                {
-                    DutyKey = dutyKey,
-                    Role = ContentPackRoleIds.Forecast,
-                    Variant = id,
-                    Root = forecastSource.RootAlias,
-                    Path = forecastRelative,
-                    Sha256 = ContentPackPathHelpers.FileSha256(forecastSource.FullPath),
-                    SourceId = options.SourceId,
-                    EncounterId = id,
-                    EncounterHash = forecastHash,
-                    StrategyId = TryGetString(froot, "strategyId"),
-                });
-            }
-        }
-
-        // ── 职业轴 + 职业脚本 ──
-        var jobDir = Path.Combine(timelineRoot, "jobs");
-        var jobScripts = new Dictionary<string, JobScriptInfo>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(jobDir))
-        {
-            foreach (var file in EnumerateFiles(jobDir, "*.job.json", recursive: true))
-            {
-                var relative = ToRelative(timelineRoot, file);
-                var axisSource = LocateFile(ContentPackSchema.TimelineRootAlias, relative);
-                using var document = JsonDocument.Parse(File.ReadAllText(axisSource.FullPath));
-                var root = document.RootElement;
-                var acrId = Path.GetFileName(Path.GetDirectoryName(file)!)!;
-                var encounterId = RequiredString(root, "encounterId", relative);
-                if (!encounterBySlug.TryGetValue(encounterId, out var encounter))
-                    throw new InvalidOperationException($"job axis '{relative}' references unknown encounterId '{encounterId}'.");
-                var declaredAcr = TryGetString(root, "acrId");
-                if (!string.Equals(declaredAcr, acrId, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"job axis '{relative}' acrId '{declaredAcr}' does not match directory '{acrId}'.");
-                var encounterHash = RequiredString(root, "encounterHash", relative);
-                var axisId = TryGetString(root, "id");
-                var scriptPaths = new List<string>();
-                if (!root.TryGetProperty("scripts", out var scriptsElement) || scriptsElement.ValueKind != JsonValueKind.Array)
-                    throw new InvalidOperationException($"job axis '{relative}' has no scripts[] array.");
-                foreach (var item in scriptsElement.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
-                        throw new InvalidOperationException($"job axis '{relative}' scripts[] contains an empty/non-string entry.");
-                    var scriptRel = item.GetString()!.Replace('\\', '/');
-                    var scriptFull = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, scriptRel));
-                    var scriptRelative = ToRelative(timelineRoot, scriptFull);
-                    var scriptSource = LocateFile(ContentPackSchema.TimelineRootAlias, scriptRelative);
-                    if (!File.Exists(scriptSource.FullPath))
-                        throw new InvalidOperationException($"job axis '{relative}' references missing script '{scriptRel}'.");
-                    if (!scriptPaths.Contains(scriptSource.Path, StringComparer.OrdinalIgnoreCase))
-                        scriptPaths.Add(scriptSource.Path);
-                    if (!jobScripts.ContainsKey(scriptRelative))
-                    {
-                        var fileStem = Path.GetFileNameWithoutExtension(scriptSource.FullPath);
-                        jobScripts[scriptRelative] = new JobScriptInfo(
-                            encounter.DutyKey,
-                            encounterId,
-                            acrId,
-                            scriptRelative,
-                            scriptSource.RootAlias,
-                            scriptSource.Path,
-                            scriptSource.FullPath,
-                            $"{acrId}/{fileStem}",
-                            ParsePhases(File.ReadAllText(scriptSource.FullPath)));
-                    }
-                }
-
-                entries.Add(new ContentPackIndexEntry
-                {
-                    DutyKey = encounter.DutyKey,
-                    Role = ContentPackRoleIds.JobAxis,
-                    Variant = acrId,
-                    Root = axisSource.RootAlias,
-                    Path = axisSource.Path,
-                    Sha256 = ContentPackPathHelpers.FileSha256(axisSource.FullPath),
-                    SourceId = options.SourceId,
-                    EncounterId = encounterId,
-                    AcrId = acrId,
-                    AxisId = axisId,
-                    EncounterHash = encounterHash,
-                    TerritoryId = encounter.TerritoryId,
-                    Scripts = scriptPaths,
-                });
+                if (isOfficial)
+                    throw new InvalidOperationException($"static table '{relPath}' not found under '{packRoot}'.");
+                continue;
             }
 
-            var allJobCs = EnumerateFiles(jobDir, "*.cs", recursive: true)
-                .Select(p => ToRelative(timelineRoot, p))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var orphan = allJobCs.Where(p => !jobScripts.ContainsKey(p)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            if (orphan.Length > 0)
-                throw new InvalidOperationException($"job scripts not referenced by any jobAxis scripts[]: {string.Join(", ", orphan)}.");
-        }
-
-        foreach (var script in jobScripts.Values.OrderBy(s => s.RelativePath, StringComparer.Ordinal))
-        {
-            entries.Add(new ContentPackIndexEntry
+            staticEntries.Add(new ContentPackIndexEntry
             {
-                DutyKey = script.DutyKey,
-                Role = ContentPackRoleIds.JobScript,
-                Variant = script.Variant,
-                Root = script.RootAlias,
-                Path = script.Path,
-                Sha256 = ContentPackPathHelpers.FileSha256(script.FullPath),
+                PackId = options.PackId,
+                DutyKey = "@global",
+                Role = ContentPackRoleIds.Static,
+                Variant = variant,
+                Root = ContentPackSchema.BundleRootAlias,
+                Path = relPath,
+                Sha256 = ContentPackPathPolicy.Sha256File(full),
                 SourceId = options.SourceId,
-                EncounterId = script.EncounterId,
-                AcrId = script.AcrId,
-                PhaseIds = script.Phases,
+                TableId = tableId,
             });
         }
 
-        // ── 机制脚本编译组（scripts/<dutyKey>/，按文件名 Ordinal 排序） ──
-        var scriptsRoot = Path.Combine(dutiesRoot, "scripts");
-        if (Directory.Exists(scriptsRoot))
+        staticEntries.Sort(static (a, b) => string.CompareOrdinal(a.Variant, b.Variant));
+
+        var dutyEntries = new List<ContentPackIndexEntry>();
+        var encounterByDuty = new Dictionary<string, EncounterInfo>(StringComparer.OrdinalIgnoreCase);
+        var encounterById = new Dictionary<string, EncounterInfo>(StringComparer.OrdinalIgnoreCase);
+
+        // ── 遍历 duties/<dutyKey>/ ──
+        var dutyDirs = Directory.EnumerateDirectories(dutiesRoot)
+            .Where(d => !IsHiddenOrTemp(Path.GetFileName(d)))
+            .OrderBy(d => Path.GetFileName(d), StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var dutyDir in dutyDirs)
         {
-            foreach (var directory in Directory.EnumerateDirectories(scriptsRoot)
-                         .Where(d => !Path.GetFileName(d).StartsWith('.'))
-                         .OrderBy(d => d, StringComparer.Ordinal))
+            var dutyKey = Path.GetFileName(dutyDir);
+            ManifestRow? manifestRow = null;
+            if (hasManifest && !manifestByKey.TryGetValue(dutyKey, out manifestRow))
+                throw new InvalidOperationException($"duty directory 'duties/{dutyKey}' is not registered in global/duties/manifest.json.");
+
+            // 1) 机制脚本编译组（duties/<dutyKey>/scripts/*.cs）
+            var scriptsDir = Path.Combine(dutyDir, "scripts");
+            if (Directory.Exists(scriptsDir))
             {
-                var dutyKey = Path.GetFileName(directory);
-                var relativeDir = ToRelative(dutiesRoot, directory);
-                var dirSource = LocateDirectory(ContentPackSchema.DutiesRootAlias, relativeDir);
-                var files = EnumerateFiles(dirSource.FullPath, "*.cs", recursive: true)
+                var csFiles = EnumerateFiles(scriptsDir, "*.cs", recursive: true)
                     .OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal)
                     .ThenBy(p => p, StringComparer.Ordinal)
                     .ToList();
-                if (files.Count == 0)
-                    continue;
-                var fileRefs = files
-                    .Select(p => new ContentPackFileRef(
-                        $"{dirSource.Path}/{Path.GetRelativePath(dirSource.FullPath, p).Replace('\\', '/')}",
-                        ContentPackPathHelpers.FileSha256(p)))
-                    .ToList();
-                entries.Add(new ContentPackIndexEntry
+                if (csFiles.Count > 0)
                 {
-                    DutyKey = dutyKey,
-                    Role = ContentPackRoleIds.EncounterScript,
-                    Variant = "main",
-                    Root = dirSource.RootAlias,
-                    Path = dirSource.Path,
-                    Sha256 = ContentPackPathHelpers.ComputeScriptGroupHash(fileRefs),
-                    SourceId = options.SourceId,
-                    ScriptDirectory = dirSource.Path,
-                    Files = fileRefs,
-                });
-            }
-        }
-
-        // ── 流程 + 流程脚本 ──
-        var flowInfos = new List<FlowInfo>();
-        var flowFiles = EnumerateFiles(Path.Combine(dutiesRoot, "flows"), "*.flow.json", recursive: false)
-            .OrderBy(p => p, StringComparer.Ordinal)
-            .ToList();
-        foreach (var file in flowFiles)
-        {
-            var relative = ToRelative(dutiesRoot, file);
-            var flowSource = LocateFile(ContentPackSchema.DutiesRootAlias, relative);
-            using var document = JsonDocument.Parse(File.ReadAllText(flowSource.FullPath));
-            var root = document.RootElement;
-            var territoryId = RequiredUInt(root, "territoryId", relative);
-            var internalDuty = RequiredString(root, "dutyKey", relative);
-            if (!byTerritory.TryGetValue(territoryId, out var manifestRow))
-                throw new InvalidOperationException($"flow '{relative}' territoryId {territoryId} is not in manifest.");
-            if (!string.Equals(manifestRow.DutyKey, internalDuty, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"flow '{relative}' dutyKey '{internalDuty}' does not match manifest dutyKey '{manifestRow.DutyKey}' for territoryId {territoryId}.");
-            var cfcId = TryGetUInt(root, "contentFinderConditionId") ?? manifestRow.CfcId;
-            if (cfcId != manifestRow.CfcId)
-                throw new InvalidOperationException($"flow '{relative}' cfcId {cfcId} does not match manifest cfcId {manifestRow.CfcId}.");
-            var nodes = new List<ContentPackFlowNode>();
-            if (root.TryGetProperty("nodes", out var nodesElement) && nodesElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var node in nodesElement.EnumerateArray())
-                {
-                    var scriptKey = TryGetString(node, "scriptKey");
-                    var scriptStep = TryGetString(node, "scriptStep");
-                    if (string.IsNullOrWhiteSpace(scriptKey) && string.IsNullOrWhiteSpace(scriptStep))
-                        continue;
-                    var nodeId = RequiredString(node, "id", $"{relative}#nodes");
-                    if (string.IsNullOrWhiteSpace(scriptKey) || string.IsNullOrWhiteSpace(scriptStep))
-                        throw new InvalidOperationException($"flow '{relative}' node '{nodeId}' requires both scriptKey and scriptStep.");
-                    var timeout = TryGetInt(node, "scriptTimeoutSec");
-                    if (timeout is null or <= 0)
-                        throw new InvalidOperationException($"flow '{relative}' node '{nodeId}' is missing scriptTimeoutSec > 0 (timeout branch).");
-                    nodes.Add(new ContentPackFlowNode(nodeId, scriptKey!, scriptStep!, timeout));
+                    var relScriptDir = $"duties/{dutyKey}/scripts";
+                    var fileRefs = csFiles
+                        .Select(p => new ContentPackFileRef(
+                            $"{relScriptDir}/{Path.GetRelativePath(scriptsDir, p).Replace('\\', '/')}",
+                            ContentPackPathPolicy.Sha256File(p)))
+                        .OrderBy(f => f.Path, StringComparer.Ordinal)
+                        .ToList();
+                    dutyEntries.Add(new ContentPackIndexEntry
+                    {
+                        PackId = options.PackId,
+                        DutyKey = dutyKey,
+                        Role = ContentPackRoleIds.EncounterScript,
+                        Variant = "main",
+                        Root = ContentPackSchema.BundleRootAlias,
+                        Path = relScriptDir,
+                        Sha256 = ContentPackPathPolicy.ComputeScriptGroupHash(fileRefs),
+                        SourceId = options.SourceId,
+                        TerritoryId = manifestRow is { TerritoryId: > 0 } ? manifestRow.TerritoryId : null,
+                        ScriptDirectory = relScriptDir,
+                        Files = fileRefs,
+                    });
                 }
             }
 
-            flowInfos.Add(new FlowInfo(manifestRow.DutyKey, territoryId, cfcId, relative, nodes));
-            entries.Add(new ContentPackIndexEntry
+            // 2) 流程（duties/<dutyKey>/flow.json）与流程脚本（duties/<dutyKey>/flow-script.cs）
+            FlowInfo? flowInfo = null;
+            var flowPath = Path.Combine(dutyDir, "flow.json");
+            if (File.Exists(flowPath))
             {
-                DutyKey = manifestRow.DutyKey,
-                Role = ContentPackRoleIds.Flow,
-                Variant = "default",
-                Root = flowSource.RootAlias,
-                Path = flowSource.Path,
-                Sha256 = ContentPackPathHelpers.FileSha256(flowSource.FullPath),
-                SourceId = options.SourceId,
-                TerritoryId = territoryId,
-                CfcId = cfcId,
-                ScriptKey = nodes.Count > 0 ? string.Join(",", nodes.Select(n => n.ScriptKey).Distinct(StringComparer.Ordinal)) : null,
-                ScriptNodes = nodes,
-            });
-        }
+                var relFlow = $"duties/{dutyKey}/flow.json";
+                using var doc = JsonDocument.Parse(File.ReadAllText(flowPath));
+                var root = doc.RootElement;
+                var territoryId = RequiredUInt(root, "territoryId", relFlow);
+                var internalDuty = RequiredString(root, "dutyKey", relFlow);
+                if (!string.Equals(internalDuty, dutyKey, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"flow '{relFlow}' dutyKey '{internalDuty}' does not match directory '{dutyKey}'.");
+                if (manifestRow is not null && manifestRow.TerritoryId != territoryId)
+                    throw new InvalidOperationException($"flow '{relFlow}' territoryId {territoryId} does not match manifest territoryId {manifestRow.TerritoryId}.");
+                var cfcId = TryGetUInt(root, "contentFinderConditionId") ?? manifestRow?.CfcId ?? 0u;
+                if (manifestRow is not null && cfcId != manifestRow.CfcId)
+                    throw new InvalidOperationException($"flow '{relFlow}' cfcId {cfcId} does not match manifest cfcId {manifestRow.CfcId}.");
 
-        var flowScriptFiles = EnumerateFiles(Path.Combine(dutiesRoot, "flow-scripts"), "*.cs", recursive: false)
-            .OrderBy(p => p, StringComparer.Ordinal)
-            .ToList();
-        var referencedScriptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in flowScriptFiles)
-        {
-            var scriptKey = Path.GetFileNameWithoutExtension(file);
-            var flowScriptSource = LocateFile(ContentPackSchema.DutiesRootAlias, ToRelative(dutiesRoot, file));
-            var matchingFlows = flowInfos.Where(f => f.Nodes.Any(n => string.Equals(n.ScriptKey, scriptKey, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (matchingFlows.Count == 0)
-                throw new InvalidOperationException($"flow script '{ToRelative(dutiesRoot, file)}' is not referenced by any flow Script node.");
-            var dutyKeys = matchingFlows.Select(f => f.DutyKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (dutyKeys.Count != 1)
-                throw new InvalidOperationException($"flow script '{scriptKey}' is referenced by flows with multiple dutyKeys: {string.Join(", ", dutyKeys)}.");
-            var steps = new List<string>();
-            foreach (var flow in matchingFlows.OrderBy(f => f.RelativePath, StringComparer.Ordinal))
+                var nodes = new List<ContentPackFlowNode>();
+                if (root.TryGetProperty("nodes", out var nodesElement) && nodesElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var node in nodesElement.EnumerateArray())
+                    {
+                        var sk = TryGetString(node, "scriptKey");
+                        var step = TryGetString(node, "scriptStep");
+                        if (string.IsNullOrWhiteSpace(sk) && string.IsNullOrWhiteSpace(step))
+                            continue;
+                        var nodeId = RequiredString(node, "id", $"{relFlow}#nodes");
+                        if (string.IsNullOrWhiteSpace(sk) || string.IsNullOrWhiteSpace(step))
+                            throw new InvalidOperationException($"flow '{relFlow}' node '{nodeId}' requires both scriptKey and scriptStep.");
+                        var timeout = TryGetInt(node, "scriptTimeoutSec");
+                        if (timeout is null or <= 0)
+                            throw new InvalidOperationException($"flow '{relFlow}' node '{nodeId}' is missing scriptTimeoutSec > 0.");
+                        nodes.Add(new ContentPackFlowNode(nodeId, sk!, step!, timeout));
+                    }
+                }
+
+                flowInfo = new FlowInfo(dutyKey, territoryId, cfcId, relFlow, nodes);
+                dutyEntries.Add(new ContentPackIndexEntry
+                {
+                    PackId = options.PackId,
+                    DutyKey = dutyKey,
+                    Role = ContentPackRoleIds.Flow,
+                    Variant = "default",
+                    Root = ContentPackSchema.BundleRootAlias,
+                    Path = relFlow,
+                    Sha256 = ContentPackPathPolicy.Sha256File(flowPath),
+                    SourceId = options.SourceId,
+                    TerritoryId = territoryId,
+                    CfcId = cfcId,
+                    ScriptKey = nodes.Count > 0 ? string.Join(",", nodes.Select(n => n.ScriptKey).Distinct(StringComparer.Ordinal)) : null,
+                    ScriptNodes = nodes,
+                });
+            }
+
+            var flowScriptPath = Path.Combine(dutyDir, "flow-script.cs");
+            if (File.Exists(flowScriptPath))
             {
-                foreach (var node in flow.Nodes.Where(n => string.Equals(n.ScriptKey, scriptKey, StringComparison.OrdinalIgnoreCase)))
+                var relFlowScript = $"duties/{dutyKey}/flow-script.cs";
+                var source = File.ReadAllText(flowScriptPath);
+                var keyMatch = FlowScriptKeyRegex().Match(source);
+                if (!keyMatch.Success)
+                    throw new InvalidOperationException($"flow-script '{relFlowScript}' is missing a string literal ScriptKey property.");
+                var scriptKey = keyMatch.Groups[1].Value;
+                if (flowInfo is null)
+                    throw new InvalidOperationException($"flow-script '{relFlowScript}' has no sibling flow.json.");
+                var matchingNodes = flowInfo.Nodes
+                    .Where(n => string.Equals(n.ScriptKey, scriptKey, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (matchingNodes.Count == 0)
+                    throw new InvalidOperationException($"flow-script '{relFlowScript}' ScriptKey '{scriptKey}' is not referenced by sibling flow.json.");
+                var steps = new List<string>();
+                foreach (var node in matchingNodes)
                 {
                     if (!steps.Contains(node.ScriptStep, StringComparer.Ordinal))
                         steps.Add(node.ScriptStep);
                 }
+
+                dutyEntries.Add(new ContentPackIndexEntry
+                {
+                    PackId = options.PackId,
+                    DutyKey = dutyKey,
+                    Role = ContentPackRoleIds.FlowScript,
+                    Variant = scriptKey,
+                    Root = ContentPackSchema.BundleRootAlias,
+                    Path = relFlowScript,
+                    Sha256 = ContentPackPathPolicy.Sha256File(flowScriptPath),
+                    SourceId = options.SourceId,
+                    TerritoryId = flowInfo.TerritoryId,
+                    ScriptKey = scriptKey,
+                    ScriptStep = steps.Count == 1 ? steps[0] : null,
+                    ScriptSteps = steps,
+                    UnknownStepResult = source.Contains("DutyFlowScriptResult.Fail", StringComparison.Ordinal) ? "fail" : "unknown",
+                });
+            }
+            else if (flowInfo is { Nodes.Count: > 0 })
+            {
+                var missingKeys = string.Join(", ", flowInfo.Nodes.Select(n => n.ScriptKey).Distinct(StringComparer.Ordinal));
+                throw new InvalidOperationException($"flow '{flowInfo.RelativePath}' references scriptKey(s) [{missingKeys}] but sibling duties/{dutyKey}/flow-script.cs is missing.");
             }
 
-            var source = File.ReadAllText(flowScriptSource.FullPath);
-            referencedScriptKeys.Add(scriptKey);
-            entries.Add(new ContentPackIndexEntry
+            // 3) 多攻略预设（duties/<dutyKey>/strategies.json）与标点预设（duties/<dutyKey>/waymarks.json）
+            var stratPath = Path.Combine(dutyDir, "strategies.json");
+            var stratExpected = manifestRow is not null ? !string.IsNullOrWhiteSpace(manifestRow.StrategiesFile) : File.Exists(stratPath);
+            if (stratExpected)
             {
-                DutyKey = dutyKeys[0],
-                Role = ContentPackRoleIds.FlowScript,
-                Variant = scriptKey,
-                Root = flowScriptSource.RootAlias,
-                Path = flowScriptSource.Path,
-                Sha256 = ContentPackPathHelpers.FileSha256(flowScriptSource.FullPath),
-                SourceId = options.SourceId,
-                TerritoryId = matchingFlows[0].TerritoryId,
-                ScriptKey = scriptKey,
-                ScriptStep = steps.Count == 1 ? steps[0] : null,
-                ScriptSteps = steps,
-                UnknownStepResult = source.Contains("DutyFlowScriptResult.Fail", StringComparison.Ordinal) ? "fail" : "unknown",
-            });
-        }
-
-        foreach (var flowKey in flowInfos.SelectMany(f => f.Nodes).Select(n => n.ScriptKey).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!referencedScriptKeys.Contains(flowKey))
-                throw new InvalidOperationException($"flow Script node references missing flow-script '{flowKey}'.");
-        }
-
-        // ── 攻略/标点预设：只索引 manifest 绑定的 13 份有内容预设；24 份空脚手架不进入（不激活） ──
-        foreach (var row in manifest.OrderBy(r => r.DutyKey, StringComparer.Ordinal))
-        {
-            if (!string.IsNullOrWhiteSpace(row.StrategiesFile))
-            {
-                var relative = row.StrategiesFile.Replace('\\', '/');
-                var presetSource = LocateFile(ContentPackSchema.DutiesRootAlias, relative);
-                var full = presetSource.FullPath;
-                if (!File.Exists(full))
-                    throw new InvalidOperationException($"manifest strategiesFile '{relative}' not found for dutyKey '{row.DutyKey}'.");
-                var sha = ContentPackPathHelpers.FileSha256(full);
-                using var document = JsonDocument.Parse(File.ReadAllText(full));
-                if (!document.RootElement.TryGetProperty("strategies", out var array) || array.ValueKind != JsonValueKind.Array)
-                    throw new InvalidOperationException($"strategies file '{relative}' has no strategies[] array.");
+                var relStrat = $"duties/{dutyKey}/strategies.json";
+                if (manifestRow is not null && !string.Equals(manifestRow.StrategiesFile?.Replace('\\', '/'), relStrat, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"manifest strategiesFile '{manifestRow.StrategiesFile}' for '{dutyKey}' must equal '{relStrat}'.");
+                if (!File.Exists(stratPath))
+                    throw new InvalidOperationException($"strategies file '{relStrat}' not found for dutyKey '{dutyKey}'.");
+                var sha = ContentPackPathPolicy.Sha256File(stratPath);
+                using var doc = JsonDocument.Parse(File.ReadAllText(stratPath));
+                if (!doc.RootElement.TryGetProperty("strategies", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException($"strategies file '{relStrat}' has no strategies[] array.");
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var item in array.EnumerateArray())
+                foreach (var item in arr.EnumerateArray())
                 {
-                    var strategyId = RequiredString(item, "strategyId", relative);
+                    var strategyId = RequiredString(item, "strategyId", relStrat);
                     if (!seen.Add(strategyId))
-                        throw new InvalidOperationException($"duplicate strategyId '{strategyId}' in '{relative}'.");
-                    entries.Add(new ContentPackIndexEntry
+                        throw new InvalidOperationException($"duplicate strategyId '{strategyId}' in '{relStrat}'.");
+                    dutyEntries.Add(new ContentPackIndexEntry
                     {
-                        DutyKey = row.DutyKey,
+                        PackId = options.PackId,
+                        DutyKey = dutyKey,
                         Role = ContentPackRoleIds.Strategy,
                         Variant = strategyId,
-                        Root = presetSource.RootAlias,
-                        Path = presetSource.Path,
+                        Root = ContentPackSchema.BundleRootAlias,
+                        Path = relStrat,
                         Sha256 = sha,
                         SourceId = options.SourceId,
                         StrategyId = strategyId,
                     });
                 }
             }
-
-            if (!string.IsNullOrWhiteSpace(row.WaymarksFile))
+            else if (File.Exists(stratPath))
             {
-                var relative = row.WaymarksFile.Replace('\\', '/');
-                var presetSource = LocateFile(ContentPackSchema.DutiesRootAlias, relative);
-                var full = presetSource.FullPath;
-                if (!File.Exists(full))
-                    throw new InvalidOperationException($"manifest waymarksFile '{relative}' not found for dutyKey '{row.DutyKey}'.");
-                var sha = ContentPackPathHelpers.FileSha256(full);
-                using var document = JsonDocument.Parse(File.ReadAllText(full));
-                var mapId = TryGetUInt(document.RootElement, "mapId");
+                throw new InvalidOperationException($"unbound strategies file 'duties/{dutyKey}/strategies.json' exists on disk without manifest strategiesFile binding.");
+            }
+
+            var wmPath = Path.Combine(dutyDir, "waymarks.json");
+            var wmExpected = manifestRow is not null ? !string.IsNullOrWhiteSpace(manifestRow.WaymarksFile) : File.Exists(wmPath);
+            if (wmExpected)
+            {
+                var relWm = $"duties/{dutyKey}/waymarks.json";
+                if (manifestRow is not null && !string.Equals(manifestRow.WaymarksFile?.Replace('\\', '/'), relWm, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"manifest waymarksFile '{manifestRow.WaymarksFile}' for '{dutyKey}' must equal '{relWm}'.");
+                if (!File.Exists(wmPath))
+                    throw new InvalidOperationException($"waymarks file '{relWm}' not found for dutyKey '{dutyKey}'.");
+                var sha = ContentPackPathPolicy.Sha256File(wmPath);
+                using var doc = JsonDocument.Parse(File.ReadAllText(wmPath));
+                var mapId = TryGetUInt(doc.RootElement, "mapId");
                 if (mapId is null or 0)
-                    throw new InvalidOperationException($"waymarks file '{relative}' is missing mapId.");
-                if (!document.RootElement.TryGetProperty("presets", out var array) || array.ValueKind != JsonValueKind.Array)
-                    throw new InvalidOperationException($"waymarks file '{relative}' has no presets[] array.");
+                    throw new InvalidOperationException($"waymarks file '{relWm}' is missing mapId.");
+                if (!doc.RootElement.TryGetProperty("presets", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException($"waymarks file '{relWm}' has no presets[] array.");
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var item in array.EnumerateArray())
+                foreach (var item in arr.EnumerateArray())
                 {
-                    var strategyId = RequiredString(item, "strategyId", relative);
+                    var strategyId = RequiredString(item, "strategyId", relWm);
                     if (!seen.Add(strategyId))
-                        throw new InvalidOperationException($"duplicate waymark strategyId '{strategyId}' in '{relative}'.");
-                    entries.Add(new ContentPackIndexEntry
+                        throw new InvalidOperationException($"duplicate waymark strategyId '{strategyId}' in '{relWm}'.");
+                    dutyEntries.Add(new ContentPackIndexEntry
                     {
-                        DutyKey = row.DutyKey,
+                        PackId = options.PackId,
+                        DutyKey = dutyKey,
                         Role = ContentPackRoleIds.Waymark,
                         Variant = strategyId,
-                        Root = presetSource.RootAlias,
-                        Path = presetSource.Path,
+                        Root = ContentPackSchema.BundleRootAlias,
+                        Path = relWm,
                         Sha256 = sha,
                         SourceId = options.SourceId,
                         StrategyId = strategyId,
@@ -439,159 +334,396 @@ internal static class ContentPackIndexBuilder
                     });
                 }
             }
+            else if (File.Exists(wmPath))
+            {
+                throw new InvalidOperationException($"unbound waymarks file 'duties/{dutyKey}/waymarks.json' exists on disk without manifest waymarksFile binding.");
+            }
+
+            // 4) 高难时间轴（duties/<dutyKey>/timeline/{encounter.json, forecast.json?, jobs/<acrId>/{<dutyKey>.job.json, P*.cs}}）
+            var timelineDir = Path.Combine(dutyDir, "timeline");
+            if (Directory.Exists(timelineDir))
+            {
+                var encPath = Path.Combine(timelineDir, "encounter.json");
+                if (!File.Exists(encPath))
+                    throw new InvalidOperationException($"timeline directory 'duties/{dutyKey}/timeline' is missing encounter.json.");
+                var relEnc = $"duties/{dutyKey}/timeline/encounter.json";
+                using var encDoc = JsonDocument.Parse(File.ReadAllText(encPath));
+                var encRoot = encDoc.RootElement;
+                var encounterId = RequiredString(encRoot, "id", relEnc);
+                var territoryId = RequiredUInt(encRoot, "territoryId", relEnc);
+                var cfcId = RequiredUInt(encRoot, "contentId", relEnc);
+                if (manifestRow is not null
+                    && (manifestRow.TerritoryId != territoryId || manifestRow.CfcId != cfcId))
+                {
+                    throw new InvalidOperationException($"encounter '{relEnc}' (territoryId={territoryId}, contentId={cfcId}) does not match manifest entry '{dutyKey}' (territoryId={manifestRow.TerritoryId}, cfcId={manifestRow.CfcId}).");
+                }
+
+                var encInfo = new EncounterInfo(encounterId, dutyKey, territoryId, cfcId, relEnc);
+                if (!encounterById.TryAdd(encounterId, encInfo))
+                    throw new InvalidOperationException($"duplicate encounterId '{encounterId}'.");
+                encounterByDuty[dutyKey] = encInfo;
+
+                var phaseIds = ReadPhaseIds(encRoot, relEnc, out var branchTargets);
+                dutyEntries.Add(new ContentPackIndexEntry
+                {
+                    PackId = options.PackId,
+                    DutyKey = dutyKey,
+                    Role = ContentPackRoleIds.EncounterAxis,
+                    Variant = encounterId,
+                    Root = ContentPackSchema.BundleRootAlias,
+                    Path = relEnc,
+                    Sha256 = ContentPackPathPolicy.Sha256File(encPath),
+                    SourceId = options.SourceId,
+                    TerritoryId = territoryId,
+                    CfcId = cfcId,
+                    EncounterId = encounterId,
+                    PhaseIds = phaseIds,
+                    BranchTargets = branchTargets,
+                });
+
+                // 可选伴随预报（duties/<dutyKey>/timeline/forecast.json）
+                var forecastPath = Path.Combine(timelineDir, "forecast.json");
+                if (File.Exists(forecastPath))
+                {
+                    var relForecast = $"duties/{dutyKey}/timeline/forecast.json";
+                    using var fDoc = JsonDocument.Parse(File.ReadAllText(forecastPath));
+                    var fRoot = fDoc.RootElement;
+                    if (TryGetString(fRoot, "dutyKey") is { Length: > 0 } fDuty && !string.Equals(fDuty, dutyKey, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"forecast '{relForecast}' dutyKey '{fDuty}' does not match '{dutyKey}'.");
+                    if (TryGetString(fRoot, "encounterId") is { Length: > 0 } fEnc && !string.Equals(fEnc, encounterId, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"forecast '{relForecast}' encounterId '{fEnc}' does not match '{encounterId}'.");
+                    var forecastHash = TryGetString(fRoot, "encounterHash");
+                    if (string.IsNullOrWhiteSpace(forecastHash))
+                        throw new InvalidOperationException($"forecast '{relForecast}' is missing encounterHash.");
+
+                    dutyEntries.Add(new ContentPackIndexEntry
+                    {
+                        PackId = options.PackId,
+                        DutyKey = dutyKey,
+                        Role = ContentPackRoleIds.Forecast,
+                        Variant = encounterId,
+                        Root = ContentPackSchema.BundleRootAlias,
+                        Path = relForecast,
+                        Sha256 = ContentPackPathPolicy.Sha256File(forecastPath),
+                        SourceId = options.SourceId,
+                        EncounterId = encounterId,
+                        EncounterHash = forecastHash,
+                        StrategyId = TryGetString(fRoot, "strategyId"),
+                    });
+                }
+
+                // 职业轴与折叠的职业阶段脚本（duties/<dutyKey>/timeline/jobs/<acrId>/{<dutyKey>.job.json, P*.cs}）
+                var jobsDir = Path.Combine(timelineDir, "jobs");
+                if (Directory.Exists(jobsDir))
+                {
+                    foreach (var acrDir in Directory.EnumerateDirectories(jobsDir)
+                                 .Where(d => !IsHiddenOrTemp(Path.GetFileName(d)))
+                                 .OrderBy(d => Path.GetFileName(d), StringComparer.Ordinal))
+                    {
+                        var acrId = Path.GetFileName(acrDir);
+                        var jobFiles = EnumerateFiles(acrDir, "*.job.json", recursive: false).ToList();
+                        var referencedCs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                        foreach (var jobFile in jobFiles)
+                        {
+                            var relJob = ToRelative(packRoot, jobFile);
+                            using var jDoc = JsonDocument.Parse(File.ReadAllText(jobFile));
+                            var jRoot = jDoc.RootElement;
+                            var declaredAcr = RequiredString(jRoot, "acrId", relJob);
+                            if (!string.Equals(declaredAcr, acrId, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidOperationException($"job axis '{relJob}' acrId '{declaredAcr}' does not match directory '{acrId}'.");
+                            var declaredEnc = RequiredString(jRoot, "encounterId", relJob);
+                            if (!string.Equals(declaredEnc, encounterId, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidOperationException($"job axis '{relJob}' encounterId '{declaredEnc}' does not match encounter '{encounterId}'.");
+                            var encounterHash = RequiredString(jRoot, "encounterHash", relJob);
+                            var axisId = TryGetString(jRoot, "id");
+
+                            if (!jRoot.TryGetProperty("scripts", out var scriptsEl) || scriptsEl.ValueKind != JsonValueKind.Array)
+                                throw new InvalidOperationException($"job axis '{relJob}' has no scripts[] array.");
+
+                            var foldedFiles = new List<ContentPackFileRef>();
+                            var seenScriptPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var item in scriptsEl.EnumerateArray())
+                            {
+                                if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                                    throw new InvalidOperationException($"job axis '{relJob}' scripts[] contains an empty/non-string entry.");
+                                var scriptRel = item.GetString()!.Replace('\\', '/');
+                                if (!ContentPackPathPolicy.TryResolveWithinRoot(acrDir, scriptRel, out var scriptFull, out var code, out var msg))
+                                    throw new InvalidOperationException($"job axis '{relJob}' script '{scriptRel}' invalid ({code}): {msg}");
+                                if (!File.Exists(scriptFull))
+                                    throw new InvalidOperationException($"job axis '{relJob}' references missing script '{scriptRel}'.");
+                                if (!scriptFull.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                                    throw new InvalidOperationException($"job axis '{relJob}' script '{scriptRel}' must end with .cs.");
+
+                                var bundleRel = ToRelative(packRoot, scriptFull);
+                                if (!seenScriptPaths.Add(bundleRel))
+                                    continue;
+                                referencedCs.Add(bundleRel);
+                                var phases = ParsePhases(File.ReadAllText(scriptFull));
+                                foldedFiles.Add(new ContentPackFileRef(
+                                    bundleRel,
+                                    ContentPackPathPolicy.Sha256File(scriptFull),
+                                    phases));
+                            }
+
+                            if (foldedFiles.Count == 0)
+                                throw new InvalidOperationException($"job axis '{relJob}' must reference at least one script.");
+
+                            foldedFiles.Sort(static (a, b) => string.CompareOrdinal(a.Path, b.Path));
+                            dutyEntries.Add(new ContentPackIndexEntry
+                            {
+                                PackId = options.PackId,
+                                DutyKey = dutyKey,
+                                Role = ContentPackRoleIds.JobAxis,
+                                Variant = acrId,
+                                Root = ContentPackSchema.BundleRootAlias,
+                                Path = relJob,
+                                Sha256 = ContentPackPathPolicy.Sha256File(jobFile),
+                                SourceId = options.SourceId,
+                                TerritoryId = territoryId,
+                                EncounterId = encounterId,
+                                AcrId = acrId,
+                                AxisId = axisId,
+                                EncounterHash = encounterHash,
+                                Files = foldedFiles,
+                            });
+                        }
+
+                        var allAcrCs = EnumerateFiles(acrDir, "*.cs", recursive: true)
+                            .Select(p => ToRelative(packRoot, p))
+                            .ToList();
+                        var orphans = allAcrCs.Where(p => !referencedCs.Contains(p)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+                        if (orphans.Length > 0)
+                            throw new InvalidOperationException($"orphan job script(s) under 'duties/{dutyKey}/timeline/jobs/{acrId}': {string.Join(", ", orphans)}.");
+                    }
+                }
+            }
         }
 
-        // ── 全局静态表（保留作用域 @global；不含 overworld） ──
-        AddStatic(entries, options.SourceId, packRoot, "duties/manifest", "manifest", "duties/manifest.json");
-        AddStatic(entries, options.SourceId, packRoot, "duties/metadata", "metadata", "duties/metadata/duties.json");
-        AddStatic(entries, options.SourceId, packRoot, "deepdungeon/floors", "floors", "duties/deepdungeon/floors.json");
-        AddStatic(entries, options.SourceId, packRoot, "deepdungeon/traps", "traps", "duties/deepdungeon/traps.json");
-        AddStatic(entries, options.SourceId, packRoot, "deepdungeon/trash-casts", "trash-casts", "duties/deepdungeon/trash-casts.json");
-        AddStatic(entries, options.SourceId, packRoot, "quest-battles/quest-flows", "quest-flows", "duties/quest-battles/quest-flows.json");
-        AddStatic(entries, options.SourceId, packRoot, "quest-battles/roleplay-ids", "roleplay-ids", "duties/quest-battles/roleplay-ids.json");
-        AddStatic(entries, options.SourceId, packRoot, "timeline/game-dict", "game-dict", "timeline/i18n/game-dict.json");
-
-        // 防御：绝不索引 overworld；保留 @global 只用于 static。
-        foreach (var entry in entries)
+        // 防御：绝不索引 overworld；验证全局唯一键。
+        var allEntries = staticEntries.Concat(dutyEntries).ToList();
+        var overworldKeys = LoadOverworldKeys(Path.Combine(packRoot, "global"));
+        var seenIdentities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in allEntries)
         {
-            var logicalPath = entry.Path;
-            if (entry.Root == ContentPackSchema.BundleRootAlias && entry.Path.StartsWith("duties/", StringComparison.OrdinalIgnoreCase))
-                logicalPath = entry.Path["duties/".Length..];
-            var underDutiesLogicalRoot = entry.Root == ContentPackSchema.DutiesRootAlias
-                || (entry.Root == ContentPackSchema.BundleRootAlias && entry.Path.StartsWith("duties/", StringComparison.OrdinalIgnoreCase));
-            if (underDutiesLogicalRoot && logicalPath.StartsWith("overworld/", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"overworld path '{entry.Path}' must not be indexed.");
+            if (entry.Path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
+                || entry.Path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase)
+                || overworldKeys.Contains(entry.DutyKey))
+            {
+                throw new InvalidOperationException($"overworld entry '{entry.DutyKey}' ('{entry.Path}') must not be indexed.");
+            }
+
             if (entry.DutyKey == "@global" && entry.Role != ContentPackRoleIds.Static)
                 throw new InvalidOperationException("reserved '@global' dutyKey is only allowed for role 'static'.");
-        }
-
-        // 排序与唯一性：确定性与同源冲突预防。
-        var sorted = entries
-            .OrderBy(e => e.DutyKey, StringComparer.Ordinal)
-            .ThenBy(e => e.Role, StringComparer.Ordinal)
-            .ThenBy(e => e.Variant, StringComparer.Ordinal)
-            .ThenBy(e => e.Root, StringComparer.Ordinal)
-            .ThenBy(e => e.Path, StringComparer.Ordinal)
-            .ToList();
-        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in sorted)
-        {
-            if (!seenKeys.Add($"{entry.DutyKey}\u0000{entry.Role}\u0000{entry.Variant}"))
+            if (!seenIdentities.Add($"{entry.DutyKey}\u0000{entry.Role}\u0000{entry.Variant}"))
                 throw new InvalidOperationException($"duplicate index identity (dutyKey={entry.DutyKey}, role={entry.Role}, variant={entry.Variant}).");
         }
 
-        // 分片拆分：
-        // - timeline/<dutyKey>: 该副本全部 jobAxis/jobScript/forecast 条目，按 territoryId/dutyKey 惰性加载；
-        // - duties/encounter-scripts: 全部 encounterScript 条目，供 EncounterHost 按需加载；
-        // - 根 entries[]: 轻量启动与路由角色（static/encounterAxis/flow/flowScript/strategy/waymark）。
-        var rootEntries = new List<ContentPackIndexEntry>();
-        var timelineGroups = new Dictionary<string, List<ContentPackIndexEntry>>(StringComparer.Ordinal);
-        var encounterScriptEntries = new List<ContentPackIndexEntry>();
-        foreach (var entry in sorted)
+        // ── 拆分 L0 / L1 / L2 Merkle 树 ──
+        var entriesByDuty = dutyEntries
+            .GroupBy(e => e.DutyKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        var highEndDutyKeys = entriesByDuty
+            .Where(kv => kv.Value.Any(e => e.Role is ContentPackRoleIds.EncounterAxis or ContentPackRoleIds.JobAxis or ContentPackRoleIds.Forecast))
+            .Select(kv => kv.Key)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+        var highEndSet = new HashSet<string>(highEndDutyKeys, StringComparer.OrdinalIgnoreCase);
+
+        var dutyIndexDescriptors = new List<ContentPackDutyIndexDescriptor>();
+        var generatedFiles = new List<ContentPackGeneratedIndexFile>();
+
+        // L1 高难副本索引 + L2 (dutyKey, acrId) 职业分片
+        foreach (var dutyKey in highEndDutyKeys)
         {
-            if (entry.Role is ContentPackRoleIds.JobAxis or ContentPackRoleIds.JobScript or ContentPackRoleIds.Forecast)
+            var group = entriesByDuty[dutyKey];
+            var directEntries = group
+                .Where(e => e.Role != ContentPackRoleIds.JobAxis)
+                .OrderBy(e => e.Role, StringComparer.Ordinal)
+                .ThenBy(e => e.Variant, StringComparer.Ordinal)
+                .ThenBy(e => e.Root, StringComparer.Ordinal)
+                .ThenBy(e => e.Path, StringComparer.Ordinal)
+                .ToList();
+
+            var jobAxisEntries = group
+                .Where(e => e.Role == ContentPackRoleIds.JobAxis)
+                .OrderBy(e => e.AcrId ?? e.Variant, StringComparer.Ordinal)
+                .ThenBy(e => e.Path, StringComparer.Ordinal)
+                .ToList();
+
+            var jobShardDescriptors = new List<ContentPackJobShardDescriptor>();
+            foreach (var jobGroup in jobAxisEntries.GroupBy(e => e.AcrId ?? e.Variant, StringComparer.Ordinal))
             {
-                if (!timelineGroups.TryGetValue(entry.DutyKey, out var bucket))
+                var acrId = jobGroup.Key;
+                var shardEntries = jobGroup.ToList();
+                var shardPath = $"index/timeline/{dutyKey}/{acrId}.shard.json";
+                var shardDoc = new ContentPackJobShardDocument
                 {
-                    bucket = [];
-                    timelineGroups[entry.DutyKey] = bucket;
-                }
+                    PackId = options.PackId,
+                    SourceId = options.SourceId,
+                    DutyKey = dutyKey,
+                    AcrId = acrId,
+                    Entries = shardEntries,
+                };
+                var shardJson = ContentPackIndexCodec.SerializeJobShard(shardDoc);
+                var shardSha = ContentPackPathPolicy.Sha256Utf8(shardJson);
+                jobShardDescriptors.Add(new ContentPackJobShardDescriptor
+                {
+                    AcrId = acrId,
+                    Path = shardPath,
+                    Sha256 = shardSha,
+                    EntryCount = shardEntries.Count,
+                });
+                generatedFiles.Add(new ContentPackGeneratedIndexFile(
+                    "jobShard",
+                    $"timeline/{dutyKey}/{acrId}",
+                    shardPath,
+                    shardSha,
+                    shardJson,
+                    shardEntries));
+            }
 
-                bucket.Add(entry);
-            }
-            else if (entry.Role == ContentPackRoleIds.EncounterScript)
-            {
-                encounterScriptEntries.Add(entry);
-            }
-            else
-            {
-                rootEntries.Add(entry);
-            }
-        }
+            jobShardDescriptors.Sort(static (a, b) => string.CompareOrdinal(a.AcrId, b.AcrId));
 
-        var shardFiles = new List<ContentPackShardFile>();
-        foreach (var (dutyKey, groupEntries) in timelineGroups.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-        {
-            var shardId = $"timeline/{dutyKey}";
-            var shardPath = $"shards/timeline/{dutyKey}.shard.json";
-            var shardDoc = new ContentPackShardDocument
+            encounterByDuty.TryGetValue(dutyKey, out var encInfo);
+            manifestByKey.TryGetValue(dutyKey, out var manRow);
+            var tid = encInfo?.TerritoryId ?? manRow?.TerritoryId;
+            var cfc = encInfo?.CfcId ?? manRow?.CfcId;
+            var encId = encInfo?.Id;
+
+            var dutyIndexPath = $"index/duties/{dutyKey}.index.json";
+            var dutyIndexDoc = new ContentPackDutyIndexDocument
             {
                 PackId = options.PackId,
                 SourceId = options.SourceId,
-                ShardId = shardId,
-                Entries = groupEntries,
+                DutyKey = dutyKey,
+                TerritoryId = tid is > 0 ? tid : null,
+                CfcId = cfc is > 0 ? cfc : null,
+                EncounterId = encId,
+                Entries = directEntries,
+                JobShards = jobShardDescriptors,
             };
-            var shardJson = ContentPackIndexCodec.SerializeShard(shardDoc);
-            var shardSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(shardJson))).ToLowerInvariant();
-            var roles = groupEntries
+            var dutyIndexJson = ContentPackIndexCodec.SerializeDutyIndex(dutyIndexDoc);
+            var dutyIndexSha = ContentPackPathPolicy.Sha256Utf8(dutyIndexJson);
+
+            var allRoles = directEntries.Select(e => e.Role)
+                .Concat(jobShardDescriptors.Count > 0 ? [ContentPackRoleIds.JobAxis] : [])
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(r => r, StringComparer.Ordinal)
+                .ToArray();
+
+            dutyIndexDescriptors.Add(new ContentPackDutyIndexDescriptor
+            {
+                DutyKey = dutyKey,
+                TerritoryId = dutyIndexDoc.TerritoryId,
+                CfcId = dutyIndexDoc.CfcId,
+                EncounterId = encId,
+                Path = dutyIndexPath,
+                Sha256 = dutyIndexSha,
+                EntryCount = directEntries.Count,
+                JobShardCount = jobShardDescriptors.Count,
+                Roles = allRoles,
+            });
+            generatedFiles.Add(new ContentPackGeneratedIndexFile(
+                "duty",
+                $"duties/{dutyKey}",
+                dutyIndexPath,
+                dutyIndexSha,
+                dutyIndexJson,
+                directEntries));
+        }
+
+        // L1 常规副本大版本桶（index/duties/bucket-<exp>.index.json）
+        var bucketMap = new Dictionary<string, List<ContentPackIndexEntry>>(StringComparer.Ordinal);
+        foreach (var (dutyKey, group) in entriesByDuty)
+        {
+            if (highEndSet.Contains(dutyKey))
+                continue;
+            var expansionSlug = NormalizeExpansionSlug(expansionByKey.GetValueOrDefault(dutyKey));
+            if (!bucketMap.TryGetValue(expansionSlug, out var list))
+            {
+                list = [];
+                bucketMap[expansionSlug] = list;
+            }
+
+            list.AddRange(group);
+        }
+
+        var bucketDescriptors = new List<ContentPackDutyBucketDescriptor>();
+        foreach (var (expSlug, rawEntries) in bucketMap.OrderBy(kv => $"duties/bucket-{kv.Key}", StringComparer.Ordinal))
+        {
+            var sortedBucketEntries = rawEntries
+                .OrderBy(e => e.DutyKey, StringComparer.Ordinal)
+                .ThenBy(e => e.Role, StringComparer.Ordinal)
+                .ThenBy(e => e.Variant, StringComparer.Ordinal)
+                .ThenBy(e => e.Root, StringComparer.Ordinal)
+                .ThenBy(e => e.Path, StringComparer.Ordinal)
+                .ToList();
+            if (sortedBucketEntries.Count == 0)
+                continue;
+
+            var bucketId = $"duties/bucket-{expSlug}";
+            var bucketPath = $"index/duties/bucket-{expSlug}.index.json";
+            var bucketDoc = new ContentPackDutyBucketDocument
+            {
+                PackId = options.PackId,
+                SourceId = options.SourceId,
+                BucketId = bucketId,
+                Expansion = expSlug,
+                Entries = sortedBucketEntries,
+            };
+            var bucketJson = ContentPackIndexCodec.SerializeDutyBucket(bucketDoc);
+            var bucketSha = ContentPackPathPolicy.Sha256Utf8(bucketJson);
+
+            var roles = sortedBucketEntries
                 .Select(e => e.Role)
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(r => r, StringComparer.Ordinal)
                 .ToArray();
-            var territoryIds = groupEntries
-                .Where(e => e.TerritoryId is > 0)
-                .Select(e => e.TerritoryId!.Value)
-                .Distinct()
-                .OrderBy(t => t)
-                .ToList();
-            if (territoryIds.Count == 0 && canonicalToEncounter.TryGetValue(dutyKey, out var encInfo) && encInfo.TerritoryId > 0)
-                territoryIds.Add(encInfo.TerritoryId);
-            var encounterIds = groupEntries
-                .Where(e => !string.IsNullOrWhiteSpace(e.EncounterId))
-                .Select(e => e.EncounterId!)
+            var dutyKeys = sortedBucketEntries
+                .Select(e => e.DutyKey)
                 .Distinct(StringComparer.Ordinal)
-                .OrderBy(id => id, StringComparer.Ordinal)
+                .OrderBy(k => k, StringComparer.Ordinal)
                 .ToArray();
-            var acrIds = groupEntries
-                .Where(e => !string.IsNullOrWhiteSpace(e.AcrId))
-                .Select(e => e.AcrId!)
+            var territorySet = new SortedSet<uint>();
+            foreach (var entry in sortedBucketEntries)
+            {
+                if (entry.TerritoryId is > 0)
+                    territorySet.Add(entry.TerritoryId.Value);
+                if (manifestByKey.TryGetValue(entry.DutyKey, out var manRow) && manRow.TerritoryId > 0)
+                    territorySet.Add(manRow.TerritoryId);
+            }
+
+            var scriptKeys = sortedBucketEntries
+                .Where(e => e.Role == ContentPackRoleIds.FlowScript && !string.IsNullOrWhiteSpace(e.ScriptKey))
+                .Select(e => e.ScriptKey!)
                 .Distinct(StringComparer.Ordinal)
-                .OrderBy(id => id, StringComparer.Ordinal)
+                .OrderBy(k => k, StringComparer.Ordinal)
                 .ToArray();
 
-            var descriptor = new ContentPackShardDescriptor
+            bucketDescriptors.Add(new ContentPackDutyBucketDescriptor
             {
-                Id = shardId,
-                Path = shardPath,
-                Sha256 = shardSha256,
-                EntryCount = groupEntries.Count,
+                Id = bucketId,
+                Expansion = expSlug,
+                Path = bucketPath,
+                Sha256 = bucketSha,
+                EntryCount = sortedBucketEntries.Count,
                 Roles = roles,
-                DutyKeys = [dutyKey],
-                TerritoryIds = territoryIds,
-                EncounterIds = encounterIds,
-                AcrIds = acrIds,
-            };
-            shardFiles.Add(new ContentPackShardFile(descriptor, shardDoc, shardJson));
+                TerritoryIds = territorySet.ToArray(),
+                DutyKeys = dutyKeys,
+                ScriptKeys = scriptKeys,
+            });
+            generatedFiles.Add(new ContentPackGeneratedIndexFile(
+                "bucket",
+                bucketId,
+                bucketPath,
+                bucketSha,
+                bucketJson,
+                sortedBucketEntries));
         }
 
-        if (encounterScriptEntries.Count > 0)
-        {
-            const string shardId = "duties/encounter-scripts";
-            const string shardPath = "shards/duties/encounter-scripts.shard.json";
-            var shardDoc = new ContentPackShardDocument
-            {
-                PackId = options.PackId,
-                SourceId = options.SourceId,
-                ShardId = shardId,
-                Entries = encounterScriptEntries,
-            };
-            var shardJson = ContentPackIndexCodec.SerializeShard(shardDoc);
-            var shardSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(shardJson))).ToLowerInvariant();
-            var descriptor = new ContentPackShardDescriptor
-            {
-                Id = shardId,
-                Path = shardPath,
-                Sha256 = shardSha256,
-                EntryCount = encounterScriptEntries.Count,
-                Roles = [ContentPackRoleIds.EncounterScript],
-            };
-            shardFiles.Add(new ContentPackShardFile(descriptor, shardDoc, shardJson));
-        }
-
-        shardFiles = shardFiles
-            .OrderBy(s => s.Descriptor.Id, StringComparer.Ordinal)
-            .ThenBy(s => s.Descriptor.Path, StringComparer.Ordinal)
-            .ToList();
+        generatedFiles.Sort(static (a, b) => string.CompareOrdinal(a.Path, b.Path));
 
         return new ContentPackIndexDocument
         {
@@ -600,52 +732,37 @@ internal static class ContentPackIndexBuilder
             SourceId = options.SourceId,
             Version = options.Version,
             Priority = options.Priority,
-            Shards = shardFiles.Select(s => s.Descriptor).ToArray(),
-            Entries = rootEntries,
-            ShardFiles = shardFiles,
+            Static = staticEntries,
+            DutyIndexes = dutyIndexDescriptors,
+            DutyBuckets = bucketDescriptors,
+            IndexFiles = generatedFiles,
         };
     }
 
-    private static void AddStatic(
-        List<ContentPackIndexEntry> entries,
-        string sourceId,
-        string packRoot,
-        string variant,
-        string tableId,
-        string packRelativePath)
-    {
-        var full = Path.Combine(packRoot, packRelativePath.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(full))
-            throw new InvalidOperationException($"static table '{packRelativePath}' not found under '{packRoot}'.");
-        entries.Add(new ContentPackIndexEntry
+    internal static string NormalizeExpansionSlug(string? expansion) =>
+        expansion?.Trim() switch
         {
-            DutyKey = "@global",
-            Role = ContentPackRoleIds.Static,
-            Variant = variant,
-            Root = ContentPackSchema.BundleRootAlias,
-            Path = packRelativePath,
-            Sha256 = ContentPackPathHelpers.FileSha256(full),
-            SourceId = sourceId,
-            TableId = tableId,
-        });
-    }
+            "RealmReborn" => "arr",
+            "Heavensward" => "hw",
+            "Stormblood" => "sb",
+            "Shadowbringers" => "shb",
+            "Endwalker" => "ew",
+            "Dawntrail" => "dt",
+            _ => "global",
+        };
 
-    private static List<ManifestRow> ReadManifest(
+    private static void ReadManifest(
         string manifestPath,
-        out Dictionary<string, ManifestRow> byKey,
-        out Dictionary<uint, ManifestRow> byTerritory,
-        out Dictionary<uint, ManifestRow> byCfc)
+        Dictionary<string, ManifestRow> byKey,
+        Dictionary<uint, ManifestRow> byTerritory,
+        Dictionary<uint, ManifestRow> byCfc)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
         if (!document.RootElement.TryGetProperty("entries", out var array) || array.ValueKind != JsonValueKind.Array)
-            throw new InvalidOperationException("manifest.json has no entries[] array.");
-        var rows = new List<ManifestRow>();
-        byKey = new Dictionary<string, ManifestRow>(StringComparer.OrdinalIgnoreCase);
-        byTerritory = new Dictionary<uint, ManifestRow>();
-        byCfc = new Dictionary<uint, ManifestRow>();
+            throw new InvalidOperationException("global/duties/manifest.json has no entries[] array.");
         foreach (var item in array.EnumerateArray())
         {
-            var dutyKey = RequiredString(item, "dutyKey", "manifest.json");
+            var dutyKey = RequiredString(item, "dutyKey", "global/duties/manifest.json");
             var territoryId = RequiredUInt(item, "territoryId", $"manifest.json#{dutyKey}");
             var cfcId = RequiredUInt(item, "contentFinderConditionId", $"manifest.json#{dutyKey}");
             var row = new ManifestRow(
@@ -661,10 +778,49 @@ internal static class ContentPackIndexBuilder
                 throw new InvalidOperationException($"duplicate manifest territoryId {territoryId}.");
             if (!byCfc.TryAdd(cfcId, row))
                 throw new InvalidOperationException($"duplicate manifest contentFinderConditionId {cfcId}.");
-            rows.Add(row);
+        }
+    }
+
+    private static void ReadMetadataExpansions(string metadataPath, Dictionary<string, string> expansionByKey)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(metadataPath));
+        if (!document.RootElement.TryGetProperty("duties", out var array) || array.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("global/duties/metadata.json has no duties[] array.");
+        foreach (var item in array.EnumerateArray())
+        {
+            var dutyKey = TryGetString(item, "dutyKey");
+            if (string.IsNullOrWhiteSpace(dutyKey))
+                continue;
+            var expansion = TryGetString(item, "expansion");
+            if (!string.IsNullOrWhiteSpace(expansion))
+                expansionByKey[dutyKey] = expansion;
+        }
+    }
+
+    private static HashSet<string> LoadOverworldKeys(string globalRoot)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var registry = Path.Combine(globalRoot, "overworld", "overworld.json");
+        if (!File.Exists(registry))
+            return keys;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(registry));
+            if (doc.RootElement.TryGetProperty("entries", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in arr.EnumerateArray())
+                {
+                    var key = TryGetString(item, "entryKey");
+                    if (!string.IsNullOrWhiteSpace(key))
+                        keys.Add(key);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
         }
 
-        return rows;
+        return keys;
     }
 
     private static List<string> ReadPhaseIds(JsonElement root, string label, out List<string> branchTargets)
@@ -726,6 +882,11 @@ internal static class ContentPackIndexBuilder
         return result;
     }
 
+    private static bool IsHiddenOrTemp(string segment) =>
+        segment.StartsWith('.')
+        || segment.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+        || segment.Contains(".tmp-", StringComparison.OrdinalIgnoreCase);
+
     private static IEnumerable<string> EnumerateFiles(string directory, string pattern, bool recursive)
     {
         if (!Directory.Exists(directory))
@@ -734,7 +895,7 @@ internal static class ContentPackIndexBuilder
         return Directory.EnumerateFiles(directory, pattern, options)
             .Where(p => !Path.GetRelativePath(directory, p)
                 .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                .Any(segment => segment.StartsWith('.') || segment.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || segment.Contains(".tmp-", StringComparison.OrdinalIgnoreCase)))
+                .Any(IsHiddenOrTemp))
             .OrderBy(p => p, StringComparer.Ordinal);
     }
 
@@ -777,25 +938,5 @@ internal static class ContentPackIndexBuilder
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number)
             return null;
         return value.TryGetInt32(out var result) ? result : null;
-    }
-}
-
-/// <summary>工具侧路径/哈希辅助（与宿主 <c>ContentPackPathPolicy</c> 的哈希口径保持一致）。</summary>
-internal static class ContentPackPathHelpers
-{
-    /// <summary>文件 SHA-256 小写十六进制。</summary>
-    public static string FileSha256(string fullPath)
-    {
-        using var stream = File.OpenRead(fullPath);
-        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    }
-
-    /// <summary>多文件编译组聚合哈希：按路径序数排序后逐行 <c>path\0sha256\n</c> 的 UTF-8 SHA-256。</summary>
-    public static string ComputeScriptGroupHash(IEnumerable<ContentPackFileRef> files)
-    {
-        var builder = new StringBuilder();
-        foreach (var file in files.OrderBy(f => f.Path, StringComparer.Ordinal))
-            builder.Append(file.Path).Append('\0').Append(file.Sha256).Append('\n');
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 }

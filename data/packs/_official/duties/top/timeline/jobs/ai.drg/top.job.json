@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.drg",
+  "id": "dragoon-top",
+  "title": "欧米茄绝境验证战 · 龙骑士 (ai.drg)",
+  "titleI18n": {
+    "zh-CN": "欧米茄绝境验证战 · 龙骑士 (ai.drg)",
+    "en": "The Omega Protocol (Ultimate) · Dragoon (ai.drg)"
+  },
+  "territoryId": 1122,
+  "encounterId": "top",
+  "encounterHash": "d2b7ba9d983c385a",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P2End.cs",
+    "P04_P3.cs",
+    "P05_P4.cs",
+    "P06_P5.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored ai.drg to 8-position (MT..D4) Pos-based timeline synced with plans/top.pos-plan.json (16 watches across 8 scripts, Lv90-safe).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/top.encounter.json",
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md",
+        "acr/config/job-profiles/dragoon.json"
+      ],
+      "metrics": {
+        "watchCount": 16
+      }
+    },
+    {
+      "kind": "tank-swap-and-stagger",
+      "claim": "4 Solar Ray full-swap pairs (P5 #1/#2, P6 #3/#4) gated by tank_swap option; staggered MT/ST reprisal, D1/D2 feint, zero non-tank personal mit on pure TankBuster, zero unconditional tank invuln.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/top.pos-plan.json",
+        "artifacts/pos-evidence/top.evidence.md"
+      ],
+      "metrics": {
+        "tankSwapPairs": 4
+      }
+    }
+  ],
+  "unresolved": []
+}

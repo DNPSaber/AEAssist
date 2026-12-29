@@ -15,31 +15,32 @@ using ContentPackTestFixtures = AEAssist4.CombatRoutine.Tests.Content.ContentPac
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 平台侧系统性修复回归测试：JSON 空元素/类型防护、安装器回滚与残留清理、持久化防覆盖、内容包缓存恢复与目录清理重试。
+[Collection(AEAssist4.CombatRoutine.Tests.Content.ContentPackLocatorCollection.Name)]
 public sealed class PlatformSystemicFixesTests
 {
     [Fact]
     public void DutyDataCatalogAndStrategyCatalogSkipNullEntriesWithoutDroppingValidData()
     {
         using var dir = new TemporaryDirectory();
-        Directory.CreateDirectory(Path.Combine(dir.Path, "metadata"));
-        Directory.CreateDirectory(Path.Combine(dir.Path, "strategies"));
+        Directory.CreateDirectory(Path.Combine(dir.Path, "global", "duties"));
+        Directory.CreateDirectory(Path.Combine(dir.Path, "duties", "demo_duty"));
 
-        File.WriteAllText(Path.Combine(dir.Path, "manifest.json"), """
+        File.WriteAllText(Path.Combine(dir.Path, "global", "duties", "manifest.json"), """
             {
               "schemaVersion": 1,
-              "dutiesFile": "metadata/duties.json",
+              "dutiesFile": "global/duties/metadata.json",
               "entries": [
                 {
                   "dutyKey": "demo_duty",
                   "territoryId": 9001,
                   "contentFinderConditionId": 8001,
-                  "strategiesFile": "strategies/demo.strategies.json"
+                  "strategiesFile": "duties/demo_duty/strategies.json"
                 }
               ]
             }
             """);
 
-        File.WriteAllText(Path.Combine(dir.Path, "metadata", "duties.json"), """
+        File.WriteAllText(Path.Combine(dir.Path, "global", "duties", "metadata.json"), """
             {
               "duties": [
                 null,
@@ -53,7 +54,7 @@ public sealed class PlatformSystemicFixesTests
             }
             """);
 
-        File.WriteAllText(Path.Combine(dir.Path, "strategies", "demo.strategies.json"), """
+        File.WriteAllText(Path.Combine(dir.Path, "duties", "demo_duty", "strategies.json"), """
             {
               "strategies": [
                 null,
@@ -87,14 +88,14 @@ public sealed class PlatformSystemicFixesTests
         var roots = ContentPackTestFixtures.CreateRoots(temp);
         var packDir = roots.BundleRoot;
         var strategySha = ContentPackTestFixtures.WriteFile(
-            Path.Combine(packDir, "duties"),
-            "strategies/demo.strategies.json",
+            packDir,
+            "duties/demo/strategies.json",
             "{\"strategies\":[{\"strategyId\":\"default\"}]}");
 
         // overworld.json 含 null 元素时不应抛出 InvalidOperationException。
         ContentPackTestFixtures.WriteFile(
-            Path.Combine(packDir, "duties"),
-            "overworld/overworld.json",
+            packDir,
+            "global/overworld/overworld.json",
             "{\"entries\":[null, 42, {\"entryKey\":\"fate_demo\"}]}");
 
         var entry = ContentPackTestFixtures.Entry(
@@ -102,12 +103,10 @@ public sealed class PlatformSystemicFixesTests
             ContentPackRoles.Strategy,
             "default",
             "bundle",
-            "duties/strategies/demo.strategies.json",
+            "duties/demo/strategies.json",
             strategySha,
             e => e["strategyId"] = "default");
-        ContentPackTestFixtures.WritePackFile(
-            packDir,
-            ContentPackTestFixtures.PackDocument("alpha", "managed", "alpha", [entry], "1.0.0"));
+        ContentPackTestFixtures.WritePackV2(packDir, "alpha", "managed", "alpha", [entry], "1.0.0");
 
         var validation = ContentPackValidator.Validate(packDir, roots);
         Assert.True(validation.IsValid, string.Join(" | ", validation.Issues.Select(i => i.Format())));
@@ -116,7 +115,7 @@ public sealed class PlatformSystemicFixesTests
         Assert.True(resolver.IsOverworldDutyKey("fate_demo"));
 
         // 根节点为非对象（如 JSON 数组）也不应抛出未捕获异常。
-        ContentPackTestFixtures.WriteFile(Path.Combine(packDir, "duties"), "overworld/overworld.json", "[]");
+        ContentPackTestFixtures.WriteFile(packDir, "global/overworld/overworld.json", "[]");
         var arrayValidation = ContentPackValidator.Validate(packDir, roots);
         Assert.True(arrayValidation.IsValid);
     }
@@ -179,12 +178,12 @@ public sealed class PlatformSystemicFixesTests
         Assert.Equal("1.0.0", versionAfterRollback);
 
         // 本地稿授权后若磁盘文件被篡改，TryResolveDraftFile 必须以 hash-mismatch 拒绝。
-        var savedDraft = service.SaveLocalDraft("alpha", "edit-alpha", "bundle", "duties/strategies/demo.strategies.json", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"draft\"}]}");
+        var savedDraft = service.SaveLocalDraft("alpha", "edit-alpha", "bundle", "duties/demo/strategies.json", "{\"strategies\":[{\"strategyId\":\"default\",\"tag\":\"draft\"}]}");
         Assert.NotNull(savedDraft);
         Assert.NotNull(service.AuthorizeDraft("edit-alpha", [ContentPackRoles.Strategy]));
-        Assert.True(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/strategies/demo.strategies.json", out var draftPath, out _));
+        Assert.True(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", out var draftPath, out _));
         File.WriteAllText(draftPath!, "tampered-after-authorization");
-        Assert.False(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/strategies/demo.strategies.json", out _, out var tamperReason));
+        Assert.False(service.TryResolveDraftFile("edit-alpha", ContentPackRoles.Strategy, "bundle", "duties/demo/strategies.json", out _, out var tamperReason));
         Assert.Equal("hash-mismatch", tamperReason);
 
         // PruneStaleFoldersBefore：清理过期 staging/trash 与已存在活跃包的旧 backup，但保留活跃包缺失时的唯一 backup。
@@ -335,16 +334,16 @@ public sealed class PlatformSystemicFixesTests
     {
         using var dir = new TemporaryDirectory();
         var packsDir = Path.Combine(dir.Path, "packs");
-        var officialDuties = Path.Combine(packsDir, "_official", "duties");
-        Directory.CreateDirectory(Path.Combine(officialDuties, "metadata"));
-        File.WriteAllText(Path.Combine(officialDuties, "manifest.json"), """
+        var officialGlobalDuties = Path.Combine(packsDir, "_official", "global", "duties");
+        Directory.CreateDirectory(officialGlobalDuties);
+        File.WriteAllText(Path.Combine(officialGlobalDuties, "manifest.json"), """
             {
               "schemaVersion": 1,
-              "dutiesFile": "metadata/duties.json",
+              "dutiesFile": "global/duties/metadata.json",
               "entries": []
             }
             """);
-        File.WriteAllText(Path.Combine(officialDuties, "metadata", "duties.json"), """
+        File.WriteAllText(Path.Combine(officialGlobalDuties, "metadata.json"), """
             {
               "duties": [
                 null,
@@ -370,24 +369,22 @@ public sealed class PlatformSystemicFixesTests
         var roots = ContentPackTestFixtures.CreateRoots(temp);
         var packDir = roots.BundleRoot;
         const string stratContent = "{\"strategies\":[{\"strategyId\":\"default\"}]}";
-        var stratRel = "strategies/demo.strategies.json";
-        var stratSha = ContentPackTestFixtures.WriteFile(Path.Combine(packDir, "duties"), stratRel, stratContent);
+        var stratRel = "duties/demo/strategies.json";
+        var stratSha = ContentPackTestFixtures.WriteFile(packDir, stratRel, stratContent);
 
         var entry = ContentPackTestFixtures.Entry(
             "demo",
             ContentPackRoles.Strategy,
             "default",
             "bundle",
-            "duties/" + stratRel,
+            stratRel,
             stratSha,
             e => e["strategyId"] = "default");
-        ContentPackTestFixtures.WritePackFile(
-            packDir,
-            ContentPackTestFixtures.PackDocument("alpha", "managed", "alpha", [entry], "1.0.0"));
+        ContentPackTestFixtures.WritePackV2(packDir, "alpha", "managed", "alpha", [entry], "1.0.0");
 
         // 删除被引用的资产文件（不改 pack.json）：运行期 ContentPackLocator 使用 IndexOnly，索引加载零错误，
         // 仅在真正解析缺失条目时按需校验磁盘并报 pack-entry-invalid:FILE_NOT_FOUND。
-        var stratFull = Path.Combine(packDir, "duties", "strategies", "demo.strategies.json");
+        var stratFull = Path.Combine(packDir, "duties", "demo", "strategies.json");
         File.Delete(stratFull);
         ContentPackLocator.InvalidateCache();
 
@@ -400,7 +397,7 @@ public sealed class PlatformSystemicFixesTests
         Assert.Equal("pack-entry-invalid:FILE_NOT_FOUND", missing.Reason);
 
         // 仅恢复被引用资产文件（pack.json 时间戳与长度完全未变，且无需清缓存），下次解析必须立即恢复成功。
-        ContentPackTestFixtures.WriteFile(Path.Combine(packDir, "duties"), stratRel, stratContent);
+        ContentPackTestFixtures.WriteFile(packDir, stratRel, stratContent);
         Assert.True(ContentPackLocator.TryCreate(packDir, out var recoveredResolver));
         Assert.Same(resolver, recoveredResolver);
         Assert.True(recoveredResolver.TryResolve("demo", ContentPackRoles.Strategy, "default", out var resolution));
@@ -411,18 +408,18 @@ public sealed class PlatformSystemicFixesTests
     public void EncounterHostDeepDungeonRulesSkipNullItemsAndNullNumericFields()
     {
         using var dir = new TemporaryDirectory();
-        var dutiesDir = Path.Combine(dir.Path, "duties");
-        Directory.CreateDirectory(Path.Combine(dutiesDir, "deepdungeon"));
-        Directory.CreateDirectory(Path.Combine(dutiesDir, "metadata"));
-        File.WriteAllText(Path.Combine(dutiesDir, "manifest.json"), """
+        var packDir = Path.Combine(dir.Path, "pack");
+        Directory.CreateDirectory(Path.Combine(packDir, "global", "deepdungeon"));
+        Directory.CreateDirectory(Path.Combine(packDir, "global", "duties"));
+        File.WriteAllText(Path.Combine(packDir, "global", "duties", "manifest.json"), """
             {
               "schemaVersion": 1,
-              "dutiesFile": "metadata/duties.json",
+              "dutiesFile": "global/duties/metadata.json",
               "entries": []
             }
             """);
-        File.WriteAllText(Path.Combine(dutiesDir, "metadata", "duties.json"), "{\"duties\":[]}");
-        File.WriteAllText(Path.Combine(dutiesDir, "deepdungeon", "trash-casts.json"), """
+        File.WriteAllText(Path.Combine(packDir, "global", "duties", "metadata.json"), "{\"duties\":[]}");
+        File.WriteAllText(Path.Combine(packDir, "global", "deepdungeon", "trash-casts.json"), """
             {
               "casts": [
                 null,
@@ -433,7 +430,7 @@ public sealed class PlatformSystemicFixesTests
             """);
 
         var config = new Configuration();
-        config.Mechanics.CustomDutiesDirectory = dutiesDir;
+        config.Mechanics.CustomDutiesDirectory = packDir;
         using var host = new EncounterHost(config);
         var report = host.ReloadCatalog();
         Assert.True(report.IsSuccess, string.Join(" | ", report.Errors));
@@ -447,20 +444,16 @@ public sealed class PlatformSystemicFixesTests
         string strategyContent)
     {
         var sourceDir = Path.Combine(temp.Path, dirName);
-        var dutiesRoot = Path.Combine(sourceDir, "duties");
-        Directory.CreateDirectory(dutiesRoot);
-        var sha = ContentPackTestFixtures.WriteFile(dutiesRoot, "strategies/demo.strategies.json", strategyContent);
+        var sha = ContentPackTestFixtures.WriteFile(sourceDir, "duties/demo/strategies.json", strategyContent);
         var entry = ContentPackTestFixtures.Entry(
             "demo",
             ContentPackRoles.Strategy,
             "default",
             "bundle",
-            "duties/strategies/demo.strategies.json",
+            "duties/demo/strategies.json",
             sha,
             e => e["strategyId"] = "default");
-        ContentPackTestFixtures.WritePackFile(
-            sourceDir,
-            ContentPackTestFixtures.PackDocument(packId, "managed", packId, [entry], version));
+        ContentPackTestFixtures.WritePackV2(sourceDir, packId, "managed", packId, [entry], version);
         return sourceDir;
     }
 

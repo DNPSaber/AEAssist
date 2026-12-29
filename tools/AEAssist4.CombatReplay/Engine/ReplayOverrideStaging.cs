@@ -97,7 +97,7 @@ internal static class ReplayOverrideStaging
 
         if (!string.IsNullOrWhiteSpace(baseDutiesDir) && Directory.Exists(baseDutiesDir))
         {
-            var manifestPath = Path.Combine(baseDutiesDir, "manifest.json");
+            var manifestPath = Path.Combine(baseDutiesDir, "global", "duties", "manifest.json");
             if (File.Exists(manifestPath))
             {
                 try
@@ -123,6 +123,7 @@ internal static class ReplayOverrideStaging
         if (string.IsNullOrWhiteSpace(targetDutyKey) || !IsSafeDutyKey(targetDutyKey))
             return false;
 
+        var scriptDirRel = $"duties/{targetDutyKey}/scripts";
         var effectiveEntry = matchedEntry is not null
             ? new DutyManifestEntry
             {
@@ -132,13 +133,14 @@ internal static class ReplayOverrideStaging
                 StrategiesFile = matchedEntry.StrategiesFile,
                 WaymarksFile = matchedEntry.WaymarksFile,
                 HasCustomScript = true,
-                ScriptDirectory = matchedEntry.ScriptDirectory,
+                ScriptDirectory = scriptDirRel,
             }
             : new DutyManifestEntry
             {
                 DutyKey = targetDutyKey,
                 TerritoryId = territoryId,
                 HasCustomScript = true,
+                ScriptDirectory = scriptDirRel,
             };
 
         Directory.CreateDirectory(overlayRoot);
@@ -149,7 +151,7 @@ internal static class ReplayOverrideStaging
             CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.WaymarksFile);
         }
 
-        var overlayScriptDir = Path.Combine(overlayRoot, "scripts", targetDutyKey);
+        var overlayScriptDir = Path.Combine(overlayRoot, "duties", targetDutyKey, "scripts");
         Directory.CreateDirectory(overlayScriptDir);
         foreach (var srcFile in scriptFiles)
         {
@@ -161,10 +163,12 @@ internal static class ReplayOverrideStaging
         {
             SchemaVersion = DutyManifest.CurrentSchemaVersion,
             DataVersion = "replay-override",
-            DutiesFile = string.IsNullOrWhiteSpace(dutiesFileName) ? "duties.json" : dutiesFileName,
+            DutiesFile = string.IsNullOrWhiteSpace(dutiesFileName) ? "global/duties/metadata.json" : dutiesFileName,
             Entries = [effectiveEntry],
         };
-        File.WriteAllText(Path.Combine(overlayRoot, "manifest.json"), JsonSerializer.Serialize(overlayManifest, ManifestJsonOptions));
+        var overlayManifestDir = Path.Combine(overlayRoot, "global", "duties");
+        Directory.CreateDirectory(overlayManifestDir);
+        File.WriteAllText(Path.Combine(overlayManifestDir, "manifest.json"), JsonSerializer.Serialize(overlayManifest, ManifestJsonOptions));
         overlayDir = overlayRoot;
         return true;
     }

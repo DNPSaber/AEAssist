@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-ENCOUNTERS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "encounters"
-JOBS_DIR = REPO_ROOT / "data" / "packs" / "_official" / "timeline" / "jobs"
+DUTIES_DIR = REPO_ROOT / "data" / "packs" / "_official" / "duties"
+METADATA_PATH = REPO_ROOT / "data" / "packs" / "_official" / "global" / "duties" / "metadata.json"
 PLANS_DIR = REPO_ROOT / "acr" / "config" / "timelines" / "plans"
 VALIDATOR_DLL = REPO_ROOT / "Output" / "Tools" / "Timeline.Validator" / "AEAssist4.Timeline.Validator.dll"
 ACR_DIR = REPO_ROOT / "Output" / "Release" / "ACR"
@@ -106,11 +106,27 @@ EFFECTIVE_PARTY_MITS = {
 }
 
 
+def load_duty_tiers() -> dict[str, str]:
+    if not METADATA_PATH.is_file():
+        return {}
+    data = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+    tiers: dict[str, str] = {}
+    for item in data.get("duties") or []:
+        key = str(item.get("dutyKey") or "").strip().lower()
+        if not key:
+            continue
+        raw = str(item.get("bmrCategory") or item.get("contentType") or "").strip().lower()
+        if raw in ("ultimate", "savage", "extreme"):
+            tiers[key] = raw
+    return tiers
+
+
 def find_encounters() -> dict[str, tuple[str, Path]]:
+    tiers = load_duty_tiers()
     result: dict[str, tuple[str, Path]] = {}
-    for p in sorted(ENCOUNTERS_DIR.rglob("*.encounter.json")):
-        slug = p.name[: -len(".encounter.json")]
-        tier = p.parent.name
+    for p in sorted(DUTIES_DIR.glob("*/timeline/encounter.json")):
+        slug = p.parents[1].name
+        tier = tiers.get(slug.lower(), "custom")
         result[slug] = (tier, p)
     return result
 
@@ -151,6 +167,8 @@ def watch_trigger_offset_ms(watch: dict[str, Any]) -> int:
 def load_optional_shirk_events(slug: str) -> set[tuple[str, str]]:
     """Return {(phaseId, eventId)} where pos-plan marks shirkOptional: true."""
     plan_path = PLANS_DIR / f"{slug}.pos-plan.json"
+    if not plan_path.is_file() and slug == "dsw2":
+        plan_path = PLANS_DIR / "dsr.pos-plan.json"
     if not plan_path.is_file():
         return set()
     data = json.loads(plan_path.read_text(encoding="utf-8"))
@@ -163,7 +181,7 @@ def load_optional_shirk_events(slug: str) -> set[tuple[str, str]]:
 
 def run_parse_job(enc_path: Path, tier: str, slug: str, job: str, tmp_dir: Path) -> tuple[str, dict[str, Any] | None, str | None]:
     acr_id = JOB_TO_ACR[job]
-    job_path = JOBS_DIR / tier / acr_id / f"{slug}.job.json"
+    job_path = DUTIES_DIR / slug / "timeline" / "jobs" / acr_id / f"{slug}.job.json"
     if not job_path.is_file():
         return job, None, f"missing job file: {job_path}"
     out_path = tmp_dir / f"{slug}.{job}.plan.json"

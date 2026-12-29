@@ -10,8 +10,18 @@ namespace AEAssist4.Framework.MemApi;
 [Service(typeof(IMemApiWorldProjection))]
 internal sealed unsafe class MemApiWorldProjection(IObjectTable objects, IFramework framework) : IMemApiWorldProjection
 {
+    private long _cachedFrameTicks;
+    private WorldProjection _cachedProjection;
+
     public bool TryGetProjection(out WorldProjection projection)
     {
+        var frameTicks = framework.LastUpdateUTC.Ticks;
+        if (frameTicks != 0 && frameTicks == _cachedFrameTicks)
+        {
+            projection = _cachedProjection;
+            return true;
+        }
+
         projection = default;
         try
         {
@@ -32,6 +42,11 @@ internal sealed unsafe class MemApiWorldProjection(IObjectTable objects, IFramew
             var viewProjection = (Matrix4x4)camera->SceneCamera.ViewMatrix
                 * (Matrix4x4)camera->SceneCamera.RenderCamera->ProjectionMatrix;
             projection = new WorldProjection(viewProjection, new Vector2(device->Width, device->Height));
+            if (frameTicks != 0)
+            {
+                _cachedFrameTicks = frameTicks;
+                _cachedProjection = projection;
+            }
             return true;
         }
         catch (InvalidOperationException)

@@ -16,8 +16,11 @@ internal readonly record struct SettingSearchEntry(
 internal sealed class SettingSearchCatalog(ILocalization localization, IMemApiData? data = null, IMemApiClient? client = null)
 {
     private readonly List<SettingSearchEntry> _items = [];
+    private readonly List<(SettingSearchEntry Item, int Score)> _scored = [];
     private readonly IReadOnlyDictionary<string, string>? _zh = (localization as LocalizationService)?.SearchTable(true);
     private readonly IReadOnlyDictionary<string, string>? _en = (localization as LocalizationService)?.SearchTable(false);
+    private static readonly Comparison<(SettingSearchEntry Item, int Score)> ScoreDescending =
+        static (a, b) => b.Score.CompareTo(a.Score);
 
     internal IMemApiData? Data => data;
     internal IMemApiClient? Client => client;
@@ -86,10 +89,18 @@ internal sealed class SettingSearchCatalog(ILocalization localization, IMemApiDa
             return;
         }
 
-        foreach (var match in _items.Select(item => (Item: item, Score: Score(item, query)))
-                     .Where(static match => match.Score > 0)
-                     .OrderByDescending(static match => match.Score))
-            results.Add(match.Item);
+        _scored.Clear();
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            var score = Score(in item, query);
+            if (score > 0)
+                _scored.Add((item, score));
+        }
+
+        _scored.Sort(ScoreDescending);
+        for (var i = 0; i < _scored.Count; i++)
+            results.Add(_scored[i].Item);
     }
 
     private int Score(in SettingSearchEntry item, string query)

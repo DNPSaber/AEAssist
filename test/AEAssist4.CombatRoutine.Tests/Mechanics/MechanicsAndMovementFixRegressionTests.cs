@@ -29,13 +29,13 @@ public sealed class MechanicsAndMovementFixRegressionTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
-            if (File.Exists(Path.Combine(candidate, "manifest.json")))
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official");
+            if (File.Exists(Path.Combine(candidate, "global", "duties", "manifest.json")))
                 return candidate;
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/manifest.json.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/global/duties/manifest.json.");
     }
 
     private sealed class OrigenicsVoidzoneTestModule : EncounterModule
@@ -1088,12 +1088,13 @@ public sealed class MechanicsAndMovementFixRegressionTests
     public void RadarSnapshotExcludesKnockbackPreImageFromHazardListWhileKeepingKnockbackGuide()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "aeassist4_kb_radar_test_" + Guid.NewGuid().ToString("N"));
-        var scriptDir = Path.Combine(tempRoot, "scripts", "kb_radar_test");
+        var scriptDir = Path.Combine(tempRoot, "duties", "kb_radar_test", "scripts");
         Directory.CreateDirectory(scriptDir);
+        Directory.CreateDirectory(Path.Combine(tempRoot, "global", "duties"));
         try
         {
             File.WriteAllText(
-                Path.Combine(tempRoot, "manifest.json"),
+                Path.Combine(tempRoot, "global", "duties", "manifest.json"),
                 """
                 {
                   "schemaVersion": 1,

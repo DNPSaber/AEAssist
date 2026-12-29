@@ -305,9 +305,9 @@ public sealed class TimelineCliDxTests
             File.WriteAllText(jobPath, BuildJobJson("ai.bard", "m7s-savage", [scriptRelPath], ComputeEncounterHash(encWithTerritoryJson)));
 
             var packsDir = Path.Combine(tempDir, "Packs");
-            var userTimelineDir = Path.Combine(packsDir, "local", "timeline");
+            var localDutiesDir = Path.Combine(packsDir, "local", "duties");
 
-            // 1. 携带 territoryId 的副本轴 + 职业轴 + 脚本部署
+            // 1. 携带 territoryId 的副本轴 + 职业轴 + 脚本部署（Pack v2 拍平至 duties/<dutyKey>/timeline/...）
             var res1 = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encWithTerritoryPath,
@@ -315,9 +315,9 @@ public sealed class TimelineCliDxTests
                 PacksDir = packsDir,
             });
 
-            var expectedEnc1 = Path.Combine(userTimelineDir, "encounters", "1261", "m7s-savage.encounter.json");
-            var expectedJob1 = Path.Combine(userTimelineDir, "jobs", "1261", "ai.bard", "m7s-savage.job.json");
-            var expectedScript1 = Path.Combine(userTimelineDir, "jobs", "1261", "ai.bard", "scripts", "custom_helper.cs");
+            var expectedEnc1 = Path.Combine(localDutiesDir, "m7s-savage", "timeline", "encounter.json");
+            var expectedJob1 = Path.Combine(localDutiesDir, "m7s-savage", "timeline", "jobs", "ai.bard", "m7s-savage.job.json");
+            var expectedScript1 = Path.Combine(localDutiesDir, "m7s-savage", "timeline", "jobs", "ai.bard", "custom_helper.cs");
 
             Assert.Equal(expectedEnc1, res1.EncounterTargetPath);
             Assert.Equal(expectedJob1, res1.JobTargetPath);
@@ -326,9 +326,12 @@ public sealed class TimelineCliDxTests
             Assert.True(File.Exists(expectedEnc1));
             Assert.True(File.Exists(expectedJob1));
             Assert.True(File.Exists(expectedScript1));
+            var deployedJobText = File.ReadAllText(expectedJob1);
+            Assert.Contains("\"custom_helper.cs\"", deployedJobText, StringComparison.Ordinal);
+            Assert.DoesNotContain("scripts/custom_helper.cs", deployedJobText, StringComparison.Ordinal);
 
-            // 内容包布局不再生成/依赖旧仓库清单 timeline-repo.json。
-            Assert.False(File.Exists(Path.Combine(userTimelineDir, "timeline-repo.json")));
+            // Pack v2 布局不再生成/依赖旧 timeline/ 根与旧仓库清单 timeline-repo.json。
+            Assert.False(Directory.Exists(Path.Combine(packsDir, "local", "timeline")));
             Assert.False(File.Exists(Path.Combine(packsDir, "local", "timeline-repo.json")));
 
             // 2. 再次部署同一目标应生成 .bak.<timestamp> 备份；第三次同秒部署生成唯一后缀备份。
@@ -356,13 +359,13 @@ public sealed class TimelineCliDxTests
             Assert.True(File.Exists(secondEncBackup));
             Assert.DoesNotContain(secondEncBackup, res2.BackupFiles);
 
-            // 3. 缺省 territoryId 时落入 default/ 目录。
+            // 3. 缺省 territoryId 时同样按 canonical dutyKey 落入 duties/<dutyKey>/timeline/encounter.json。
             var resDefault = TimelineDeployer.Deploy(new TimelineDeployOptions
             {
                 EncounterPath = encNoTerritoryPath,
                 PacksDir = packsDir,
             });
-            var expectedDefaultEnc = Path.Combine(userTimelineDir, "encounters", "default", "generic-boss.encounter.json");
+            var expectedDefaultEnc = Path.Combine(localDutiesDir, "generic-boss", "timeline", "encounter.json");
             Assert.Equal(expectedDefaultEnc, resDefault.EncounterTargetPath);
             Assert.True(File.Exists(expectedDefaultEnc));
         }
@@ -390,8 +393,9 @@ public sealed class TimelineCliDxTests
             });
 
             var packDir = Path.Combine(packsDir, "my-pack");
-            Assert.False(File.Exists(Path.Combine(packDir, "timeline", "timeline-repo.json")));
-            Assert.Equal(Path.Combine(packDir, "timeline", "encounters", "1261", "fight-a.encounter.json"), result.EncounterTargetPath);
+            Assert.False(Directory.Exists(Path.Combine(packDir, "timeline")));
+            Assert.False(File.Exists(Path.Combine(packDir, "timeline-repo.json")));
+            Assert.Equal(Path.Combine(packDir, "duties", "fight-a", "timeline", "encounter.json"), result.EncounterTargetPath);
             Assert.True(File.Exists(result.EncounterTargetPath));
 
             // 官方 _official 只读：不能作为用户部署目标。

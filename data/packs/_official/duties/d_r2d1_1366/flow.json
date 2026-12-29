@@ -1,0 +1,434 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1366,
+  "contentFinderConditionId": 36,
+  "dutyKey": "d_r2d1_1366",
+  "displayName": "d_r2d1_1366",
+  "minLevel": 51,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "generic_1",
+      "kind": "Interactable",
+      "label": "Cold Steel Lever",
+      "position": {
+        "x": 9.864,
+        "y": -0.651,
+        "z": 48.26
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -35.805,
+          "y": -15.742,
+          "z": 164.846
+        },
+        {
+          "x": -1.55,
+          "y": -7.19,
+          "z": 101.37
+        },
+        {
+          "x": 28.76,
+          "y": -8.83,
+          "z": 100.15
+        },
+        {
+          "x": 4.09,
+          "y": -0.32,
+          "z": 56.25
+        }
+      ],
+      "dataId": 2005172,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lever_2",
+      "kind": "Interactable",
+      "label": "Damaged Winch",
+      "position": {
+        "x": -3.958,
+        "y": 1.907,
+        "z": 32.35
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -2.16,
+          "y": 0.96,
+          "z": 33.69
+        }
+      ],
+      "dataId": 2005173,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_1_d011toweringoliphant",
+      "kind": "BossArena",
+      "label": "d011toweringoliphant",
+      "position": {
+        "x": 0.53,
+        "y": -0.03,
+        "z": -0.44
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d_r2d1_1366_b1",
+      "primaryBossDataId": 3721,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 0,
+          "y": -0.03,
+          "z": 0
+        },
+        "halfWidth": 20.5,
+        "halfDepth": 20.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "trans_3",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": 0.53,
+        "y": -0.03,
+        "z": -0.44
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 129.758,
+        "y": -7.89,
+        "z": -4.183
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 129.758,
+        "y": -7.89,
+        "z": -4.183
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "door_5",
+      "kind": "Interactable",
+      "label": "Barracks Door",
+      "position": {
+        "x": 158.731,
+        "y": -8.011,
+        "z": -24.267
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 148.74,
+          "y": -8.08,
+          "z": -23.14
+        }
+      ],
+      "dataId": 2005177,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_6",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 228.529,
+        "y": -8.05,
+        "z": -44.506
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 191.74,
+          "y": -8.05,
+          "z": -69.2
+        },
+        {
+          "x": 192.09,
+          "y": -8.05,
+          "z": -56.09
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "door_7",
+      "kind": "Interactable",
+      "label": "Lord Commander's Seat",
+      "position": {
+        "x": 192.164,
+        "y": -8.05,
+        "z": -70.69
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2005178,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_2_d012seryuhelmeric",
+      "kind": "BossArena",
+      "label": "d012seryuhelmeric",
+      "position": {
+        "x": 191.17,
+        "y": -8.05,
+        "z": -124.19
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d_r2d1_1366_b2",
+      "primaryBossDataId": 3722,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 192,
+          "y": -8.05,
+          "z": -120
+        },
+        "halfWidth": 20.5,
+        "halfDepth": 20.95
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "wp_7a",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 192.015,
+        "y": -8.05,
+        "z": -212.561
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_7b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 96.04,
+        "y": 24,
+        "z": -256.61
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 144.028,
+          "y": 7.975,
+          "z": -234.586
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_8",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 74.467,
+        "y": 24,
+        "z": -270.589
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_9",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -44.448,
+        "y": 32.633,
+        "z": -280.232
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 23.832,
+          "y": 28,
+          "z": -211.173
+        },
+        {
+          "x": 22.804,
+          "y": 28,
+          "z": -225.982
+        },
+        {
+          "x": -33.672,
+          "y": 32,
+          "z": -285.869
+        },
+        {
+          "x": -50.15,
+          "y": 32,
+          "z": -286.166
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "door_10",
+      "kind": "Interactable",
+      "label": "Chapel Door",
+      "position": {
+        "x": -69.55,
+        "y": 31.95,
+        "z": -291.506
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2005357,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_3_d013opinicus",
+      "kind": "BossArena",
+      "label": "d013opinicus",
+      "position": {
+        "x": -69.7,
+        "y": 32.06,
+        "z": -389.3
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -69.625,
+          "y": 32.005,
+          "z": -340.403
+        }
+      ],
+      "bossKey": "d_r2d1_1366_b3",
+      "primaryBossDataId": 3725,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -69.7,
+          "y": 32.06,
+          "z": -389.3
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

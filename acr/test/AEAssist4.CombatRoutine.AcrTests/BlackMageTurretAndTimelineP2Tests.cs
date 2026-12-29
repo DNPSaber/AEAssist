@@ -74,17 +74,14 @@ public sealed class BlackMageTurretAndTimelineP2Tests
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
         });
 
-        string? encountersDir = null;
+        string? encounterPath = null;
         string? jobDir = null;
-        string? scriptsDir = null;
         try
         {
-            var timelineRoot = Path.Combine(App.OfficialPackDirectory, "timeline");
-            encountersDir = Path.Combine(timelineRoot, "encounters", "default");
-            jobDir = Path.Combine(timelineRoot, "jobs", "default", "ai.blm");
-            scriptsDir = Path.Combine(jobDir, "scripts");
-            Directory.CreateDirectory(encountersDir);
-            Directory.CreateDirectory(scriptsDir);
+            encounterPath = TimelinePackTestFixture.DutyEncounterPath(directory.Path, "blm-p2-e2e");
+            jobDir = TimelinePackTestFixture.DutyJobDirectory(directory.Path, "blm-p2-e2e", "ai.blm");
+            Directory.CreateDirectory(Path.GetDirectoryName(encounterPath)!);
+            Directory.CreateDirectory(jobDir);
 
             const string scriptSource = """
                 using AEAssist4.CombatRoutine.Contracts;
@@ -183,7 +180,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 }
                 """;
 
-            File.WriteAllText(Path.Combine(scriptsDir, "BlmP2CommandsAndFactsHook.cs"), scriptSource);
+            File.WriteAllText(Path.Combine(jobDir, "BlmP2CommandsAndFactsHook.cs"), scriptSource);
 
             var encSchedule = new TimelineSchedule(
                 60_000,
@@ -195,7 +192,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "Phase 1", null, [], [], [], [])]));
             var encJson = MultiLogPhaseAnalyzer.SerializeEncounterJson(
                 new EncounterGenerationResult("blm-p2-e2e", "blm-p2-e2e", 1, 1, 1, 1, "7.5", encSchedule, [], []));
-            File.WriteAllText(Path.Combine(encountersDir, "blm-p2-e2e.encounter.json"), encJson);
+            File.WriteAllText(encounterPath, encJson);
 
             var jobDoc = new JobTimelineDocument
             {
@@ -206,7 +203,7 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 Title = "BLM P2 E2E",
                 EncounterId = "blm-p2-e2e",
                 EncounterHash = TimelineScheduleHash.Of(encSchedule),
-                Scripts = ["scripts/BlmP2CommandsAndFactsHook.cs"],
+                Scripts = ["BlmP2CommandsAndFactsHook.cs"],
             };
             File.WriteAllText(Path.Combine(jobDir, "blm-p2-e2e.job.json"), JobTimelineSerializer.Serialize(jobDoc));
             TimelinePackTestFixture.EnsureIndex(directory.Path);
@@ -239,12 +236,13 @@ public sealed class BlackMageTurretAndTimelineP2Tests
         }
         finally
         {
-            if (encountersDir is not null)
-                TryDeleteFile(Path.Combine(encountersDir, "blm-p2-e2e.encounter.json"));
+            if (encounterPath is not null)
+                TryDeleteFile(encounterPath);
             if (jobDir is not null)
+            {
                 TryDeleteFile(Path.Combine(jobDir, "blm-p2-e2e.job.json"));
-            if (scriptsDir is not null)
-                TryDeleteFile(Path.Combine(scriptsDir, "BlmP2CommandsAndFactsHook.cs"));
+                TryDeleteFile(Path.Combine(jobDir, "BlmP2CommandsAndFactsHook.cs"));
+            }
             core.Dispose();
         }
     }

@@ -402,7 +402,8 @@ internal sealed class AboutPage
         var nameGap = 8f * scale;
         var commitsGap = 3f * scale;
         var bottomPad = 4f * scale;
-        Span<Vector2> countSizes = stackalloc Vector2[_viewModels.Length];
+        Span<Vector2> stackCounts = stackalloc Vector2[Math.Min(_viewModels.Length, 64)];
+        var countSizes = _viewModels.Length <= 64 ? stackCounts[.._viewModels.Length] : new Vector2[_viewModels.Length];
         var maxCountSize = Vector2.Zero;
         for (var i = 0; i < _viewModels.Length; i++)
         {
@@ -424,6 +425,8 @@ internal sealed class AboutPage
 
             ImGui.SetCursorScreenPos(tileMin);
             var clicked = ImGui.InvisibleButton(vm.ButtonId, new Vector2(grid.TileWidth, grid.TileHeight));
+            if (!ImGui.IsItemVisible() && !UiAutomationProbe.Enabled)
+                continue;
             var hovered = ImGui.IsItemHovered();
             var held = ImGui.IsItemActive();
             if (hovered)

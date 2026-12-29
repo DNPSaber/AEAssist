@@ -19,6 +19,7 @@ namespace AEAssist4.CombatRoutine.Tests.Content;
 /// 校验存在 + SHA-256（缺包/哈希错/旧 root 别名硬失败）；解压后在无源码、无旧根、干净用户根下回读全部角色与
 /// M10S/FRU/1062 试点。
 /// </summary>
+[Collection(ContentPackLocatorCollection.Name)]
 public sealed class ContentPackDistributionTests
 {
     private const string StageScript = "tools/stage-dev-timelines.ps1";
@@ -48,8 +49,11 @@ public sealed class ContentPackDistributionTests
         Assert.Equal(
             ContentPackPathPolicy.Sha256File(Path.Combine(sourcePack, "pack.json")),
             ContentPackPathPolicy.Sha256File(Path.Combine(stagedPack, "pack.json")));
+        Assert.True(Directory.Exists(Path.Combine(stagedPack, "index")), "staged Packs/_official/index missing");
+        Assert.True(Directory.Exists(Path.Combine(stagedPack, "global")), "staged Packs/_official/global missing");
         Assert.True(Directory.Exists(Path.Combine(stagedPack, "duties")), "staged Packs/_official/duties missing");
-        Assert.True(Directory.Exists(Path.Combine(stagedPack, "timeline")), "staged Packs/_official/timeline missing");
+        Assert.False(Directory.Exists(Path.Combine(stagedPack, "timeline")), "legacy timeline/ dir must not exist in Pack v2");
+        Assert.False(Directory.Exists(Path.Combine(stagedPack, "shards")), "legacy shards/ dir must not exist in Pack v2");
         Assert.False(Directory.Exists(Path.Combine(stagedPack, ".cache")), "staged pack must not contain .cache");
 
         // 只输出 Packs：旧 build-owned 根被清理，非 build-owned 的第三方目录保留。
@@ -58,9 +62,10 @@ public sealed class ContentPackDistributionTests
         Assert.True(File.Exists(Path.Combine(configRoot, "Timelines", "third", "keep.txt")), "non-build-owned third-party dir must be preserved");
 
         var sourceEntries = ReadPackEntryCount(Path.Combine(sourcePack, "pack.json"));
-        Assert.Equal(2446, sourceEntries);
-        Assert.Equal(177, ReadRootEntryCount(Path.Combine(sourcePack, "pack.json")));
-        Assert.Equal(14, ReadShardCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(870, sourceEntries);
+        Assert.Equal(8, ReadStaticEntryCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(13, ReadDutyIndexCount(Path.Combine(sourcePack, "pack.json")));
+        Assert.Equal(7, ReadBucketCount(Path.Combine(sourcePack, "pack.json")));
         Assert.Equal(sourceEntries, ReadPackEntryCount(Path.Combine(stagedPack, "pack.json")));
         Assert.All(ReadPackRoots(Path.Combine(stagedPack, "pack.json")), root => Assert.Equal("bundle", root));
 
@@ -72,21 +77,27 @@ public sealed class ContentPackDistributionTests
         Assert.True(File.Exists(Path.Combine(legacyConfig, "Packs", "_official", "pack.json")));
         Assert.False(Directory.Exists(Path.Combine(legacyConfig, "Timelines", "_baseline")));
 
-        // Staged 布局只经 Packs 包根解析：启动 0 分片加载，按需命中 m10s 分片，全部条目 root=bundle。
+        // Staged 布局只经 Packs 包根三层惰性解析：启动 0 L1/L2 加载，按需命中 m10s L1 与 ai.sam L2。
         ContentPackLocator.InvalidateCache();
         Assert.True(ContentPackLocator.TryCreate(Path.Combine(configRoot, "Packs"), out var resolver));
-        Assert.Equal(14, resolver.DeclaredShardCount);
+        Assert.Equal(13, resolver.DeclaredDutyIndexCount);
+        Assert.Equal(7, resolver.DeclaredBucketCount);
+        Assert.Equal(273, resolver.DeclaredJobShardCount);
+        Assert.Equal(293, resolver.DeclaredShardCount);
         Assert.Equal(0, resolver.LoadedShardCount);
         Assert.True(resolver.TryResolveEncounterAxis("m10s", out var axis));
-        Assert.Equal(Path.Combine(stagedPack, "timeline", "encounters", "savage", "m10s.encounter.json"), axis.AbsolutePath);
-        Assert.Equal(0, resolver.LoadedShardCount);
+        Assert.Equal(Path.Combine(stagedPack, "duties", "m10s", "timeline", "encounter.json"), axis.AbsolutePath);
+        Assert.Equal(1, resolver.LoadedDutyIndexCount);
+        Assert.Equal(0, resolver.LoadedJobShardCount);
         Assert.True(resolver.TryResolveJobAxis("m10s", "ai.sam", out var job));
-        Assert.Equal(Path.Combine(stagedPack, "timeline", "jobs", "savage", "ai.sam", "m10s.job.json"), job.AbsolutePath);
-        Assert.Equal(1, resolver.LoadedShardCount);
+        Assert.Equal(Path.Combine(stagedPack, "duties", "m10s", "timeline", "jobs", "ai.sam", "m10s.job.json"), job.AbsolutePath);
+        Assert.Equal(1, resolver.LoadedDutyIndexCount);
+        Assert.Equal(1, resolver.LoadedJobShardCount);
         Assert.True(resolver.TryResolveFlowScript("1062_snowcloak", out var flow));
-        Assert.Equal(Path.Combine(stagedPack, "duties", "flow-scripts", "1062_snowcloak.cs"), flow.AbsolutePath);
+        Assert.Equal(Path.Combine(stagedPack, "duties", "d26snowcloak", "flow-script.cs"), flow.AbsolutePath);
+        Assert.Equal(1, resolver.LoadedBucketCount);
         Assert.Equal(sourceEntries, resolver.Entries.Count);
-        Assert.Equal(14, resolver.LoadedShardCount);
+        Assert.Equal(293, resolver.LoadedShardCount);
         Assert.All(resolver.Entries, entry => Assert.Equal("bundle", entry.RootAlias));
     }
 
@@ -98,7 +109,7 @@ public sealed class ContentPackDistributionTests
         var configDir = Path.Combine(temp.Path, "build-output");
         WriteFakeBuildArtifacts(configDir);
         var sourceEntries = ReadPackEntryCount(Path.Combine(repoRoot, "data", "packs", "_official", "pack.json"));
-        Assert.Equal(2446, sourceEntries);
+        Assert.Equal(870, sourceEntries);
 
         // 真实 staging 脚本铺官方 Packs 到隔离输出；不创建任何旧 Duties/Timelines 根。
         var stage = RunPowerShell(repoRoot, StageScript, "-Configuration", "Release", "-DestinationRoot", configDir);
@@ -107,7 +118,7 @@ public sealed class ContentPackDistributionTests
         var zipPath = Path.Combine(temp.Path, "out", "AEAssist4.zip");
         var package = RunPackage(repoRoot, configDir, zipPath, Path.Combine(temp.Path, "out", "pluginmaster.json"));
         Assert.True(package.ExitCode == 0, package.Output);
-        Assert.Contains($"content-pack readback: {sourceEntries} entries verified", package.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"content-pack readback: {sourceEntries} entries,", package.Output, StringComparison.OrdinalIgnoreCase);
 
         var extracted = Path.Combine(temp.Path, "extracted");
         ZipFile.ExtractToDirectory(zipPath, extracted);
@@ -115,29 +126,33 @@ public sealed class ContentPackDistributionTests
         using (var archive = ZipFile.OpenRead(zipPath))
         {
             var names = archive.Entries.Select(entry => entry.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            // 只携带 Packs/_official 运行时内容；旧 Duties/、Timelines/_baseline/、TimelineSkills/ 不再出现。
+            // 只携带 Pack v2 Packs/_official 运行时内容；旧 Duties/、Timelines/_baseline/、TimelineSkills/ 与旧 shards/timeline 不再出现。
             Assert.Contains("Packs/_official/pack.json", names);
-            Assert.Contains("Packs/_official/shards/timeline/m10s.shard.json", names);
-            Assert.Contains("Packs/_official/shards/timeline/fru.shard.json", names);
-            Assert.Contains("Packs/_official/shards/duties/encounter-scripts.shard.json", names);
-            Assert.Contains("Packs/_official/duties/manifest.json", names);
-            Assert.Contains("Packs/_official/duties/metadata/duties.json", names);
-            Assert.Contains("Packs/_official/duties/scripts/m10s/M10sEncounterScript.cs", names);
-            Assert.Contains("Packs/_official/duties/scripts/d26snowcloak/D26snowcloakEncounterScript.cs", names);
-            Assert.Contains("Packs/_official/duties/flows/1062.flow.json", names);
-            Assert.Contains("Packs/_official/duties/flow-scripts/1062_snowcloak.cs", names);
-            Assert.Contains("Packs/_official/duties/strategies/m10s.strategies.json", names);
-            Assert.Contains("Packs/_official/duties/waymarks/m10s.waymarks.json", names);
-            Assert.Contains("Packs/_official/timeline/encounters/savage/m10s.encounter.json", names);
-            Assert.Contains("Packs/_official/timeline/encounters/ultimate/fru.encounter.json", names);
-            Assert.Contains("Packs/_official/timeline/jobs/savage/ai.sam/m10s.job.json", names);
-            Assert.Contains("Packs/_official/timeline/jobs/savage/ai.sam/scripts/m10s/P01_P1.cs", names);
-            Assert.Contains("Packs/_official/timeline/jobs/ultimate/ai.blm/fru.job.json", names);
-            Assert.Contains("Packs/_official/timeline/i18n/game-dict.json", names);
+            Assert.Contains("Packs/_official/index/duties/m10s.index.json", names);
+            Assert.Contains("Packs/_official/index/duties/fru.index.json", names);
+            Assert.Contains("Packs/_official/index/duties/bucket-arr.index.json", names);
+            Assert.Contains("Packs/_official/index/timeline/m10s/ai.sam.shard.json", names);
+            Assert.Contains("Packs/_official/global/duties/manifest.json", names);
+            Assert.Contains("Packs/_official/global/duties/metadata.json", names);
+            Assert.Contains("Packs/_official/global/i18n/game-dict.json", names);
+            Assert.Contains("Packs/_official/duties/m10s/scripts/M10sEncounterScript.cs", names);
+            Assert.Contains("Packs/_official/duties/d26snowcloak/scripts/D26snowcloakEncounterScript.cs", names);
+            Assert.Contains("Packs/_official/duties/d26snowcloak/flow.json", names);
+            Assert.Contains("Packs/_official/duties/d26snowcloak/flow-script.cs", names);
+            Assert.Contains("Packs/_official/duties/m10s/strategies.json", names);
+            Assert.Contains("Packs/_official/duties/m10s/waymarks.json", names);
+            Assert.Contains("Packs/_official/duties/m10s/timeline/encounter.json", names);
+            Assert.Contains("Packs/_official/duties/fru/timeline/encounter.json", names);
+            Assert.Contains("Packs/_official/duties/dsw2/timeline/encounter.json", names);
+            Assert.Contains("Packs/_official/duties/m10s/timeline/jobs/ai.sam/m10s.job.json", names);
+            Assert.Contains("Packs/_official/duties/m10s/timeline/jobs/ai.sam/P01_P1.cs", names);
+            Assert.Contains("Packs/_official/duties/fru/timeline/jobs/ai.blm/fru.job.json", names);
 
             Assert.DoesNotContain(names, name => name.StartsWith("Duties/", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(names, name => name.StartsWith("Timelines/", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(names, name => name.StartsWith("TimelineSkills/", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(names, name => name.StartsWith("Packs/_official/shards/", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(names, name => name.StartsWith("Packs/_official/timeline/", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(names, name => name.Contains("_bmr_drafts", StringComparison.OrdinalIgnoreCase)
                 || name.Contains("/drafts/", StringComparison.OrdinalIgnoreCase)
                 || name.Contains("job-profiles", StringComparison.OrdinalIgnoreCase)
@@ -154,7 +169,7 @@ public sealed class ContentPackDistributionTests
         Assert.Equal(Path.Combine(extracted, "Packs", "_official"), layout.BundledOfficialPackDirectory);
         Assert.Equal(Path.Combine(extracted, "Packs", "_official"), layout.OfficialPackDirectory);
         Assert.Equal(Path.Combine(extracted, "Packs", "_official", "duties"), layout.OfficialDutiesDirectory);
-        Assert.Equal(Path.Combine(extracted, "Packs", "_official", "timeline"), layout.OfficialTimelineDirectory);
+        Assert.Equal(Path.Combine(extracted, "Packs", "_official", "global"), layout.OfficialGlobalDirectory);
         Assert.False(Directory.Exists(Path.Combine(cleanConfig, "Packs")), "clean user root must not need its own Packs");
 
         Assert.True(ContentPackLocator.TryCreate(layout.PacksDirectory, layout.BundledPacksDirectory, out var resolver));
@@ -165,7 +180,7 @@ public sealed class ContentPackDistributionTests
         Assert.Equal(76, resolver.Entries.Count(e => e.Role == ContentPackRoles.Flow));
         Assert.Equal(2, resolver.Entries.Count(e => e.Role == ContentPackRoles.FlowScript));
         Assert.Equal(273, resolver.Entries.Count(e => e.Role == ContentPackRoles.JobAxis));
-        Assert.Equal(1576, resolver.Entries.Count(e => e.Role == ContentPackRoles.JobScript));
+        Assert.Equal(1576, resolver.Entries.Where(e => e.Role == ContentPackRoles.JobAxis).Sum(e => e.Files.Count));
         Assert.Equal(8, resolver.Entries.Count(e => e.Role == ContentPackRoles.Static));
         Assert.Equal(39, resolver.Entries.Count(e => e.Role == ContentPackRoles.Strategy));
         Assert.Equal(39, resolver.Entries.Count(e => e.Role == ContentPackRoles.Waymark));
@@ -173,13 +188,13 @@ public sealed class ContentPackDistributionTests
         string PackPath(params string[] relativeParts) => Path.Combine([extracted, "Packs", "_official", .. relativeParts]);
 
         Assert.True(resolver.TryResolveEncounterAxis("m10s", out var m10sAxis));
-        Assert.Equal(PackPath("timeline", "encounters", "savage", "m10s.encounter.json"), m10sAxis.AbsolutePath);
+        Assert.Equal(PackPath("duties", "m10s", "timeline", "encounter.json"), m10sAxis.AbsolutePath);
         Assert.True(resolver.TryResolveEncounterAxis("fru", out var fruAxis));
-        Assert.Equal(PackPath("timeline", "encounters", "ultimate", "fru.encounter.json"), fruAxis.AbsolutePath);
+        Assert.Equal(PackPath("duties", "fru", "timeline", "encounter.json"), fruAxis.AbsolutePath);
         Assert.True(resolver.TryResolveJobAxis("m10s", "ai.sam", out var m10sJob));
-        Assert.Equal(PackPath("timeline", "jobs", "savage", "ai.sam", "m10s.job.json"), m10sJob.AbsolutePath);
+        Assert.Equal(PackPath("duties", "m10s", "timeline", "jobs", "ai.sam", "m10s.job.json"), m10sJob.AbsolutePath);
         Assert.True(resolver.TryResolveJobAxis("fru", "ai.blm", out var fruJob));
-        Assert.Equal(PackPath("timeline", "jobs", "ultimate", "ai.blm", "fru.job.json"), fruJob.AbsolutePath);
+        Assert.Equal(PackPath("duties", "fru", "timeline", "jobs", "ai.blm", "fru.job.json"), fruJob.AbsolutePath);
         Assert.Equal(21, resolver.Entries.Count(e => e.Role == ContentPackRoles.JobAxis && e.EncounterId == "fru"));
 
         Assert.True(resolver.TryResolve("m10s", ContentPackRoles.EncounterScript, "main", out var script));
@@ -190,21 +205,21 @@ public sealed class ContentPackDistributionTests
         Assert.Contains(scriptFiles, file => file.EndsWith("M10sEncounterScript.cs", StringComparison.OrdinalIgnoreCase));
 
         Assert.True(resolver.TryResolveFlowScript("1062_snowcloak", out var flowScript));
-        Assert.Equal(PackPath("duties", "flow-scripts", "1062_snowcloak.cs"), flowScript.AbsolutePath);
+        Assert.Equal(PackPath("duties", "d26snowcloak", "flow-script.cs"), flowScript.AbsolutePath);
         Assert.True(resolver.TryResolve("@global", ContentPackRoles.Static, "duties/manifest", out var manifest));
-        Assert.Equal(PackPath("duties", "manifest.json"), manifest.AbsolutePath);
+        Assert.Equal(PackPath("global", "duties", "manifest.json"), manifest.AbsolutePath);
         Assert.True(resolver.TryResolve("@global", ContentPackRoles.Static, "timeline/game-dict", out var gameDict));
-        Assert.Equal(PackPath("timeline", "i18n", "game-dict.json"), gameDict.AbsolutePath);
+        Assert.Equal(PackPath("global", "i18n", "game-dict.json"), gameDict.AbsolutePath);
 
-        Assert.True(ContentPackLocator.TryResolveDutiesRootFromPack(layout.OfficialPackDirectory, out var dutiesRoot));
-        Assert.Equal(PackPath("duties"), dutiesRoot);
+        Assert.True(ContentPackLocator.TryResolvePackRootFromPack(layout.OfficialPackDirectory, out var resolvedPackRoot));
+        Assert.Equal(layout.OfficialPackDirectory, resolvedPackRoot);
         Assert.False(ContentPackLocator.TryCreate(cleanConfig, out _), "clean user root without pack must not resolve by ancestor/source lookup");
 
-        // 内容包轴候选发现与加载：只从包内 timeline/jobs 读取，关联 encounter 也在包内。
+        // 内容包轴候选发现与加载：只从包内 duties/<dutyKey>/timeline/jobs 读取，关联 encounter 也在包内。
         var loader = new EncounterTimelineLoader();
         var candidates = loader.FindCandidatesInTimelinesRoots(layout.PacksDirectory, layout.BundledPacksDirectory, 1323u, "ai.sam");
         var candidate = Assert.Single(candidates, c => c.Name == "m10s");
-        Assert.Equal(PackPath("timeline", "jobs", "savage", "ai.sam", "m10s.job.json"), candidate.FilePath);
+        Assert.Equal(PackPath("duties", "m10s", "timeline", "jobs", "ai.sam", "m10s.job.json"), candidate.FilePath);
         var loaded = loader.LoadWithoutScriptCompilation(
             candidate.FilePath,
             PackageSessionKey.Create("s2-readback"),
@@ -255,26 +270,27 @@ public sealed class ContentPackDistributionTests
         WriteFakeBuildArtifacts(configDir);
 
         var packDir = Path.Combine(configDir, "Packs", "_official");
-        var manifestPath = Path.Combine(packDir, "duties", "manifest.json");
+        Directory.CreateDirectory(Path.Combine(packDir, "duties"));
+        Directory.CreateDirectory(Path.Combine(packDir, "index"));
+        var manifestPath = Path.Combine(packDir, "global", "duties", "manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        Directory.CreateDirectory(Path.Combine(packDir, "timeline"));
         File.WriteAllText(manifestPath, "{}", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         var manifestSha = ContentPackPathPolicy.Sha256File(manifestPath);
-        var packDocument = ContentPackTestFixtures.PackDocument("_official", "official", "_official",
+        ContentPackTestFixtures.WritePackV2(packDir, "_official", "official", "_official",
         [
-            ContentPackTestFixtures.Entry("@global", ContentPackRoles.Static, "duties/manifest", "duties", "manifest.json", manifestSha, e => e["tableId"] = "manifest"),
+            ContentPackTestFixtures.StaticEntry("duties/manifest", "global/duties/manifest.json", manifestSha, "manifest"),
         ]);
-        ContentPackTestFixtures.WritePackFile(packDir, packDocument);
+        Directory.CreateDirectory(Path.Combine(packDir, "index"));
 
         var outDir = Path.Combine(temp.Path, "out");
         var good = RunPackage(repoRoot, configDir, Path.Combine(outDir, "good.zip"), Path.Combine(outDir, "master.json"));
         Assert.True(good.ExitCode == 0, good.Output);
-        Assert.Contains("content-pack readback: 1 entries verified", good.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("content-pack readback: 1 entries, 1 files verified", good.Output, StringComparison.OrdinalIgnoreCase);
         using (var archive = ZipFile.OpenRead(Path.Combine(outDir, "good.zip")))
         {
             var names = archive.Entries.Select(entry => entry.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             Assert.Contains("Packs/_official/pack.json", names);
-            Assert.Contains("Packs/_official/duties/manifest.json", names);
+            Assert.Contains("Packs/_official/global/duties/manifest.json", names);
             Assert.DoesNotContain(names, name => name.StartsWith("Duties/", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(names, name => name.StartsWith("Timelines/", StringComparison.OrdinalIgnoreCase));
         }
@@ -292,7 +308,7 @@ public sealed class ContentPackDistributionTests
 
         // (b) 索引条目哈希与 ZIP 内文件不符：打包回读硬失败并指向条目（Packs/_official/<path>）。
         var doc = JsonNode.Parse(File.ReadAllText(packIndexPath))!.AsObject();
-        var entry = doc["entries"]!.AsArray()[0]!.AsObject();
+        var entry = doc["static"]!.AsArray()[0]!.AsObject();
         var originalSha = (string)entry["sha256"]!;
         entry["sha256"] = new string('0', 64);
         WritePackJson(packDir, doc);
@@ -302,7 +318,7 @@ public sealed class ContentPackDistributionTests
         Assert.Contains("@global/static/duties/manifest", tampered.Output, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sha256 mismatch", tampered.Output, StringComparison.OrdinalIgnoreCase);
 
-        // (c) 旧 root 别名映射已移除：root=duties 的索引必须被拒绝（要求 root=bundle + 含 duties|timeline 前缀的 bundle 路径）。
+        // (c) 旧 root 别名映射已移除：root=duties 的索引必须被拒绝。
         entry["sha256"] = originalSha;
         entry["root"] = "duties";
         entry["path"] = "manifest.json";
@@ -311,16 +327,33 @@ public sealed class ContentPackDistributionTests
         Assert.NotEqual(0, legacyMapping.ExitCode);
         Assert.Contains("root must be 'bundle'", legacyMapping.Output, StringComparison.OrdinalIgnoreCase);
 
-        // (d) 分片文件哈希失配：打包回读硬失败。
+        // (d) L1 dutyIndex、L1 bucket 与 L2 jobShard 篡改：打包回读全部硬失败。
         var shardPackDir = Path.Combine(temp.Path, "shard-fail-config");
         WriteFakeBuildArtifacts(shardPackDir);
         var shardStage = RunPowerShell(repoRoot, StageScript, "-Configuration", "Release", "-DestinationRoot", shardPackDir);
         Assert.True(shardStage.ExitCode == 0, shardStage.Output);
-        var m10sShardPath = Path.Combine(shardPackDir, "Packs", "_official", "shards", "timeline", "m10s.shard.json");
-        File.AppendAllText(m10sShardPath, "\n");
-        var shardTampered = RunPackage(repoRoot, shardPackDir, Path.Combine(outDir, "shard-tampered.zip"), Path.Combine(outDir, "shard-tampered-master.json"));
-        Assert.NotEqual(0, shardTampered.ExitCode);
-        Assert.Contains("shard 'timeline/m10s' sha256 mismatch", shardTampered.Output, StringComparison.OrdinalIgnoreCase);
+
+        var m10sDutyIndexPath = Path.Combine(shardPackDir, "Packs", "_official", "index", "duties", "m10s.index.json");
+        var m10sDutyOriginal = File.ReadAllText(m10sDutyIndexPath);
+        File.AppendAllText(m10sDutyIndexPath, "\n");
+        var dutyIndexTampered = RunPackage(repoRoot, shardPackDir, Path.Combine(outDir, "duty-tampered.zip"), Path.Combine(outDir, "duty-tampered-master.json"));
+        Assert.NotEqual(0, dutyIndexTampered.ExitCode);
+        Assert.Contains("dutyIndex 'm10s' sha256 mismatch", dutyIndexTampered.Output, StringComparison.OrdinalIgnoreCase);
+        File.WriteAllText(m10sDutyIndexPath, m10sDutyOriginal, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var m10sJobShardPath = Path.Combine(shardPackDir, "Packs", "_official", "index", "timeline", "m10s", "ai.sam.shard.json");
+        var m10sJobOriginal = File.ReadAllText(m10sJobShardPath);
+        File.AppendAllText(m10sJobShardPath, "\n");
+        var jobShardTampered = RunPackage(repoRoot, shardPackDir, Path.Combine(outDir, "job-tampered.zip"), Path.Combine(outDir, "job-tampered-master.json"));
+        Assert.NotEqual(0, jobShardTampered.ExitCode);
+        Assert.Contains("jobShard 'm10s/ai.sam' sha256 mismatch", jobShardTampered.Output, StringComparison.OrdinalIgnoreCase);
+        File.WriteAllText(m10sJobShardPath, m10sJobOriginal, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var bucketArrPath = Path.Combine(shardPackDir, "Packs", "_official", "index", "duties", "bucket-arr.index.json");
+        File.AppendAllText(bucketArrPath, "\n");
+        var bucketTampered = RunPackage(repoRoot, shardPackDir, Path.Combine(outDir, "bucket-tampered.zip"), Path.Combine(outDir, "bucket-tampered-master.json"));
+        Assert.NotEqual(0, bucketTampered.ExitCode);
+        Assert.Contains("dutyBucket 'duties/bucket-arr' sha256 mismatch", bucketTampered.Output, StringComparison.OrdinalIgnoreCase);
 
         // (e) 旧 Duties/Timelines 必需产物已移除：仅 Packs 的构建输出即可成功打包（好样本已证明），
         //     旧根被硬编码为必需时会再次要求它们；这里验证缺失旧根目录时打包仍然成功。
@@ -415,35 +448,75 @@ public sealed class ContentPackDistributionTests
         File.WriteAllText(Path.Combine(acr, "TestAcr.dll"), "stub");
     }
 
-    private static int ReadRootEntryCount(string packIndexPath)
+    private static int ReadStaticEntryCount(string packIndexPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
-        return document.RootElement.GetProperty("entries").GetArrayLength();
+        return document.RootElement.GetProperty("static").GetArrayLength();
     }
 
-    private static int ReadShardCount(string packIndexPath)
+    private static int ReadDutyIndexCount(string packIndexPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
-        return document.RootElement.TryGetProperty("shards", out var shards) ? shards.GetArrayLength() : 0;
+        return document.RootElement.TryGetProperty("dutyIndexes", out var items) ? items.GetArrayLength() : 0;
+    }
+
+    private static int ReadBucketCount(string packIndexPath)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
+        return document.RootElement.TryGetProperty("dutyBuckets", out var items) ? items.GetArrayLength() : 0;
     }
 
     private static int ReadPackEntryCount(string packIndexPath)
     {
         var packDir = Path.GetDirectoryName(packIndexPath)!;
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
-        var count = document.RootElement.GetProperty("entries").GetArrayLength();
-        if (document.RootElement.TryGetProperty("shards", out var shards) && shards.ValueKind == JsonValueKind.Array)
+        var count = document.RootElement.GetProperty("static").GetArrayLength();
+        if (document.RootElement.TryGetProperty("dutyIndexes", out var dutyIndexes) && dutyIndexes.ValueKind == JsonValueKind.Array)
         {
-            foreach (var shard in shards.EnumerateArray())
+            foreach (var dutyDesc in dutyIndexes.EnumerateArray())
             {
-                var relPath = shard.GetProperty("path").GetString()!;
-                var declaredSha = shard.GetProperty("sha256").GetString()!;
-                var declaredCount = shard.GetProperty("entryCount").GetInt32();
-                var shardPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
-                Assert.True(File.Exists(shardPath), $"shard missing: {shardPath}");
-                Assert.Equal(declaredSha, ContentPackPathPolicy.Sha256File(shardPath));
-                using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardPath));
-                var actualCount = shardDoc.RootElement.GetProperty("entries").GetArrayLength();
+                var relPath = dutyDesc.GetProperty("path").GetString()!;
+                var declaredSha = dutyDesc.GetProperty("sha256").GetString()!;
+                var declaredCount = dutyDesc.GetProperty("entryCount").GetInt32();
+                var declaredJobShards = dutyDesc.GetProperty("jobShardCount").GetInt32();
+                var dutyPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(dutyPath), $"dutyIndex missing: {dutyPath}");
+                Assert.Equal(declaredSha, ContentPackPathPolicy.Sha256File(dutyPath));
+                using var dutyDoc = JsonDocument.Parse(File.ReadAllText(dutyPath));
+                var actualCount = dutyDoc.RootElement.GetProperty("entries").GetArrayLength();
+                Assert.Equal(declaredCount, actualCount);
+                count += actualCount;
+
+                var jobShards = dutyDoc.RootElement.GetProperty("jobShards");
+                Assert.Equal(declaredJobShards, jobShards.GetArrayLength());
+                foreach (var jobDesc in jobShards.EnumerateArray())
+                {
+                    var jsRel = jobDesc.GetProperty("path").GetString()!;
+                    var jsSha = jobDesc.GetProperty("sha256").GetString()!;
+                    var jsCount = jobDesc.GetProperty("entryCount").GetInt32();
+                    var jsPath = Path.Combine(packDir, jsRel.Replace('/', Path.DirectorySeparatorChar));
+                    Assert.True(File.Exists(jsPath), $"jobShard missing: {jsPath}");
+                    Assert.Equal(jsSha, ContentPackPathPolicy.Sha256File(jsPath));
+                    using var jsDoc = JsonDocument.Parse(File.ReadAllText(jsPath));
+                    var actualJsCount = jsDoc.RootElement.GetProperty("entries").GetArrayLength();
+                    Assert.Equal(jsCount, actualJsCount);
+                    count += actualJsCount;
+                }
+            }
+        }
+
+        if (document.RootElement.TryGetProperty("dutyBuckets", out var buckets) && buckets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var bucketDesc in buckets.EnumerateArray())
+            {
+                var relPath = bucketDesc.GetProperty("path").GetString()!;
+                var declaredSha = bucketDesc.GetProperty("sha256").GetString()!;
+                var declaredCount = bucketDesc.GetProperty("entryCount").GetInt32();
+                var bucketPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(bucketPath), $"dutyBucket missing: {bucketPath}");
+                Assert.Equal(declaredSha, ContentPackPathPolicy.Sha256File(bucketPath));
+                using var bucketDoc = JsonDocument.Parse(File.ReadAllText(bucketPath));
+                var actualCount = bucketDoc.RootElement.GetProperty("entries").GetArrayLength();
                 Assert.Equal(declaredCount, actualCount);
                 count += actualCount;
             }
@@ -457,16 +530,34 @@ public sealed class ContentPackDistributionTests
         var packDir = Path.GetDirectoryName(packIndexPath)!;
         var roots = new List<string>();
         using var document = JsonDocument.Parse(File.ReadAllText(packIndexPath));
-        foreach (var entry in document.RootElement.GetProperty("entries").EnumerateArray())
+        foreach (var entry in document.RootElement.GetProperty("static").EnumerateArray())
             roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
-        if (document.RootElement.TryGetProperty("shards", out var shards) && shards.ValueKind == JsonValueKind.Array)
+
+        if (document.RootElement.TryGetProperty("dutyIndexes", out var dutyIndexes) && dutyIndexes.ValueKind == JsonValueKind.Array)
         {
-            foreach (var shard in shards.EnumerateArray())
+            foreach (var dutyDesc in dutyIndexes.EnumerateArray())
             {
-                var relPath = shard.GetProperty("path").GetString()!;
-                var shardPath = Path.Combine(packDir, relPath.Replace('/', Path.DirectorySeparatorChar));
-                using var shardDoc = JsonDocument.Parse(File.ReadAllText(shardPath));
-                foreach (var entry in shardDoc.RootElement.GetProperty("entries").EnumerateArray())
+                var dutyPath = Path.Combine(packDir, dutyDesc.GetProperty("path").GetString()!.Replace('/', Path.DirectorySeparatorChar));
+                using var dutyDoc = JsonDocument.Parse(File.ReadAllText(dutyPath));
+                foreach (var entry in dutyDoc.RootElement.GetProperty("entries").EnumerateArray())
+                    roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
+                foreach (var jobDesc in dutyDoc.RootElement.GetProperty("jobShards").EnumerateArray())
+                {
+                    var jsPath = Path.Combine(packDir, jobDesc.GetProperty("path").GetString()!.Replace('/', Path.DirectorySeparatorChar));
+                    using var jsDoc = JsonDocument.Parse(File.ReadAllText(jsPath));
+                    foreach (var entry in jsDoc.RootElement.GetProperty("entries").EnumerateArray())
+                        roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
+                }
+            }
+        }
+
+        if (document.RootElement.TryGetProperty("dutyBuckets", out var buckets) && buckets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var bucketDesc in buckets.EnumerateArray())
+            {
+                var bucketPath = Path.Combine(packDir, bucketDesc.GetProperty("path").GetString()!.Replace('/', Path.DirectorySeparatorChar));
+                using var bucketDoc = JsonDocument.Parse(File.ReadAllText(bucketPath));
+                foreach (var entry in bucketDoc.RootElement.GetProperty("entries").EnumerateArray())
                     roots.Add(entry.TryGetProperty("root", out var root) ? root.GetString() ?? string.Empty : string.Empty);
             }
         }

@@ -66,6 +66,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private readonly TacticalPlannerRuntime _plannerRuntime;
     private readonly TacticalActuationBridge _actuationBridge;
     private readonly IMobilityLeaseChannel? _mobilityLeaseChannel;
+    private readonly MechanicsPluginConflictGuard? _conflictGuard;
     private readonly bool _ownsPlannerRuntime;
 
     private MobilityLease _mobilityLease;
@@ -105,11 +106,13 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         TacticalActuationBridge? actuationBridge = null,
         IMobilityLeaseChannel? mobilityLeaseChannel = null,
         IMeleePositionalPlanChannel? positionalPlanChannel = null,
-        ITimelinePositionalGuidanceChannel? positionalGuidance = null)
+        ITimelinePositionalGuidanceChannel? positionalGuidance = null,
+        MechanicsPluginConflictGuard? conflictGuard = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
         _mobilityLeaseChannel = mobilityLeaseChannel;
+        _conflictGuard = conflictGuard;
         ArgumentNullException.ThrowIfNull(hazardSensor);
         ArgumentNullException.ThrowIfNull(solveDispatcher);
         ArgumentNullException.ThrowIfNull(hintsChannel);
@@ -124,7 +127,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             patchSampler,
             condition,
             auras,
-            movementArbiter);
+            movementArbiter,
+            conflictGuard: conflictGuard);
 
         _objectiveBuilder = objectiveBuilder ?? new CombatObjectiveBuilder(
             configuration,
@@ -314,14 +318,40 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     public int CopySlotDebugEntries(Span<SlotDebugEntry> destination) => _objectiveBuilder.CopySlotDebugEntries(destination);
 
     /// <inheritdoc />
-    public bool RequiresFullFrameSampling => _configuration.Mechanics.ComputeIsEffectivelyActive();
+    public bool RequiresFullFrameSampling =>
+        _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) != true
+        && _configuration.Mechanics.ComputeIsEffectivelyActive();
 
     /// <inheritdoc />
-    public bool IsRadarVisible => _configuration.Mechanics.Radar.Enabled && _plannerRuntime.HasRadarSnapshot;
+    public bool IsRadarVisible =>
+        _conflictGuard?.IsBlocked != true
+        && _configuration.Mechanics.Radar.Enabled
+        && _plannerRuntime.HasRadarSnapshot;
 
     /// <inheritdoc />
     public bool Is3DProjectionEnabled =>
-        _configuration.Mechanics.Enabled && _configuration.Mechanics.Radar.ShowWorld3DOverlay && _plannerRuntime.HasRadarSnapshot;
+        _conflictGuard?.IsBlocked != true
+        && _configuration.Mechanics.Enabled
+        && _configuration.Mechanics.Radar.ShowWorld3DOverlay
+        && _plannerRuntime.HasRadarSnapshot;
+
+    /// <summary>当前是否因冲突避险插件而被阻塞。</summary>
+    internal bool IsConflictBlocked => _conflictGuard?.IsBlocked == true;
+
+    /// <summary>当前检测到的冲突避险插件名称（无冲突为空串）。</summary>
+    internal string ConflictingPluginName => _conflictGuard?.ConflictingPluginName ?? string.Empty;
+
+    /// <summary>当检测到冲突插件时立即自动关闭开关、释放控制并清空可视快照。</summary>
+    internal void DeactivateIfConflictBlocked()
+    {
+        if (_conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) != true)
+            return;
+
+        if (_wasActive)
+            DeactivateAndRelease();
+        else
+            _plannerRuntime.ClearVisualSnapshot();
+    }
 
     /// <inheritdoc />
     public RadarOrientationMode OrientationMode => _configuration.Mechanics.Radar.Orientation;
@@ -339,14 +369,17 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             return;
 
         var settings = _configuration.Mechanics;
-        var active = settings.ComputeIsEffectivelyActive();
+        var isConflictBlocked = _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true;
+        var active = !isConflictBlocked && settings.ComputeIsEffectivelyActive();
         var isPvp = frame.Encounter.IsPvp == true;
         if (!active || isPvp)
         {
             var wasActive = _wasActive;
             if (wasActive)
                 DeactivateAndRelease();
-            MaybeLogInactiveState(in frame, settings, isPvp, wasActive);
+            else if (isConflictBlocked)
+                _plannerRuntime.ClearVisualSnapshot();
+            MaybeLogInactiveState(in frame, settings, isPvp, isConflictBlocked, wasActive);
             return;
         }
 
@@ -445,6 +478,12 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <inheritdoc />
     public void OnFrameUnavailable()
     {
+        if (_conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true && _wasActive)
+        {
+            DeactivateAndRelease();
+            return;
+        }
+
         _freezingPreferredDir = Vector2.Zero;
         _perception.OnFrameUnavailable();
         _objectiveBuilder.ClearFrameTransient();
@@ -494,6 +533,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         in CombatFrame frame,
         MechanicsSettings settings,
         bool isPvp,
+        bool isConflictBlocked,
         bool wasActive)
     {
         var radarOn = settings.Radar?.Enabled == true;
@@ -503,7 +543,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             | (settings.ControlMovement ? 0x02 : 0)
             | (radarOn ? 0x04 : 0)
             | (sceneOn ? 0x08 : 0)
-            | (isPvp ? 0x10 : 0));
+            | (isPvp ? 0x10 : 0)
+            | (isConflictBlocked ? 0x40 : 0));
 
         var session = CombatLog.Current;
         var hasActiveFight = session is { IsFightActive: true };
@@ -521,11 +562,13 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _lastInactiveLogFile = activeFile;
         _lastLoggedInactiveSignature = signature;
 
-        var reason = isPvp
-            ? "pvp"
-            : !settings.Enabled
-                ? "disabled"
-                : "no_output_channel";
+        var reason = isConflictBlocked
+            ? "plugin_conflict"
+            : isPvp
+                ? "pvp"
+                : !settings.Enabled
+                    ? "disabled"
+                    : "no_output_channel";
 
         CoreLogger.Info($"Mechanics inactive: reason={reason} enabled={settings.Enabled} controlMove={settings.ControlMovement} radar={radarOn} world3d={sceneOn} pvp={isPvp} wasActive={wasActive} territory={frame.Encounter.TerritoryId ?? 0u}");
 

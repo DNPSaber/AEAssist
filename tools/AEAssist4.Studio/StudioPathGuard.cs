@@ -19,8 +19,8 @@ public sealed class StudioPathGuard
     /// <summary>允许的战斗日志与回放数据扩展名列表。</summary>
     public static readonly string[] AllowedLogAndReplayExtensions = [".jsonl", ".json"];
 
-    /// <summary>允许的副本流程定义扩展名列表。</summary>
-    public static readonly string[] AllowedFlowExtensions = [".flow.json"];
+    /// <summary>允许的副本流程定义文件名/扩展名列表。</summary>
+    public static readonly string[] AllowedFlowExtensions = ["flow.json"];
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -120,12 +120,12 @@ public sealed class StudioPathGuard
     }
 
     /// <summary>
-    /// 校验并解析副本流程文件路径：<c>&lt;scriptsRoot&gt;/flows/&lt;territoryId&gt;.flow.json</c>。
-    /// 严格限定 <paramref name="territoryId"/> &gt; 0 并拦截任何路径穿越或根目录越界。
+    /// 校验并解析副本流程文件路径（Pack v2）：<c>&lt;dutiesRoot&gt;/&lt;dutyKey&gt;/flow.json</c>。
+    /// 严格限定 <paramref name="dutyKey"/> 为安全单段标识并拦截任何路径穿越或根目录越界。
     /// </summary>
     public static bool TryResolveFlowFilePath(
-        string? scriptsRoot,
-        uint territoryId,
+        string? dutiesRoot,
+        string? dutyKey,
         out string fullPath,
         out string error,
         out string errorCode)
@@ -134,40 +134,36 @@ public sealed class StudioPathGuard
         error = string.Empty;
         errorCode = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(scriptsRoot))
+        if (string.IsNullOrWhiteSpace(dutiesRoot))
         {
-            error = "Scripts root directory cannot be empty.";
+            error = "Duties root directory cannot be empty.";
             errorCode = "STUDIO-PATH-EMPTY";
             return false;
         }
 
-        if (territoryId == 0u)
-        {
-            error = "Flow territoryId must be greater than zero.";
-            errorCode = "STUDIO-FLOW-INVALID-TERRITORY";
+        if (!TryValidateSingleSegment(dutyKey, "dutyKey", out var cleanDutyKey, out error, out errorCode))
             return false;
-        }
 
-        var rootFull = Path.GetFullPath(scriptsRoot);
+        var rootFull = Path.GetFullPath(dutiesRoot);
         var rootWithSep = EnsureTrailingSeparator(rootFull);
-        var flowsDir = Path.GetFullPath(Path.Combine(rootFull, "flows"));
-        var flowsDirWithSep = EnsureTrailingSeparator(flowsDir);
-        if (!flowsDirWithSep.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        var dutyDir = Path.GetFullPath(Path.Combine(rootFull, cleanDutyKey));
+        var dutyDirWithSep = EnsureTrailingSeparator(dutyDir);
+        if (!dutyDirWithSep.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
         {
-            error = "Flows directory escapes scripts root.";
+            error = $"Duty directory for '{cleanDutyKey}' escapes duties root.";
             errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
             return false;
         }
 
-        var fileName = $"{territoryId}.flow.json";
-        var candidate = Path.GetFullPath(Path.Combine(flowsDir, fileName));
+        const string fileName = "flow.json";
+        var candidate = Path.GetFullPath(Path.Combine(dutyDir, fileName));
         var parentDir = Path.GetDirectoryName(candidate);
         if (string.IsNullOrEmpty(parentDir)
-            || !string.Equals(EnsureTrailingSeparator(parentDir), flowsDirWithSep, StringComparison.OrdinalIgnoreCase)
-            || !candidate.StartsWith(flowsDirWithSep, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(EnsureTrailingSeparator(parentDir), dutyDirWithSep, StringComparison.OrdinalIgnoreCase)
+            || !candidate.StartsWith(dutyDirWithSep, StringComparison.OrdinalIgnoreCase)
             || !candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
         {
-            error = $"Flow path '{fileName}' escapes flows directory.";
+            error = $"Flow path '{cleanDutyKey}/{fileName}' escapes duties directory.";
             errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
             return false;
         }

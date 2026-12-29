@@ -44,7 +44,7 @@ internal sealed record SaveRequest
     public string? JobPath { get; init; }
     public IReadOnlyList<ScriptDraftItem>? Scripts { get; init; }
     public bool? Backup { get; init; }
-    /// <summary>部署目标用户包 id（&lt;packsDir&gt;/&lt;packId&gt;/timeline/...）；缺省写入 <c>local</c>，<c>_official</c> 只读不可用。</summary>
+    /// <summary>部署目标用户包 id（&lt;packsDir&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...）；缺省写入 <c>local</c>，<c>_official</c> 只读不可用。</summary>
     public string? PackId { get; init; }
 }
 
@@ -156,7 +156,7 @@ internal sealed record StudioLocalizationBundle
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
 }
 
-/// <summary>多语言游戏词典载荷（映射自 <c>i18n/game-dict.json</c>）。</summary>
+/// <summary>多语言游戏词典载荷（映射自 <c>global/i18n/game-dict.json</c>）。</summary>
 internal sealed record StudioGameDictionary
 {
     [JsonPropertyName("actions")]

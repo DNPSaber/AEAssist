@@ -6,7 +6,7 @@ namespace AEAssist4.CombatReplay.Waymarks;
 
 /// <summary>
 /// 分副本与攻略策略的场地标点分层解析库：
-/// 对齐 <c>data/packs/_official/duties/waymarks/*.waymarks.json</c>（真实 CFC <c>mapId</c>）与用户覆写目录；
+/// 对齐 <c>data/packs/_official/duties/&lt;dutyKey&gt;/waymarks.json</c>（真实 CFC <c>mapId</c>）与用户覆写目录；
 /// 显式参数仅接受纯 JSON 文本（拒绝文件路径绕过）；落盘使用随机 <c>.tmp.&lt;guid&gt;</c> 原子替换。
 /// </summary>
 public sealed class WaymarkLibrary
@@ -93,14 +93,15 @@ public sealed class WaymarkLibrary
 
         if (_dutyDocs.TryGetValue(canonicalKey, out var doc))
         {
+            var builtInPath = Path.Combine(_builtInRoot ?? string.Empty, doc.DutyKey, "waymarks.json");
             var exact = FindPreset(doc, stratSlug);
             if (exact is not null)
-                return new WaymarkResolutionResult(exact, "built-in", Path.Combine(_builtInRoot ?? string.Empty, $"{doc.DutyKey}.waymarks.json"));
+                return new WaymarkResolutionResult(exact, "built-in", builtInPath);
             if (stratSlug != "default")
             {
                 var fallback = FindPreset(doc, "default");
                 if (fallback is not null)
-                    return new WaymarkResolutionResult(fallback, "built-in-default", Path.Combine(_builtInRoot ?? string.Empty, $"{doc.DutyKey}.waymarks.json"));
+                    return new WaymarkResolutionResult(fallback, "built-in-default", builtInPath);
             }
         }
 
@@ -207,11 +208,17 @@ public sealed class WaymarkLibrary
         return true;
     }
 
-    /// <summary>探测官方内容包 waysmarks 根（<c>Packs/_official/duties/waymarks</c> 或仓库 <c>data/packs/_official/duties/waymarks</c>）。</summary>
+    /// <summary>探测官方内容包 duties 根（<c>Packs/_official/duties</c> 或仓库 <c>data/packs/_official/duties</c>）。</summary>
     public static string? ResolveBuiltInRoot(string? explicitRoot = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitRoot))
-            return Path.GetFullPath(explicitRoot);
+        {
+            var full = Path.GetFullPath(explicitRoot);
+            var nestedDuties = Path.Combine(full, "duties");
+            if (File.Exists(Path.Combine(full, "pack.json")) && Directory.Exists(nestedDuties))
+                return nestedDuties;
+            return full;
+        }
 
         string[] startDirs = [Directory.GetCurrentDirectory(), AppContext.BaseDirectory];
         foreach (var start in startDirs)
@@ -226,9 +233,13 @@ public sealed class WaymarkLibrary
                              Path.Combine(cursor.FullName, "_official"),
                          })
                 {
-                    var candidate = Path.Combine(packDirectory, "duties", "waymarks");
-                    if (Directory.Exists(candidate))
+                    var candidate = Path.Combine(packDirectory, "duties");
+                    if (Directory.Exists(candidate)
+                        && (File.Exists(Path.Combine(packDirectory, "pack.json"))
+                            || File.Exists(Path.Combine(packDirectory, "global", "duties", "manifest.json"))))
+                    {
                         return candidate;
+                    }
                 }
             }
         }
@@ -261,8 +272,11 @@ public sealed class WaymarkLibrary
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
             return new WaymarkIndexFile { Encounters = entries };
 
-        foreach (var file in Directory.EnumerateFiles(root, "*.waymarks.json", SearchOption.TopDirectoryOnly).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+        foreach (var dutyDir in Directory.EnumerateDirectories(root).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
         {
+            var file = Path.Combine(dutyDir, "waymarks.json");
+            if (!File.Exists(file))
+                continue;
             try
             {
                 var json = File.ReadAllText(file);

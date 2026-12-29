@@ -1,0 +1,75 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "tea",
+  "acrId": "ai.nin",
+  "entries": [
+    {
+      "dutyKey": "tea",
+      "role": "jobAxis",
+      "variant": "ai.nin",
+      "root": "bundle",
+      "path": "duties/tea/timeline/jobs/ai.nin/tea.job.json",
+      "sha256": "cb17d3847bf33a4417a1a7a58cffcf26af5c93b9ab474a1c2702c575905eb6ba",
+      "sourceId": "_official",
+      "territoryId": 887,
+      "encounterId": "tea",
+      "acrId": "ai.nin",
+      "axisId": "ninja-tea",
+      "encounterHash": "ed193c0450f54699",
+      "files": [
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P01_P1.cs",
+          "sha256": "bf303ab216b2d47046bb5b5866c31b3df8ccfba4414cee2ec0df1bf8b1b9d79d",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P02_P2.cs",
+          "sha256": "821811121254d592a541e8d45cc00fa3f5575e40e79c1deccf889d4b6bf60307",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P03_P3.cs",
+          "sha256": "ae11f8fc66a08c8337407c24c53ff53eae67b2101596fb2ed240dcc93ae43ec9",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P04_P4.cs",
+          "sha256": "5dc2ae1d3d84f5f409b2d70fe97255460b42a1351cfb23018e25ccb0141e05f8",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P05_P5.cs",
+          "sha256": "05f2cd81e645c54ad93cb58cad4681d25cfd5558d2be5e3ce84dfe3d1933b10e",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P06_P5End.cs",
+          "sha256": "d2bfced2876689f027e1614f906be3ca141d95ed80a85ebcca6b730ccc3e16fd",
+          "phaseIds": [
+            "p5-end"
+          ]
+        },
+        {
+          "path": "duties/tea/timeline/jobs/ai.nin/P07_P6.cs",
+          "sha256": "d88c9eeecb51823055dcbfea29077846870f76f39b8284d23295b226f35ccdd0",
+          "phaseIds": [
+            "p6"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -71,7 +71,8 @@ public static class UiFx
         if (half.X <= 0f || half.Y <= 0f || dashLength <= 0f)
             return;
 
-        var perimeter = RoundedRectShape.Perimeter(half.X, half.Y, rounding);
+        var contour = new RoundedRectShape.Contour(half.X, half.Y, rounding);
+        var perimeter = contour.Perimeter;
         var count = (int)MathF.Floor(perimeter / (dashLength + MathF.Max(0f, gapLength)));
         if (count <= 0)
             return;
@@ -82,8 +83,8 @@ public static class UiFx
         {
             var start = i * period + phase;
             for (var along = 0f; along < dashLength; along += step)
-                drawList.PathLineTo(center + RoundedRectShape.PointAt(start + along, half.X, half.Y, rounding));
-            drawList.PathLineTo(center + RoundedRectShape.PointAt(start + dashLength, half.X, half.Y, rounding));
+                drawList.PathLineTo(center + contour.PointAt(start + along));
+            drawList.PathLineTo(center + contour.PointAt(start + dashLength));
             drawList.PathStroke(color, ImDrawFlags.None, thickness);
         }
     }
@@ -257,19 +258,21 @@ public static class UiFx
             return;
 
         var center = (panelMin + panelMax) * 0.5f;
-        var r = MathF.Max(0f, radius - thickness * 0.5f);
-        var perimeter = RoundedRectShape.Perimeter(half.X, half.Y, r);
+        var contour = new RoundedRectShape.Contour(half.X, half.Y, MathF.Max(0f, radius - thickness * 0.5f));
+        var perimeter = contour.Perimeter;
         var head = OrbitHead(timeSeconds, periodSeconds, perimeter);
         var step = perimeter * Math.Clamp(tailFraction, 0f, 1f) / OrbitSegments;
-        var ink = color with { W = 1f };
+        var rgb = ImGui.GetColorU32(color with { W = 1f }) & 0x00FFFFFFu;
         for (var comet = 0; comet < comets; comet++)
         {
             var start = head + perimeter * comet / comets;
-            var from = center + RoundedRectShape.PointAt(start, half.X, half.Y, r);
+            var from = center + contour.PointAt(start);
             for (var i = 0; i < OrbitSegments; i++)
             {
-                var to = center + RoundedRectShape.PointAt(start - step * (i + 1), half.X, half.Y, r);
-                drawList.AddLine(from, to, ImGui.GetColorU32(ink with { W = OrbitAlpha(i, OrbitSegments) * intensity }), thickness);
+                var to = center + contour.PointAt(start - step * (i + 1));
+                var alpha = (uint)(Math.Clamp(OrbitAlpha(i, OrbitSegments) * intensity, 0f, 1f) * 255f);
+                if (alpha > 0u)
+                    drawList.AddLine(from, to, rgb | (alpha << 24), thickness);
                 from = to;
             }
         }

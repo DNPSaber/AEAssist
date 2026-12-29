@@ -4,12 +4,12 @@ using AEAssist4.Framework.Log;
 namespace AEAssist4.ContentPacks;
 
 /// <summary>
-/// 官方内容包定位辅助：从显式包目录、<c>Packs</c> 根、运行时根或包内 <c>duties</c>/<c>timeline</c> 目录解析
-/// 官方包 <c>Packs/_official</c>（或仓库源码 <c>data/packs/_official</c>）并构造 bundle-only 解析器。
-/// 运行期以 <see cref="ContentPackValidationMode.IndexOnly"/> 加载 <c>pack.json</c>（跳过启动期全量扫盘哈希，查询命中时再复核目标文件）；
+/// 官方内容包定位辅助（Pack v2）：从显式包目录、<c>Packs</c> 根、运行时根或包内任意子目录
+/// （<c>global/...</c>、<c>duties/...</c>、<c>index/...</c>）解析官方包 <c>Packs/_official</c>
+/// （或仓库源码 <c>data/packs/_official</c>）并构造 bundle-only 三层惰性解析器。
+/// 运行期以 <see cref="ContentPackValidationMode.IndexOnly"/> 仅加载 L0 <c>pack.json</c>（0 个 L1/L2 读盘）；
 /// 离线工具、安装生命周期与直接调用 <c>ContentPackResolver.Load</c> 默认仍保持 <see cref="ContentPackValidationMode.Full"/>。
-/// 内置轻量快照缓存（按规范包目录路径 + <c>pack.json</c> 修改时间与长度），避免框架线程/加载边界重复整包校验。
-/// 旧 <c>Duties/</c>、<c>Timelines/_baseline/</c> 根已退役，不参与定位/回退；也不从仓库祖先自动发现（仓库内 <c>.tmp</c> 等临时根不会被误判）。
+/// 内置轻量快照缓存（按规范包目录路径 + <c>pack.json</c> 修改时间与长度），避免框架线程/加载边界重复校验。
 /// </summary>
 [SuppressMessage("AEAssist4", "AEAS0011", Justification = "Lightweight pack.json snapshot cache guarded by lock for deterministic reuse and parallel test safety.")]
 public static class ContentPackLocator
@@ -112,8 +112,6 @@ public static class ContentPackLocator
         lock (CacheLock)
         {
             _validationCount++;
-            // 仅缓存整包校验零问题的解析器；校验失败时若只修复了被引用的资产文件而未改动 pack.json，
-            // 下次加载可立即恢复，同时对相同失败摘要去重以免刷屏。
             if (hasManifest && loaded.LoadIssues.Count == 0)
             {
                 Cache[fullDir] = new CacheEntry(ticks, length, loaded);
@@ -146,9 +144,10 @@ public static class ContentPackLocator
     }
 
     /// <summary>
-    /// 将给定路径解析为包含 <c>pack.json</c> 的包目录。接受：包目录本身、其任意子目录（如 <c>.../duties</c>、
-    /// <c>.../timeline/jobs/...</c>）、<c>&lt;root&gt;/Packs/_official</c> 或 <c>&lt;root&gt;/Packs</c>、<c>&lt;root&gt;</c>。
-    /// 仅按 pack.json 实际存在判定；不从仓库祖先自动探测 <c>data/packs</c>。
+    /// 将给定路径解析为包含 <c>pack.json</c> 的包目录。接受：包目录本身、其任意 Pack v2 子目录
+    /// （如 <c>.../global/...</c>、<c>.../duties/&lt;dutyKey&gt;/timeline/jobs/&lt;acrId&gt;</c>、<c>.../index/...</c>）、
+    /// <c>&lt;root&gt;/Packs/_official</c>、<c>&lt;root&gt;/Packs</c> 或 <c>&lt;root&gt;</c>。
+    /// 仅按 <c>pack.json</c> 实际存在判定；不从仓库祖先自动探测 <c>data/packs</c>。
     /// </summary>
     public static bool TryResolvePackDirectory(string? path, out string packDirectory)
     {
@@ -196,13 +195,13 @@ public static class ContentPackLocator
     }
 
     /// <summary>
-    /// 由内容包目录解析其声明的 duties 根：static <c>duties/manifest</c> 与 <c>duties/metadata</c> 必须均为
-    /// <c>Kind==Pack</c> 且同根存在；bundle 布局下返回 <c>&lt;packDir&gt;/duties</c>（官方包即 <c>Packs/_official/duties</c>）。
-    /// 失败返回 false（不再回退旧 Duties 根）。
+    /// 由内容包目录校验其声明的全局 <c>duties/manifest</c>（<c>global/duties/manifest.json</c>）与
+    /// <c>duties/metadata</c>（<c>global/duties/metadata.json</c>）均有效且共享同一包根，并返回包根 <c>&lt;packRoot&gt;</c>
+    /// （供 <c>DutyDataCatalog.LoadFromDirectory(packRoot)</c> 直接消费）。
     /// </summary>
-    public static bool TryResolveDutiesRootFromPack(string? path, out string dutiesRoot)
+    public static bool TryResolvePackRootFromPack(string? path, out string packRoot)
     {
-        dutiesRoot = string.Empty;
+        packRoot = string.Empty;
         if (!TryResolvePackDirectory(path, out var packDirectory))
             return false;
         var resolver = GetOrLoadResolver(packDirectory);
@@ -215,15 +214,26 @@ public static class ContentPackLocator
             || string.IsNullOrWhiteSpace(metadataResolution.AbsolutePath))
             return false;
 
-        var root = Path.GetDirectoryName(Path.GetFullPath(manifestResolution.AbsolutePath));
-        if (string.IsNullOrWhiteSpace(root))
-            return false;
-        var expectedMetadata = Path.GetFullPath(Path.Combine(root, "metadata", "duties.json"));
-        if (!string.Equals(Path.GetFullPath(metadataResolution.AbsolutePath), expectedMetadata, StringComparison.OrdinalIgnoreCase)
-            || !File.Exists(Path.Combine(root, "manifest.json"))
+        var normalizedPack = Path.TrimEndingDirectorySeparator(Path.GetFullPath(packDirectory));
+        var expectedManifest = Path.GetFullPath(Path.Combine(normalizedPack, "global", "duties", "manifest.json"));
+        var expectedMetadata = Path.GetFullPath(Path.Combine(normalizedPack, "global", "duties", "metadata.json"));
+        var pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!string.Equals(Path.GetFullPath(manifestResolution.AbsolutePath), expectedManifest, pathComparison)
+            || !string.Equals(Path.GetFullPath(metadataResolution.AbsolutePath), expectedMetadata, pathComparison)
+            || !File.Exists(expectedManifest)
             || !File.Exists(expectedMetadata))
             return false;
-        dutiesRoot = root;
+
+        packRoot = normalizedPack;
         return true;
     }
+
+    /// <summary>
+    /// 兼容入口：校验包内 <c>duties/manifest</c> 与 <c>duties/metadata</c> 有效后返回 Pack v2 包根 <c>&lt;packRoot&gt;</c>
+    /// （<c>DutyDataCatalog</c> 在 Pack v2 中以包根直接装载 <c>global/duties/manifest.json</c>）。
+    /// </summary>
+    public static bool TryResolveDutiesRootFromPack(string? path, out string dutiesRoot)
+        => TryResolvePackRootFromPack(path, out dutiesRoot);
 }

@@ -30,7 +30,7 @@ public sealed record TimelineCliConfig
     [JsonPropertyName("fflogsRealm")]
     public string? FflogsRealm { get; init; }
 
-    /// <summary>AEAssist4 用户可写 Packs 部署根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/timeline/...</c>）。</summary>
+    /// <summary>AEAssist4 用户可写 Packs 部署根目录（内容包位于 <c>&lt;packsDir&gt;/&lt;packId&gt;/duties/&lt;dutyKey&gt;/timeline/...</c>）。</summary>
     [JsonPropertyName("packsDir")]
     public string? PacksDir { get; init; }
 

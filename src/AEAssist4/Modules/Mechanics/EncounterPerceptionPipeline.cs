@@ -121,6 +121,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     private readonly DynamicFloorSampler? _dynamicFloorSampler;
     private readonly ArenaPhysicsValidator? _arenaPhysicsValidator;
     private readonly RuntimeDeathwallLearner? _deathwallLearner;
+    private readonly MechanicsPluginConflictGuard? _conflictGuard;
 
     private readonly EncounterMechanicSink _sink = new();
     private readonly BossArenaGate _arenaGate = new();
@@ -169,7 +170,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         MovementArbiter? movementArbiter = null,
         DynamicFloorSampler? dynamicFloorSampler = null,
         ArenaPhysicsValidator? arenaPhysicsValidator = null,
-        RuntimeDeathwallLearner? deathwallLearner = null)
+        RuntimeDeathwallLearner? deathwallLearner = null,
+        MechanicsPluginConflictGuard? conflictGuard = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -183,10 +185,13 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         _dynamicFloorSampler = dynamicFloorSampler;
         _arenaPhysicsValidator = arenaPhysicsValidator;
         _deathwallLearner = deathwallLearner;
+        _conflictGuard = conflictGuard;
     }
 
     /// <inheritdoc />
-    public bool RequiresFullFrameSampling => _configuration.Mechanics.ComputeIsEffectivelyActive();
+    public bool RequiresFullFrameSampling =>
+        _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) != true
+        && _configuration.Mechanics.ComputeIsEffectivelyActive();
 
     /// <summary>当前帧收集到的机制接收槽只读引用。</summary>
     internal EncounterMechanicSink Sink => _sink;
@@ -416,8 +421,17 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     internal ReadOnlySpan<uint> StatusesToCancel => _sink.StatusesToCancel;
 
     /// <summary>将底层采集到的扩展原生事件转发至活跃副本模块并返回是否触发团灭。</summary>
-    internal bool DispatchExtendedNativeEvent(in ExtendedCombatEvent ev, float nowSec, out bool signalsWipe) =>
-        _encounterHost.DispatchExtendedNativeEvent(in ev, nowSec, out signalsWipe);
+    internal bool DispatchExtendedNativeEvent(in ExtendedCombatEvent ev, float nowSec, out bool signalsWipe)
+    {
+        if (_conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true
+            || !_configuration.Mechanics.ComputeIsEffectivelyActive())
+        {
+            signalsWipe = false;
+            return false;
+        }
+
+        return _encounterHost.DispatchExtendedNativeEvent(in ev, nowSec, out signalsWipe);
+    }
 
     /// <summary>更新当前有效可行走域（供无界走廊 L0 落点兜底校验回写）。</summary>
     internal void UpdateLastDomain(in WalkableDomain domain) => _lastDomain = domain;
@@ -428,7 +442,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     private PerceptionFrameSnapshot ExecutePerception(in CombatFrame frame)
     {
         var settings = _configuration.Mechanics;
-        var active = settings.ComputeIsEffectivelyActive();
+        var isConflictBlocked = _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) == true;
+        var active = !isConflictBlocked && settings.ComputeIsEffectivelyActive();
         if (!active || frame.Encounter.IsPvp == true)
         {
             _exposePriorityTargetSource = false;

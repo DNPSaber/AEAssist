@@ -30,7 +30,7 @@ public sealed class M3nBruteBomberTests : IDisposable
 
     public M3nBruteBomberTests()
     {
-        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "m03nbrutebomber", "M03nbrutebomberEncounterScript.cs");
+        var path = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties", "m03nbrutebomber", "scripts", "M03nbrutebomberEncounterScript.cs");
         _loaded = new EncounterScriptCompiler().CompileFromFile(path, _cache.Path);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);
         _module = Assert.IsAssignableFrom<EncounterModule>(_loaded.Script);

@@ -1,0 +1,47 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "m12s",
+  "acrId": "ai.sam",
+  "entries": [
+    {
+      "dutyKey": "m12s",
+      "role": "jobAxis",
+      "variant": "ai.sam",
+      "root": "bundle",
+      "path": "duties/m12s/timeline/jobs/ai.sam/m12s.job.json",
+      "sha256": "e0d92b8b520a20e78e6a6494283709b5df960694fd2c288403ea13d1e60f98b8",
+      "sourceId": "_official",
+      "territoryId": 1327,
+      "encounterId": "m12s",
+      "acrId": "ai.sam",
+      "axisId": "samurai-m12s",
+      "encounterHash": "8f87fd668ef02dd5",
+      "files": [
+        {
+          "path": "duties/m12s/timeline/jobs/ai.sam/P01_P1.cs",
+          "sha256": "783b2ebaa751c77a22e3c36b467cc9f4eac736e56be0037fb48c7bc04cedb1e4",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.sam/P02_P2.cs",
+          "sha256": "cc24539ca7341f5b96f5a3ae8f3a33dabfd5597cb2c6b274e72b354770960068",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/m12s/timeline/jobs/ai.sam/P03_P3.cs",
+          "sha256": "412343a7bf016ee6f5b3c7d01cb518c0e880b1ca775565d91447bf0a494089ff",
+          "phaseIds": [
+            "p3"
+          ]
+        }
+      ]
+    }
+  ]
+}

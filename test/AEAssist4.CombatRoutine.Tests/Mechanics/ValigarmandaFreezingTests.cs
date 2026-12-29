@@ -24,7 +24,7 @@ public sealed class ValigarmandaFreezingTests : IDisposable
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "t_y6fa_1195", "TY6fa1195EncounterScript.cs");
+        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "t_y6fa_1195", "scripts", "TY6fa1195EncounterScript.cs");
         _script = new EncounterScriptCompiler().CompileFromFiles([file], _cache.Path);
         Assert.True(_script.Succeeded, _script.ErrorSummary);
         _module = Assert.IsAssignableFrom<EncounterModule>(_script.Script);
@@ -143,5 +143,123 @@ public sealed class ValigarmandaFreezingTests : IDisposable
         Assert.True(MustMove(230.01f));
         _module.ResetRun();
         Assert.False(MustMove(230.1f));
+    }
+
+    [Fact]
+    public void FreezingDust_RegistersHeadmarker225AsOwned_InNormalAndExtreme()
+    {
+        MustMove(10f);
+        Assert.Contains(36177u, _sink.EngineOwnedActionIds.ToArray());
+        Assert.Contains(225u, _sink.EngineOwnedHeadmarkerIds.ToArray());
+
+        var root = FindRepoRoot();
+        var exFile = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "ex70a", "scripts", "Ex70aEncounterScript.cs");
+        using var exCache = new TemporaryDirectory();
+        using var exScript = new EncounterScriptCompiler().CompileFromFiles([exFile], exCache.Path);
+        Assert.True(exScript.Succeeded, exScript.ErrorSummary);
+        var exModule = Assert.IsAssignableFrom<EncounterModule>(exScript.Script);
+        var exSink = new EncounterMechanicSink();
+        var exWorld = new EncounterWorldView
+        {
+            NowSec = 10f, Player = _me, PlayerSlot = 0, Party = new[] { _me, _ally },
+            Actors = new[] { _boss, _me, _ally }, PrimaryBoss = _boss, HasPrimaryBoss = true,
+            RunState = new EncounterRunState(), Arena = exModule.CurrentBounds
+        };
+        exModule.Update(in exWorld);
+        exSink.BeginFrame(10f);
+        exModule.Emit(in exWorld, exSink);
+        Assert.Contains(36848u, exSink.EngineOwnedActionIds.ToArray());
+        Assert.Contains(225u, exSink.EngineOwnedHeadmarkerIds.ToArray());
+    }
+
+    [Fact]
+    public void ChillingCataclysm_HelperCastsBindAndClearSphereCrossesImmediately()
+    {
+        var sphereW = new EncounterActor { EntityId = 1073776059UL, DataId = 0x4493u, PositionYalms = new Vector3(91f, 0f, 100f), FacingRad = 1.571f };
+        var sphereE = new EncounterActor { EntityId = 1073776060UL, DataId = 0x4493u, PositionYalms = new Vector3(109f, 0f, 100f), FacingRad = 1.571f };
+        _module.DispatchActorCreated(in sphereW, 109.213f);
+        _module.DispatchActorCreated(in sphereE, 109.213f);
+
+        StepFrame(109.325f);
+        Assert.Equal(4, _sink.Hazards.Length);
+        for (var i = 0; i < _sink.Hazards.Length; i++)
+        {
+            Assert.Equal(HazardKind.Cross, _sink.Hazards[i].Kind);
+            Assert.Equal(39265u, _sink.HazardMeta[i].ActionId);
+            Assert.InRange(_sink.Hazards[i].EndSec, 116.30f, 116.33f);
+        }
+
+        // Live helper actors (dataId=9020) have different EntityIds from the 0x4493 spheres.
+        var helperWDiag = new EncounterActor { EntityId = 1073776048UL, DataId = 9020u, PositionYalms = new Vector3(91f, 0f, 100f), FacingRad = 0.785f };
+        var helperEDiag = new EncounterActor { EntityId = 1073776046UL, DataId = 9020u, PositionYalms = new Vector3(109f, 0f, 100f), FacingRad = 0.785f };
+        var helperWCard = new EncounterActor { EntityId = 1073776049UL, DataId = 9020u, PositionYalms = new Vector3(91f, 0f, 100f), FacingRad = 0f };
+        var helperECard = new EncounterActor { EntityId = 1073776047UL, DataId = 9020u, PositionYalms = new Vector3(109f, 0f, 100f), FacingRad = 0f };
+
+        const float liveCastEndSec = 116.402f;
+        _module.DispatchCastStarted(in helperWDiag, new ActorCastInfo { ActionId = 39265u, HasLocation = true, LocationXZ = new Vector2(90.99f, 99.992f), RotationRad = 0.785f, StartSec = 114.919f, EndSec = liveCastEndSec }, 114.919f);
+        _module.DispatchCastStarted(in helperEDiag, new ActorCastInfo { ActionId = 39265u, HasLocation = true, LocationXZ = new Vector2(108.995f, 99.992f), RotationRad = 0.785f, StartSec = 114.919f, EndSec = liveCastEndSec }, 114.919f);
+        _module.DispatchCastStarted(in helperWCard, new ActorCastInfo { ActionId = 39265u, HasLocation = true, LocationXZ = new Vector2(90.99f, 99.992f), RotationRad = 0f, StartSec = 114.919f, EndSec = liveCastEndSec }, 114.919f);
+        _module.DispatchCastStarted(in helperECard, new ActorCastInfo { ActionId = 39265u, HasLocation = true, LocationXZ = new Vector2(108.995f, 99.992f), RotationRad = 0f, StartSec = 114.919f, EndSec = liveCastEndSec }, 114.919f);
+
+        StepFrame(115.0f);
+        Assert.Equal(4, _sink.Hazards.Length);
+        for (var i = 0; i < _sink.Hazards.Length; i++)
+        {
+            Assert.Equal(HazardKind.Cross, _sink.Hazards[i].Kind);
+            Assert.Equal(liveCastEndSec, _sink.Hazards[i].EndSec, 3);
+            Assert.Contains(_sink.Hazards[i].OwnerEntityId, new[] { 1073776046UL, 1073776047UL, 1073776048UL, 1073776049UL });
+        }
+
+        // CastFinished carries no cast location (actorPos + actorRot only); all 4 crosses must clear immediately.
+        _module.DispatchCastFinished(in helperWDiag, new ActorCastInfo { ActionId = 39265u, RotationRad = 0.785f }, 116.389f);
+        _module.DispatchCastFinished(in helperEDiag, new ActorCastInfo { ActionId = 39265u, RotationRad = 0.785f }, 116.389f);
+        _module.DispatchCastFinished(in helperWCard, new ActorCastInfo { ActionId = 39265u, RotationRad = 0f }, 116.389f);
+        _module.DispatchCastFinished(in helperECard, new ActorCastInfo { ActionId = 39265u, RotationRad = 0f }, 116.389f);
+
+        StepFrame(116.39f);
+        Assert.Equal(0, _sink.Hazards.Length);
+    }
+
+    [Fact]
+    public void ChillingCataclysm_MissedCastStarted_ClearsByPositionAndOrientationOnCastFinished()
+    {
+        var sphereN = new EncounterActor { EntityId = 1073776187UL, DataId = 0x4493u, PositionYalms = new Vector3(100f, 0f, 91f), FacingRad = 1.571f };
+        _module.DispatchActorCreated(in sphereN, 360.991f);
+
+        StepFrame(361.1f);
+        Assert.Equal(2, _sink.Hazards.Length);
+
+        var helperNDiag = new EncounterActor { EntityId = 1073776046UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 91f), FacingRad = 0.785f };
+        var helperNCard = new EncounterActor { EntityId = 1073776047UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 91f), FacingRad = 0f };
+
+        _module.DispatchCastFinished(in helperNDiag, new ActorCastInfo { ActionId = 39265u, RotationRad = 0.785f }, 367.647f);
+        StepFrame(367.648f);
+        Assert.Equal(1, _sink.Hazards.Length);
+
+        _module.DispatchCastFinished(in helperNCard, new ActorCastInfo { ActionId = 39265u, RotationRad = 0f }, 367.647f);
+        StepFrame(367.65f);
+        Assert.Equal(0, _sink.Hazards.Length);
+    }
+
+    private void StepFrame(float t)
+    {
+        var world = new EncounterWorldView
+        {
+            NowSec = t, Player = _me, PlayerSlot = 0, Party = new[] { _me, _ally },
+            Actors = new[] { _boss, _me, _ally }, PrimaryBoss = _boss, HasPrimaryBoss = true,
+            RunState = _state, Arena = _module.CurrentBounds
+        };
+        _module.Update(in world);
+        _sink.BeginFrame(t);
+        _module.Emit(in world, _sink);
+    }
+
+    private static DirectoryInfo FindRepoRoot()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        return root;
     }
 }

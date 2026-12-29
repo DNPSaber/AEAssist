@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.ast",
+  "id": "astrologian-tea",
+  "title": "亚历山大绝境战 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 占星术士 (ai.ast)",
+    "en": "The Epic of Alexander (Ultimate) · Astrologian (ai.ast)"
+  },
+  "territoryId": 887,
+  "encounterId": "tea",
+  "encounterHash": "ed193c0450f54699",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering H1,H2 (65 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes. Preserves OnPhaseEnter DisableAutoHealAndStar.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 65,
+        "positions": [
+          "H1",
+          "H2"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Astrologian covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

@@ -730,7 +730,9 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
     {
         var scriptDir = Path.Combine(_rootDir, "scripts", dutyKey);
         Directory.CreateDirectory(scriptDir);
-        var manifestPath = Path.Combine(_rootDir, "manifest.json");
+        var manifestDir = Path.Combine(_rootDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        var manifestPath = Path.Combine(manifestDir, "manifest.json");
         var entries = new List<DutyManifestEntry>();
         if (File.Exists(manifestPath))
         {

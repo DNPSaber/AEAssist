@@ -823,6 +823,39 @@ public sealed class MechanicsHostWave2BFixesTests
 
     // ─────────────────────────── M-09 ───────────────────────────
 
+    private sealed class TowerModule() : EncounterModule(ArenaBoundsSpec.Circle(Vector2.Zero, 20f)) { }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, -1)]
+    public void OnlyAnObservedPartyPositionCanCoverTheTowerAtTheOrigin(bool positionKnown, int expectedSlot)
+    {
+        var module = new TowerModule();
+        var towers = new TowerComponent(module);
+        var tower = new TowerSpec { RadiusYalms = 3f, MinSoakers = 1, MaxSoakers = 1, ResolveAtSec = 7f };
+        towers.AddTower(tower with { SourceEntityId = 200, PosXZ = Vector2.Zero });
+        towers.AddTower(tower with { SourceEntityId = 201, PosXZ = new(12f, 0f) });
+        var sink = new EncounterMechanicSink();
+        var world = new EncounterWorldView { NowSec = 1f, PlayerSlot = 0, RunState = module.RunState };
+        towers.Emit(in world, sink);
+
+        var self = new Vector3(5f, 0f, 0f);
+        PartyMemberSnapshot[] party =
+        [
+            new() { Slot = 1, ObjectId = LocalPlayerId, PositionYalms = self, IsDead = false },
+            new() { Slot = 2, ObjectId = 302, PositionYalms = positionKnown ? Vector3.Zero : null, IsDead = false },
+            new() { Slot = 3, ObjectId = 303, PositionYalms = new Vector3(12f, 0f, 0f), IsDead = false }
+        ];
+        var frame = MakeFrame(1_000, self, true, party: party);
+        var roster = PartyPositionResolver.ResolveDeterministic(in frame);
+        Span<SlotMemberState> members = stackalloc SlotMemberState[8];
+        var count = CombatObjectiveBuilder.FillSlotMembers(in frame, in roster, new AllyKinematicsTracker(),
+            new Vector2(self.X, self.Z), false, false, Vector2.Zero, 0f, members);
+        var result = new CombinatorialSlotSolver().Solve(sink.SlotAssignments[0], DutyStrategyRuntime.Default, members[..count], 1f);
+
+        Assert.Equal(expectedSlot, result.SelfSlotIndex);
+    }
+
     [Fact]
     public void FillSlotMembersUsesRealPartySlotIndexAndEvaluateSlotsAppliesActiveStrategyAndEarliestStage()
     {
@@ -1013,7 +1046,7 @@ public sealed class MechanicsHostWave2BFixesTests
     private static string CreateTempTwoStageDutyDirectory(uint territoryId, uint gazeActionId)
     {
         var dir = Path.Combine(Path.GetTempPath(), "ae4-w2b-mech-" + Guid.NewGuid().ToString("N"));
-        var scriptDir = Path.Combine(dir, "scripts", "test_two_stage");
+        var scriptDir = Path.Combine(dir, "duties", "test_two_stage", "scripts");
         Directory.CreateDirectory(scriptDir);
 
         var manifest = new DutyManifest
@@ -1028,7 +1061,9 @@ public sealed class MechanicsHostWave2BFixesTests
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(dir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(dir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
         var gazeInit = gazeActionId != 0u
             ? $"ActivatePersistentComponent(new Gaze(this, {gazeActionId}u));"
@@ -1099,7 +1134,9 @@ public sealed class MechanicsHostWave2BFixesTests
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(dir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(dir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
         var strategies = new DutyStrategiesDocument
         {

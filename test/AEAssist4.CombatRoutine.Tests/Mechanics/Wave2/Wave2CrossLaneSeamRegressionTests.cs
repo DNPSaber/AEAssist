@@ -852,8 +852,8 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
         string? dutiesDir = null;
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
-            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "scripts", "top", "TopEncounterScript.cs")))
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official");
+            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "duties", "top", "scripts", "TopEncounterScript.cs")))
             {
                 dutiesDir = candidate;
                 break;
@@ -1132,7 +1132,9 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(_rootDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(_rootDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
     }
 
     private static void TryDeleteDir(string path)

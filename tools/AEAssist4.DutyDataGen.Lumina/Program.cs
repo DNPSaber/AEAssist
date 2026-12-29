@@ -77,8 +77,9 @@ public static partial class Program
         }
         Console.WriteLine($"[sync-metadata] Loaded {entries.Count} valid DawnContent entries (Dungeons={entries.Count(e => !e.IsTrial)}, Trials={entries.Count(e => e.IsTrial)}).");
 
-        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
-        var manifestPath = Path.Combine(dataDir, "manifest.json");
+        var packRoot = ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(packRoot, "global", "duties", "metadata.json");
+        var manifestPath = Path.Combine(packRoot, "global", "duties", "manifest.json");
 
         var dutiesRoot = JsonNode.Parse(File.ReadAllText(dutiesPath))!.AsObject();
         var manifestRoot = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
@@ -241,8 +242,9 @@ public static partial class Program
         var targets = LoadTargetsFromInventory(inventoryPath, allowedTiers, includeAllTiers, excludedCfcs, extraSpecialRaw);
         Console.WriteLine($"[sync-cfc] Loaded {targets.Count} targets (tiers={(includeAllTiers ? "all" : string.Join(",", allowedTiers))}, excluded={excludedCfcs.Count}).");
 
-        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
-        var manifestPath = Path.Combine(dataDir, "manifest.json");
+        var packRoot = ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(packRoot, "global", "duties", "metadata.json");
+        var manifestPath = Path.Combine(packRoot, "global", "duties", "manifest.json");
 
         var dutiesRoot = JsonNode.Parse(File.ReadAllText(dutiesPath))!.AsObject();
         var manifestRoot = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
@@ -617,7 +619,8 @@ public static partial class Program
         if (tables.Count == 0)
             throw new InvalidOperationException("No ContentFinderCondition name tables were loaded from the provided sources.");
 
-        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
+        var packRoot = ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(packRoot, "global", "duties", "metadata.json");
         var dutiesRoot = JsonNode.Parse(File.ReadAllText(dutiesPath))!.AsObject();
         var dutiesArr = dutiesRoot["duties"]!.AsArray();
 
@@ -900,9 +903,10 @@ public static partial class Program
         using var gameData = OpenGameData(gameDir);
         var dawnEntries = LoadDawnEntries(gameData);
         var eobjNameSheet = gameData.GetExcelSheet<EObjName>()!;
-        var dutyMetaByTerr = LoadDutyMetadata(dataDir);
-        var flowsDir = Path.Combine(dataDir, "flows");
-        Directory.CreateDirectory(flowsDir);
+        var packRoot = ResolvePackRoot(dataDir);
+        var dutyMetaByTerr = LoadDutyMetadata(packRoot);
+        var dutiesDir = Path.Combine(packRoot, "duties");
+        Directory.CreateDirectory(dutiesDir);
 
         var generated = new List<ExtractedFlowEntry>();
         var skipped = new List<SkippedFlowEntry>();
@@ -956,7 +960,7 @@ public static partial class Program
                 continue;
             }
 
-            var outFile = Path.Combine(flowsDir, $"{entry.TerritoryId}.flow.json");
+            var outFile = Path.Combine(dutiesDir, meta.DutyKey, "flow.json");
             var json = JsonSerializer.Serialize(extraction.Document, FlowJsonOptions.Write);
             FlowJsonOptions.WriteTextAtomic(outFile, json);
 
@@ -973,7 +977,7 @@ public static partial class Program
                 extraction.Document.Nodes.Count(FlowSelfValidator.IsWarpNode),
                 warnings.Count,
                 warnings.Select(w => $"{w.Code}({w.NodeId})").ToArray(),
-                $"flows/{entry.TerritoryId}.flow.json"));
+                $"duties/{meta.DutyKey}/flow.json"));
         }
 
         Console.WriteLine($"[extract-flows] Generated={generated.Count}, Skipped={skipped.Count}, NeedsCapture={needsCapture.Count} (TotalDawn={dawnEntries.Count})");
@@ -1838,10 +1842,25 @@ public static partial class Program
         return combined.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison) ? combined : null;
     }
 
+    internal static string ResolvePackRoot(string dataDir)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDir));
+        if (File.Exists(Path.Combine(full, "global", "duties", "manifest.json"))
+            || File.Exists(Path.Combine(full, "global", "duties", "metadata.json")))
+            return full;
+        if (string.Equals(Path.GetFileName(full), "duties", StringComparison.OrdinalIgnoreCase)
+            && Directory.GetParent(full) is { } parent
+            && (File.Exists(Path.Combine(parent.FullName, "global", "duties", "manifest.json"))
+                || File.Exists(Path.Combine(parent.FullName, "global", "duties", "metadata.json"))))
+            return parent.FullName;
+        return full;
+    }
+
     internal static Dictionary<uint, DutyMetaRich> LoadDutyMetadata(string dataDir)
     {
         var map = new Dictionary<uint, DutyMetaRich>();
-        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
+        var packRoot = ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(packRoot, "global", "duties", "metadata.json");
         if (!File.Exists(dutiesPath)) return map;
 
         using var doc = JsonDocument.Parse(File.ReadAllText(dutiesPath));
@@ -1865,7 +1884,11 @@ public static partial class Program
     internal static List<MechStageInfo> LoadBossStagesFromFlow(string dataDir, uint territoryId)
     {
         if (territoryId == 0u) return [];
-        var flowPath = Path.Combine(dataDir, "flows", $"{territoryId}.flow.json");
+        var packRoot = ResolvePackRoot(dataDir);
+        var metaByTerr = LoadDutyMetadata(packRoot);
+        if (!metaByTerr.TryGetValue(territoryId, out var meta) || string.IsNullOrWhiteSpace(meta.DutyKey))
+            return [];
+        var flowPath = Path.Combine(packRoot, "duties", meta.DutyKey, "flow.json");
         if (!File.Exists(flowPath)) return [];
         using var doc = JsonDocument.Parse(File.ReadAllText(flowPath));
         if (!doc.RootElement.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
@@ -2041,14 +2064,14 @@ public static partial class Program
     {
         Console.WriteLine("AEAssist4.DutyDataGen.Lumina - Standalone DawnContent & LGB 3D Flow extractor");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/packs/_official/duties>");
-        Console.WriteLine("  sync-cfc --game <ffxiv-game-dir> --data <data/packs/_official/duties> --inventory <json> [--tiers <normal_pve,high_end,other|all>] [--exclude-cfcs <id1,id2>] [--extra-special-cfcs <id:key,...>]");
-        Console.WriteLine("  sync-localized-names --data <data/packs/_official/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
-        Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/packs/_official/duties> [--skip-territories 1040] [--report <json>]");
-        Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/packs/_official/duties>]");
-        Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/packs/_official/duties>] [--max-sgb-depth <0..8>]");
-        Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/packs/_official/duties> --trust-dir <dir> --audit <json> [--report <json>]");
-        Console.WriteLine("  import-autoduty --game <ffxiv-game-dir> --data <data/packs/_official/duties> --autoduty-dir <dir> [--territories 838,898,...] [--report <json>]");
+        Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/packs/_official>");
+        Console.WriteLine("  sync-cfc --game <ffxiv-game-dir> --data <data/packs/_official> --inventory <json> [--tiers <normal_pve,high_end,other|all>] [--exclude-cfcs <id1,id2>] [--extra-special-cfcs <id:key,...>]");
+        Console.WriteLine("  sync-localized-names --data <data/packs/_official> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
+        Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/packs/_official> [--skip-territories 1040] [--report <json>]");
+        Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/packs/_official>]");
+        Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/packs/_official>] [--max-sgb-depth <0..8>]");
+        Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/packs/_official> --trust-dir <dir> --audit <json> [--report <json>]");
+        Console.WriteLine("  import-autoduty --game <ffxiv-game-dir> --data <data/packs/_official> --autoduty-dir <dir> [--territories 838,898,...] [--report <json>]");
     }
 
     private sealed record CfcNameRow(string Name, uint TerritoryId);

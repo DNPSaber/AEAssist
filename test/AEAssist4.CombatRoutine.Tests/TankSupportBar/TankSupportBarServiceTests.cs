@@ -75,6 +75,29 @@ public sealed class TankSupportBarServiceTests
     }
 
     [Fact]
+    public void CaptureActionSnapshotMatchesPerSlotStateAndSamplesOnceForAllSlots()
+    {
+        var state = new FakeState { ActionChange = true };
+        var harness = new Harness(state);
+        harness.Config.TankSupportBar.Enabled = true;
+        harness.Frames.OnCombatFrame(Frame(JobId.Gunbreaker, Member(2)), false, false);
+
+        var selection = harness.Service.CurrentSelection!.Value;
+        var snapshot = harness.Service.CaptureActionSnapshot(selection);
+        for (byte slot = TankSupportBarSettings.FirstSlot;
+             slot < TankSupportBarSettings.FirstSlot + TankSupportBarSettings.SlotCount;
+             slot++)
+        {
+            var batched = harness.Service.GetSlotState(slot, in snapshot);
+            Assert.Equal(slot, batched.Slot);
+            Assert.Equal(25758u, batched.ActionId);
+            Assert.Equal(slot == 2 ? TankSupportUnavailableReason.None : TankSupportUnavailableReason.EmptySlot, batched.Reason);
+        }
+
+        Assert.Equal(1, state.SampleCount);
+    }
+
+    [Fact]
     public void LongCooldownBlocksKeyboardActivationAndKeepsCoverMode()
     {
         var state = new FakeState();
@@ -177,6 +200,7 @@ public sealed class TankSupportBarServiceTests
         public float ActionRange { get; set; } = 30f;
         public long NowMs { get; set; }
         public int DispatchCount { get; set; }
+        public int SampleCount { get; set; }
     }
 
     private sealed class Harness
@@ -200,6 +224,7 @@ public sealed class TankSupportBarServiceTests
                 nameof(IMemApiAction.GetActionRange) => state.ActionRange,
                 nameof(IMemApiAction.CurrentCharges) => 1u,
                 nameof(IMemApiAction.MaxCharges) => 1,
+                nameof(IMemApiAction.SampleHotkeyUiState) => SampleHotkey(state, args),
                 _ => DispatchProxyStub.Default(method.ReturnType),
             });
             var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((method, args) =>
@@ -236,6 +261,24 @@ public sealed class TankSupportBarServiceTests
         {
             var baseId = (uint)args![0]!;
             return state.ActionChange && baseId == 16161u ? 25758u : baseId;
+        }
+
+        private static HotkeyActionUiSnapshot SampleHotkey(FakeState state, object?[]? args)
+        {
+            state.SampleCount++;
+            var baseId = (uint)args![0]!;
+            var checkChange = (bool)args[1]!;
+            var actualId = checkChange && state.ActionChange && baseId == 16161u ? 25758u : baseId;
+            return new HotkeyActionUiSnapshot(
+                actualId,
+                state.CooldownMs,
+                0f,
+                1u,
+                1,
+                state.Unlocked,
+                state.LevelEnough,
+                state.Unlocked && state.ResourceSufficient,
+                state.Unlocked && state.ResourceSufficient);
         }
     }
 }

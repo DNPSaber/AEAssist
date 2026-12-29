@@ -1,8 +1,8 @@
 using System.Numerics;
-using System.Security.Cryptography;
-using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Tests.Content;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
@@ -20,6 +20,7 @@ namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 /// 回归测试（Issue #324）：切到副本流程栏时不得触发食物全表扫描与全背包逐物品查询，
 /// 官方内容包 flow 应直接指向真实包内文件（零临时目录复制），且重复切页复用已缓存的预览目录。
 /// </summary>
+[Collection(ContentPackLocatorCollection.Name)]
 public sealed class DutyFlowModuleSelectionCachingTests
 {
     private const uint OfficialTerritoryId = 1062u;
@@ -114,10 +115,7 @@ public sealed class DutyFlowModuleSelectionCachingTests
         Directory.CreateDirectory(configDir);
 
         var officialPackDir = Path.Combine(installDir, "Packs", "_official");
-        var officialFlowsDir = Path.Combine(officialPackDir, "duties", "flows");
-        Directory.CreateDirectory(officialFlowsDir);
-
-        var officialFlowPath = Path.Combine(officialFlowsDir, $"{OfficialTerritoryId}.flow.json");
+        var officialFlowRel = "duties/d26snowcloak/flow.json";
         var officialFlowJson = """
             {
               "schemaVersion": 1,
@@ -132,34 +130,15 @@ public sealed class DutyFlowModuleSelectionCachingTests
               ]
             }
             """;
-        File.WriteAllText(officialFlowPath, officialFlowJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        var flowSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(officialFlowPath))).ToLowerInvariant();
-        File.WriteAllText(
-            Path.Combine(officialPackDir, "pack.json"),
-            $$"""
+        var flowSha256 = ContentPackTestFixtures.WriteFile(officialPackDir, officialFlowRel, officialFlowJson);
+        ContentPackTestFixtures.WritePackV2(officialPackDir, "_official", "official", "_official",
+        [
+            ContentPackTestFixtures.Entry("d26snowcloak", ContentPackRoles.Flow, "default", "bundle", officialFlowRel, flowSha256, e =>
             {
-              "schema": "aeassist4-content-pack-v1",
-              "schemaVersion": 1,
-              "packId": "_official",
-              "origin": "official",
-              "sourceId": "_official",
-              "version": "1.0.0",
-              "priority": 0,
-              "entries": [
-                {
-                  "dutyKey": "d26snowcloak",
-                  "role": "flow",
-                  "variant": "default",
-                  "root": "bundle",
-                  "path": "duties/flows/{{OfficialTerritoryId}}.flow.json",
-                  "sha256": "{{flowSha256}}",
-                  "sourceId": "_official",
-                  "territoryId": {{OfficialTerritoryId}},
-                  "cfcId": {{OfficialConditionId}}
-                }
-              ]
-            }
-            """);
+                e["territoryId"] = OfficialTerritoryId;
+                e["cfcId"] = OfficialConditionId;
+            }),
+        ]);
 
         return (officialPackDir, RuntimePathLayout.Resolve(installDir, configDir));
     }
@@ -226,7 +205,7 @@ public sealed class DutyFlowModuleSelectionCachingTests
             Assert.False(dutyService.IsPreviewFlowsLoading);
             var meta = dutyService.GetActiveDocumentMeta();
             Assert.NotNull(meta);
-            var expectedRealPath = Path.GetFullPath(Path.Combine(officialPackDir, "duties", "flows", $"{OfficialTerritoryId}.flow.json"));
+            var expectedRealPath = Path.GetFullPath(Path.Combine(officialPackDir, "duties", "d26snowcloak", "flow.json"));
             Assert.Equal(expectedRealPath, meta.Value.FilePath);
             Assert.DoesNotContain("ae4-flow-overlay-", meta.Value.FilePath, StringComparison.OrdinalIgnoreCase);
 
@@ -318,6 +297,95 @@ public sealed class DutyFlowModuleSelectionCachingTests
         }
         finally
         {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnteringFlowDutyLoadsOnlySingleTerritoryFlowWhileUiRefreshLoadsFullCatalog()
+    {
+        var repoRoot = ContentAuditFixtures.FindRepoRoot();
+        var officialPacksDir = Path.Combine(repoRoot, "data", "packs");
+        var officialPackDir = Path.Combine(officialPacksDir, "_official");
+        var tempRoot = Directory.CreateTempSubdirectory("ae4-df-lazy-single-").FullName;
+        try
+        {
+            var layout = new RuntimePathLayout(
+                RuntimeRoot: tempRoot,
+                CoreDirectory: AppContext.BaseDirectory,
+                ResourcesDirectory: tempRoot,
+                AcrRootDirectory: Path.Combine(tempRoot, "ACR"),
+                TimelineSkillsDirectory: Path.Combine(tempRoot, "TimelineSkills"),
+                LogDirectory: Path.Combine(tempRoot, "Log"),
+                PacksDirectory: Path.Combine(tempRoot, "Packs"),
+                BundledAcrRootDirectory: null,
+                ToolsDirectory: null,
+                DataRootDirectory: tempRoot,
+                BundledPacksDirectory: officialPacksDir);
+
+            ContentPackLocator.InvalidateCache();
+            Assert.True(ContentPackLocator.TryCreate(officialPackDir, out var resolver));
+            Assert.Equal(0, resolver.LoadedDutyIndexCount);
+            Assert.Equal(0, resolver.LoadedBucketCount);
+            Assert.Equal(0, resolver.LoadedJobShardCount);
+
+            var world = new SimulatedCombatWorld();
+            world.SetHeader(1036u, 1); // Sastasha (ARR flow duty)
+            world.SetPlayer(world.Player with { Level = 18, PositionYalms = new Vector3(1f, 1f, 0f) });
+            using var host = new MockDalamudHost(world);
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            services.AddSingleton(config);
+            services.AddSingleton(layout);
+            using var provider = services.BuildServiceProvider();
+
+            var dutyService = provider.GetRequiredService<DutyFlowService>();
+            var runtimeCatalog = provider.GetRequiredService<DutyFlowCatalog>();
+
+            // 1) 进本触发 3D 路点预览（Sastasha 1036）：仅按 territoryId 惰性加载 1 份流程、≤1 个 L1 桶、0 个 L2 职业分片。
+            Assert.True(dutyService.TryGetVisualNodes(1036u, out var sastashaNodes, out var isDraft));
+            Assert.False(isDraft);
+            Assert.NotEmpty(sastashaNodes);
+            var previewAfterSingle = dutyService.GetCachedAvailableFlows();
+            var singleDoc = Assert.Single(previewAfterSingle);
+            Assert.Equal(1036u, singleDoc.TerritoryId);
+            Assert.Equal("d01sastasha", singleDoc.DutyKey);
+            Assert.Equal(0, resolver.LoadedDutyIndexCount);
+            Assert.Equal(1, resolver.LoadedBucketCount);
+            Assert.Equal(0, resolver.LoadedJobShardCount);
+
+            // 2) 非流程区域（129 利姆萨·罗敏萨）：不加载任何额外 L1 桶或 L2 分片。
+            Assert.False(dutyService.TryGetVisualNodes(129u, out var townNodes, out _));
+            Assert.Empty(townNodes);
+            Assert.Equal(1, resolver.LoadedBucketCount);
+            Assert.Equal(0, resolver.LoadedJobShardCount);
+
+            // 3) 指定副本模式启动循环（SpecificDuty = 1036）：主运行目录仅加载单份流程，绝不拉起全量 76 份或任何 L2 分片。
+            var runPlan = config.DutyFlow.GetActiveRunPlan();
+            runPlan.SelectionMode = DutySelectionMode.SpecificDuty;
+            runPlan.TargetTerritoryId = 1036u;
+            runPlan.TargetConditionId = 4u;
+            dutyService.StartCycle();
+            var runtimeSingle = Assert.Single(runtimeCatalog.Documents);
+            Assert.Equal(1036u, runtimeSingle.TerritoryId);
+            Assert.Equal(1, resolver.LoadedBucketCount);
+            Assert.Equal(0, resolver.LoadedJobShardCount);
+            dutyService.StopCycle();
+
+            // 4) UI 显式刷新可用流程列表：按需物化全部 76 份流程，且仍不加载任何 L2 职业轴分片。
+            var allFlows = dutyService.GetAvailableFlows();
+            Assert.Equal(76, allFlows.Count);
+            Assert.Equal(0, resolver.LoadedJobShardCount);
+            Assert.False(Directory.Exists(Path.Combine(tempRoot, "Packs")));
+        }
+        finally
+        {
+            ContentPackLocator.InvalidateCache();
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
         }

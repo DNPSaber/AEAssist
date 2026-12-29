@@ -83,9 +83,9 @@ $env:AEASSIST4_TIMELINE_CLI = (Resolve-Path ./cli/AEAssist4.Timeline.Validator.d
 
 ## Deploying Timelines to AEAssist4
 
-Runtime timeline content lives in the official content pack `Packs/_official/timeline/` (source layout `data/packs/_official/timeline/`) and ships with the plugin install directory beside `AEAssist4.dll`, `TimelineSkills/`, and `ACR/`. The old `Timelines/<repo>/` roots, `timeline-repo.json` install semantics, and the v1 timeline repository installer are retired: there is no third-party timeline repository scanning, and `--repo`/`--allow-baseline` no longer exist. In local development layouts (`Output/<Config>/`), `Timeline.Validator` and Studio detect `<OutputRoot>/Packs/` and `<OutputRoot>/ACR/` automatically.
+Runtime timeline content lives in the official content pack `Packs/_official/duties/<dutyKey>/timeline/` (source layout `data/packs/_official/duties/<dutyKey>/timeline/`) and ships with the plugin install directory beside `AEAssist4.dll`, `TimelineSkills/`, and `ACR/`. The old `Timelines/<repo>/` roots, `timeline-repo.json` install semantics, and the v1 timeline repository installer are retired: there is no third-party timeline repository scanning, and `--repo`/`--allow-baseline` no longer exist. In local development layouts (`Output/<Config>/`), `Timeline.Validator` and Studio detect `<OutputRoot>/Packs/` and `<OutputRoot>/ACR/` automatically.
 
-Use the `deploy` subcommand to validate and write timelines into a user content pack `Packs/<packId>/timeline/` (creating `.bak.<timestamp>` backups before overwriting). `--packs-dir` is the writable Packs root (or comes from saved config); `--pack-id` defaults to `local`; `_official` and bundled packs are read-only and rejected:
+Use the `deploy` subcommand to validate and write timelines into a user content pack `Packs/<packId>/duties/<dutyKey>/timeline/` (creating `.bak.<timestamp>` backups before overwriting). `--packs-dir` is the writable Packs root (or comes from saved config); `--pack-id` defaults to `local`; `_official` and bundled packs are read-only and rejected:
 
 ```powershell
 dotnet ./cli/AEAssist4.Timeline.Validator.dll deploy --packs-dir <packsDir> --pack-id local --encounter <fight.encounter.json> --job <fight.job.json>
@@ -93,10 +93,10 @@ dotnet ./cli/AEAssist4.Timeline.Validator.dll deploy --packs-dir <packsDir> --pa
 
 > Note: When running `export-capabilities`, `export-api`, `verify-acr`, or `validate --level=L5` from a standalone `TimelineSkills/cli/` folder without an adjacent `ACR/` directory, pass `--acr-dir <path>` explicitly.
 
-Target paths created automatically:
+Target paths created automatically (Pack v2 layout):
 
-- Encounter timeline: `<packsDir>/<packId>/timeline/encounters/<territoryId|default>/<encounterId>.encounter.json`
-- Job timeline (plus referenced `scripts[]` `.cs` files): `<packsDir>/<packId>/timeline/jobs/<territoryId|default>/<acrId>/<encounterId>.job.json` (running `deploy --job <fight.job.json>` without `--encounter` and without `territoryId` targets `<packsDir>/<packId>/timeline/jobs/default/<acrId>/`)
+- Encounter timeline: `<packsDir>/<packId>/duties/<dutyKey>/timeline/encounter.json`
+- Job timeline (plus referenced flat `P*.cs` scripts): `<packsDir>/<packId>/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json`
 
 > Runtime note: only the official `Packs/_official` pack is loaded at runtime; a user pack (`local`) written by `deploy`/Studio is a working/draft pack and is not auto-loaded until user-pack authorization/loading is wired. Use Studio with `--packs-dir` to inspect/edit it.
 
@@ -108,7 +108,7 @@ Launch the loopback HTTP Studio (`http://127.0.0.1:<port>/`, zero CDN dependenci
 dotnet ./cli/AEAssist4.Timeline.Validator.dll studio [--encounter <fight.encounter.json> --job <fight.job.json>] [--packs-dir <packsDir>] [--bundled-packs-dir <bundledPacksDir>]
 ```
 
-Supports `--packs-dir`/`--bundled-packs-dir`, `--acr-dir`, `--capabilities-dir`, `--job-profiles-dir`, `--port`, and `--no-open`; discovers `<packsRoot>/<packId>/timeline/{encounters,jobs}` with `_official`/bundled packs read-only and deploy defaulting to `local`; provides encounter Gantt editing (`100ms` snap, `origin: "manual"`, locking), read-only `JobPlanProjection` Gantt lanes with click-to-source highlighting, C# `ITimelineJobScript` editing & deterministic re-parse, L1–L5 validation, in-place `.bak.<timestamp>` save, and `deploy`.
+Supports `--packs-dir`/`--bundled-packs-dir`, `--acr-dir`, `--capabilities-dir`, `--job-profiles-dir`, `--port`, and `--no-open`; discovers `<packsRoot>/<packId>/duties/*/timeline/{encounter.json,jobs/*/*.job.json}` (with flat `P*.cs` scripts, tier inferred from `global/duties/metadata.json`, `_official`/bundled packs read-only, and deploy defaulting to `local`); provides encounter Gantt editing (`100ms` snap, `origin: "manual"`, locking), read-only `JobPlanProjection` Gantt lanes with click-to-source highlighting, C# `ITimelineJobScript` editing & deterministic re-parse, L1–L5 validation, in-place `.bak.<timestamp>` save, and `deploy`.
 
 ## Interactive Gantt Visualization (Static HTML)
 

@@ -1,0 +1,54 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ex75",
+  "acrId": "ai.smn",
+  "entries": [
+    {
+      "dutyKey": "ex75",
+      "role": "jobAxis",
+      "variant": "ai.smn",
+      "root": "bundle",
+      "path": "duties/ex75/timeline/jobs/ai.smn/ex75.job.json",
+      "sha256": "1889cc0c89ed5543bb9d20e70296b935bb239469051044e0f2791dcc49789e52",
+      "sourceId": "_official",
+      "territoryId": 1362,
+      "encounterId": "ex75",
+      "acrId": "ai.smn",
+      "axisId": "summoner-ex75",
+      "encounterHash": "21b7700b7ecdfd06",
+      "files": [
+        {
+          "path": "duties/ex75/timeline/jobs/ai.smn/P01_P1.cs",
+          "sha256": "3464fc1f49ffdde2dde9251da3d2496b6bda1d741732f01aa8620db223296876",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.smn/P02_P2.cs",
+          "sha256": "c54b689339f690f04ceb477fca33348773f459094dba13ef524c6004bc841c65",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.smn/P03_P3.cs",
+          "sha256": "04801aa16e0602c83785a588c6f313fc039b50418fba1957be036bc3df7d7a2f",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.smn/P04_P4.cs",
+          "sha256": "49391233cb16896512450129e7c32037ebf1f5100fc1cbf0e6ef95bded5a9424",
+          "phaseIds": [
+            "p4"
+          ]
+        }
+      ]
+    }
+  ]
+}

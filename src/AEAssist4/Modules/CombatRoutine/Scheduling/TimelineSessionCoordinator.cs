@@ -140,10 +140,10 @@ public sealed class TimelineSessionCoordinator : IDisposable
     internal TimelineSchedule? CurrentSchedule => _activeTimeline?.Schedule;
     internal TimelinePhaseState CurrentPhaseState => _lastObservedPhaseState;
 
-    /// <summary>官方内容包时间轴目录（<c>Packs/_official/timeline</c>）；不再有用户/第三方时间轴仓库根。</summary>
+    /// <summary>官方内容包目录（<c>Packs/_official</c>，时间轴位于 <c>duties/&lt;dutyKey&gt;/timeline/</c>）；不再有用户/第三方时间轴仓库根。</summary>
     public string EffectiveTimelinesDirectory =>
-        _pathLayout?.OfficialTimelineDirectory
-        ?? RuntimePathLayout.Resolve(_runtimeRoot, _pluginConfigDirectory).OfficialTimelineDirectory;
+        _pathLayout?.OfficialPackDirectory
+        ?? RuntimePathLayout.Resolve(_runtimeRoot, _pluginConfigDirectory).OfficialPackDirectory;
 
     /// <summary>旧只读内置时间轴根已移除；保留属性以兼容查询，恒为 null。</summary>
     public string? EffectiveBundledTimelinesDirectory => null;

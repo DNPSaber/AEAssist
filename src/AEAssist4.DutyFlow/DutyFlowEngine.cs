@@ -1551,7 +1551,7 @@ public sealed class DutyFlowEngine
             if (_scriptResolver is null)
                 return Fail(DutyFlowFailureReason.ScriptUnavailable, $"No script resolver configured for '{scriptKey}'.", abortDuty: false);
 
-            if (!_scriptResolver.TryResolve(scriptKey, out var resolved, out var resolveError) || resolved is null)
+            if (!_scriptResolver.TryResolve(scriptKey, _document?.DutyKey, _document?.TerritoryId ?? 0u, out var resolved, out var resolveError) || resolved is null)
             {
                 var detail = string.IsNullOrWhiteSpace(resolveError)
                     ? $"Script '{scriptKey}' could not be resolved."

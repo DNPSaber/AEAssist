@@ -72,13 +72,41 @@ public static class IslandPanel
         | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
     /// <summary>推入面板窗口样式（内边距等于垫底内边距、无描边）；须在打开窗口之前调用。</summary>
-    public static IDisposable PushWindowStyle(in IslandPanelStyle panelStyle)
+    public static WindowStyleScope PushWindowStyle(in IslandPanelStyle panelStyle)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(panelStyle.PaddingX * scale, panelStyle.PaddingY * scale));
-        style.Push(ImGuiStyleVar.WindowBorderSize, 0f);
-        style.Push(ImGuiStyleVar.WindowMinSize, new Vector2(1f, 1f));
-        return style;
+        byte count = 0;
+        try
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(panelStyle.PaddingX * scale, panelStyle.PaddingY * scale)); count++;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f); count++;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, new Vector2(1f, 1f)); count++;
+            return new WindowStyleScope(count);
+        }
+        catch
+        {
+            if (count > 0)
+                ImGui.PopStyleVar(count);
+            throw;
+        }
+    }
+
+    /// <summary>零分配窗口样式作用域。</summary>
+    public struct WindowStyleScope : IDisposable
+    {
+        private byte _count;
+
+        internal WindowStyleScope(byte count) => _count = count;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            if (_count > 0)
+            {
+                ImGui.PopStyleVar(_count);
+                _count = 0;
+            }
+        }
     }
 
     /// <summary>纯函数：垫底矩形 = 内容矩形向左右、上下各扩一个内边距，下边缘再多留 <paramref name="extraBottom"/>。</summary>
@@ -264,8 +292,9 @@ public static class IslandPanel
                     DrawShadow(drawList, min, max, radius, scale, alpha);
                 if (alpha > 0f)
                 {
-                    // 毛玻璃：先把垫底后面的游戏画面模糊掉，再盖上半透明垫底，最后是跟着鼠标的一团淡光（都在内容之下）。
-                    UiGlass.BlurBehind(drawList, min, max, radius, prepend: false);
+                    // 低透明度（<0.10）几乎全透明，跳过全屏模糊回调避免浪费 GPU Pass。
+                    if (alpha >= 0.10f)
+                        UiGlass.BlurBehind(drawList, min, max, radius, prepend: false);
                     drawList.AddRectFilled(min, max, ImGui.GetColorU32(UiColors.IslandSurface with { W = alpha }), radius);
                     UiGlass.HoverGlow(drawList, min, max, radius);
                 }

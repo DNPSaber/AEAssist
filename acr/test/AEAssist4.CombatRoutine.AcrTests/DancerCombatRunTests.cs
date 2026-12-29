@@ -1165,19 +1165,18 @@ public sealed class DancerCombatRunTests
         WriteThresholdTimeline(directory.Path);
         var report = TimelineValidatorRunner.Run(new ValidationRequest
         {
-            EncounterPath = Path.Combine(directory.Path, "encounters", "default", "dnc-esprit.encounter.json"),
-            JobPath = Path.Combine(directory.Path, "jobs", "default", "ai.dnc", "dnc-esprit.job.json"),
+            EncounterPath = Path.Combine(directory.Path, "dnc-esprit", "timeline", "encounter.json"),
+            JobPath = Path.Combine(directory.Path, "dnc-esprit", "timeline", "jobs", "ai.dnc", "dnc-esprit.job.json"),
             Level = "L5",
             FastSimulation = true,
         });
         Assert.True(report.Passed, report.Summary + Environment.NewLine + string.Join(Environment.NewLine, report.Findings.Select(f => f.Message)));
     }
 
-    private static void WriteThresholdTimeline(string root)
+    private static void WriteThresholdTimeline(string dutiesRoot)
     {
-        var encounters = Directory.CreateDirectory(Path.Combine(root, "encounters", "default")).FullName;
-        var job = Path.Combine(root, "jobs", "default", "ai.dnc");
-        Directory.CreateDirectory(Path.Combine(job, "scripts"));
+        var timelineDir = Directory.CreateDirectory(Path.Combine(dutiesRoot, "dnc-esprit", "timeline")).FullName;
+        var job = Directory.CreateDirectory(Path.Combine(timelineDir, "jobs", "ai.dnc")).FullName;
         var graph = new TimelinePhaseGraph("p1",
         [
             new TimelinePhase("p1", "Phase 1", null, [], [], [new TimelinePhaseTransition("p2", TimelinePhaseTrigger.Time(2_500))], []),
@@ -1185,13 +1184,13 @@ public sealed class DancerCombatRunTests
         ]);
         var schedule = new TimelineSchedule(60_000, [], [], [], [], [], graph);
         var encounter = new EncounterGenerationResult("dnc-esprit", "Dancer", 1, 1, 1, 1, "7.5", schedule, [], []);
-        File.WriteAllText(Path.Combine(encounters, "dnc-esprit.encounter.json"), MultiLogPhaseAnalyzer.SerializeEncounterJson(encounter));
+        File.WriteAllText(Path.Combine(timelineDir, "encounter.json"), MultiLogPhaseAnalyzer.SerializeEncounterJson(encounter));
         File.WriteAllText(Path.Combine(job, "dnc-esprit.job.json"), JobTimelineSerializer.Serialize(new JobTimelineDocument
         {
             SchemaVersion = 4, Kind = "job", AcrId = "ai.dnc", Id = "dnc-esprit-job", Title = "Dancer",
-            EncounterId = "dnc-esprit", EncounterHash = TimelineScheduleHash.Of(schedule), Scripts = ["scripts/Threshold.cs"],
+            EncounterId = "dnc-esprit", EncounterHash = TimelineScheduleHash.Of(schedule), Scripts = ["Threshold.cs"],
         }));
-        File.WriteAllText(Path.Combine(job, "scripts", "Threshold.cs"), """
+        File.WriteAllText(Path.Combine(job, "Threshold.cs"), """
             using AEAssist4.CombatRoutine.Contracts;
             public sealed class Threshold : ITimelineJobScript
             {
@@ -3422,7 +3421,7 @@ public sealed class DancerCombatRunTests
         using var directory = new TemporaryDirectory();
         if (prepareTimeline is not null)
         {
-            prepareTimeline(Path.Combine(TimelinePackTestFixture.TimelineRoot(directory.Path)));
+            prepareTimeline(TimelinePackTestFixture.DutiesRoot(directory.Path));
             TimelinePackTestFixture.EnsureIndex(directory.Path);
         }
         var host = new MockDalamudHost(world, directory.Path);

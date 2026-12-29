@@ -468,7 +468,7 @@ public sealed class MechanicsActuationAndTransitTests
         var tempDutyDir = Directory.CreateTempSubdirectory("ae4-assist-only-").FullName;
         try
         {
-            var scriptDir = Path.Combine(tempDutyDir, "scripts", "assist_only_test");
+            var scriptDir = Path.Combine(tempDutyDir, "duties", "assist_only_test", "scripts");
             Directory.CreateDirectory(scriptDir);
             const uint testTerritoryId = 9955u;
             const uint quakeActionId = 61099u;
@@ -486,7 +486,9 @@ public sealed class MechanicsActuationAndTransitTests
                     }
                 ]
             };
-            File.WriteAllText(Path.Combine(tempDutyDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+            var manifestDir = Path.Combine(tempDutyDir, "global", "duties");
+            Directory.CreateDirectory(manifestDir);
+            File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
             File.WriteAllText(Path.Combine(scriptDir, "AssistOnlyScript.cs"), $$"""
                 using AEAssist4.Mechanics;

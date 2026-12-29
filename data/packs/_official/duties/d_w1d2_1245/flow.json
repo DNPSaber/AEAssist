@@ -1,0 +1,557 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1245,
+  "contentFinderConditionId": 7,
+  "dutyKey": "d_w1d2_1245",
+  "displayName": "d_w1d2_1245",
+  "minLevel": 20,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "chest_1",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 156.939,
+        "y": 6.278,
+        "z": -66.166
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "trans_2",
+      "kind": "Transition",
+      "label": "cutscene_transition",
+      "position": {
+        "x": 156.939,
+        "y": 6.278,
+        "z": -66.166
+      },
+      "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "expectedDestination": {
+        "x": 22.593,
+        "y": 1.584,
+        "z": 98.829
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 22.593,
+        "y": 1.584,
+        "z": 98.829
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d041firemane",
+      "kind": "BossArena",
+      "label": "Firemane",
+      "position": {
+        "x": 30.076,
+        "y": 0.955,
+        "z": 125.04
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d_w1d2_1245_b1",
+      "primaryBossDataId": 17987,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 30.076,
+          "y": 0.955,
+          "z": 125.04
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_4",
+      "kind": "Interactable",
+      "label": "Aetherial Flow",
+      "position": {
+        "x": 32.866,
+        "y": 0.955,
+        "z": 130.958
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001619,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 74.736,
+        "y": -11.165,
+        "z": -105.908
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "generic_6",
+      "kind": "Interactable",
+      "label": "Chain Winch",
+      "position": {
+        "x": 74.736,
+        "y": -11.165,
+        "z": -105.908
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001624,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_7",
+      "kind": "Interactable",
+      "label": "Chance to spawn after using the Winch.",
+      "position": {
+        "x": 75.234,
+        "y": -11.039,
+        "z": -106.763
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 45.977,
+        "y": -11.154,
+        "z": -88.85
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 15,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "generic_9",
+      "kind": "Interactable",
+      "label": "Chain Winch",
+      "position": {
+        "x": 43.435,
+        "y": -11.041,
+        "z": -85.471
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001625,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_10",
+      "kind": "Interactable",
+      "label": "Chance to spawn after using the Winch.",
+      "position": {
+        "x": 41.655,
+        "y": -10.9,
+        "z": -84.306
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 10.026,
+        "y": -11.14,
+        "z": -184.756
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -17.174,
+          "y": -11.173,
+          "z": -137.874
+        }
+      ],
+      "clearRadiusYalms": 15,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "generic_12",
+      "kind": "Interactable",
+      "label": "Chain Winch",
+      "position": {
+        "x": 16.415,
+        "y": -10.966,
+        "z": -189.89
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001626,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_13",
+      "kind": "Interactable",
+      "label": "Chance to spawn after using the Winch.",
+      "position": {
+        "x": 18.181,
+        "y": -10.928,
+        "z": -190.357
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "chest_14",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": 30.598,
+        "y": -15.797,
+        "z": -132.615
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "generic_15",
+      "kind": "Interactable",
+      "label": "Chain Winch",
+      "position": {
+        "x": -37.44,
+        "y": -11.071,
+        "z": -128.695
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001627,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_16",
+      "kind": "Interactable",
+      "label": "Chance to spawn after using the Winch.",
+      "position": {
+        "x": -39.734,
+        "y": -11.062,
+        "z": -129.226
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "generic_17",
+      "kind": "Interactable",
+      "label": "Chain Winch",
+      "position": {
+        "x": -81.428,
+        "y": -11.029,
+        "z": -112.195
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001628,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "chest_18",
+      "kind": "Interactable",
+      "label": "Chance to spawn after using the Winch.",
+      "position": {
+        "x": -82.421,
+        "y": -10.933,
+        "z": -113.425
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_19",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -177.576,
+        "y": -12.407,
+        "z": -106.779
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -129.998,
+          "y": -11.67,
+          "z": -110.102
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d042thunderclapguivre",
+      "kind": "BossArena",
+      "label": "Thunderclap Guivre",
+      "position": {
+        "x": -182.747,
+        "y": -15.307,
+        "z": -132.636
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d_w1d2_1245_b2",
+      "primaryBossDataId": 17988,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -179.2,
+          "y": -15.307,
+          "z": -133
+        },
+        "halfWidth": 25,
+        "halfDepth": 33.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    },
+    {
+      "id": "portal_20",
+      "kind": "Interactable",
+      "label": "Aetherial Flow",
+      "position": {
+        "x": -178.038,
+        "y": -15.307,
+        "z": -133.693
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001647,
+      "interactableKind": "Portal",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -138.349,
+        "y": 5.641,
+        "z": -28.228
+      },
+      "transitionMinDisplacementYalms": 25,
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "chest_22",
+      "kind": "Interactable",
+      "label": "treasure_coffer",
+      "position": {
+        "x": -122.826,
+        "y": 9.833,
+        "z": -1.082
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -138.349,
+          "y": 5.641,
+          "z": -28.228
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 10,
+      "optional": true
+    },
+    {
+      "id": "pull_23",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -168.726,
+        "y": 12.559,
+        "z": 10.897
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "door_24",
+      "kind": "Interactable",
+      "label": "Ludus Door",
+      "position": {
+        "x": -172.207,
+        "y": 12.662,
+        "z": 12.366
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001623,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 20,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_3_d043tangata",
+      "kind": "BossArena",
+      "label": "Tangata",
+      "position": {
+        "x": -269.39,
+        "y": 17.23,
+        "z": 19.49
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -220.798,
+          "y": 14.946,
+          "z": 15.928
+        }
+      ],
+      "bossKey": "d_w1d2_1245_b3",
+      "primaryBossDataId": 17989,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -258.3,
+          "y": 17.23,
+          "z": 17.3
+        },
+        "radius": 29.5
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 25
+    }
+  ]
+}

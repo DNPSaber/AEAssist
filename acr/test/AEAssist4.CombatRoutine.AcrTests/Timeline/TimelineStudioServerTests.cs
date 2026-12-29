@@ -106,7 +106,6 @@ public sealed class TimelineStudioServerTests
         try
         {
             var packsDir = Path.Combine(tempDir, "Packs");
-            var timelinesDir = Path.Combine(packsDir, "local", "timeline");
             var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
             var fixtureEncJson = File.ReadAllText(fixtureEncPath);
 
@@ -117,17 +116,17 @@ public sealed class TimelineStudioServerTests
                 new JobGenerationOptions { EncounterId = "lindwurm" },
                 fixtureEncPath);
 
-            var encDestDir = Path.Combine(timelinesDir, "encounters", "1327");
-            var jobDestDir = Path.Combine(timelinesDir, "jobs", "1327", profile.AcrId);
+            var encDestDir = Path.Combine(packsDir, "local", "duties", "lindwurm", "timeline");
+            var jobDestDir = Path.Combine(encDestDir, "jobs", profile.AcrId);
             Directory.CreateDirectory(encDestDir);
-            Directory.CreateDirectory(Path.Combine(jobDestDir, "scripts"));
+            Directory.CreateDirectory(jobDestDir);
 
-            var deployedEncPath = Path.Combine(encDestDir, "lindwurm.encounter.json");
+            var deployedEncPath = Path.Combine(encDestDir, "encounter.json");
             var deployedJobPath = Path.Combine(jobDestDir, "lindwurm.job.json");
-            var deployedScriptPath = Path.Combine(jobDestDir, "scripts", "StudioSampleHook.cs");
+            var deployedScriptPath = Path.Combine(jobDestDir, "StudioSampleHook.cs");
             File.WriteAllText(deployedEncPath, fixtureEncJson);
 
-            var jobWithScript = fixtureJob with { Scripts = ["scripts/StudioSampleHook.cs"] };
+            var jobWithScript = fixtureJob with { Scripts = ["StudioSampleHook.cs"] };
             var jobJsonText = JobTimelineSerializer.Serialize(jobWithScript);
             File.WriteAllText(deployedJobPath, jobJsonText);
             File.WriteAllText(deployedScriptPath, ValidScriptSource);
@@ -232,7 +231,7 @@ public sealed class TimelineStudioServerTests
             Assert.Equal(Path.GetFullPath(deployedJobPath), loadRoot.GetProperty("job").GetProperty("path").GetString());
             var scripts = loadRoot.GetProperty("scripts").EnumerateArray().ToArray();
             var loadedScript = Assert.Single(scripts);
-            Assert.Equal("scripts/StudioSampleHook.cs", loadedScript.GetProperty("relativePath").GetString());
+            Assert.Equal("StudioSampleHook.cs", loadedScript.GetProperty("relativePath").GetString());
             Assert.Contains("StudioSampleHook", loadedScript.GetProperty("content").GetString());
             Assert.Equal("lindwurm", loadRoot.GetProperty("projection").GetProperty("encounterId").GetString());
             Assert.Single(loadRoot.GetProperty("projection").GetProperty("burstWindows").EnumerateArray());
@@ -258,7 +257,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = fixtureEncJson,
                 jobJson = jobJsonText,
-                scripts = new[] { new { relativePath = "scripts/StudioSampleHook.cs", content = draftScript } },
+                scripts = new[] { new { relativePath = "StudioSampleHook.cs", content = draftScript } },
                 reloadFromDisk = false,
             }, ct);
             Assert.Equal(HttpStatusCode.OK, parseDraftResp.StatusCode);
@@ -301,7 +300,7 @@ public sealed class TimelineStudioServerTests
         try
         {
             var (encJson, jobDoc, _) = CreateRichEncounterAndJob("bard");
-            var validJobJson = JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/StudioRichHook.cs"] });
+            var validJobJson = JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["StudioRichHook.cs"] });
 
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
@@ -319,7 +318,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = RichValidScriptSource } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = RichValidScriptSource } },
                 levels = "L1,L2,L3,L4,L5",
                 fast = false,
             }, ct);
@@ -335,7 +334,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = RichValidScriptSource } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = RichValidScriptSource } },
                 levels = "L1,L2,L3,L4,L5",
                 fast = true,
             }, ct);
@@ -368,7 +367,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = UnknownCommandScriptSource } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = UnknownCommandScriptSource } },
                 levels = "L3",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, l3Resp.StatusCode);
@@ -385,7 +384,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = IoApiScriptSource } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = IoApiScriptSource } },
                 levels = "L4",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, l4OkResp.StatusCode);
@@ -398,7 +397,7 @@ public sealed class TimelineStudioServerTests
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = BrokenCompileScriptSource } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = BrokenCompileScriptSource } },
                 levels = "L4",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, l4Resp.StatusCode);
@@ -426,15 +425,15 @@ public sealed class TimelineStudioServerTests
         {
             var workDir = Path.Combine(tempDir, "work");
             var packsDir = Path.Combine(tempDir, "Packs");
-            var timelinesDir = Path.Combine(packsDir, "local", "timeline");
-            Directory.CreateDirectory(Path.Combine(workDir, "scripts"));
+            var localDutiesDir = Path.Combine(packsDir, "local", "duties");
+            Directory.CreateDirectory(workDir);
 
             var (encJson, jobDoc, _) = CreateRichEncounterAndJob("bard");
             var encPath = Path.Combine(workDir, "studio-test.encounter.json");
             var jobPath = Path.Combine(workDir, "studio-test.job.json");
-            var scriptPath = Path.Combine(workDir, "scripts", "StudioRichHook.cs");
+            var scriptPath = Path.Combine(workDir, "StudioRichHook.cs");
 
-            var validJob = jobDoc with { Scripts = ["scripts/StudioRichHook.cs"] };
+            var validJob = jobDoc with { Scripts = ["StudioRichHook.cs"] };
             var validJobJson = JobTimelineSerializer.Serialize(validJob);
             File.WriteAllText(encPath, encJson);
             File.WriteAllText(jobPath, validJobJson);
@@ -481,7 +480,7 @@ public sealed class TimelineStudioServerTests
                 jobJson = updatedJobJson,
                 encounterPath = encPath,
                 jobPath,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = updatedScript } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = updatedScript } },
                 backup = true,
             }, ct);
             Assert.Equal(HttpStatusCode.OK, inplaceResp.StatusCode);
@@ -503,21 +502,21 @@ public sealed class TimelineStudioServerTests
             Assert.Contains("leadMs: 3500", File.ReadAllText(scriptPath));
             Assert.NotEmpty(Directory.GetFiles(workDir, "studio-test.job.json.bak.*"));
 
-            // 3. deploy 模式首次部署并二次覆盖生成备份。
+            // 3. deploy 模式首次部署（Pack v2 duties/<dutyKey>/timeline/...）并二次覆盖生成备份。
             var deployResp1 = await http.PostAsJsonAsync("/api/save", new
             {
                 mode = "deploy",
                 encounterJson = encJson,
                 jobJson = updatedJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = updatedScript } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = updatedScript } },
                 backup = true,
                 packId = "local",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, deployResp1.StatusCode);
 
-            var deployedEnc = Path.Combine(timelinesDir, "encounters", "1228", "studio-test.encounter.json");
-            var deployedJob = Path.Combine(timelinesDir, "jobs", "1228", "ai.bard", "studio-test.job.json");
-            var deployedScript = Path.Combine(timelinesDir, "jobs", "1228", "ai.bard", "scripts", "StudioRichHook.cs");
+            var deployedEnc = Path.Combine(localDutiesDir, "studio-test", "timeline", "encounter.json");
+            var deployedJob = Path.Combine(localDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "studio-test.job.json");
+            var deployedScript = Path.Combine(localDutiesDir, "studio-test", "timeline", "jobs", "ai.bard", "StudioRichHook.cs");
             Assert.True(File.Exists(deployedEnc));
             Assert.True(File.Exists(deployedJob));
             Assert.True(File.Exists(deployedScript));
@@ -527,7 +526,7 @@ public sealed class TimelineStudioServerTests
                 mode = "deploy",
                 encounterJson = encJson,
                 jobJson = updatedJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = updatedScript } },
+                scripts = new[] { new { relativePath = "StudioRichHook.cs", content = updatedScript } },
                 backup = true,
                 packId = "local",
             }, ct);
@@ -554,7 +553,6 @@ public sealed class TimelineStudioServerTests
         {
             var workDir = Path.Combine(tempDir, "work");
             var packsDir = Path.Combine(tempDir, "Packs");
-            var timelinesDir = Path.Combine(packsDir, "local", "timeline");
             Directory.CreateDirectory(workDir);
 
             var (encJson, _, encResult) = CreateRichEncounterAndJob("bard");
@@ -623,7 +621,7 @@ public sealed class TimelineStudioServerTests
             }, ct);
             Assert.Equal(HttpStatusCode.OK, deployEncResp.StatusCode);
 
-            var deployedEnc = Path.Combine(timelinesDir, "encounters", "1228", "studio-test.encounter.json");
+            var deployedEnc = Path.Combine(packsDir, "local", "duties", "studio-test", "timeline", "encounter.json");
             Assert.True(File.Exists(deployedEnc));
             Assert.Contains("Opening AoE Edited", File.ReadAllText(deployedEnc));
         }
@@ -641,11 +639,10 @@ public sealed class TimelineStudioServerTests
         try
         {
             var packsDir = Path.Combine(tempDir, "Packs");
-            var timelinesDir = Path.Combine(packsDir, "local", "timeline");
-            var encDirA = Path.Combine(timelinesDir, "encounters", "savage");
-            var encDirB = Path.Combine(timelinesDir, "encounters", "extreme");
-            var jobDirA = Path.Combine(timelinesDir, "jobs", "savage", "ai.bard");
-            var jobDirB = Path.Combine(timelinesDir, "jobs", "extreme", "ai.bard");
+            var encDirA = Path.Combine(packsDir, "local", "duties", "enc-alpha", "timeline");
+            var encDirB = Path.Combine(packsDir, "local", "duties", "enc-beta", "timeline");
+            var jobDirA = Path.Combine(encDirA, "jobs", "ai.bard");
+            var jobDirB = Path.Combine(encDirB, "jobs", "ai.bard");
             Directory.CreateDirectory(encDirA);
             Directory.CreateDirectory(encDirB);
             Directory.CreateDirectory(jobDirA);
@@ -653,16 +650,16 @@ public sealed class TimelineStudioServerTests
 
             var (encAJson, _, _) = CreateRichEncounterAndJob("bard", "enc-alpha", "Alpha Test", 1321);
             var (encBJson, _, _) = CreateRichEncounterAndJob("bard", "enc-beta", "Beta Test", 1308);
-            var encAPath = Path.Combine(encDirA, "enc-alpha.encounter.json");
-            var encBPath = Path.Combine(encDirB, "enc-beta.encounter.json");
+            var encAPath = Path.Combine(encDirA, "encounter.json");
+            var encBPath = Path.Combine(encDirB, "encounter.json");
             var jobAPath = Path.Combine(jobDirA, "enc-alpha.job.json");
             var jobBPath = Path.Combine(jobDirB, "enc-beta.job.json");
 
             File.WriteAllText(encAPath, encAJson);
             File.WriteAllText(encBPath, encBJson);
             var profile = JobProfileLoader.Load("bard");
-            JobTimelineGenerator.GenerateFiles(encAJson, profile, jobAPath, new JobGenerationOptions { EncounterId = "enc-alpha", ScriptsSubdir = "enc-alpha" });
-            JobTimelineGenerator.GenerateFiles(encBJson, profile, jobBPath, new JobGenerationOptions { EncounterId = "enc-beta", ScriptsSubdir = "enc-beta" });
+            JobTimelineGenerator.GenerateFiles(encAJson, profile, jobAPath, new JobGenerationOptions { EncounterId = "enc-alpha" });
+            JobTimelineGenerator.GenerateFiles(encBJson, profile, jobBPath, new JobGenerationOptions { EncounterId = "enc-beta" });
 
             await using var server = new TimelineStudioServer(new TimelineStudioOptions
             {
@@ -789,12 +786,12 @@ public sealed class TimelineStudioServerTests
         {
             var userPacks = Path.Combine(tempDir, "UserPacks");
             var bundledPacks = Path.Combine(tempDir, "BundledPacks");
-            var encDir = Path.Combine(bundledPacks, "_official", "timeline", "encounters", "1327");
+            var encDir = Path.Combine(bundledPacks, "_official", "duties", "lindwurm", "timeline");
             Directory.CreateDirectory(userPacks);
             Directory.CreateDirectory(encDir);
 
             var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
-            var bundledEncPath = Path.Combine(encDir, "lindwurm.encounter.json");
+            var bundledEncPath = Path.Combine(encDir, "encounter.json");
             var encJson = File.ReadAllText(fixtureEncPath);
             File.WriteAllText(bundledEncPath, encJson);
 
@@ -890,14 +887,14 @@ public sealed class TimelineStudioServerTests
         try
         {
             var userPacks = Path.Combine(tempDir, "Packs");
-            var officialEncDir = Path.Combine(userPacks, "_official", "timeline", "encounters", "1327");
-            var localEncDir = Path.Combine(userPacks, "local", "timeline", "encounters", "1327");
+            var officialEncDir = Path.Combine(userPacks, "_official", "duties", "lindwurm", "timeline");
+            var localEncDir = Path.Combine(userPacks, "local", "duties", "lindwurm", "timeline");
             Directory.CreateDirectory(officialEncDir);
             Directory.CreateDirectory(localEncDir);
 
             var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
-            var officialEncPath = Path.Combine(officialEncDir, "lindwurm.encounter.json");
-            var localEncPath = Path.Combine(localEncDir, "lindwurm.encounter.json");
+            var officialEncPath = Path.Combine(officialEncDir, "encounter.json");
+            var localEncPath = Path.Combine(localEncDir, "encounter.json");
             var encJson = File.ReadAllText(fixtureEncPath);
             File.WriteAllText(officialEncPath, encJson);
             File.WriteAllText(localEncPath, encJson);

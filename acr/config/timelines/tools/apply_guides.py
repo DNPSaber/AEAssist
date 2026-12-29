@@ -5,7 +5,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 AUTHOR_DIR = TOOLS_DIR.parent
 REPO_ROOT = TOOLS_DIR.parents[3]
 GUIDES = str(AUTHOR_DIR / 'guides')
-JOBS = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'jobs')
+DUTIES = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'duties')
 ACR_ALIASES = {'ai.brd': 'ai.bard'}
 
 
@@ -29,7 +29,7 @@ def main():
         acr = ACR_ALIASES.get(raw_acr, raw_acr)
         urls = guide_sources(md)
         rel = os.path.relpath(md, REPO_ROOT).replace('\\', '/')
-        for job_path in glob.glob(os.path.join(JOBS, '*', acr, '*.job.json')):
+        for job_path in glob.glob(os.path.join(DUTIES, '*', 'timeline', 'jobs', acr, '*.job.json')):
             with open(job_path, encoding='utf-8') as f:
                 doc = json.load(f)
             ev = [e for e in doc.get('evidence', []) if e.get('kind') != 'job-guide']

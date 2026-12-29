@@ -48,8 +48,11 @@ public static class UiScroll
         _fadedFrame = -1;
         _wheelFrame = -1;
         _keepOversizedFrames = 0;
-        if (_keep.Length > 4096)
-            _keep = new byte[4096];
+        _keepGen = 0;
+        if (_keepMark.Length > 4096)
+            _keepMark = new uint[4096];
+        else
+            Array.Clear(_keepMark);
     }
 
     /// <summary>纯函数：滚轮一格滚多少像素——五行字，但不超过可视高度的三分之二（与 ImGui 自带的一致）。</summary>
@@ -248,15 +251,25 @@ public static class UiScroll
     }
 
     // 嵌套的子窗口（卡片等）各有自己的绘制列表，一并处理；若本帧已自行做过 UiScroll 渐隐则跳过以免双重衰减。
+    // 子窗口矩形完全在视口外或完全落在安全区内时跳过，避免无意义顶点与三角形扫描。
     private static void FadeChildren(ImGuiWindowPtr window, float top, float bottom, float band, float topAmount, float bottomAmount, int frame, int depth)
     {
         if (depth > 6)
             return;
+        var upper = top + band;
+        var lower = bottom - band;
         ref var children = ref window.DC.ChildWindows;
         for (var index = 0; index < children.Size; index++)
         {
             var child = children[index];
             if (child.IsNull || !child.Active)
+                continue;
+            var rect = child.OuterRectClipped;
+            if (rect.Max.Y <= rect.Min.Y || rect.Max.Y <= top || rect.Min.Y >= bottom)
+                continue;
+            var touchesTop = topAmount > 0f && rect.Min.Y < upper;
+            var touchesBottom = bottomAmount > 0f && rect.Max.Y > lower;
+            if (!touchesTop && !touchesBottom)
                 continue;
             if (!WasWindowFadedThisFrame(child.ID, frame))
                 FadeVertices(child.DrawList, 0, top, bottom, band, topAmount, bottomAmount);
@@ -266,8 +279,9 @@ public static class UiScroll
 
     // 逐顶点调透明度只对小图元（文字、图标、开关、一行设置）成立：大块的底（整张卡片、子窗口底色）只有四个角上有顶点，
     // 调了角上的透明度会让整块底从头渐变到尾，上下两头都进了渐隐带时甚至整块消失。所以先过一遍三角形，
-    // 高度超过渐隐带三倍的图元整个不动，其余的才按位置淡出。
-    private static byte[] _keep = new byte[4096];
+    // 高度超过渐隐带三倍的图元整个不动，其余的才按位置淡出。使用代际时间戳省去每帧 Array.Clear。
+    private static uint[] _keepMark = new uint[4096];
+    private static uint _keepGen;
 
     private static unsafe void FadeVertices(ImDrawListPtr drawList, int first, float top, float bottom, float band, float topAmount, float bottomAmount)
     {
@@ -277,16 +291,18 @@ public static class UiScroll
         var count = drawList.VtxBuffer.Size;
         if (count <= 0 || vertices == null)
             return;
-        if (_keep.Length < count)
+        if (_keepMark.Length < count)
         {
-            _keep = new byte[Math.Max(count, _keep.Length * 2)];
+            _keepMark = new uint[Math.Max(count, _keepMark.Length * 2)];
+            _keepGen = 0;
             _keepOversizedFrames = 0;
         }
-        else if (_keep.Length > KeepShrinkThreshold && count <= 8192)
+        else if (_keepMark.Length > KeepShrinkThreshold && count <= 8192)
         {
             if (++_keepOversizedFrames > KeepShrinkIdleFrames)
             {
-                _keep = new byte[Math.Max(4096, count * 2)];
+                _keepMark = new uint[Math.Max(4096, count * 2)];
+                _keepGen = 0;
                 _keepOversizedFrames = 0;
             }
         }
@@ -294,8 +310,15 @@ public static class UiScroll
         {
             _keepOversizedFrames = 0;
         }
-        Array.Clear(_keep, 0, count);
+        if (++_keepGen == 0)
+        {
+            Array.Clear(_keepMark);
+            _keepGen = 1;
+        }
+        var gen = _keepGen;
 
+        var upper = top + band;
+        var lower = bottom - band;
         var indices = drawList.IdxBuffer.Data;
         var indexCount = drawList.IdxBuffer.Size;
         var limit = band * 3f;
@@ -305,6 +328,12 @@ public static class UiScroll
             var command = commands[c];
             if (command.UserCallback != null)
                 continue;
+            var clip = command.ClipRect;
+            if (clip.W >= clip.Y
+                && (topAmount <= 0f || clip.Y >= upper)
+                && (bottomAmount <= 0f || clip.W <= lower))
+                continue;
+
             var baseVertex = (long)command.VtxOffset;
             var start = (long)command.IdxOffset;
             var end = Math.Min((long)indexCount, start + command.ElemCount);
@@ -318,19 +347,21 @@ public static class UiScroll
                 var ya = vertices[a].Pos.Y;
                 var yb = vertices[b].Pos.Y;
                 var yd = vertices[d].Pos.Y;
-                if (MathF.Max(ya, MathF.Max(yb, yd)) - MathF.Min(ya, MathF.Min(yb, yd)) <= limit)
+                var minY = MathF.Min(ya, MathF.Min(yb, yd));
+                var maxY = MathF.Max(ya, MathF.Max(yb, yd));
+                if ((topAmount <= 0f || minY >= upper) && (bottomAmount <= 0f || maxY <= lower))
                     continue;
-                _keep[a] = 1;
-                _keep[b] = 1;
-                _keep[d] = 1;
+                if (maxY - minY <= limit)
+                    continue;
+                _keepMark[a] = gen;
+                _keepMark[b] = gen;
+                _keepMark[d] = gen;
             }
         }
 
-        var upper = top + band;
-        var lower = bottom - band;
         for (var index = Math.Max(0, first); index < count; index++)
         {
-            if (_keep[index] != 0)
+            if (_keepMark[index] == gen)
                 continue;
             var vertex = vertices + index;
             var y = vertex->Pos.Y;

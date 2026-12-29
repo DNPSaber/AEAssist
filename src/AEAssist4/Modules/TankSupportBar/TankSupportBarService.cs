@@ -57,42 +57,69 @@ public sealed class TankSupportBarService(
         if (CurrentSelection is not { } selection)
             return default(TankSupportSlotState) with { Slot = slot, Reason = TankSupportUnavailableReason.NotTank };
 
-        var playerDead = frames.PlayerDead;
-        var id = ActualActionId(selection.BaseActionId);
-        var raw = actions.GetCooldownMs(id);
-        var gcd = actions.GetRemainingGCDMs();
-        var cooldown = RotationOverlayRenderer.NormalizeRemainingCooldownMs(raw, gcd);
-        var next = actions.GetNextChargeMs(id);
-        var display = float.IsFinite(next) && next > 0
-            ? RotationOverlayRenderer.NormalizeRemainingCooldownMs(next, gcd) : cooldown;
-        var unlocked = actions.IsUnlocked(id);
-        var level = actions.IsLevelEnough(id);
-        var resource = unlocked && actions.IsResourceSufficient(id);
+        var snapshot = CaptureActionSnapshot(selection);
+        return GetSlotState(slot, in snapshot);
+    }
 
+    /// <summary>单帧只采样一次当前支援技能的原生状态（复唱/充能/解锁/等级/资源/射程），供 7 个小队槽位共用。</summary>
+    public TankSupportActionSnapshot CaptureActionSnapshot(TankSupportActionSelection selection)
+    {
+        var sampled = actions.SampleHotkeyUiState(
+            selection.BaseActionId,
+            checkActionChange: true,
+            includeConditionChecks: true,
+            targetSelfForConditions: false);
+        var actualId = sampled.ActualActionId != 0 ? sampled.ActualActionId : selection.BaseActionId;
+        var gcd = actions.GetRemainingGCDMs();
+        var cooldown = RotationOverlayRenderer.NormalizeRemainingCooldownMs(sampled.CooldownMs, gcd);
+        var display = float.IsFinite(sampled.NextChargeMs) && sampled.NextChargeMs > 0
+            ? RotationOverlayRenderer.NormalizeRemainingCooldownMs(sampled.NextChargeMs, gcd) : cooldown;
+        var range = actions.GetActionRange(actualId);
+        return new TankSupportActionSnapshot(
+            selection.BaseActionId,
+            actualId,
+            selection.Mode,
+            cooldown,
+            sampled.NextChargeMs,
+            display,
+            RotationOverlayRenderer.IsCoolingDown(cooldown),
+            sampled.CurrentCharges,
+            Math.Max(1, sampled.MaxCharges),
+            sampled.IsUnlocked,
+            sampled.IsLevelEnough,
+            sampled.IsResourceSufficient,
+            range,
+            frames.PlayerDead,
+            HasSession,
+            HostAllowsDispatch);
+    }
+
+    /// <summary>使用已采样的技能快照计算单个小队槽位的支援状态（避免 7 次重复原生查询）。</summary>
+    public TankSupportSlotState GetSlotState(byte slot, in TankSupportActionSnapshot snapshot)
+    {
         var exists = frames.TryGetPartySlot(slot, out var member) && slot >= TankSupportBarSettings.FirstSlot;
         var dead = exists && member.IsDead;
         var targetable = exists && member.Targetable;
-        var range = actions.GetActionRange(id);
-        var outOfRange = exists && range > 0 && frames.PlayerPosition is { } player &&
+        var outOfRange = exists && snapshot.Range > 0 && frames.PlayerPosition is { } player &&
             member.PositionYalms is { } target &&
-            IsOutOfRange(player, target, range + frames.PlayerHitboxRadius + member.HitboxRadiusYalms);
+            IsOutOfRange(player, target, snapshot.Range + frames.PlayerHitboxRadius + member.HitboxRadiusYalms);
 
-        var reason = playerDead ? TankSupportUnavailableReason.PlayerDead
+        var reason = snapshot.PlayerDead ? TankSupportUnavailableReason.PlayerDead
             : !exists ? TankSupportUnavailableReason.EmptySlot
             : dead ? TankSupportUnavailableReason.Dead
             : !targetable ? TankSupportUnavailableReason.Untargetable
             : outOfRange ? TankSupportUnavailableReason.OutOfRange
-            : !unlocked ? TankSupportUnavailableReason.NotUnlocked
-            : !level ? TankSupportUnavailableReason.LevelTooLow
-            : !resource ? TankSupportUnavailableReason.NotEnoughResource
-            : !HasSession ? TankSupportUnavailableReason.NoSession
-            : !HostAllowsDispatch ? TankSupportUnavailableReason.HostNotRunning
+            : !snapshot.Unlocked ? TankSupportUnavailableReason.NotUnlocked
+            : !snapshot.LevelEnough ? TankSupportUnavailableReason.LevelTooLow
+            : !snapshot.ResourceSufficient ? TankSupportUnavailableReason.NotEnoughResource
+            : !snapshot.HasSession ? TankSupportUnavailableReason.NoSession
+            : !snapshot.HostAllowsDispatch ? TankSupportUnavailableReason.HostNotRunning
             : TankSupportUnavailableReason.None;
 
-        return new(slot, exists, dead, outOfRange, unlocked, level, resource,
-            selection.BaseActionId, id, selection.Mode, cooldown, next, actions.CurrentCharges(id),
-            Math.Max(1, (int)actions.MaxCharges(id)), display, RotationOverlayRenderer.IsCoolingDown(cooldown),
-            reason == TankSupportUnavailableReason.None, reason, targetable, playerDead);
+        return new(slot, exists, dead, outOfRange, snapshot.Unlocked, snapshot.LevelEnough, snapshot.ResourceSufficient,
+            snapshot.BaseActionId, snapshot.ActionId, snapshot.Mode, snapshot.CooldownMs, snapshot.NextChargeMs,
+            snapshot.Charges, snapshot.MaxCharges, snapshot.DisplayCooldownMs, snapshot.CoolingDown,
+            reason == TankSupportUnavailableReason.None, reason, targetable, snapshot.PlayerDead);
     }
 
     public bool TryActivate(byte slot)
@@ -146,3 +173,22 @@ public sealed class TankSupportBarService(
         return !float.IsFinite(distance) || distance > maxDistance;
     }
 }
+
+/// <summary>单个支援技能的每帧共享快照（供 7 个小队槽位复用，零堆分配）。</summary>
+public readonly record struct TankSupportActionSnapshot(
+    uint BaseActionId,
+    uint ActionId,
+    TankSupportMode Mode,
+    float CooldownMs,
+    float NextChargeMs,
+    float DisplayCooldownMs,
+    bool CoolingDown,
+    uint Charges,
+    int MaxCharges,
+    bool Unlocked,
+    bool LevelEnough,
+    bool ResourceSufficient,
+    float Range,
+    bool PlayerDead,
+    bool HasSession,
+    bool HostAllowsDispatch);

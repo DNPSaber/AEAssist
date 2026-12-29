@@ -615,10 +615,11 @@ public sealed partial class AutoHazardSensor
 
     /// <summary>
     /// 识别 FFXIV 通用非危险视觉反馈头顶标点（绝不可被通用传感转换为 5y 避让禁区）：
-    /// 136 = 通用机制判定通过/解除特效头标（如运动检测通过、束缚解除）。
+    /// 136 = 通用机制判定通过/解除特效头标（如运动检测通过、束缚解除）；
+    /// 225 (0xE1) = Dawntrail 持续移动/防冻结提示头标（如艳翼蛇鸟 36177/36848 结冰尘）。
     /// </summary>
     private static bool IsKnownNonHazardHeadmarker(uint headmarkerId) =>
-        headmarkerId is 136u;
+        headmarkerId is 136u or 225u;
 
     /// <summary>
     /// 识别 FFXIV 通用全员分摊头顶标点（绝不可被通用传感转换为避让禁区）：

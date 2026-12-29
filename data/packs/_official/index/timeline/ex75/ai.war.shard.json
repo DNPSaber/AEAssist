@@ -1,0 +1,54 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ex75",
+  "acrId": "ai.war",
+  "entries": [
+    {
+      "dutyKey": "ex75",
+      "role": "jobAxis",
+      "variant": "ai.war",
+      "root": "bundle",
+      "path": "duties/ex75/timeline/jobs/ai.war/ex75.job.json",
+      "sha256": "6b4af55eafe4b49b851715285a649fd2ca422f26907ecc8e348dee18f99937e4",
+      "sourceId": "_official",
+      "territoryId": 1362,
+      "encounterId": "ex75",
+      "acrId": "ai.war",
+      "axisId": "warrior-ex75",
+      "encounterHash": "21b7700b7ecdfd06",
+      "files": [
+        {
+          "path": "duties/ex75/timeline/jobs/ai.war/P01_P1.cs",
+          "sha256": "5935769bb87b0afcc53a9c5f1febe727fd6f6ab021fbe6531d32bbdf4631e5b3",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.war/P02_P2.cs",
+          "sha256": "5316d36248c9eb836a94fac40f34c333a9ca4534f7f1d3236901c11df6ae13ce",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.war/P03_P3.cs",
+          "sha256": "0e56ef7d2ac39ebb265ab3fa0410e5adf3391d1378fa4dda5accc407516dbcb0",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ex75/timeline/jobs/ai.war/P04_P4.cs",
+          "sha256": "0d51b8420fcc137bf69ba5b4f28482ecef60dc4397f1518759db53604580c2a4",
+          "phaseIds": [
+            "p4"
+          ]
+        }
+      ]
+    }
+  ]
+}

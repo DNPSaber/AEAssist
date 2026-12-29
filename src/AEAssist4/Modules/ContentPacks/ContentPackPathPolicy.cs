@@ -21,6 +21,169 @@ public static class ContentPackPathPolicy
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
+    private static readonly HashSet<string> AllowedExpansionSlugSet = new(StringComparer.Ordinal)
+    {
+        "arr", "hw", "sb", "shb", "ew", "dt", "global",
+    };
+
+    /// <summary>Pack v2 允许的资料片分桶短名集合。</summary>
+    public static IReadOnlyList<string> AllowedExpansionSlugs { get; } =
+        ["arr", "hw", "sb", "shb", "ew", "dt", "global"];
+
+    /// <summary>判断资料片分桶短名是否在允许集合内（大小写敏感）。</summary>
+    public static bool IsAllowedExpansionSlug(string? slug) =>
+        slug is not null && AllowedExpansionSlugSet.Contains(slug);
+
+    /// <summary>判断相对路径是否落入非索引野外目录（<c>global/overworld/</c> 或旧 <c>duties/overworld/</c>）。</summary>
+    public static bool IsOverworldPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+        return string.Equals(path, "global/overworld", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("global/overworld/", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, "duties/overworld", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("duties/overworld/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>判断相对路径是否落在内容条目禁止使用的系统/遗留前缀下（<c>pack.json</c>、<c>index/</c>、<c>shards/</c>、<c>timeline/</c> 或野外目录）。</summary>
+    public static bool IsForbiddenContentPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return true;
+        if (IsOverworldPath(path))
+            return true;
+        return string.Equals(path, "pack.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, "index", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("index/", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, "shards", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("shards/", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, "timeline", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("timeline/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 校验 Pack v2 内容条目的相对路径前缀策略：
+    /// <c>static</c> 必须位于 <c>global/</c> 下（禁止 <c>global/overworld/</c>）；
+    /// 其他角色必须位于 <c>duties/&lt;dutyKey&gt;/</c> 下；一律禁止 <c>index/</c>、<c>pack.json</c>、<c>shards/</c>、<c>timeline/</c>。
+    /// </summary>
+    public static bool TryValidateContentEntryPath(
+        string role,
+        string dutyKey,
+        string? path,
+        out string code,
+        out string message)
+    {
+        if (!TryValidateRelativePath(path, out code, out message))
+            return false;
+
+        var nonNullPath = path!;
+        if (IsOverworldPath(nonNullPath))
+        {
+            code = "OVERWORLD_NOT_INDEXABLE";
+            message = "overworld registry/scripts are unverified legacy-only content and must not be indexed or activated by a pack.";
+            return false;
+        }
+
+        if (IsForbiddenContentPath(nonNullPath))
+        {
+            code = "PATH_INVALID";
+            message = $"content entry path '{nonNullPath}' uses a forbidden root/index/legacy prefix.";
+            return false;
+        }
+
+        if (string.Equals(role, ContentPackRoles.Static, StringComparison.Ordinal))
+        {
+            if (!nonNullPath.StartsWith("global/", StringComparison.Ordinal))
+            {
+                code = "PATH_INVALID";
+                message = $"static entry path '{nonNullPath}' must start with 'global/'.";
+                return false;
+            }
+        }
+        else
+        {
+            if (!nonNullPath.StartsWith("duties/", StringComparison.Ordinal))
+            {
+                code = "PATH_INVALID";
+                message = $"non-static entry path '{nonNullPath}' must start with 'duties/'.";
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dutyKey)
+                && !nonNullPath.StartsWith($"duties/{dutyKey}/", StringComparison.OrdinalIgnoreCase))
+            {
+                code = "PATH_INVALID";
+                message = $"entry path '{nonNullPath}' must be located under 'duties/{dutyKey}/'.";
+                return false;
+            }
+        }
+
+        code = string.Empty;
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>校验 L0 声明的高难副本 L1 索引路径（必须为 <c>index/duties/&lt;dutyKey&gt;.index.json</c>）。</summary>
+    public static bool TryValidateDutyIndexPath(string dutyKey, string? path, out string code, out string message)
+    {
+        if (!TryValidateRelativePath(path, out code, out message))
+            return false;
+        var expected = $"index/duties/{dutyKey}.index.json";
+        if (!string.Equals(path, expected, StringComparison.Ordinal))
+        {
+            code = "SHARD_INVALID";
+            message = $"duty index path '{path}' must equal '{expected}'.";
+            return false;
+        }
+
+        code = string.Empty;
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>校验 L0 声明的资料片分桶 L1 索引路径（必须为 <c>index/duties/bucket-&lt;exp&gt;.index.json</c>）。</summary>
+    public static bool TryValidateBucketIndexPath(string expansion, string? path, out string code, out string message)
+    {
+        if (!IsAllowedExpansionSlug(expansion))
+        {
+            code = "SHARD_INVALID";
+            message = $"unknown bucket expansion '{expansion}'.";
+            return false;
+        }
+
+        if (!TryValidateRelativePath(path, out code, out message))
+            return false;
+        var expected = $"index/duties/bucket-{expansion}.index.json";
+        if (!string.Equals(path, expected, StringComparison.Ordinal))
+        {
+            code = "SHARD_INVALID";
+            message = $"bucket index path '{path}' must equal '{expected}'.";
+            return false;
+        }
+
+        code = string.Empty;
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>校验 L1 声明的 L2 职业轴分片路径（必须为 <c>index/timeline/&lt;dutyKey&gt;/&lt;acrId&gt;.shard.json</c>）。</summary>
+    public static bool TryValidateJobShardPath(string dutyKey, string acrId, string? path, out string code, out string message)
+    {
+        if (!TryValidateRelativePath(path, out code, out message))
+            return false;
+        var expected = $"index/timeline/{dutyKey}/{acrId}.shard.json";
+        if (!string.Equals(path, expected, StringComparison.Ordinal))
+        {
+            code = "SHARD_INVALID";
+            message = $"job shard path '{path}' must equal '{expected}'.";
+            return false;
+        }
+
+        code = string.Empty;
+        message = string.Empty;
+        return true;
+    }
+
     /// <summary>校验包 id：ASCII 字母数字起始、&lt;=64、仅 <c>[A-Za-z0-9._-]</c>，且不占用保留名（<c>_official</c> 除外）。</summary>
     public static bool IsValidPackId(string? packId, out string? reason)
     {

@@ -75,6 +75,10 @@ internal sealed class SettingsDrawer
     private int _filterLabelCount = -1;
     private string _filterLabel = string.Empty;
     private IRotationUiSession? _lastSession;
+    private readonly Dictionary<string, string> _modifiedSubCache = new(StringComparer.Ordinal);
+    private string? _modifiedSubTemplate;
+    private string? _modifiedOnText;
+    private string? _modifiedOffText;
 
     public SettingsDrawer(IBindingDispatcher dispatcher, IClock? clock, Func<OverlayLayout> current, Func<OverlayLayout, bool> apply,
         AcrHubWindow? hub = null, HostWindowSwitchboard? hostWindows = null)
@@ -440,14 +444,33 @@ internal sealed class SettingsDrawer
         string? sub = description;
         if (modified)
         {
-            var defaultText = SettingRows.DescribeDefault(
-                definition,
-                static key => AcrComponentRenderer.LocalizeLabel(key),
-                App.Loc("combat.drawer_default_on"),   // 开
-                App.Loc("combat.drawer_default_off")); // 关
-            sub = defaultText is null
-                ? App.Loc("combat.drawer_modified")                       // 已改
-                : App.Loc("combat.drawer_modified_default", defaultText); // 已改 · 默认：{0}
+            var modifiedTemplate = App.Loc("combat.drawer_modified_default"); // 已改 · 默认：{0}
+            var onText = App.Loc("combat.drawer_default_on"); // 开
+            var offText = App.Loc("combat.drawer_default_off"); // 关
+            if (!string.Equals(_modifiedSubTemplate, modifiedTemplate, StringComparison.Ordinal)
+                || !string.Equals(_modifiedOnText, onText, StringComparison.Ordinal)
+                || !string.Equals(_modifiedOffText, offText, StringComparison.Ordinal))
+            {
+                _modifiedSubTemplate = modifiedTemplate;
+                _modifiedOnText = onText;
+                _modifiedOffText = offText;
+                _modifiedSubCache.Clear();
+            }
+
+            if (!_modifiedSubCache.TryGetValue(definition.Key, out sub))
+            {
+                var defaultText = SettingRows.DescribeDefault(
+                    definition,
+                    static key => AcrComponentRenderer.LocalizeLabel(key),
+                    onText,
+                    offText);
+                sub = defaultText is null
+                    ? App.Loc("combat.drawer_modified")                       // 已改
+                    : App.Loc("combat.drawer_modified_default", defaultText); // 已改 · 默认：{0}
+                if (_modifiedSubCache.Count >= 256)
+                    _modifiedSubCache.Clear();
+                _modifiedSubCache[definition.Key] = sub;
+            }
         }
 
         var hasSub = !string.IsNullOrEmpty(sub);

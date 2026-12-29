@@ -27,7 +27,7 @@ public sealed class EncounterSensorRuntimeTests
     public void StandaloneEncounterWithSensorScriptTransitionsPhaseOnExactSameFrame()
     {
         using var dir = new TemporaryDirectory();
-        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "encounters", "default");
+        var encDir = TimelinePackTestFixture.DutyTimelineDir(dir.Path, "split");
         var scriptsDir = Path.Combine(encDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -53,7 +53,7 @@ public sealed class EncounterSensorRuntimeTests
             """);
 
         // 故意省略顶层 kind，验证仅含 schedule + scripts（无 acrId）时仍正确识别为 encounter-only。
-        var encPath = Path.Combine(encDir, "split.encounter.json");
+        var encPath = Path.Combine(encDir, "encounter.json");
         File.WriteAllText(encPath, """
             {
               "schemaVersion": 4,
@@ -121,7 +121,7 @@ public sealed class EncounterSensorRuntimeTests
     public void PairedEncounterSensorAndJobOnMechanicDispatchCommandEndToEnd()
     {
         using var dir = new TemporaryDirectory();
-        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "encounters", "default");
+        var encDir = TimelinePackTestFixture.DutyTimelineDir(dir.Path, "dual-route");
         var encScriptsDir = Path.Combine(encDir, "scripts");
         Directory.CreateDirectory(encScriptsDir);
 
@@ -141,7 +141,7 @@ public sealed class EncounterSensorRuntimeTests
             }
             """);
 
-        var encPath = Path.Combine(encDir, "dual-route.encounter.json");
+        var encPath = Path.Combine(encDir, "encounter.json");
         var encJson = """
             {
               "schemaVersion": 4,
@@ -182,8 +182,8 @@ public sealed class EncounterSensorRuntimeTests
         using var encDoc = JsonDocument.Parse(encJson);
         var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        // 职业轴位于完全不同的目录 jobs/1228/bard/，验证副本脚本路径相对 .encounter.json 解析而非 .job.json 目录。
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", "1228", "bard");
+        // 职业轴位于 duties/dual-route/timeline/jobs/bard/，验证副本脚本路径相对 encounter.json 解析而非 .job.json 目录。
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "dual-route", "bard");
         var jobScriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(jobScriptsDir);
 
@@ -214,7 +214,7 @@ public sealed class EncounterSensorRuntimeTests
               "scripts": [ "scripts/DualJob.cs" ]
             }
             """);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, 1228u);
 
         var sessionKey = PackageSessionKey.Create("bard");
         var cmdNames = new HashSet<string>(["cmd.north", "cmd.south"], StringComparer.Ordinal);
@@ -454,7 +454,7 @@ public sealed class EncounterSensorRuntimeTests
     {
         using var dir = new TemporaryDirectory();
         var configDir = Path.Combine(dir.Path, "config");
-        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configDir), "encounters", TestTerritoryId.ToString());
+        var encDir = TimelinePackTestFixture.DutyTimelineDir(configDir, "async-dual");
         var encScriptsDir = Path.Combine(encDir, "scripts");
         Directory.CreateDirectory(encScriptsDir);
 
@@ -474,7 +474,7 @@ public sealed class EncounterSensorRuntimeTests
             }
             """);
 
-        var encPath = Path.Combine(encDir, "async-dual.encounter.json");
+        var encPath = Path.Combine(encDir, "encounter.json");
         var encJson = """
             {
               "schemaVersion": 4,
@@ -502,7 +502,7 @@ public sealed class EncounterSensorRuntimeTests
         using var encDoc = JsonDocument.Parse(encJson);
         var encHash = TimelineScheduleHash.Of(TimelineScheduleReader.Read(encDoc.RootElement.GetProperty("schedule"), encPath));
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configDir), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(configDir, "async-dual", "bard");
         var jobScriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(jobScriptsDir);
         File.WriteAllText(Path.Combine(jobScriptsDir, "AsyncJob.cs"), """
@@ -530,7 +530,7 @@ public sealed class EncounterSensorRuntimeTests
               "scripts": [ "scripts/AsyncJob.cs" ]
             }
             """);
-        TimelinePackTestFixture.EnsureIndex(configDir);
+        TimelinePackTestFixture.EnsureIndex(configDir, TestTerritoryId);
 
         var pluginBin = Path.Combine(dir.Path, "bin", "AEAssist4.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(pluginBin)!);

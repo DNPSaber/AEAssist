@@ -389,7 +389,7 @@ public sealed class HostMechanicsBugfixRegressionTests
         const uint territoryId = 9949u;
         const uint kbCastId = 57001u;
         var tempDir = Path.Combine(Path.GetTempPath(), "ae4-kbdep-" + Guid.NewGuid().ToString("N"));
-        var scriptDir = Path.Combine(tempDir, "scripts", "kbdep_test");
+        var scriptDir = Path.Combine(tempDir, "duties", "kbdep_test", "scripts");
         Directory.CreateDirectory(scriptDir);
         try
         {
@@ -980,11 +980,13 @@ public sealed class HostMechanicsBugfixRegressionTests
                     DutyKey = "kbdep_test",
                     TerritoryId = territoryId,
                     HasCustomScript = true,
-                    ScriptDirectory = "scripts/" + Path.GetFileName(scriptDir)
+                    ScriptDirectory = "duties/kbdep_test/scripts"
                 }
             ]
         };
-        File.WriteAllText(Path.Combine(tempDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        var manifestDir = Path.Combine(tempDir, "global", "duties");
+        Directory.CreateDirectory(manifestDir);
+        File.WriteAllText(Path.Combine(manifestDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
         File.WriteAllText(
             Path.Combine(scriptDir, "KbDependentTestScript.cs"),

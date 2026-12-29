@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.war",
+  "id": "warrior-m10s",
+  "title": "阿卡狄亚零式登天斗技场 重量级2 · 战士 (ai.war)",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级2 · 战士 (ai.war)",
+    "en": "AAC Heavyweight M2 (Savage) · Warrior (ai.war)"
+  },
+  "territoryId": 1323,
+  "encounterId": "m10s",
+  "encounterHash": "af7f216a96e396d6",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "encounter-reference",
+      "claim": "Bound to m10s encounter schedule (territoryId=1323, lengthMs=527000, 4 phases).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/savage/m10s.encounter.json"
+      ],
+      "metrics": null
+    },
+    {
+      "kind": "pos-matrix-plan",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule with staggered reprisal/feint/party mits, explicit tank_swap callbacks, targeted mit.ally.* args, and strict effectiveDamageTypes/TB rules.",
+      "sources": [
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.json",
+        "artifacts/pos-evidence/m10s.evidence.md",
+        "acr/config/timelines/_baseline/plans/m10s.pos-plan.md"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

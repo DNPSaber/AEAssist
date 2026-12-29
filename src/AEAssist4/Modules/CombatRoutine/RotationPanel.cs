@@ -64,6 +64,10 @@ internal sealed partial class RotationPanel
     private readonly Action _drawCurrentPartyPositionOptions;
     private readonly Action _drawCurrentJobPrefPositionOptions;
     private readonly Action _drawAllJobPartyPositions;
+    private readonly List<JobId> _roleTanks = new(4);
+    private readonly List<JobId> _roleHealers = new(4);
+    private readonly List<JobId> _roleMelee = new(6);
+    private readonly List<JobId> _roleRanged = new(8);
     private readonly ILocalization? _localization;
     private JobId? _acrPreferenceJob;
 
@@ -524,9 +528,19 @@ internal sealed partial class RotationPanel
             && current is not null
             && IsAvailable(current)
             && string.Equals(current.Key, rememberedKey, StringComparison.OrdinalIgnoreCase);
-        var rememberedIsAvailable = rememberedKey is not null
-            && snapshot.LoadedRotations.Any(rotation => IsAvailable(rotation)
-                && string.Equals(rotation.Key, rememberedKey, StringComparison.OrdinalIgnoreCase));
+        var rememberedIsAvailable = false;
+        if (rememberedKey is not null)
+        {
+            for (var i = 0; i < snapshot.LoadedRotations.Count; i++)
+            {
+                var candidate = snapshot.LoadedRotations[i];
+                if (IsAvailable(candidate) && string.Equals(candidate.Key, rememberedKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    rememberedIsAvailable = true;
+                    break;
+                }
+            }
+        }
         var rememberedMark = App.Loc("combat.rotation_remembered_mark"); // 已记住
         var preview = current is not null && IsAvailable(current)
             ? current.DisplayName : App.Loc("combat.none"); // 无
@@ -652,13 +666,22 @@ internal sealed partial class RotationPanel
     {
         var key = _configuration.CombatRoutine.GetPreferredRotationKey(job, context);
         var snapshot = _rotationManager.Snapshot;
-        var selectedRotation = key is null
-            ? null
-            : snapshot.LoadedRotations.FirstOrDefault(rotation =>
-                _rotationManager.IsCompatible(rotation, job)
-                && !rotation.Rotation.Faulted
-                && RotationManager.SupportsContent(rotation.ContentKind, context)
-                && string.Equals(rotation.Key, key, StringComparison.OrdinalIgnoreCase));
+        LoadedRotation? selectedRotation = null;
+        if (key is not null)
+        {
+            for (var i = 0; i < snapshot.LoadedRotations.Count; i++)
+            {
+                var candidate = snapshot.LoadedRotations[i];
+                if (_rotationManager.IsCompatible(candidate, job)
+                    && !candidate.Rotation.Faulted
+                    && RotationManager.SupportsContent(candidate.ContentKind, context)
+                    && string.Equals(candidate.Key, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedRotation = candidate;
+                    break;
+                }
+            }
+        }
         var preview = selectedRotation?.DisplayName
             ?? (key is not null
                 ? App.Loc("combat.acr_preference_missing") // 已设置（当前未加载）
@@ -925,7 +948,8 @@ internal sealed partial class RotationPanel
         string? job = null;
         if (!string.IsNullOrWhiteSpace(status.ActiveFilePath) && File.Exists(status.ActiveFilePath))
         {
-            if (status.ActiveFilePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(Path.GetFileName(status.ActiveFilePath), "encounter.json", StringComparison.OrdinalIgnoreCase)
+                || status.ActiveFilePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase))
                 encounter = status.ActiveFilePath;
             else if (status.ActiveFilePath.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase))
                 job = status.ActiveFilePath;
@@ -934,7 +958,7 @@ internal sealed partial class RotationPanel
         OpenTimelineStudioDirectory(packsDir, encounter, job);
     }
 
-    // 以用户 Packs 根目录启动编辑器；包时间轴在 <packsRoot>/<packId>/timeline/ 下被发现。
+    // 以用户 Packs 根目录启动编辑器；Pack v2 时间轴位于 <packsRoot>/<packId>/duties/<dutyKey>/timeline/。
     private void OpenTimelineStudioDirectory(string? packsDir, string? encounterPath, string? jobPath)
     {
         _studioLaunchError = null;
@@ -1264,10 +1288,14 @@ internal sealed partial class RotationPanel
 
         UiLayout.Spacer();
         // 按 4 栏职能表紧凑排布（坦克 / 治疗 / 近战 / 远程），一屏看完 23 职业。
-        var tanks = new List<JobId>(4);
-        var healers = new List<JobId>(4);
-        var melee = new List<JobId>(6);
-        var ranged = new List<JobId>(8);
+        var tanks = _roleTanks;
+        var healers = _roleHealers;
+        var melee = _roleMelee;
+        var ranged = _roleRanged;
+        tanks.Clear();
+        healers.Clear();
+        melee.Clear();
+        ranged.Clear();
         for (var i = 0; i < jobs.Count; i++)
         {
             var job = jobs[i];

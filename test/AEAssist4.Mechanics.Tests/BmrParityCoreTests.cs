@@ -447,15 +447,15 @@ public sealed class BmrParityCoreTests
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_catalog_test_{Guid.NewGuid():N}");
         try
         {
-            Directory.CreateDirectory(Path.Combine(tempRoot, "metadata"));
-            Directory.CreateDirectory(Path.Combine(tempRoot, "overworld"));
+            Directory.CreateDirectory(Path.Combine(tempRoot, "global", "duties"));
+            Directory.CreateDirectory(Path.Combine(tempRoot, "global", "overworld"));
 
             var manifest = new DutyManifest
             {
-                DutiesFile = "metadata/duties.json",
+                DutiesFile = "global/duties/metadata.json",
                 Entries = [new DutyManifestEntry { DutyKey = "test_raid", TerritoryId = 1234u, ContentFinderConditionId = 777u }]
             };
-            File.WriteAllText(Path.Combine(tempRoot, "manifest.json"), JsonSerializer.Serialize(manifest, MechanicsJsonContext.Default.DutyManifest));
+            File.WriteAllText(Path.Combine(tempRoot, "global", "duties", "manifest.json"), JsonSerializer.Serialize(manifest, MechanicsJsonContext.Default.DutyManifest));
 
             var duties = new DutiesMetadataDocument
             {
@@ -478,13 +478,13 @@ public sealed class BmrParityCoreTests
                     }
                 ]
             };
-            File.WriteAllText(Path.Combine(tempRoot, "metadata", "duties.json"), JsonSerializer.Serialize(duties, MechanicsJsonContext.Default.DutiesMetadataDocument));
+            File.WriteAllText(Path.Combine(tempRoot, "global", "duties", "metadata.json"), JsonSerializer.Serialize(duties, MechanicsJsonContext.Default.DutiesMetadataDocument));
 
             var overworld = new OverworldRegistryDocument
             {
                 Entries = [new OverworldEntry { EntryKey = "hunt_s", DataId = 99999u, Name = "HuntS", Expansion = "DT", Maturity = "Verified" }]
             };
-            File.WriteAllText(Path.Combine(tempRoot, "overworld", "overworld.json"), JsonSerializer.Serialize(overworld, MechanicsJsonContext.Default.OverworldRegistryDocument));
+            File.WriteAllText(Path.Combine(tempRoot, "global", "overworld", "overworld.json"), JsonSerializer.Serialize(overworld, MechanicsJsonContext.Default.OverworldRegistryDocument));
 
             var catalog = new DutyDataCatalog();
             var report = catalog.LoadFromDirectory(tempRoot);

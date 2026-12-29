@@ -132,17 +132,17 @@ def write_dataset(root, documents):
 
 
 def write_encounter(root, territory, events):
-    directory = os.path.join(root, "encounters", "test")
+    directory = os.path.join(root, "duties", "synthetic", "timeline")
     os.makedirs(directory, exist_ok=True)
     document = {
         "schemaVersion": 4,
         "territoryId": territory,
         "schedule": {"phaseGraph": {"initialPhaseId": "p1", "phases": [{"id": "p1", "events": events}]}},
     }
-    path = os.path.join(directory, "synthetic.encounter.json")
+    path = os.path.join(directory, "encounter.json")
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(document, handle, ensure_ascii=False)
-    return os.path.join(root, "encounters")
+    return os.path.join(root, "duties")
 
 
 def run_audit(tmp, documents, events, *, extra=None, encounter_territory=None):

@@ -32,11 +32,15 @@ internal abstract class PagedDataListView<TEntry>
 
     protected int CurrentPage => _page;
 
+    protected string CurrentFilter => _filter;
+
     protected void SetOrderedEntries(TEntry[] entries)
     {
         _orderedEntries = entries;
         ApplyFilter(_page);
     }
+
+    protected virtual void OnBeforeFilter(string filter) { }
 
     protected void DrawListBody(string id, string searchHint)
     {
@@ -44,7 +48,10 @@ internal abstract class PagedDataListView<TEntry>
 
         UiLayout.Divider();
         if (UiSearchInput.Draw("##OnlineDataSearch", searchHint, ref _filter, 128, logicalWidth: 240f))
+        {
+            OnBeforeFilter(_filter);
             ApplyFilter(0);
+        }
 
         UiLayout.SameLine();
         UiText.Disabled(GetEntryCountText());

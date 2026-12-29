@@ -81,7 +81,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         _workspace = new StudioWorkspace(_options);
         _pathGuard = new StudioPathGuard(
             _workspace.OverridesDirectory,
-            [_workspace.CombatLogsDirectory, _workspace.OfficialDutiesDirectory, _workspace.UserDutiesDirectory]);
+            [_workspace.CombatLogsDirectory, _workspace.OfficialPackDirectory, _workspace.UserPackDirectory]);
         _projector = new StudioProjector(_workspace);
         (_listener, BaseUri) = StartLoopbackListener(_options.Port);
     }
@@ -262,6 +262,8 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     baseUri = BaseUri.ToString(),
                     packsDirectory = _workspace.PacksDirectory,
                     bundledPacksDirectory = _workspace.BundledPacksDirectory,
+                    officialPackDirectory = _workspace.OfficialPackDirectory,
+                    userPackDirectory = _workspace.UserPackDirectory,
                     officialDutiesDirectory = _workspace.OfficialDutiesDirectory,
                     userDutiesDirectory = _workspace.UserDutiesDirectory,
                     overridesDirectory = _workspace.OverridesDirectory,
@@ -466,7 +468,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 return;
             }
 
-            if (!StudioPathGuard.TryResolveFlowFilePath(_workspace.WritableDutiesDirectory, doc.TerritoryId, out var fullPath, out var pathError, out var pathErrCode))
+            if (!StudioPathGuard.TryResolveFlowFilePath(_workspace.WritableDutiesDirectory, doc.DutyKey, out var fullPath, out var pathError, out var pathErrCode))
             {
                 await WriteJsonAsync(
                     ctx.Response,
@@ -488,7 +490,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     Ok = true,
                     TerritoryId = doc.TerritoryId,
                     DutyKey = doc.DutyKey,
-                    FileName = $"{doc.TerritoryId}.flow.json",
+                    FileName = "flow.json",
                     FilePath = fullPath,
                     IsValid = true,
                     ErrorCount = 0,
@@ -865,7 +867,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 {
                     PerspectivePosition = posA,
                     ModuleKey = lease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
+                    DutiesDirectory = _workspace.OfficialPackDirectory,
                     CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionA,
                     StrategyPresetId = req.StrategyPresetId,
@@ -902,7 +904,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 {
                     PerspectivePosition = posB,
                     ModuleKey = lease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
+                    DutiesDirectory = _workspace.OfficialPackDirectory,
                     CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionB,
                     StrategyPresetId = req.CompareStrategyPresetId ?? req.StrategyPresetId,
@@ -1004,7 +1006,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private WaymarkLibrary CreateWaymarkLibrary() =>
         new(
-            builtInRoot: Path.Combine(_workspace.OfficialDutiesDirectory, "waymarks"),
+            builtInRoot: _workspace.OfficialDutiesDirectory,
             userOverrideRoot: Path.Combine(_workspace.OverridesDirectory, "Waymarks"));
 
     private async Task HandleGetWaymarksAsync(HttpListenerContext ctx)
@@ -1197,7 +1199,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     ExplicitPartyPosition = ReplayInputLoader.ParsePartyPosition(req.ExplicitPartyPosition),
                     StrategyPresetId = req.StrategyPresetId,
                     ModuleKey = overrideLease?.DutyKey ?? moduleKey,
-                    DutiesDirectory = _workspace.OfficialDutiesDirectory,
+                    DutiesDirectory = _workspace.OfficialPackDirectory,
                     CustomScriptPath = overrideLease?.ScriptPath,
                     AcrDirectory = resolvedUserAcrDir,
                     BundledAcrDirectory = resolvedBundledAcrDir,

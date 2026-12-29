@@ -47,7 +47,7 @@ public sealed class Ex73EncounterScriptRegressionTests
     {
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_ex73_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
-        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "scripts", "ex73", "Ex73EncounterScript.cs");
+        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "ex73", "scripts", "Ex73EncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"Ex73 script compile failed: {loaded.ErrorSummary}");
@@ -323,10 +323,10 @@ public sealed class Ex73EncounterScriptRegressionTests
         var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_default_arena_{Guid.NewGuid():N}");
         try
         {
-            Directory.CreateDirectory(Path.Combine(tempRoot, "metadata"));
-            File.WriteAllText(Path.Combine(tempRoot, "manifest.json"), JsonSerializer.Serialize(new DutyManifest
+            Directory.CreateDirectory(Path.Combine(tempRoot, "global", "duties"));
+            File.WriteAllText(Path.Combine(tempRoot, "global", "duties", "manifest.json"), JsonSerializer.Serialize(new DutyManifest
             {
-                DutiesFile = "metadata/duties.json",
+                DutiesFile = "global/duties/metadata.json",
                 Entries =
                 [
                     new DutyManifestEntry
@@ -337,7 +337,7 @@ public sealed class Ex73EncounterScriptRegressionTests
                     }
                 ]
             }, MechanicsJsonContext.Default.DutyManifest));
-            File.WriteAllText(Path.Combine(tempRoot, "metadata", "duties.json"), JsonSerializer.Serialize(new DutiesMetadataDocument
+            File.WriteAllText(Path.Combine(tempRoot, "global", "duties", "metadata.json"), JsonSerializer.Serialize(new DutiesMetadataDocument
             {
                 Duties =
                 [

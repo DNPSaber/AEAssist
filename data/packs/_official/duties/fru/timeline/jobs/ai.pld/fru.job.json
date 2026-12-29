@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.pld",
+  "id": "paladin-fru",
+  "title": "光暗未来绝境战 · 骑士 (ai.pld)",
+  "titleI18n": {
+    "zh-CN": "光暗未来绝境战 · 骑士 (ai.pld)",
+    "en": "Futures Rewritten (Ultimate) · Paladin (ai.pld)"
+  },
+  "territoryId": 1238,
+  "encounterId": "fru",
+  "encounterHash": "508e4171ceb50a9f",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "pos-matrix-refactor",
+      "claim": "Refactored to 8-position Pos-based watches across positions ['MT', 'ST']: 107 watch(es) in 5 phase scripts (0 lambdas, 0 invuln UseCommand).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json",
+        "acr/config/timelines/_baseline/plans/fru.pos-plan.json",
+        "artifacts/pos-evidence/fru.evidence.md",
+        "acr/config/job-profiles/paladin.json"
+      ],
+      "metrics": {
+        "positions": [
+          "MT",
+          "ST"
+        ],
+        "watchCount": 107,
+        "scriptCount": 5
+      }
+    },
+    {
+      "kind": "burst-and-bespoke-preservation",
+      "claim": "Preserved all existing AllowBurstWindow/HoldBurstWindow schedules and bespoke job callbacks/mutations.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/fru.encounter.json"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

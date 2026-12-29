@@ -7,8 +7,8 @@ namespace AEAssist4.DutyDataGen.Bmr;
 /// <summary>
 /// CLI subcommand <c>import-bmr</c>: parses BossModReborn C# modules using Roslyn,
 /// joins <c>GroupType == CFC</c> (or Foray buckets for <see cref="DutyContentType.Special"/>)
-/// against <c>data/packs/_official/duties/metadata/duties.json</c>,
-/// emits clean <c>IEncounterScript</c> files, updates <c>manifest.json</c>, and writes a wave-grouped report.
+/// against <c>data/packs/_official/global/duties/metadata.json</c>,
+/// emits clean <c>IEncounterScript</c> files under <c>duties/&lt;dutyKey&gt;/scripts/</c>, updates <c>global/duties/manifest.json</c>, and writes a wave-grouped report.
 /// </summary>
 internal static class BmrTranspilerCommand
 {
@@ -19,7 +19,7 @@ internal static class BmrTranspilerCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--preserve-hand-authored[=true|false]] [--force-overwrite] [--update-manifest]");
+        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/packs/_official> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--preserve-hand-authored[=true|false]] [--force-overwrite] [--update-manifest]");
     }
 
     internal static bool IsHandAuthoredScriptFile(string filePath)
@@ -68,11 +68,10 @@ internal static class BmrTranspilerCommand
             ? Path.Combine(bmrDir, "BossMod", "Modules")
             : bmrDir;
 
-        var fullDataDir = Path.GetFullPath(dataDir);
-        var dutiesPath = Path.Combine(fullDataDir, "metadata", "duties.json");
-        var manifestPath = Path.Combine(fullDataDir, "manifest.json");
-        var scriptsRoot = Path.Combine(fullDataDir, "scripts");
-        var flowsRoot = Path.Combine(fullDataDir, "flows");
+        var fullDataDir = DutyDataValidator.ResolvePackRoot(dataDir);
+        var dutiesPath = Path.Combine(fullDataDir, "global", "duties", "metadata.json");
+        var manifestPath = Path.Combine(fullDataDir, "global", "duties", "manifest.json");
+        var dutiesRoot = Path.Combine(fullDataDir, "duties");
 
         var preserved = new HashSet<string>(DefaultPreservedKeys, StringComparer.OrdinalIgnoreCase);
         if (opts.TryGetValue("preserve", out var preserveRaw))
@@ -100,14 +99,13 @@ internal static class BmrTranspilerCommand
                           ?? throw new InvalidDataException($"Failed to parse {manifestPath}");
         var manifestByKey = manifestDoc.Entries.ToDictionary(e => e.DutyKey, StringComparer.OrdinalIgnoreCase);
 
-        var flowTerrIds = new HashSet<uint>();
-        if (Directory.Exists(flowsRoot))
+        var flowDutyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(dutiesRoot))
         {
-            foreach (var f in Directory.GetFiles(flowsRoot, "*.flow.json", SearchOption.TopDirectoryOnly))
+            foreach (var d in Directory.GetDirectories(dutiesRoot, "*", SearchOption.TopDirectoryOnly))
             {
-                var stem = Path.GetFileName(f)[..^".flow.json".Length];
-                if (uint.TryParse(stem, out var tid))
-                    flowTerrIds.Add(tid);
+                if (File.Exists(Path.Combine(d, "flow.json")))
+                    flowDutyKeys.Add(Path.GetFileName(d));
             }
         }
 
@@ -134,7 +132,7 @@ internal static class BmrTranspilerCommand
                 continue;
             }
 
-            var hasFlow = flowTerrIds.Contains(duty.TerritoryId);
+            var hasFlow = flowDutyKeys.Contains(duty.DutyKey);
             var isDawn = !duty.IsHighEnd && duty.ContentType is DutyContentType.Dungeon or DutyContentType.Trial && duty.PartySize is 4 or 8
                          && (hasFlow || !IsLegacyNonDawn(duty.DutyKey));
             var lookup = duty.ContentType == DutyContentType.Special && byForay.ContainsKey(duty.ContentFinderConditionId)
@@ -143,7 +141,7 @@ internal static class BmrTranspilerCommand
 
             if (preserved.Contains(duty.DutyKey))
             {
-                var dir = Path.Combine(scriptsRoot, duty.DutyKey);
+                var dir = Path.Combine(dutiesRoot, duty.DutyKey, "scripts");
                 var existingFiles = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories) : [];
                 if (existingFiles.Length > 0)
                     generatedKeys.Add(duty.DutyKey);
@@ -160,7 +158,7 @@ internal static class BmrTranspilerCommand
                     IsDawnContent = isDawn,
                     Preserved = true,
                     BossCount = lookup.TryGetValue(duty.ContentFinderConditionId, out var pm) ? pm.Count : 0,
-                    ScriptPath = $"scripts/{duty.DutyKey}/"
+                    ScriptPath = $"duties/{duty.DutyKey}/scripts/"
                 });
                 continue;
             }
@@ -174,7 +172,7 @@ internal static class BmrTranspilerCommand
             // Skip overwriting hand-authored scripts unless --force-overwrite is explicitly passed.
             if (preserveHandAuthored && !forceOverwrite)
             {
-                var existingDir = Path.Combine(scriptsRoot, duty.DutyKey);
+                var existingDir = Path.Combine(dutiesRoot, duty.DutyKey, "scripts");
                 var existingCs = Directory.Exists(existingDir) ? Directory.GetFiles(existingDir, "*.cs", SearchOption.AllDirectories) : [];
                 if (existingCs.Any(IsHandAuthoredScriptFile))
                 {
@@ -191,7 +189,7 @@ internal static class BmrTranspilerCommand
                         IsDawnContent = isDawn,
                         Preserved = true,
                         BossCount = bosses.Count,
-                        ScriptPath = $"scripts/{duty.DutyKey}/"
+                        ScriptPath = $"duties/{duty.DutyKey}/scripts/"
                     });
                     continue;
                 }
@@ -201,7 +199,7 @@ internal static class BmrTranspilerCommand
                 ? BmrScriptEmitter.EmitDutyScript(duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bosses)
                 : BmrEcsScriptEmitter.EmitDutyScript(duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bosses);
 
-            var outDir = Path.Combine(scriptsRoot, duty.DutyKey);
+            var outDir = Path.Combine(dutiesRoot, duty.DutyKey, "scripts");
             Directory.CreateDirectory(outDir);
             var outFile = Path.Combine(outDir, fileName);
             Program.WriteTextAtomic(outFile, code);
@@ -221,7 +219,7 @@ internal static class BmrTranspilerCommand
                 BossCount = bosses.Count,
                 EmissionCount = emCount,
                 TodoCount = todos.Count,
-                ScriptPath = $"scripts/{duty.DutyKey}/{fileName}"
+                ScriptPath = $"duties/{duty.DutyKey}/scripts/{fileName}"
             };
             outcome.TodoReasons.AddRange(todos);
             foreach (var b in bosses)
@@ -303,7 +301,7 @@ internal static class BmrTranspilerCommand
         sb.AppendLine();
         sb.AppendLine("| Wave | Scope | Duties with TODOs |");
         sb.AppendLine("|---|---|---:|");
-        sb.AppendLine($"| **Wave A** | Existing 49 `data/packs/_official/duties/flows/*.flow.json` | {waveA.Count} |");
+        sb.AppendLine($"| **Wave A** | Existing `data/packs/_official/duties/<dutyKey>/flow.json` | {waveA.Count} |");
         sb.AppendLine($"| **Wave B** | Remaining DawnContent (no flow yet) | {waveB.Count} |");
         sb.AppendLine($"| **Wave C** | Other normal content | {waveC.Count} |");
         sb.AppendLine($"| **Wave D** | High-end (Extreme/Unreal/Savage/Ultimate/Chaotic/Quantum) | {waveD.Count} |");

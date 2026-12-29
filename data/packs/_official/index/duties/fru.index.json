@@ -1,0 +1,249 @@
+{
+  "schema": "aeassist4-content-pack-duty-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "fru",
+  "territoryId": 1238,
+  "cfcId": 1006,
+  "encounterId": "fru",
+  "entries": [
+    {
+      "dutyKey": "fru",
+      "role": "encounterAxis",
+      "variant": "fru",
+      "root": "bundle",
+      "path": "duties/fru/timeline/encounter.json",
+      "sha256": "46914f476fafd30470b8ffea8bb2b42730a9dcd44f9dff1a17564d1293cbe6d7",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "cfcId": 1006,
+      "encounterId": "fru",
+      "phaseIds": [
+        "p1",
+        "p2",
+        "p3",
+        "p3-end",
+        "p4",
+        "p4-end",
+        "p5"
+      ],
+      "branchTargets": [
+        "p2",
+        "p3",
+        "p3-end",
+        "p4",
+        "p4-end",
+        "p5"
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/fru/scripts",
+      "sha256": "17fd137ce0aa31820c6efefdb6d3a271f2b27aea4cb3212efb7bb85858ef890c",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "scriptDirectory": "duties/fru/scripts",
+      "files": [
+        {
+          "path": "duties/fru/scripts/FruEncounterScript.cs",
+          "sha256": "f931259b7fa06c58c0368404ea176e05075d02c5496bdad3ed12cf39ff0885d6"
+        }
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "role": "strategy",
+      "variant": "cn-pug",
+      "root": "bundle",
+      "path": "duties/fru/strategies.json",
+      "sha256": "34a95a377388f1df15d813762db0d98768f48eae8eda8682659c4263d91eccc8",
+      "sourceId": "_official",
+      "strategyId": "cn-pug"
+    },
+    {
+      "dutyKey": "fru",
+      "role": "strategy",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/fru/strategies.json",
+      "sha256": "34a95a377388f1df15d813762db0d98768f48eae8eda8682659c4263d91eccc8",
+      "sourceId": "_official",
+      "strategyId": "default"
+    },
+    {
+      "dutyKey": "fru",
+      "role": "strategy",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/fru/strategies.json",
+      "sha256": "34a95a377388f1df15d813762db0d98768f48eae8eda8682659c4263d91eccc8",
+      "sourceId": "_official",
+      "strategyId": "game8"
+    },
+    {
+      "dutyKey": "fru",
+      "role": "waymark",
+      "variant": "cn-pug",
+      "root": "bundle",
+      "path": "duties/fru/waymarks.json",
+      "sha256": "14b59ae5fe031cc2607231da55df4dc5fa188ba33833825320071d493522d599",
+      "sourceId": "_official",
+      "strategyId": "cn-pug",
+      "mapId": 1006
+    },
+    {
+      "dutyKey": "fru",
+      "role": "waymark",
+      "variant": "default",
+      "root": "bundle",
+      "path": "duties/fru/waymarks.json",
+      "sha256": "14b59ae5fe031cc2607231da55df4dc5fa188ba33833825320071d493522d599",
+      "sourceId": "_official",
+      "strategyId": "default",
+      "mapId": 1006
+    },
+    {
+      "dutyKey": "fru",
+      "role": "waymark",
+      "variant": "game8",
+      "root": "bundle",
+      "path": "duties/fru/waymarks.json",
+      "sha256": "14b59ae5fe031cc2607231da55df4dc5fa188ba33833825320071d493522d599",
+      "sourceId": "_official",
+      "strategyId": "game8",
+      "mapId": 1006
+    }
+  ],
+  "jobShards": [
+    {
+      "acrId": "ai.ast",
+      "path": "index/timeline/fru/ai.ast.shard.json",
+      "sha256": "b9058e136b82453746d5eb0cfffdca17262869b1256aaf6ac9d0f72ee51a5559",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.bard",
+      "path": "index/timeline/fru/ai.bard.shard.json",
+      "sha256": "52b57cd344ba633b66bcef86dc067ff5b53be63bdcb619849aff9a75d5b058f2",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.blm",
+      "path": "index/timeline/fru/ai.blm.shard.json",
+      "sha256": "0649d361583f226fc6879993d8aaf4760902df7d4843f4a24473b293e22807e7",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.dnc",
+      "path": "index/timeline/fru/ai.dnc.shard.json",
+      "sha256": "4da7f864b01627214114289aff4d3d1cbd4e9c079b96bf457ba105170e6d74df",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drg",
+      "path": "index/timeline/fru/ai.drg.shard.json",
+      "sha256": "e171288c8fe4f05825629ac364ee8c8b696b3ae1e15a0af4651d0b5d33afbf69",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.drk",
+      "path": "index/timeline/fru/ai.drk.shard.json",
+      "sha256": "1ab1d5025fb015784f12b2b318f4f3580c7174bb62763db98877b34f488722fb",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.gnb",
+      "path": "index/timeline/fru/ai.gnb.shard.json",
+      "sha256": "27f1c4966103425585546e0b9a9abcd8fe83bbb6e72dcae6289cec5b16e6a572",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mch",
+      "path": "index/timeline/fru/ai.mch.shard.json",
+      "sha256": "5a49abc3eec1aa66bfa2018dc174bc40c81fef2a01b781c571b8b4c655fd8077",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.mnk",
+      "path": "index/timeline/fru/ai.mnk.shard.json",
+      "sha256": "ffc5d21c1df875e013d08faaacef2247d40d35df9193eaa2bee90deea014c6c5",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.nin",
+      "path": "index/timeline/fru/ai.nin.shard.json",
+      "sha256": "12083a4b18f943c92041ecb8ca1505419154ce64309ccef0ea145070f931bb19",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pct",
+      "path": "index/timeline/fru/ai.pct.shard.json",
+      "sha256": "cbdf445ee8017b6a70eefbb1e53e90441eb29e3f531a4b9fe120d1113ba62c9f",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.pld",
+      "path": "index/timeline/fru/ai.pld.shard.json",
+      "sha256": "1f7541443161adef8e4a4535e99c7e6d6ce554d84dcb14833909a2fc47b7f7bb",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rdm",
+      "path": "index/timeline/fru/ai.rdm.shard.json",
+      "sha256": "cf1497cb54c387077946deeb5d57c73f7bb6bebd84f5893ab8bada936b8df477",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.rpr",
+      "path": "index/timeline/fru/ai.rpr.shard.json",
+      "sha256": "970a617d712d4feac06bdbf0dd92dbb96a0ef52ff1d53b3d474a7e054807c06f",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sam",
+      "path": "index/timeline/fru/ai.sam.shard.json",
+      "sha256": "0c53192efcb5afecb97ec6c46750d968e14e4757993ef688837970301d43a09c",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sch",
+      "path": "index/timeline/fru/ai.sch.shard.json",
+      "sha256": "940536066aaed7e65fa2c7a7c528ca1c42526df68505ab43fb40b167bfe650dd",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.sge",
+      "path": "index/timeline/fru/ai.sge.shard.json",
+      "sha256": "f89c0f2e9e375f57d48ded36109fadba81ed85328e3b73ba5a54462655d3823e",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.smn",
+      "path": "index/timeline/fru/ai.smn.shard.json",
+      "sha256": "7ae189f22e74adfb50689732a48dbc3935e1b1404d978b6ec4b2cc99a30db145",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.vpr",
+      "path": "index/timeline/fru/ai.vpr.shard.json",
+      "sha256": "0ca1b3e560b653b3e7fd4eec9cff63c4ca3c5beb1e8aad5c787bb4631233a509",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.war",
+      "path": "index/timeline/fru/ai.war.shard.json",
+      "sha256": "a2fe29125441df15e85fb6a1d697b973c116db703386cb59b796b2bd33a4d725",
+      "entryCount": 1
+    },
+    {
+      "acrId": "ai.whm",
+      "path": "index/timeline/fru/ai.whm.shard.json",
+      "sha256": "12a7001f0cf70e43743cf301d85232a561d9fb8b07f6c9814da6dd1182201800",
+      "entryCount": 1
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "ucob",
+  "acrId": "ai.rpr",
+  "entries": [
+    {
+      "dutyKey": "ucob",
+      "role": "jobAxis",
+      "variant": "ai.rpr",
+      "root": "bundle",
+      "path": "duties/ucob/timeline/jobs/ai.rpr/ucob.job.json",
+      "sha256": "4fd654a2448c39582b20d6c3f757149afba9b747d3e24063d6f0fcd3d147ffba",
+      "sourceId": "_official",
+      "territoryId": 733,
+      "encounterId": "ucob",
+      "acrId": "ai.rpr",
+      "axisId": "reaper-ucob",
+      "encounterHash": "de678a8424f30faf",
+      "files": [
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P01_P1.cs",
+          "sha256": "a322b73a4daf61698804cf36f687fe996a51218fc5f508c112bbaee6d3440343",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P02_P1End.cs",
+          "sha256": "9d746059e395ab72db66f12648fa8b35bb769794bab928c1f27c2873c7c58dec",
+          "phaseIds": [
+            "p1-end"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P03_P2.cs",
+          "sha256": "c68068f1f30bd27fa99e5c7a4bf5242083380848169251cf1d14d65be87b41f4",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P04_P2End.cs",
+          "sha256": "c9d7ea404c7116ec5bb70b2ee340650d63f5c049b2d61057596041a0147598b1",
+          "phaseIds": [
+            "p2-end"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P05_P3.cs",
+          "sha256": "d7618a5c631e50ef37e1ae8a1600eb8fde08bacb487d26591e0923db45836331",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P06_P4.cs",
+          "sha256": "d429f0b7aafd3d4a136d6123eddfe21ba0a976b57a24809d379c15999c32f93b",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/ucob/timeline/jobs/ai.rpr/P07_P5.cs",
+          "sha256": "492d4be0e1e2fa38c0e6d5aceb7855ba32ac69589156c81f223569456d7f5fe3",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

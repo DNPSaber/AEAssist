@@ -5,8 +5,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 AUTHOR_DIR = TOOLS_DIR.parent
 REPO_ROOT = TOOLS_DIR.parents[3]
 
-ENC = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'encounters')
-JOBS = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'timeline' / 'jobs')
+DUTIES = str(REPO_ROOT / 'data' / 'packs' / '_official' / 'duties')
 OUT = str(AUTHOR_DIR / 'reports')
 LUMINA = REPO_ROOT / 'artifacts' / 'timeline-gen' / 'lumina.json'
 
@@ -34,7 +33,11 @@ def skill_names():
 
 
 def render(enc_path):
-    slug = os.path.basename(enc_path).replace('.encounter.json', '')
+    base = os.path.basename(enc_path)
+    if base == 'encounter.json':
+        slug = os.path.basename(os.path.dirname(os.path.dirname(enc_path)))
+    else:
+        slug = base.replace('.encounter.json', '')
     with open(enc_path, encoding='utf-8') as f:
         enc = json.load(f)
     names = skill_names()
@@ -56,8 +59,7 @@ def render(enc_path):
     lines.append('')
 
     for acr in ORDER:
-        category = os.path.basename(os.path.dirname(enc_path))
-        job_path = os.path.join(JOBS, category, acr, f'{slug}.job.json')
+        job_path = os.path.join(DUTIES, slug, 'timeline', 'jobs', acr, f'{slug}.job.json')
         if not os.path.exists(job_path):
             continue
         with open(job_path, encoding='utf-8') as f:
@@ -88,7 +90,7 @@ def render(enc_path):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for enc_path in sorted(glob.glob(os.path.join(ENC, '*', '*.encounter.json'))):
+    for enc_path in sorted(glob.glob(os.path.join(DUTIES, '*', 'timeline', 'encounter.json'))):
         slug, text = render(enc_path.replace('/', os.sep))
         out = os.path.join(OUT, f'{slug}.md')
         with open(out, 'w', encoding='utf-8') as f:

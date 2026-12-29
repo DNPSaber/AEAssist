@@ -1,0 +1,63 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "fru",
+  "acrId": "ai.drk",
+  "entries": [
+    {
+      "dutyKey": "fru",
+      "role": "jobAxis",
+      "variant": "ai.drk",
+      "root": "bundle",
+      "path": "duties/fru/timeline/jobs/ai.drk/fru.job.json",
+      "sha256": "c156c64a34bc52f0387e4eddeefa1f126934cc4b73c1719a4fadd41d22208a21",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "acrId": "ai.drk",
+      "axisId": "darkknight-fru",
+      "encounterHash": "508e4171ceb50a9f",
+      "files": [
+        {
+          "path": "duties/fru/timeline/jobs/ai.drk/P01_P1.cs",
+          "sha256": "419447f1a54702addafa7a7cf571f7f06f724f620055535da5b19e388df99e82",
+          "phaseIds": [
+            "p1"
+          ]
+        },
+        {
+          "path": "duties/fru/timeline/jobs/ai.drk/P02_P2.cs",
+          "sha256": "30a43da16b41194101add86bb17913e0d5d6af8dc6a807fb6d1378572ee63eb6",
+          "phaseIds": [
+            "p2"
+          ]
+        },
+        {
+          "path": "duties/fru/timeline/jobs/ai.drk/P03_P3.cs",
+          "sha256": "609c717d00fb8eaf6f39ec3392f995c7ac013c08173facbf0d2e0a940fa628ec",
+          "phaseIds": [
+            "p3",
+            "p3-end"
+          ]
+        },
+        {
+          "path": "duties/fru/timeline/jobs/ai.drk/P04_P4.cs",
+          "sha256": "9f0702344a2ad4941cd587f9c934b4a67ab5269152e71f2757d9ba7224d830d4",
+          "phaseIds": [
+            "p4",
+            "p4-end"
+          ]
+        },
+        {
+          "path": "duties/fru/timeline/jobs/ai.drk/P05_P5.cs",
+          "sha256": "85da7a53094e30afabfcefda2f5947aa0dc1f67dcd42ec9f3f18d835f9e3a340",
+          "phaseIds": [
+            "p5"
+          ]
+        }
+      ]
+    }
+  ]
+}

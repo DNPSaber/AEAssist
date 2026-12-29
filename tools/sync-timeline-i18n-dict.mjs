@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Synchronizes the bilingual (zh-CN + en) FFXIV game dictionary for Timeline Studio & Host UI:
- *   data/packs/_official/timeline/i18n/game-dict.json
+ *   data/packs/_official/global/i18n/game-dict.json
  *
  * Sources:
  *   - EN: XIVAPI v2 (https://v2.xivapi.com/api) + config/game-facts-snapshot.json
@@ -22,9 +22,9 @@ const CAFEMAKER_BASE = "https://cafemaker.wakingsands.com";
 const BATCH_SIZE = 80;
 const CONCURRENCY = 4;
 
-const DEFAULT_OUT = "data/packs/_official/timeline/i18n/game-dict.json";
+const DEFAULT_OUT = "data/packs/_official/global/i18n/game-dict.json";
 const PACK_INDEX_PATH = "data/packs/_official/pack.json";
-const ENCOUNTERS_DIR = "data/packs/_official/timeline/encounters";
+const ENCOUNTERS_DIR = "data/packs/_official/duties";
 const GAME_FACTS_PATH = "config/game-facts-snapshot.json";
 const JOB_PROFILES_DIR = "acr/config/job-profiles";
 const JOBS_SRC_DIR = "src/AEAssist4.Jobs";
@@ -313,7 +313,7 @@ async function tryFetchCafemakerActionZh(actionId) {
 }
 
 function collectBaselineData() {
-  const encounterFiles = walkFiles(ENCOUNTERS_DIR, (f) => f.endsWith(".encounter.json")).sort();
+  const encounterFiles = walkFiles(ENCOUNTERS_DIR, (f) => f.replace(/\\/g, "/").endsWith("/timeline/encounter.json")).sort();
   const territoryIds = new Set();
   const contentIds = new Set();
   const territoryToContent = new Map();
@@ -786,9 +786,9 @@ function assertPackIndexTracksDictionary(outPath) {
   if (path.resolve(outPath) !== path.resolve(DEFAULT_OUT)) return;
   if (!fs.existsSync(PACK_INDEX_PATH)) return;
   const index = JSON.parse(fs.readFileSync(PACK_INDEX_PATH, "utf8"));
-  const entry = (index.entries || []).find((item) => item.role === "static" && item.variant === "timeline/game-dict");
-  if (!entry || entry.root !== "bundle" || entry.path !== "timeline/i18n/game-dict.json") {
-    fail(`Content pack index ${PACK_INDEX_PATH} has no bundle static entry 'timeline/game-dict' -> 'timeline/i18n/game-dict.json'. Regenerate it with DutyDataGen index --pack data/packs/_official.`);
+  const entry = (index.static || []).find((item) => item.role === "static" && item.variant === "timeline/game-dict");
+  if (!entry || entry.root !== "bundle" || entry.path !== "global/i18n/game-dict.json") {
+    fail(`Content pack index ${PACK_INDEX_PATH} has no bundle static entry 'timeline/game-dict' -> 'global/i18n/game-dict.json'. Regenerate it with DutyDataGen index --pack data/packs/_official.`);
   }
   const actual = createHash("sha256").update(fs.readFileSync(outPath)).digest("hex");
   if (String(entry.sha256) !== actual) {

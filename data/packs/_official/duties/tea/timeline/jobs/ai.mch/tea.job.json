@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.mch",
+  "id": "machinist-tea",
+  "title": "亚历山大绝境战 · 机工士 (ai.mch)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 机工士 (ai.mch)",
+    "en": "The Epic of Alexander (Ultimate) · Machinist (ai.mch)"
+  },
+  "territoryId": 887,
+  "encounterId": "tea",
+  "encounterHash": "ed193c0450f54699",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 8 burst windows and 2 downtime holds across P1-P6 (120s Wildfire/Barrel Stabilizer cycle, potion minutes [0, 6]).",
+      "sources": [
+        "acr/config/job-profiles/machinist.json",
+        "acr/config/timelines/_baseline/guides/ai.mch.md",
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json"
+      ]
+    },
+    {
+      "kind": "mitigation-schedule",
+      "claim": "Refactored to 8-position (MT..D4) Pos-based schedule covering D3 (14 watches across 7 phases) with staggered reprisal/feint/party mits, targeted mit.ally.* args, strict Physical/Magical & TB rules, and Lv80 sync notes.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json",
+        "artifacts/pos-evidence/tea.evidence.md"
+      ],
+      "metrics": {
+        "watchCount": 14,
+        "positions": [
+          "D3"
+        ],
+        "swapWatchCount": 0
+      }
+    },
+    {
+      "kind": "script-scaffold",
+      "claim": "Authored 7 phase-scoped C# scripts in TimelineScripts.Tea.Machinist covering 7 phases (zero lambdas/closures, zero tank invuln UseCommand, zero non-tank TB personal mits).",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/tea.encounter.json",
+        "acr/config/timelines/_baseline/plans/tea.pos-plan.json"
+      ],
+      "metrics": null
+    }
+  ],
+  "unresolved": []
+}

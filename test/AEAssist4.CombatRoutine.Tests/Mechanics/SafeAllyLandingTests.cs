@@ -38,7 +38,7 @@ public sealed class SafeAllyLandingTests
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = asyncSolver;
-        config.Mechanics.CustomDutiesDirectory = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties");
+        config.Mechanics.CustomDutiesDirectory = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official");
         var clock = new FixedClock();
         using var host = new EncounterHost(config, computeClock: clock);
         Assert.True(host.PrewarmTerritoryForReplay(Territory, TimeSpan.FromSeconds(30)));
@@ -178,7 +178,7 @@ public sealed class SafeAllyLandingTests
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
         config.Mechanics.AsyncSolverEnabled = false;
-        config.Mechanics.CustomDutiesDirectory = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official", "duties");
+        config.Mechanics.CustomDutiesDirectory = Path.Combine(RepoPaths.FindRepoRoot(), "data", "packs", "_official");
         var clock = new FixedClock();
         using var host = new EncounterHost(config, computeClock: clock);
         Assert.True(host.PrewarmTerritoryForReplay(437, TimeSpan.FromSeconds(30)));

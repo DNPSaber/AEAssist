@@ -72,6 +72,46 @@ public sealed partial class HybridAvoidanceSolver
         tightDeadline = res.Tier != SolveTier.L0Stay && (res.MustInterruptCast || res.SlackToDeadlineSec < 0f);
     }
 
+    private static float GetEffectiveMoveDistance(in SolverResult res)
+        => res.PlanNeedsMove ? res.RequiredMoveDistanceYalms : 0f;
+
+    private static bool IsExcessiveDetour(in SolverResult res)
+        => res.Tier != SolveTier.Unavoidable
+            && res.PlanNeedsMove
+            && res.RequiredMoveDistanceYalms >= DetourRelaxTriggerDistYalms;
+
+    private static bool QualifiesForDetourSavings(
+        float currentDistYalms,
+        float candidateDistYalms,
+        float minSavingsYalms,
+        float maxDistRatio)
+        => currentDistYalms >= DetourRelaxTriggerDistYalms
+            && candidateDistYalms <= currentDistYalms - minSavingsYalms
+            && candidateDistYalms <= currentDistYalms * maxDistRatio;
+
+    private static bool RegressesRelaxationTriggers(
+        bool curAbandonedHard, bool curAbandonedStation, bool curAbandonedRange,
+        bool curAbandonedCast, bool curAbandonedAnchor, bool curTightDeadline,
+        bool candAbandonedHard, bool candAbandonedStation, bool candAbandonedRange,
+        bool candAbandonedCast, bool candAbandonedAnchor, bool candTightDeadline)
+        => (!curAbandonedHard && candAbandonedHard)
+            || (!curAbandonedStation && candAbandonedStation)
+            || (!curAbandonedRange && candAbandonedRange)
+            || (!curAbandonedCast && candAbandonedCast)
+            || (!curAbandonedAnchor && candAbandonedAnchor)
+            || (!curTightDeadline && candTightDeadline);
+
+    private static bool RegressesIntoOuterRimSliver(in WalkableDomain domain, Vector2 currentTarget, Vector2 candidateTarget)
+    {
+        if (domain.Arena.IsUnbounded)
+            return false;
+        var candEdgeDist = domain.Arena.SignedDistanceInside(candidateTarget, applyPlayerInset: true);
+        if (candEdgeDist >= DetourRelaxMinRimClearanceYalms)
+            return false;
+        var currentEdgeDist = domain.Arena.SignedDistanceInside(currentTarget, applyPlayerInset: true);
+        return candEdgeDist < currentEdgeDist - DetourRelaxRimRegressionToleranceYalms;
+    }
+
     private static bool IsContinuingSoakPullIn(
         in GoalSpec goal,
         in HardConstraintBuffer hardConstraints,

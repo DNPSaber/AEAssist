@@ -1,0 +1,214 @@
+{
+  "schema": "aeassist4-content-pack-bucket-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "bucketId": "duties/bucket-global",
+  "expansion": "global",
+  "entries": [
+    {
+      "dutyKey": "crucible_board1",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/crucible_board1/scripts",
+      "sha256": "ad3a22ac29ae1cb2ebefc8f3b82822cb2a301864b706c2ea0966eed50c300015",
+      "sourceId": "_official",
+      "territoryId": 1339,
+      "scriptDirectory": "duties/crucible_board1/scripts",
+      "files": [
+        {
+          "path": "duties/crucible_board1/scripts/CrucibleBoard1EncounterScript.cs",
+          "sha256": "549c68d8c9532e2dbbebbdbb2f055c313bb5fbe6b0e70db6cd9ff27a04a0decf"
+        }
+      ]
+    },
+    {
+      "dutyKey": "crucible_board2",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/crucible_board2/scripts",
+      "sha256": "0954e1860ddde2c0cce34fa92be87b2ac877f9a662a8c143fc18645b67d188d0",
+      "sourceId": "_official",
+      "territoryId": 1340,
+      "scriptDirectory": "duties/crucible_board2/scripts",
+      "files": [
+        {
+          "path": "duties/crucible_board2/scripts/CrucibleBoard2EncounterScript.cs",
+          "sha256": "56d37a2d673611254776f0a956790f953f8b960986f37c85850d2e4a3248cf73"
+        }
+      ]
+    },
+    {
+      "dutyKey": "crucible_board3",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/crucible_board3/scripts",
+      "sha256": "5e91f76a31af17d68a192fad6a41b22bee78d689de80eac3f31f58f0db35b09a",
+      "sourceId": "_official",
+      "territoryId": 1341,
+      "scriptDirectory": "duties/crucible_board3/scripts",
+      "files": [
+        {
+          "path": "duties/crucible_board3/scripts/CrucibleBoard3EncounterScript.cs",
+          "sha256": "c71d8e16fdf7b76524d9a26f1bca728fac910e911e12e9a5b99f3a33acda1d55"
+        }
+      ]
+    },
+    {
+      "dutyKey": "crucible_master1",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/crucible_master1/scripts",
+      "sha256": "d0559fc860613d15885ceeea21eb299f5a6e5414dc7c46d937bac919235a9bb4",
+      "sourceId": "_official",
+      "territoryId": 1342,
+      "scriptDirectory": "duties/crucible_master1/scripts",
+      "files": [
+        {
+          "path": "duties/crucible_master1/scripts/CrucibleMaster1EncounterScript.cs",
+          "sha256": "bafa2145568ce6501393e58fbe59896548f687bf0497f767d0e6c7de3dee71ca"
+        }
+      ]
+    },
+    {
+      "dutyKey": "crucible_master2",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/crucible_master2/scripts",
+      "sha256": "8aa9d2d96c0174ae02b222c746bd3c2abaa92e08f29f24ddc9cc32a8a55d43e6",
+      "sourceId": "_official",
+      "territoryId": 1343,
+      "scriptDirectory": "duties/crucible_master2/scripts",
+      "files": [
+        {
+          "path": "duties/crucible_master2/scripts/CrucibleMaster2EncounterScript.cs",
+          "sha256": "aa4825e27036b546f873793241ab9f29e9c09ba06a1997c219d1120570f1c2f5"
+        }
+      ]
+    },
+    {
+      "dutyKey": "hiddengorge",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/hiddengorge/scripts",
+      "sha256": "22c7819a4406b38c2721a5e000a7414f178749c81cc354919684bf95e900114b",
+      "sourceId": "_official",
+      "territoryId": 791,
+      "scriptDirectory": "duties/hiddengorge/scripts",
+      "files": [
+        {
+          "path": "duties/hiddengorge/scripts/HiddengorgeEncounterScript.cs",
+          "sha256": "3f3a97d38a60b0928a9496e996159e6aea87ee60651e4df88d71d88595c530bc"
+        }
+      ]
+    },
+    {
+      "dutyKey": "masked_carnivale",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/masked_carnivale/scripts",
+      "sha256": "660faa425a86f7147ebd56c2a0a7667961c33958b2ef42df402fa8614899c1bf",
+      "sourceId": "_official",
+      "territoryId": 796,
+      "scriptDirectory": "duties/masked_carnivale/scripts",
+      "files": [
+        {
+          "path": "duties/masked_carnivale/scripts/MaskedCarnivaleEncounterScript.cs",
+          "sha256": "3da56727a4192aec321e1bb0678f9990fc99e11e6bbf1ce3937f06c09fd6567f"
+        }
+      ]
+    },
+    {
+      "dutyKey": "novicebasicfinal",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/novicebasicfinal/scripts",
+      "sha256": "5e88ac514fa178b63d0faeab2152576301bcac50799b13bc37a7fce8dba2fe2e",
+      "sourceId": "_official",
+      "territoryId": 552,
+      "scriptDirectory": "duties/novicebasicfinal/scripts",
+      "files": [
+        {
+          "path": "duties/novicebasicfinal/scripts/NovicebasicfinalEncounterScript.cs",
+          "sha256": "c390716d9445349c495bcc95a90384fd402f67c8669762ac0560f05c4d5021af"
+        }
+      ]
+    },
+    {
+      "dutyKey": "novicedps03",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/novicedps03/scripts",
+      "sha256": "e10147d28d2b891cffb29cc10f6ed535f87484edd8726a24498f01aa7351843c",
+      "sourceId": "_official",
+      "territoryId": 545,
+      "scriptDirectory": "duties/novicedps03/scripts",
+      "files": [
+        {
+          "path": "duties/novicedps03/scripts/Novicedps03EncounterScript.cs",
+          "sha256": "012deab673458cc53d19b4f2cfe64e39edce1e77c0de6102b78b69e7f4441d81"
+        }
+      ]
+    },
+    {
+      "dutyKey": "novicedps05",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/novicedps05/scripts",
+      "sha256": "5941a88f924b51509416b561caebf1f60b75751e68ca0d0e5591a5b891b1c9ab",
+      "sourceId": "_official",
+      "territoryId": 547,
+      "scriptDirectory": "duties/novicedps05/scripts",
+      "files": [
+        {
+          "path": "duties/novicedps05/scripts/Novicedps05EncounterScript.cs",
+          "sha256": "db11a48889241518210505b815879ba32d66353114c38f40a6a143e5358256b7"
+        }
+      ]
+    },
+    {
+      "dutyKey": "novicetactical",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/novicetactical/scripts",
+      "sha256": "e07480e47510df83624481637a0fc8d258fcadd2c90cc4db04444fb4e462b4e9",
+      "sourceId": "_official",
+      "territoryId": 1127,
+      "scriptDirectory": "duties/novicetactical/scripts",
+      "files": [
+        {
+          "path": "duties/novicetactical/scripts/NovicetacticalEncounterScript.cs",
+          "sha256": "6f3f706d657879bf1844c62807c95dd4b417e826b4885f963189fc4b3a207f58"
+        }
+      ]
+    },
+    {
+      "dutyKey": "novicetank04",
+      "role": "encounterScript",
+      "variant": "main",
+      "root": "bundle",
+      "path": "duties/novicetank04/scripts",
+      "sha256": "3b63b63c56d21f63ec2e79ec21e5acfb4c1fca973b2b4d70a4fb853c4f217418",
+      "sourceId": "_official",
+      "territoryId": 540,
+      "scriptDirectory": "duties/novicetank04/scripts",
+      "files": [
+        {
+          "path": "duties/novicetank04/scripts/Novicetank04EncounterScript.cs",
+          "sha256": "903a2c3f977a978cf1c4ac7a7e808cbc1e21a7e86bdc40c9490756f030979078"
+        }
+      ]
+    }
+  ]
+}

@@ -2,8 +2,7 @@ import glob, json, os, subprocess, sys
 
 CLI = 'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll'
 CAP = 'Output/Release/TimelineSkills/capabilities'
-ENC = 'data/packs/_official/timeline/encounters'
-JOBS = 'data/packs/_official/timeline/jobs'
+DUTIES = 'data/packs/_official/duties'
 
 
 def run(cmd):
@@ -13,14 +12,13 @@ def run(cmd):
 def main():
     failures = []
     total = 0
-    for enc in sorted(glob.glob(os.path.join(ENC, '*', '*.encounter.json'))):
-        slug = os.path.basename(enc).replace('.encounter.json', '')
-        cat = os.path.basename(os.path.dirname(enc))
+    for enc in sorted(glob.glob(os.path.join(DUTIES, '*', 'timeline', 'encounter.json'))):
+        slug = os.path.basename(os.path.dirname(os.path.dirname(enc)))
         r = run(['dotnet', CLI, 'validate', '--level=L2', '--encounter', enc])
         total += 1
         if 'PASS' not in (r.stdout or ''):
             failures.append(f'{enc}: {r.stdout.strip()[-200:]}')
-        job_paths = sorted(glob.glob(os.path.join(JOBS, cat, '*', f'{slug}.job.json')))
+        job_paths = sorted(glob.glob(os.path.join(DUTIES, slug, 'timeline', 'jobs', '*', f'{slug}.job.json')))
         if len(job_paths) != 21:
             failures.append(f'{slug}: expected 21 job axes, found {len(job_paths)}')
         for job in job_paths:

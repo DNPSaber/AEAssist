@@ -4,20 +4,20 @@ using Xunit;
 
 namespace AEAssist4.DutyFlow.Tests;
 
-// Schema parsing and strict validation tests for DutyFlowDocument and real data/packs/_official/duties/flows/1040.flow.json.
+// Schema parsing and strict validation tests for DutyFlowDocument and real data/packs/_official/duties/d06haukke/flow.json.
 public sealed class DutyFlowValidationAndSchemaTests
 {
-    private static string FindFlowPath(string fileName)
+    private static string FindFlowPath(string dutyKey)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows", fileName);
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", dutyKey, "flow.json");
             if (File.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new FileNotFoundException($"Unable to locate data/packs/_official/duties/flows/{fileName}.");
+        throw new FileNotFoundException($"Unable to locate data/packs/_official/duties/{dutyKey}/flow.json.");
     }
 
     private static DutyFlowDocument CreateMinimalValidDocument() => new()
@@ -93,7 +93,7 @@ public sealed class DutyFlowValidationAndSchemaTests
     [Fact]
     public void RealHaukkeFlow1040ParsesAndPassesStrictValidation()
     {
-        var path = FindFlowPath("1040.flow.json");
+        var path = FindFlowPath("d06haukke");
         var json = File.ReadAllText(path);
         var doc = JsonSerializer.Deserialize(json, DutyFlowJsonContext.Default.DutyFlowDocument);
 
@@ -210,7 +210,7 @@ public sealed class DutyFlowValidationAndSchemaTests
 
     private static DutyFlowDocument ReadResearchFacility()
     {
-        var json = File.ReadAllText(FindFlowPath("1110.flow.json"));
+        var json = File.ReadAllText(FindFlowPath("d06aetherochemical_research_facility"));
         var doc = JsonSerializer.Deserialize(json, DutyFlowJsonContext.Default.DutyFlowDocument);
         Assert.NotNull(doc);
         Assert.Equal(1110u, doc.TerritoryId);

@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine;
@@ -1062,6 +1064,13 @@ public static class TimelineL5Simulator
         return list;
     }
 
+    private static readonly UTF8Encoding PackUtf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly JsonSerializerOptions PackJsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     private static void StageTimelineFiles(
         string tempConfigDir,
         string acrId,
@@ -1072,38 +1081,149 @@ public static class TimelineL5Simulator
         IReadOnlyList<TimelineScriptSource> resolvedEncounterScriptSources,
         string? jobOrigin)
     {
-        // S2 全量 bundle：时间轴只从官方内容包（Packs/_official）发现；把本次校验的 encounter/job 与脚本
-        // staging 成临时 bundle 包并生成合法 pack.json，再由真实宿主链经 ContentPackResolver 整包校验后加载。
+        // Pack v2 临时包 staging：构建 L0 pack.json + L1 index/duties/<dutyKey>.index.json +
+        // L2 index/timeline/<dutyKey>/<acrId>.shard.json（含折叠 jobAxis.files[]，无 jobScript），
+        // 再交由真实宿主链经 ContentPackResolver 校验并按需加载。
         var packDir = Path.Combine(tempConfigDir, "Packs", "_official");
-        var timelineRoot = Path.Combine(packDir, "timeline");
-        var encDir = Path.Combine(timelineRoot, "encounters", "default");
-        var jobDir = Path.Combine(timelineRoot, "jobs", "default", acrId);
+        Directory.CreateDirectory(Path.Combine(packDir, "global"));
+        Directory.CreateDirectory(Path.Combine(packDir, "duties"));
+        Directory.CreateDirectory(Path.Combine(packDir, "index"));
 
         var jobEncounterId = ReadJsonString(jobJson, "encounterId");
         var fallbackId = ReadJsonString(encounterJson, "id") ?? "encounter";
         var encName = string.IsNullOrWhiteSpace(encounterId) ? fallbackId : encounterId!;
         var resolveEncounterId = string.IsNullOrWhiteSpace(jobEncounterId) ? encName : jobEncounterId!;
+        var dutyKey = SanitizePackDutyKey(resolveEncounterId);
+
+        var timelineDir = Path.Combine(packDir, "duties", dutyKey, "timeline");
+        var jobDirRel = $"duties/{dutyKey}/timeline/jobs/{acrId}";
+        var jobDir = Path.Combine(packDir, "duties", dutyKey, "timeline", "jobs", acrId);
+
+        var (territoryId, cfcId, phaseIds) = ReadEncounterMetadata(encounterJson, jobJson);
 
         string? encRelative = null;
         if (encounterJson is not null)
         {
-            encRelative = $"timeline/encounters/default/{encName}.encounter.json";
+            encRelative = $"duties/{dutyKey}/timeline/encounter.json";
             WritePackTextFile(packDir, encRelative, encounterJson);
-            StageScriptSources(encDir, resolvedEncounterScriptSources);
+            StageScriptSources(timelineDir, resolvedEncounterScriptSources);
         }
 
-        var jobRelative = $"timeline/jobs/default/{acrId}/{encName}.job.json";
+        var jobRelative = $"{jobDirRel}/{dutyKey}.job.json";
         WritePackTextFile(packDir, jobRelative, jobJson);
         if (resolvedScriptSources.Count > 0)
             StageScriptSources(jobDir, resolvedScriptSources);
         else
             CopyReferencedScripts(jobJson, jobOrigin, jobDir);
 
-        var entries = new List<JsonObject>();
+        var jobAxisEntry = BuildJobAxisEntry(packDir, jobDirRel, jobRelative, jobJson, acrId, dutyKey, resolveEncounterId);
+        var l2Relative = $"index/timeline/{dutyKey}/{acrId}.shard.json";
+        var l2FullPath = WriteL2JobShard(packDir, l2Relative, dutyKey, acrId, jobAxisEntry);
+        var l2Sha256 = Sha256File(l2FullPath);
+
+        var l1Entries = new List<JsonObject>();
+        var roles = new SortedSet<string>(StringComparer.Ordinal) { ContentPackRoles.JobAxis };
         if (encRelative is not null)
-            entries.Add(BuildEncounterAxisEntry(packDir, encRelative, encounterJson!, resolveEncounterId));
-        entries.AddRange(BuildJobEntries(packDir, $"timeline/jobs/default/{acrId}", jobRelative, jobJson, acrId, resolveEncounterId));
-        WritePackIndex(packDir, entries);
+        {
+            l1Entries.Add(BuildEncounterAxisEntry(packDir, encRelative, dutyKey, resolveEncounterId, territoryId, cfcId, phaseIds));
+            roles.Add(ContentPackRoles.EncounterAxis);
+        }
+
+        // L0/L1 副本描述符与 L2 jobAxis 省略 territoryId（通配匹配），避免 SimulatedCombatWorld 默认 territoryId=1
+        // 过滤掉真实副本 territoryId（如 777/1323）的临时包；encounterAxis 仍保留合法 territoryId/cfcId。
+        var l1Relative = $"index/duties/{dutyKey}.index.json";
+        var l1FullPath = WriteL1DutyIndex(
+            packDir,
+            l1Relative,
+            dutyKey,
+            cfcId,
+            resolveEncounterId,
+            l1Entries,
+            acrId,
+            l2Relative,
+            l2Sha256);
+        var l1Sha256 = Sha256File(l1FullPath);
+
+        WriteL0PackIndex(
+            packDir,
+            dutyKey,
+            cfcId,
+            resolveEncounterId,
+            l1Relative,
+            l1Sha256,
+            l1Entries.Count,
+            roles);
+    }
+
+    private static string SanitizePackDutyKey(string raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        foreach (var ch in raw.Trim())
+        {
+            if (char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-')
+                sb.Append(char.ToLowerInvariant(ch));
+            else if (ch is '.' or ' ')
+                sb.Append('_');
+        }
+
+        return sb.Length > 0 ? sb.ToString() : "encounter";
+    }
+
+    private static (uint TerritoryId, uint CfcId, List<string> PhaseIds) ReadEncounterMetadata(string? encounterJson, string jobJson)
+    {
+        uint territoryId = 1u;
+        uint cfcId = 1u;
+        var phaseIds = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(encounterJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(encounterJson);
+                var root = doc.RootElement;
+                if (TryGetUInt(root, "territoryId", out var territory) && territory > 0)
+                    territoryId = territory;
+                if (TryGetUInt(root, "contentId", out var content) && content > 0)
+                    cfcId = content;
+                if (root.TryGetProperty("schedule", out var schedEl)
+                    && schedEl.ValueKind == JsonValueKind.Object
+                    && schedEl.TryGetProperty("phaseGraph", out var pgEl)
+                    && pgEl.ValueKind == JsonValueKind.Object
+                    && pgEl.TryGetProperty("phases", out var phasesEl)
+                    && phasesEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in phasesEl.EnumerateArray())
+                    {
+                        if (p.ValueKind == JsonValueKind.Object
+                            && p.TryGetProperty("id", out var idEl)
+                            && idEl.ValueKind == JsonValueKind.String
+                            && idEl.GetString() is { Length: > 0 } pid)
+                        {
+                            phaseIds.Add(pid);
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // L1 已报告 JSON 错误；这里保持最小合法元数据，交由 L5 走原有失败路径。
+            }
+        }
+
+        if (territoryId == 1u && !string.IsNullOrWhiteSpace(jobJson))
+        {
+            try
+            {
+                using var jdoc = JsonDocument.Parse(jobJson);
+                if (TryGetUInt(jdoc.RootElement, "territoryId", out var jobTid) && jobTid > 0)
+                    territoryId = jobTid;
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return (territoryId, cfcId, phaseIds);
     }
 
     private static void StageScriptSources(string targetDirectory, IReadOnlyList<TimelineScriptSource> sources)
@@ -1124,54 +1244,55 @@ public static class TimelineL5Simulator
             var dstDir = Path.GetDirectoryName(dstPath);
             if (!string.IsNullOrEmpty(dstDir))
                 Directory.CreateDirectory(dstDir);
-            File.WriteAllText(dstPath, source.SourceText);
+            File.WriteAllText(dstPath, source.SourceText, PackUtf8NoBom);
         }
     }
 
-    private static JsonObject BuildEncounterAxisEntry(string packDir, string relativePath, string encounterJson, string encounterId)
+    private static JsonObject BuildEncounterAxisEntry(
+        string packDir,
+        string relativePath,
+        string dutyKey,
+        string encounterId,
+        uint territoryId,
+        uint cfcId,
+        List<string> phaseIds)
     {
-        uint territoryId = 1u;
-        uint cfcId = 1u;
-        try
-        {
-            using var doc = JsonDocument.Parse(encounterJson);
-            var root = doc.RootElement;
-            if (TryGetUInt(root, "territoryId", out var territory) && territory > 0)
-                territoryId = territory;
-            if (TryGetUInt(root, "contentId", out var content) && content > 0)
-                cfcId = content;
-        }
-        catch (JsonException)
-        {
-            // L1 已报告 JSON 错误；这里保持最小合法条目，交由 L5 走原有失败路径。
-        }
-
         var absolutePath = Path.Combine(packDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        return new JsonObject
+        var obj = new JsonObject
         {
-            ["dutyKey"] = encounterId,
+            ["dutyKey"] = dutyKey,
             ["role"] = ContentPackRoles.EncounterAxis,
             ["variant"] = encounterId,
             ["root"] = "bundle",
             ["path"] = relativePath,
-            ["sha256"] = ContentPackPathPolicy.Sha256File(absolutePath),
-            ["encounterId"] = encounterId,
+            ["sha256"] = Sha256File(absolutePath),
+            ["sourceId"] = "_official",
             ["territoryId"] = territoryId,
             ["cfcId"] = cfcId,
+            ["encounterId"] = encounterId,
         };
+        if (phaseIds.Count > 0)
+        {
+            var phasesArr = new JsonArray();
+            foreach (var pid in phaseIds)
+                phasesArr.Add(pid);
+            obj["phaseIds"] = phasesArr;
+        }
+
+        return obj;
     }
 
     /// <summary>
-    /// 生成 jobAxis 及其闭合的 jobScript 条目：jobAxis.scripts[] 与 jobScript.path 均为 bundle 相对路径
-    /// （<c>timeline/jobs/default/&lt;acrId&gt;/&lt;脚本相对路径&gt;</c>），jobScript variant 为 <c>&lt;acrId&gt;/&lt;stem&gt;</c>；
+    /// 生成 Pack v2 <c>jobAxis</c> 条目，并将关联脚本折叠进 <c>files[]</c>（<c>sha256</c> 为 <c>.job.json</c> 文件自身哈希，无独立 <c>jobScript</c> 条目）；
     /// 每个脚本必须存在可哈希文件（未 stage 的引用文件写占位符，真实缺失由 L1 报告）。
     /// </summary>
-    private static List<JsonObject> BuildJobEntries(
+    private static JsonObject BuildJobAxisEntry(
         string packDir,
         string jobDirectoryRelative,
         string jobRelativePath,
         string jobJson,
         string acrId,
+        string dutyKey,
         string encounterId)
     {
         var scriptRels = new List<string>();
@@ -1196,15 +1317,15 @@ public static class TimelineL5Simulator
         {
         }
         if (scriptRels.Count == 0)
-            scriptRels.Add("scripts/placeholder.cs");
+            scriptRels.Add("placeholder.cs");
 
         var encounterHash = ReadJsonString(jobJson, "encounterHash");
         if (encounterHash is null || encounterHash.Length != 16 || !encounterHash.All(Uri.IsHexDigit))
             encounterHash = "0000000000000000";
 
-        var entries = new List<JsonObject>();
-        var axisScripts = new JsonArray();
+        var axisId = ReadJsonString(jobJson, "id");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var foldedFiles = new List<(string BundlePath, string Sha256)>();
         foreach (var rel in scriptRels)
         {
             if (!seen.Add(rel))
@@ -1216,62 +1337,156 @@ public static class TimelineL5Simulator
                 var dir = Path.GetDirectoryName(absolutePath);
                 if (!string.IsNullOrEmpty(dir))
                     Directory.CreateDirectory(dir);
-                File.WriteAllText(absolutePath, "// L5 placeholder for a script missing from the validation inputs.\n");
+                File.WriteAllText(absolutePath, "// L5 placeholder for a script missing from the validation inputs.\n", PackUtf8NoBom);
             }
 
-            var stem = Path.GetFileNameWithoutExtension(rel);
-            entries.Add(new JsonObject
+            foldedFiles.Add((bundleRelative, Sha256File(absolutePath)));
+        }
+
+        foldedFiles.Sort(static (a, b) => string.CompareOrdinal(a.BundlePath, b.BundlePath));
+        var filesArray = new JsonArray();
+        foreach (var (bundlePath, sha256) in foldedFiles)
+        {
+            filesArray.Add(new JsonObject
             {
-                ["dutyKey"] = encounterId,
-                ["role"] = ContentPackRoles.JobScript,
-                ["variant"] = $"{acrId}/{stem}",
-                ["root"] = "bundle",
-                ["path"] = bundleRelative,
-                ["sha256"] = ContentPackPathPolicy.Sha256File(absolutePath),
-                ["encounterId"] = encounterId,
-                ["acrId"] = acrId,
+                ["path"] = bundlePath,
+                ["sha256"] = sha256,
             });
-            axisScripts.Add(bundleRelative);
         }
 
         var jobAbsolutePath = Path.Combine(packDir, jobRelativePath.Replace('/', Path.DirectorySeparatorChar));
-        entries.Insert(0, new JsonObject
+        var entry = new JsonObject
         {
-            ["dutyKey"] = encounterId,
+            ["dutyKey"] = dutyKey,
             ["role"] = ContentPackRoles.JobAxis,
             ["variant"] = acrId,
             ["root"] = "bundle",
             ["path"] = jobRelativePath,
-            ["sha256"] = ContentPackPathPolicy.Sha256File(jobAbsolutePath),
+            ["sha256"] = Sha256File(jobAbsolutePath),
+            ["sourceId"] = "_official",
             ["encounterId"] = encounterId,
             ["acrId"] = acrId,
-            ["encounterHash"] = encounterHash,
-            ["scripts"] = axisScripts,
-        });
-        return entries;
+        };
+        if (!string.IsNullOrWhiteSpace(axisId))
+            entry["axisId"] = axisId;
+        entry["encounterHash"] = encounterHash;
+        entry["files"] = filesArray;
+        return entry;
     }
 
-    private static void WritePackIndex(string packDir, List<JsonObject> entries)
+    private static string WriteL2JobShard(string packDir, string l2Relative, string dutyKey, string acrId, JsonObject jobAxisEntry)
     {
-        Directory.CreateDirectory(packDir);
-        var entryArray = new JsonArray();
-        foreach (var entry in entries)
-            entryArray.Add(entry);
         var document = new JsonObject
         {
-            ["schema"] = "aeassist4-content-pack-v1",
-            ["schemaVersion"] = 1,
+            ["schema"] = "aeassist4-content-pack-job-shard-v2",
+            ["schemaVersion"] = 2,
+            ["packId"] = "_official",
+            ["sourceId"] = "_official",
+            ["dutyKey"] = dutyKey,
+            ["acrId"] = acrId,
+            ["entries"] = new JsonArray { jobAxisEntry },
+        };
+        return WritePackJsonFile(packDir, l2Relative, document);
+    }
+
+    private static string WriteL1DutyIndex(
+        string packDir,
+        string l1Relative,
+        string dutyKey,
+        uint cfcId,
+        string encounterId,
+        List<JsonObject> l1Entries,
+        string acrId,
+        string l2Relative,
+        string l2Sha256)
+    {
+        var entriesArr = new JsonArray();
+        foreach (var entry in l1Entries)
+            entriesArr.Add(entry);
+
+        var jobShardsArr = new JsonArray
+        {
+            new JsonObject
+            {
+                ["acrId"] = acrId,
+                ["path"] = l2Relative,
+                ["sha256"] = l2Sha256,
+                ["entryCount"] = 1,
+            },
+        };
+
+        var document = new JsonObject
+        {
+            ["schema"] = "aeassist4-content-pack-duty-v2",
+            ["schemaVersion"] = 2,
+            ["packId"] = "_official",
+            ["sourceId"] = "_official",
+            ["dutyKey"] = dutyKey,
+            ["cfcId"] = cfcId,
+            ["encounterId"] = encounterId,
+            ["entries"] = entriesArr,
+            ["jobShards"] = jobShardsArr,
+        };
+        return WritePackJsonFile(packDir, l1Relative, document);
+    }
+
+    private static void WriteL0PackIndex(
+        string packDir,
+        string dutyKey,
+        uint cfcId,
+        string encounterId,
+        string l1Relative,
+        string l1Sha256,
+        int l1EntryCount,
+        SortedSet<string> roles)
+    {
+        var rolesArr = new JsonArray();
+        foreach (var role in roles)
+            rolesArr.Add(role);
+
+        var dutyIndexDescriptor = new JsonObject
+        {
+            ["dutyKey"] = dutyKey,
+            ["cfcId"] = cfcId,
+            ["encounterId"] = encounterId,
+            ["path"] = l1Relative,
+            ["sha256"] = l1Sha256,
+            ["entryCount"] = l1EntryCount,
+            ["jobShardCount"] = 1,
+            ["roles"] = rolesArr,
+        };
+
+        var document = new JsonObject
+        {
+            ["schema"] = "aeassist4-content-pack-v2",
+            ["schemaVersion"] = 2,
             ["packId"] = "_official",
             ["origin"] = "official",
             ["sourceId"] = "_official",
             ["version"] = "1.0.0",
             ["priority"] = 0,
-            ["entries"] = entryArray,
+            ["static"] = new JsonArray(),
+            ["dutyIndexes"] = new JsonArray { dutyIndexDescriptor },
+            ["dutyBuckets"] = new JsonArray(),
         };
-        File.WriteAllText(
-            Path.Combine(packDir, "pack.json"),
-            document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        WritePackJsonFile(packDir, "pack.json", document);
+    }
+
+    private static string WritePackJsonFile(string packDir, string relativePath, JsonObject document)
+    {
+        var json = document.ToJsonString(PackJsonOptions).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        var fullPath = Path.Combine(packDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+        File.WriteAllText(fullPath, json, PackUtf8NoBom);
+        return fullPath;
+    }
+
+    private static string Sha256File(string fullPath)
+    {
+        using var stream = File.OpenRead(fullPath);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
     private static void WritePackTextFile(string packDir, string relativePath, string content)
@@ -1280,7 +1495,7 @@ public static class TimelineL5Simulator
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
-        File.WriteAllText(fullPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.WriteAllText(fullPath, content, PackUtf8NoBom);
     }
 
     private static string? ReadJsonString(string? json, string propertyName)

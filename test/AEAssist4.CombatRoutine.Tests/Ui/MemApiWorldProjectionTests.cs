@@ -10,7 +10,8 @@ public sealed class MemApiWorldProjectionTests
     [Fact]
     public void ReturnsFalseWhenProjectionSourceIsUnavailable()
     {
-        var framework = DispatchProxyStub.Create<IFramework>((_, _) => true);
+        var framework = DispatchProxyStub.Create<IFramework>((method, _) =>
+            method.Name == "get_IsInFrameworkUpdateThread" ? true : DispatchProxyStub.Default(method.ReturnType));
         var objects = DispatchProxyStub.Create<IObjectTable>((_, _) => throw new InvalidOperationException());
         var projection = new MemApiWorldProjection(objects, framework);
 
@@ -21,7 +22,8 @@ public sealed class MemApiWorldProjectionTests
     [Fact]
     public void PropagatesUnexpectedProjectionSourceError()
     {
-        var framework = DispatchProxyStub.Create<IFramework>((_, _) => true);
+        var framework = DispatchProxyStub.Create<IFramework>((method, _) =>
+            method.Name == "get_IsInFrameworkUpdateThread" ? true : DispatchProxyStub.Default(method.ReturnType));
         var objects = DispatchProxyStub.Create<IObjectTable>((_, _) => throw new ArgumentException());
         var projection = new MemApiWorldProjection(objects, framework);
 

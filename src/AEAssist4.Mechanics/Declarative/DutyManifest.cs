@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AEAssist4.Mechanics;
 
 /// <summary>
-/// 机制数据目录单一真源索引清单（<c>manifest.json</c>），彻底消除多份索引漂移。
+/// 机制数据目录单一真源索引清单（<c>global/duties/manifest.json</c>，所有路径均相对包根），彻底消除多份索引漂移。
 /// </summary>
 public sealed class DutyManifest
 {
@@ -18,9 +18,9 @@ public sealed class DutyManifest
     [JsonPropertyName("dataVersion")]
     public string DataVersion { get; set; } = "1.0.0";
 
-    /// <summary>副本元数据总表相对路径（默认 <c>duties.json</c>）。</summary>
+    /// <summary>副本元数据总表相对包根路径（默认 <c>global/duties/metadata.json</c>）。</summary>
     [JsonPropertyName("dutiesFile")]
-    public string DutiesFile { get; set; } = "duties.json";
+    public string DutiesFile { get; set; } = "global/duties/metadata.json";
 
     /// <summary>各副本机制/攻略/标点资产条目列表。</summary>
     [JsonPropertyName("entries")]
@@ -54,13 +54,13 @@ public sealed class DutyManifestEntry
     [JsonPropertyName("hasCustomScript")]
     public bool HasCustomScript { get; set; }
 
-    /// <summary>自定义脚本相对目录（可选；默认 <c>scripts/&lt;dutyKey&gt;</c>）。</summary>
+    /// <summary>自定义脚本相对包根目录（可选；默认 <c>duties/&lt;dutyKey&gt;/scripts</c>）。</summary>
     [JsonPropertyName("scriptDirectory")]
     public string? ScriptDirectory { get; set; }
 
-    /// <summary>解析生效的脚本相对目录。</summary>
+    /// <summary>解析生效的脚本相对包根目录。</summary>
     public string GetEffectiveScriptDirectory() =>
         !string.IsNullOrWhiteSpace(ScriptDirectory)
             ? ScriptDirectory.Trim()
-            : $"scripts/{DutyKey}";
+            : $"duties/{DutyKey}/scripts";
 }

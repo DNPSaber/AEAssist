@@ -19,7 +19,7 @@ public sealed class ThordanAvoidanceTests : IDisposable
         while (root != null && !File.Exists(Path.Combine(root.FullName, "AEAssist4.sln")))
             root = root.Parent;
         Assert.NotNull(root);
-        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "scripts", "t03thordan", "T03thordanEncounterScript.cs");
+        var file = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "t03thordan", "scripts", "T03thordanEncounterScript.cs");
         _loaded = new EncounterScriptCompiler().CompileFromFiles([file], _cache.Path);
         Assert.True(_loaded.Succeeded, _loaded.ErrorSummary);
         _module = Assert.IsAssignableFrom<EncounterModule>(_loaded.Script);
@@ -120,6 +120,37 @@ public sealed class ThordanAvoidanceTests : IDisposable
         Assert.Equal(GoalKind.SoakDisk, _sink.Goal.Kind);
         Assert.Equal(Towers[0], _sink.Goal.TargetPosition);
         Assert.Empty(_sink.SlotAssignments.ToArray());
+    }
+
+    [Fact]
+    public void TakingTheFirstFaithTowerDoesNotRedirectTheSecondSoakerToTheThird()
+    {
+        StartTowers();
+        var solver = new CombinatorialSlotSolver();
+        SlotMemberState[] party =
+        [
+            new() { EntityId = 100, IsSelf = true, IsAlive = true, PositionXZ = Towers[1] + new Vector2(0, 3) },
+            new() { EntityId = 101, IsAlive = true, PositionXZ = Towers[0] - new Vector2(2.2f, 0) },
+            new() { EntityId = 102, IsAlive = true, PositionXZ = Towers[2] - new Vector2(3, 0) }
+        ];
+
+        var initial = Assign(77.2f, 3);
+        Assert.Equal(Towers[1], initial.SelfAnchorXZ);
+        Assert.Equal(1, initial.SelfSlotIndex);
+
+        party[1] = party[1] with { PositionXZ = Towers[0] };
+        var remaining = Assign(77.6f, 2);
+        Assert.Equal(Towers[1], remaining.SelfAnchorXZ);
+        Assert.Equal(0, remaining.SelfSlotIndex);
+        Assert.False(remaining.DidRebindSelf);
+
+        SlotSolveResult Assign(float now, int openCount)
+        {
+            Emit(now, party[0].PositionXZ, [Member(101, party[1].PositionXZ), Member(102, party[2].PositionXZ)]);
+            var rule = Assert.Single(_sink.SlotAssignments.ToArray());
+            Assert.Equal(openCount, rule.SlotCount);
+            return solver.Solve(in rule, DutyStrategyRuntime.Default, party, now);
+        }
     }
 
     [Fact]

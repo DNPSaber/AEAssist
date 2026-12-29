@@ -1,0 +1,100 @@
+{
+  "schema": "aeassist4-content-pack-job-shard-v2",
+  "schemaVersion": 2,
+  "packId": "_official",
+  "sourceId": "_official",
+  "dutyKey": "uwu",
+  "acrId": "ai.dnc",
+  "entries": [
+    {
+      "dutyKey": "uwu",
+      "role": "jobAxis",
+      "variant": "ai.dnc",
+      "root": "bundle",
+      "path": "duties/uwu/timeline/jobs/ai.dnc/uwu.job.json",
+      "sha256": "a6711146ace8df63f65613f781fd2033f3d92939839f3ad6deedbd3bea94018a",
+      "sourceId": "_official",
+      "territoryId": 777,
+      "encounterId": "uwu",
+      "acrId": "ai.dnc",
+      "axisId": "dancer-uwu",
+      "encounterHash": "7829759fb3377dcc",
+      "files": [
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P01_P1.cs",
+          "sha256": "06320f5f56e8ce4293f62aba302cf3c94909aeafe6d077df11affb8ce06d8ec0",
+          "phaseIds": [
+            "p1",
+            "wind-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P02_P2.cs",
+          "sha256": "b94f0528cee45ccc215eddf06572349456289af451683c1c7a6b4d80c82525ae",
+          "phaseIds": [
+            "p2",
+            "fire-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P03_P3.cs",
+          "sha256": "5124f7b6a29700e7937dfb017d613913e036f75abd16cf53b24e53853ac96fa7",
+          "phaseIds": [
+            "p3"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P04_EarthEnd.cs",
+          "sha256": "bbe7ab06141051cc9d5eecb218ecac86bcc06fe62d0c48d4c8a37757cf147f26",
+          "phaseIds": [
+            "earth-end"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P05_P4.cs",
+          "sha256": "6309427624ba77c0bc5a18d97fcb2a873e4262016ef5f494b141366ae1e4cc3d",
+          "phaseIds": [
+            "p4"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P06_P5.cs",
+          "sha256": "46ba5f4f3055477d51157640cea4a9398cda8d2d27b71ff8150cd1054086c46c",
+          "phaseIds": [
+            "p5"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P07_P6.cs",
+          "sha256": "8f2bfe16e0188c4fb341454802343545a5ace062fd79c45c672855dc89c5c812",
+          "phaseIds": [
+            "p6"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P08_P7.cs",
+          "sha256": "e76f820ddfa8ee8f3a7916481010ba5a2dcf344fcae99b2d70100694bf30b673",
+          "phaseIds": [
+            "p7"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P09_P8Roulette.cs",
+          "sha256": "a2c05d2dba8033e24adb51f8f6521e2b710699ae31bcf6722c47242c93740d16",
+          "phaseIds": [
+            "p8-wind",
+            "p8-fire",
+            "p8-earth"
+          ]
+        },
+        {
+          "path": "duties/uwu/timeline/jobs/ai.dnc/P10_P9Enrage.cs",
+          "sha256": "35fc2781a97bc79af74ce35ee4fbc7cd02987a1f1255a52089f1a5526bffcc94",
+          "phaseIds": [
+            "p9-enrage"
+          ]
+        }
+      ]
+    }
+  ]
+}

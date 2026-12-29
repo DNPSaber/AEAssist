@@ -183,6 +183,77 @@ public sealed class SlidecastPhysicsP1ATests
         Assert.True(Vector2.Distance(llResult.TargetPoint, llCenter) <= 2.87f);
     }
 
+    [Theory]
+    [InlineData(0.421f, 1.964f, 3.888f, 0.711f, false, null, false)]
+    [InlineData(0.321f, 1.821f, 3.895f, 0.272f, false, null, false)]
+    [InlineData(0.421f, 1.821f, 3.888f, 0.711f, false, null, false)]
+    [InlineData(0f, 1.964f, 3.5f, 0.711f, false, null, true)]
+    [InlineData(0.321f, 1.964f, 0.15f, 0.711f, false, null, true)]
+    [InlineData(0.321f, 1.964f, 3.888f, 0.711f, true, null, true)]
+    [InlineData(0.321f, 1.964f, 3.888f, 4f, false, null, true)]
+    [InlineData(0.321f, 2.45f, 3.888f, 0.711f, false, null, true)]
+    [InlineData(0.321f, 1.821f, 3.888f, 0.711f, false, 0.25f, true)]
+    [InlineData(0.321f, 1.821f, 3.888f, 0.711f, false, 0.60f, true)]
+    public void MicroWalkWaitsForCastEndOnlyWhenTheStepFitsAfterward(
+        float remainingSec, float totalSec, float slackSec, float pathLength,
+        bool mustInterrupt, float? newHazardInSec, bool expectWalk)
+    {
+        var start = new Vector2(83.895f, 108.405f);
+        var target = start + Vector2.Normalize(new Vector2(83.8635f, 109.1155f) - start) * pathLength;
+        var position = new Vector3(start.X, 0f, start.Y);
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f));
+        var perception = new PerceptionFrameSnapshot { NowSec = 206.079f, PlayerPos3D = position, PlayerXZ = start };
+        var player = SolverPlayerState.Standing(start) with
+        {
+            IsCasting = remainingSec > 0f,
+            RemainingCastSec = remainingSec,
+            SlidecastWindowActive = remainingSec > 0f,
+            CurrentCastTotalSec = totalSec,
+            EffectiveGcdSec = 2.45f
+        };
+        var objective = new CombatObjectiveFrameOutput { IsTurretMode = true, IsCasting = player.IsCasting, PlayerState = player };
+        var solve = new TacticalSolveFrameOutput
+        {
+            Domain = domain,
+            PlayerInDangerHint = true,
+            Result = new SolverResult
+            {
+                Tier = SolveTier.L0Analytic,
+                Regime = CasterMovementRegime.SlidecastRatchet,
+                NeedsMove = true,
+                PlanNeedsMove = true,
+                MovePermittedNow = true,
+                MustInterruptCast = mustInterrupt,
+                TargetPoint = target,
+                NextWaypoint = target,
+                PathLengthYalms = pathLength,
+                EstimatedTravelSec = pathLength / player.MoveSpeedYalmsPerSec,
+                SlackToDeadlineSec = slackSec,
+                TimeUntilMandatoryMoveSec = slackSec + 0.45f,
+                EarliestThreatSec = perception.NowSec + 4.612f
+            }
+        };
+        var spread = HazardPrimitive.CreateCircle(new Vector2(84.201f, 101.308f), 6f, 210.691f, 211.4f, id: 45896u);
+        ReadOnlySpan<HazardPrimitive> hazards = newHazardInSec is { } delay
+            ? [spread, HazardPrimitive.CreateCircle(start, 0.4f, perception.NowSec + delay, perception.NowSec + 1f)]
+            : [spread];
+        var request = WalkAndFacingArbiterSystem.BuildMicroRequest(
+            in perception, in objective, in solve, in domain, hazards, [], LatencyBudgetModel.Default, default, default,
+            controlMove: true, takeoverActive: true, hasActiveHazardOrBranch: true, hasActiveBranchMask: false,
+            mobilityRequestedPreFacing: false, holdPositionForPreFacing: false, effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = position });
+        var movement = new MockMemApiMovement(world);
+        var arbiter = new MovementArbiter(movement, new MockMemApiNavigation(world));
+        var previousWalk = new MicroMovementRequest(true, true, position + Vector3.UnitZ);
+        Assert.True(arbiter.Update(position, in previousWalk, MacroMovementRequest.None, perception.NowSec - 0.016f).LocalMovementActive);
+        var decision = arbiter.Update(position, in request, MacroMovementRequest.None, perception.NowSec);
+
+        Assert.Equal(MovementOwner.MicroSolver, decision.Owner);
+        Assert.Equal(expectWalk, decision.LocalMovementActive);
+        Assert.Equal(expectWalk, movement.IsOverrideActive);
+    }
+
     [Fact]
     public void StopFlushNeverStopsInstantNextGcdAndStopsHardcastInsideMargin()
     {

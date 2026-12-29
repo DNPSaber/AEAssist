@@ -50,7 +50,7 @@ public sealed class TimelineHotReloadAndRecapTests
     {
         using var dir = new TemporaryDirectory();
         var (encounterPath, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -105,7 +105,7 @@ public sealed class TimelineHotReloadAndRecapTests
               "scripts": [ "scripts/Cmd1.cs" ]
             }
             """);
-        TimelinePackTestFixture.EnsureIndex(dir.Path);
+        TimelinePackTestFixture.EnsureIndex(dir.Path, TestTerritoryId);
         harness.Dispatcher.Dispatched.Clear();
         harness.StepFrame(inCombat: true, combatElapsedMs: 200);
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, harness.Service.TimelineStatus.LoadOutcome);
@@ -158,7 +158,7 @@ public sealed class TimelineHotReloadAndRecapTests
     {
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "BrokenRef.cs"), """
@@ -247,7 +247,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", "1228", "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Faulty.cs"), ThrowingScriptSource);
@@ -330,7 +330,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -407,7 +407,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -469,7 +469,7 @@ public sealed class TimelineHotReloadAndRecapTests
         using var dir = new TemporaryDirectory();
         var (_, encounterHash) = WriteEncounterFile(dir.Path, "m2s");
 
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(dir.Path), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(dir.Path, "m2s", "bard");
         var scriptsDir = Path.Combine(jobDir, "scripts");
         Directory.CreateDirectory(scriptsDir);
 
@@ -605,11 +605,11 @@ public sealed class TimelineHotReloadAndRecapTests
             }
             """;
 
-        var encDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configRoot), "encounters", "default");
+        var encDir = TimelinePackTestFixture.DutyTimelineDir(configRoot, id);
         Directory.CreateDirectory(encDir);
-        var encPath = Path.Combine(encDir, id + ".encounter.json");
+        var encPath = Path.Combine(encDir, "encounter.json");
         File.WriteAllText(encPath, encounterJson);
-        TimelinePackTestFixture.EnsureIndex(configRoot);
+        TimelinePackTestFixture.EnsureIndex(configRoot, TestTerritoryId);
 
         using var doc = JsonDocument.Parse(encounterJson);
         var schedule = TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), encPath);
@@ -618,11 +618,11 @@ public sealed class TimelineHotReloadAndRecapTests
 
     private static string WriteJobFile(string configRoot, string fileName, string content)
     {
-        var jobDir = Path.Combine(TimelinePackTestFixture.TimelineRoot(configRoot), "jobs", TestTerritoryId.ToString(), "bard");
+        var jobDir = TimelinePackTestFixture.JobDir(configRoot, "m2s", "bard");
         Directory.CreateDirectory(jobDir);
         var path = Path.Combine(jobDir, fileName);
         File.WriteAllText(path, content);
-        TimelinePackTestFixture.EnsureIndex(configRoot);
+        TimelinePackTestFixture.EnsureIndex(configRoot, TestTerritoryId);
         return path;
     }
 

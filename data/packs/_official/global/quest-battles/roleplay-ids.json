@@ -1,0 +1,835 @@
+{
+  "schemaVersion": 1,
+  "actionIds": [
+    {
+      "id": 6273,
+      "name": "Pummel"
+    },
+    {
+      "id": 6274,
+      "name": "VoidFireII"
+    },
+    {
+      "id": 6871,
+      "name": "HeavenlyJudge"
+    },
+    {
+      "id": 32781,
+      "name": "Rotosmash"
+    },
+    {
+      "id": 32782,
+      "name": "WreckingBall"
+    },
+    {
+      "id": 44628,
+      "name": "RockyRoll"
+    },
+    {
+      "id": 44629,
+      "name": "BigBurst"
+    },
+    {
+      "id": 7619,
+      "name": "MagitekCannon"
+    },
+    {
+      "id": 7620,
+      "name": "PhotonStream"
+    },
+    {
+      "id": 7621,
+      "name": "DiffractiveMagitekCannon"
+    },
+    {
+      "id": 7622,
+      "name": "HighPoweredMagitekCannon"
+    },
+    {
+      "id": 11191,
+      "name": "RuinIII"
+    },
+    {
+      "id": 11192,
+      "name": "Physick"
+    },
+    {
+      "id": 11482,
+      "name": "TriShackle"
+    },
+    {
+      "id": 11193,
+      "name": "Starstorm"
+    },
+    {
+      "id": 13423,
+      "name": "StoneIVSeventhDawn"
+    },
+    {
+      "id": 13424,
+      "name": "AeroIISeventhDawn"
+    },
+    {
+      "id": 13425,
+      "name": "CureIISeventhDawn"
+    },
+    {
+      "id": 13426,
+      "name": "Aetherwell"
+    },
+    {
+      "id": 14840,
+      "name": "Kyokufu"
+    },
+    {
+      "id": 19046,
+      "name": "Gofu"
+    },
+    {
+      "id": 19047,
+      "name": "Yagetsu"
+    },
+    {
+      "id": 14841,
+      "name": "Ajisai"
+    },
+    {
+      "id": 14842,
+      "name": "HissatsuGyoten"
+    },
+    {
+      "id": 15375,
+      "name": "SecondWind"
+    },
+    {
+      "id": 16574,
+      "name": "RonkanFire3"
+    },
+    {
+      "id": 16575,
+      "name": "RonkanBlizzard3"
+    },
+    {
+      "id": 16576,
+      "name": "RonkanThunder3"
+    },
+    {
+      "id": 16577,
+      "name": "RonkanFlare"
+    },
+    {
+      "id": 16578,
+      "name": "FallingStar"
+    },
+    {
+      "id": 17123,
+      "name": "HeavyShot"
+    },
+    {
+      "id": 17122,
+      "name": "AcidicBite"
+    },
+    {
+      "id": 17124,
+      "name": "RadiantArrow"
+    },
+    {
+      "id": 17596,
+      "name": "HuntersPrudence"
+    },
+    {
+      "id": 17125,
+      "name": "DullingArrow"
+    },
+    {
+      "id": 16788,
+      "name": "FastBlade"
+    },
+    {
+      "id": 16269,
+      "name": "RightfulSword"
+    },
+    {
+      "id": 16984,
+      "name": "Swashbuckler"
+    },
+    {
+      "id": 16789,
+      "name": "Sunshadow"
+    },
+    {
+      "id": 16985,
+      "name": "GreatestEclipse"
+    },
+    {
+      "id": 15870,
+      "name": "FightOrFlight"
+    },
+    {
+      "id": 17236,
+      "name": "ChivalrousSpirit"
+    },
+    {
+      "id": 15537,
+      "name": "Interject"
+    },
+    {
+      "id": 17003,
+      "name": "RonkanStoneII"
+    },
+    {
+      "id": 17000,
+      "name": "RonkanCureII"
+    },
+    {
+      "id": 17001,
+      "name": "RonkanMedica"
+    },
+    {
+      "id": 17002,
+      "name": "RonkanEsuna"
+    },
+    {
+      "id": 17004,
+      "name": "RonkanRenew"
+    },
+    {
+      "id": 16434,
+      "name": "KeenEdge"
+    },
+    {
+      "id": 16418,
+      "name": "BrutalShell"
+    },
+    {
+      "id": 16435,
+      "name": "SolidBarrel"
+    },
+    {
+      "id": 16804,
+      "name": "RoughDivide"
+    },
+    {
+      "id": 17839,
+      "name": "Nebula"
+    },
+    {
+      "id": 16436,
+      "name": "SoothingPotion"
+    },
+    {
+      "id": 17901,
+      "name": "Smackdown"
+    },
+    {
+      "id": 16437,
+      "name": "ShiningBlade"
+    },
+    {
+      "id": 16438,
+      "name": "PerfectDeception"
+    },
+    {
+      "id": 17291,
+      "name": "SouldeepInvisibility"
+    },
+    {
+      "id": 16439,
+      "name": "LeapOfFaith"
+    },
+    {
+      "id": 18772,
+      "name": "DoomSpike"
+    },
+    {
+      "id": 18773,
+      "name": "SonicThrust"
+    },
+    {
+      "id": 18774,
+      "name": "CoerthanTorment"
+    },
+    {
+      "id": 18775,
+      "name": "SkydragonDive"
+    },
+    {
+      "id": 19218,
+      "name": "AquaVitae"
+    },
+    {
+      "id": 18776,
+      "name": "AlaMorn"
+    },
+    {
+      "id": 18777,
+      "name": "Drachenlance"
+    },
+    {
+      "id": 18778,
+      "name": "HorridRoar"
+    },
+    {
+      "id": 18780,
+      "name": "Stardiver"
+    },
+    {
+      "id": 18781,
+      "name": "DragonshadowDive"
+    },
+    {
+      "id": 20489,
+      "name": "AetherCannon"
+    },
+    {
+      "id": 20490,
+      "name": "Aethersaber"
+    },
+    {
+      "id": 20491,
+      "name": "Aethercut"
+    },
+    {
+      "id": 20492,
+      "name": "FinalFlourish"
+    },
+    {
+      "id": 20493,
+      "name": "UltimaBuster"
+    },
+    {
+      "id": 20494,
+      "name": "PyreticBooster"
+    },
+    {
+      "id": 20495,
+      "name": "AetherialAegis"
+    },
+    {
+      "id": 20496,
+      "name": "AetherMine"
+    },
+    {
+      "id": 20940,
+      "name": "AutoRestoration"
+    },
+    {
+      "id": 20529,
+      "name": "ShbVerfire"
+    },
+    {
+      "id": 20530,
+      "name": "ShbVeraero"
+    },
+    {
+      "id": 20531,
+      "name": "ShbVerstone"
+    },
+    {
+      "id": 20532,
+      "name": "ShbVerflare"
+    },
+    {
+      "id": 24917,
+      "name": "ShbCorpsACorps"
+    },
+    {
+      "id": 24918,
+      "name": "ShbEnchantedRiposte"
+    },
+    {
+      "id": 24919,
+      "name": "ShbEnchantedZwerchhau"
+    },
+    {
+      "id": 24920,
+      "name": "ShbEnchantedRedoublement"
+    },
+    {
+      "id": 21496,
+      "name": "ShbDisplacement"
+    },
+    {
+      "id": 21923,
+      "name": "ShbVerholy"
+    },
+    {
+      "id": 24831,
+      "name": "ShbScorch"
+    },
+    {
+      "id": 20533,
+      "name": "ShbCrimsonSavior"
+    },
+    {
+      "id": 21494,
+      "name": "ShbFleche"
+    },
+    {
+      "id": 21495,
+      "name": "ShbContreSixte"
+    },
+    {
+      "id": 21497,
+      "name": "ShbVercure"
+    },
+    {
+      "id": 21498,
+      "name": "MaleficIII"
+    },
+    {
+      "id": 21608,
+      "name": "Benefic"
+    },
+    {
+      "id": 21609,
+      "name": "AspectedHelios"
+    },
+    {
+      "id": 21499,
+      "name": "DestinyDrawn"
+    },
+    {
+      "id": 21607,
+      "name": "LordOfCrowns"
+    },
+    {
+      "id": 24066,
+      "name": "DestinysSleeve"
+    },
+    {
+      "id": 21610,
+      "name": "TheScroll"
+    },
+    {
+      "id": 21611,
+      "name": "FixedSign"
+    },
+    {
+      "id": 21612,
+      "name": "FireIV"
+    },
+    {
+      "id": 22502,
+      "name": "FireIV2"
+    },
+    {
+      "id": 22817,
+      "name": "FireIV3"
+    },
+    {
+      "id": 21613,
+      "name": "Foul"
+    },
+    {
+      "id": 21852,
+      "name": "AllaganBlizzardIV"
+    },
+    {
+      "id": 21884,
+      "name": "ThunderIV"
+    },
+    {
+      "id": 21886,
+      "name": "CureII"
+    },
+    {
+      "id": 21888,
+      "name": "MedicaII"
+    },
+    {
+      "id": 21921,
+      "name": "Break"
+    },
+    {
+      "id": 24619,
+      "name": "LiminalFireWhite"
+    },
+    {
+      "id": 24620,
+      "name": "LiminalFireBlack"
+    },
+    {
+      "id": 24621,
+      "name": "F0SwitchToBlack"
+    },
+    {
+      "id": 24622,
+      "name": "F0SwitchToWhite"
+    },
+    {
+      "id": 27432,
+      "name": "SwiftDeception"
+    },
+    {
+      "id": 27433,
+      "name": "SilentTakedown"
+    },
+    {
+      "id": 27427,
+      "name": "KeenEdgeFR"
+    },
+    {
+      "id": 27428,
+      "name": "BrutalShellFR"
+    },
+    {
+      "id": 27429,
+      "name": "SolidBarrelFR"
+    },
+    {
+      "id": 27434,
+      "name": "BewildermentBomb"
+    },
+    {
+      "id": 26249,
+      "name": "FastBladeIFTC"
+    },
+    {
+      "id": 26250,
+      "name": "RiotBladeIFTC"
+    },
+    {
+      "id": 26251,
+      "name": "RageOfHaloneIFTC"
+    },
+    {
+      "id": 26252,
+      "name": "FightOrFlightIFTC"
+    },
+    {
+      "id": 26253,
+      "name": "RampartIFTC"
+    },
+    {
+      "id": 27315,
+      "name": "MedicalKit"
+    },
+    {
+      "id": 26231,
+      "name": "MagitekCannonIFTC"
+    },
+    {
+      "id": 26232,
+      "name": "DiffractiveMagitekCannonIFTC"
+    },
+    {
+      "id": 26233,
+      "name": "HighPoweredMagitekCannonIFTC"
+    },
+    {
+      "id": 26224,
+      "name": "Diagnosis"
+    },
+    {
+      "id": 27043,
+      "name": "Prognosis"
+    },
+    {
+      "id": 27042,
+      "name": "LeveilleurDiagnosis"
+    },
+    {
+      "id": 27044,
+      "name": "LeveilleurDruochole"
+    },
+    {
+      "id": 27045,
+      "name": "DosisIII"
+    },
+    {
+      "id": 28439,
+      "name": "LeveilleurDosisIII"
+    },
+    {
+      "id": 27047,
+      "name": "LeveilleurToxikon"
+    },
+    {
+      "id": 27048,
+      "name": "EWVerfire"
+    },
+    {
+      "id": 27049,
+      "name": "EWVeraero"
+    },
+    {
+      "id": 27050,
+      "name": "EWVerstone"
+    },
+    {
+      "id": 27051,
+      "name": "EWVerthunder"
+    },
+    {
+      "id": 27052,
+      "name": "EWVerflare"
+    },
+    {
+      "id": 27053,
+      "name": "EWCrimsonSavior"
+    },
+    {
+      "id": 27054,
+      "name": "EWCorpsACorps"
+    },
+    {
+      "id": 27055,
+      "name": "EWEnchantedRiposte"
+    },
+    {
+      "id": 27056,
+      "name": "EWEnchantedZwerchhau"
+    },
+    {
+      "id": 27057,
+      "name": "EWEnchantedRedoublement"
+    },
+    {
+      "id": 27058,
+      "name": "EWEngagement"
+    },
+    {
+      "id": 27059,
+      "name": "EWVerholy"
+    },
+    {
+      "id": 24898,
+      "name": "EWScorch"
+    },
+    {
+      "id": 27060,
+      "name": "EWContreSixte"
+    },
+    {
+      "id": 27061,
+      "name": "EWVercure"
+    },
+    {
+      "id": 26225,
+      "name": "EWEmbolden"
+    },
+    {
+      "id": 27062,
+      "name": "VermilionPledge"
+    },
+    {
+      "id": 31786,
+      "name": "Slice"
+    },
+    {
+      "id": 31787,
+      "name": "WaxingSlice"
+    },
+    {
+      "id": 31788,
+      "name": "InfernalSlice"
+    },
+    {
+      "id": 31789,
+      "name": "SpinningScythe"
+    },
+    {
+      "id": 31790,
+      "name": "NightmareScythe"
+    },
+    {
+      "id": 31794,
+      "name": "Communio"
+    },
+    {
+      "id": 31785,
+      "name": "Engravement"
+    },
+    {
+      "id": 33013,
+      "name": "Bloodbath"
+    },
+    {
+      "id": 31393,
+      "name": "GentlemanlySmash"
+    },
+    {
+      "id": 31394,
+      "name": "GentlemanlyThrust"
+    },
+    {
+      "id": 31395,
+      "name": "RageOfTheGentleman"
+    },
+    {
+      "id": 31397,
+      "name": "MandervilleDropkick"
+    },
+    {
+      "id": 31398,
+      "name": "MandervilleSprint"
+    },
+    {
+      "id": 31396,
+      "name": "ManderdoubleLariat"
+    },
+    {
+      "id": 31399,
+      "name": "MandervilleLB"
+    },
+    {
+      "id": 37120,
+      "name": "ClawOfTheBraax"
+    },
+    {
+      "id": 37121,
+      "name": "FangsOfTheBraax"
+    },
+    {
+      "id": 37122,
+      "name": "TailOfTheBraax"
+    },
+    {
+      "id": 37123,
+      "name": "RunOfTheRroneek"
+    },
+    {
+      "id": 37124,
+      "name": "LuwatenaPulse"
+    },
+    {
+      "id": 37125,
+      "name": "BeakOfTheLuwatena"
+    },
+    {
+      "id": 37126,
+      "name": "TuraliJudgment"
+    },
+    {
+      "id": 37127,
+      "name": "TrialsOfTural"
+    },
+    {
+      "id": 37128,
+      "name": "TuraliFervor"
+    },
+    {
+      "id": 37129,
+      "name": "DawnlitConviction"
+    },
+    {
+      "id": 44039,
+      "name": "BakeOff"
+    },
+    {
+      "id": 46756,
+      "name": "FireInRed"
+    },
+    {
+      "id": 46757,
+      "name": "AeroInGreen"
+    },
+    {
+      "id": 46758,
+      "name": "WaterInBlue"
+    },
+    {
+      "id": 46759,
+      "name": "Fire2InRed"
+    },
+    {
+      "id": 46760,
+      "name": "Aero2InGreen"
+    },
+    {
+      "id": 46761,
+      "name": "Water2InBlue"
+    },
+    {
+      "id": 46762,
+      "name": "AquaVitaeKrile"
+    },
+    {
+      "id": 46763,
+      "name": "ButterflyMotif"
+    }
+  ],
+  "statusIds": [
+    {
+      "id": 1534,
+      "name": "RolePlaying"
+    },
+    {
+      "id": 2760,
+      "name": "BorrowedFlesh"
+    },
+    {
+      "id": 1779,
+      "name": "Ajisai"
+    },
+    {
+      "id": 271,
+      "name": "Electrocution"
+    },
+    {
+      "id": 2073,
+      "name": "AcidicBite"
+    },
+    {
+      "id": 1906,
+      "name": "PerfectDeception"
+    },
+    {
+      "id": 1956,
+      "name": "SouldeepInvisibility"
+    },
+    {
+      "id": 1466,
+      "name": "StabWound"
+    },
+    {
+      "id": 2379,
+      "name": "FreshPerspective"
+    },
+    {
+      "id": 2307,
+      "name": "SafetyLockPyreticBooster"
+    },
+    {
+      "id": 2308,
+      "name": "SafetyLockAetherialAegis"
+    },
+    {
+      "id": 2294,
+      "name": "PyreticBooster"
+    },
+    {
+      "id": 2295,
+      "name": "AetherialAegis"
+    },
+    {
+      "id": 2571,
+      "name": "DestinyDrawn"
+    },
+    {
+      "id": 1210,
+      "name": "ThunderIV"
+    },
+    {
+      "id": 2573,
+      "name": "Break"
+    },
+    {
+      "id": 2957,
+      "name": "SwiftDeception"
+    },
+    {
+      "id": 2650,
+      "name": "LeveilleurDosisIII"
+    },
+    {
+      "id": 3458,
+      "name": "GlovesOff"
+    },
+    {
+      "id": 4836,
+      "name": "ButterflyMotif"
+    }
+  ]
+}

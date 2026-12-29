@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 4,
+  "kind": "job",
+  "acrId": "ai.bard",
+  "id": "bard-dsw2",
+  "title": "幻想龙诗绝境战 · 吟游诗人 (ai.bard)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 吟游诗人 (ai.bard)",
+    "en": "Dragonsong's Reprise (Ultimate) · Bard (ai.bard)"
+  },
+  "territoryId": 968,
+  "encounterId": "dsw2",
+  "encounterHash": "cb1838d85b3fac98",
+  "scripts": [
+    "P01_P1.cs",
+    "P02_P2.cs",
+    "P03_P3.cs",
+    "P04_P4.cs",
+    "P05_P5.cs",
+    "P06_P5End.cs",
+    "P07_P6.cs",
+    "P08_P7.cs"
+  ],
+  "evidence": [
+    {
+      "kind": "burst-schedule",
+      "claim": "Scheduled 13 burst windows across P1-P7 (cycle=120000ms) with P1/P3/P4/P7 downtime holds.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/job-profiles/bard.json"
+      ]
+    },
+    {
+      "kind": "pos-mitigation-schedule",
+      "claim": "Refactored to D3 Pos-based branch with staggered 90s party mitigation and zero personal mit on pure TankBusters. Preserved bespoke FaithUnmoving (p1_25308_1) spatial anti-KB logic verbatim.",
+      "sources": [
+        "acr/config/timelines/_baseline/encounters/ultimate/dsr.encounter.json",
+        "acr/config/timelines/_baseline/plans/dsr.pos-plan.json",
+        "artifacts/pos-evidence/dsr.evidence.md",
+        "acr/config/job-profiles/bard.json"
+      ],
+      "metrics": {
+        "tankSwapOption": false,
+        "levelSync": 90,
+        "simulatorLevel": 100
+      }
+    }
+  ],
+  "unresolved": []
+}

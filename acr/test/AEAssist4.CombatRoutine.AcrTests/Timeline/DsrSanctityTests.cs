@@ -22,12 +22,11 @@ public sealed class DsrSanctityTests
     [InlineData("sch", 3_500)]
     public void FaithUnmovingDispatchesOnlyOnceForAnOutsidePlayerDuringTheJobWindow(string job, int maxRemainingMs)
     {
-        var baseline = RepositoryRoots.PackTimelineRoot;
-        using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseline, "encounters/ultimate/dsr.encounter.json")));
-        var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsr");
-        const string scriptPath = "scripts/dsr/P01_P1.cs";
-        var fullPath = Path.Combine(baseline, "jobs/ultimate", $"ai.{job}", scriptPath);
-        var cache = Directory.CreateTempSubdirectory("ae-dsr-sanctity-");
+        using var encounter = JsonDocument.Parse(File.ReadAllText(RepositoryRoots.DutyEncounterPath("dsw2")));
+        var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsw2");
+        const string scriptPath = "P01_P1.cs";
+        var fullPath = Path.Combine(RepositoryRoots.DutyJobDirectory("dsw2", $"ai.{job}"), scriptPath);
+        var cache = Directory.CreateTempSubdirectory("ae-dsw2-sanctity-");
         try
         {
             var compile = TimelineScriptCompiler.CompileOrLoadFromCache(
@@ -117,9 +116,8 @@ public sealed class DsrSanctityTests
     [Fact]
     public void DoorTimelineLeavesSecondFaithAndHoliestHallowingToMechanicHandling()
     {
-        var baseline = RepositoryRoots.PackTimelineRoot;
-        using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseline, "encounters/ultimate/dsr.encounter.json")));
-        var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsr");
+        using var encounter = JsonDocument.Parse(File.ReadAllText(RepositoryRoots.DutyEncounterPath("dsw2")));
+        var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsw2");
         var door = schedule.PhaseGraph!.Phases.Single(phase => phase.Id == "p1-door");
 
         var firstFaith = door.Events.Single(ev => ev.Id == "p1-door_25308_1");

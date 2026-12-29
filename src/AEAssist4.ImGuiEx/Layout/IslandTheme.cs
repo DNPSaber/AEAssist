@@ -42,112 +42,124 @@ public static class IslandTheme
         // 毛玻璃生效时窗口底色半透明，后面被模糊的游戏画面透上来；弹出层、悬停提示仍是不透明底。
         var surface = UiColors.IslandSurface with { W = AEAssist4.ImGuiEx.Effects.UiGlass.SurfaceAlpha(1f, AEAssist4.ImGuiEx.Effects.UiGlass.WindowSurfaceAlpha) };
 
-        var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, WindowRounding * scale);
-        IDisposable? colorDisposable = null;
+        byte styleCount = 0;
+        byte colorCount = 0;
         try
         {
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, WindowRounding * scale); styleCount++;
             if (fadeId != 0)
-                style.Push(ImGuiStyleVar.Alpha, fadeAlpha);
-            style.Push(ImGuiStyleVar.WindowPadding, new Vector2(windowPaddingLogical * scale, windowPaddingLogical * scale));
-            style.Push(ImGuiStyleVar.WindowBorderSize, borderless ? 0f : line);
+            {
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fadeAlpha); styleCount++;
+            }
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(windowPaddingLogical * scale, windowPaddingLogical * scale)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, borderless ? 0f : line); styleCount++;
             if (borderless)
-                style.Push(ImGuiStyleVar.WindowMinSize, new Vector2(1f, 1f));
-            style.Push(ImGuiStyleVar.WindowTitleAlign, new Vector2(0f, 0.5f));
-            style.Push(ImGuiStyleVar.ChildRounding, 12f * scale);
-            style.Push(ImGuiStyleVar.ChildBorderSize, line);
-            style.Push(ImGuiStyleVar.PopupRounding, 10f * scale);
-            style.Push(ImGuiStyleVar.PopupBorderSize, line);
-            style.Push(ImGuiStyleVar.FrameRounding, FrameRounding * scale);
-            style.Push(ImGuiStyleVar.FramePadding, new Vector2(10f * scale, framePaddingYLogical * scale));
-            style.Push(ImGuiStyleVar.FrameBorderSize, 0f);
-            style.Push(ImGuiStyleVar.ItemSpacing, new Vector2(8f * scale, 6f * scale));
-            style.Push(ImGuiStyleVar.ItemInnerSpacing, new Vector2(6f * scale, 4f * scale));
-            style.Push(ImGuiStyleVar.CellPadding, new Vector2(8f * scale, 5f * scale));
-            style.Push(ImGuiStyleVar.ScrollbarSize, 10f * scale);
-            style.Push(ImGuiStyleVar.ScrollbarRounding, 5f * scale);
-            style.Push(ImGuiStyleVar.GrabMinSize, 10f * scale);
-            style.Push(ImGuiStyleVar.GrabRounding, 6f * scale);
-            style.Push(ImGuiStyleVar.TabRounding, FrameRounding * scale);
+            {
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, new Vector2(1f, 1f)); styleCount++;
+            }
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowTitleAlign, new Vector2(0f, 0.5f)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 12f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildBorderSize, line); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupBorderSize, line); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, FrameRounding * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10f * scale, framePaddingYLogical * scale)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 0f); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8f * scale, 6f * scale)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemInnerSpacing, new Vector2(6f * scale, 4f * scale)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(8f * scale, 5f * scale)); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, 5f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.GrabMinSize, 10f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, 6f * scale); styleCount++;
+            ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, FrameRounding * scale); styleCount++;
 
-            var color = ImRaii.PushColor(ImGuiCol.Text, UiColors.IslandText);
-            colorDisposable = color;
-            color.Push(ImGuiCol.TextDisabled, UiColors.IslandGrip);
-            color.Push(ImGuiCol.WindowBg, surface);
-            color.Push(ImGuiCol.ChildBg, Vector4.Zero);
-            color.Push(ImGuiCol.PopupBg, UiColors.IslandSurface);
-            color.Push(ImGuiCol.Border, UiColors.IslandBorder);
-            color.Push(ImGuiCol.BorderShadow, Vector4.Zero);
-            color.Push(ImGuiCol.FrameBg, UiColors.IslandTile);
-            color.Push(ImGuiCol.FrameBgHovered, UiColors.IslandTileHovered);
-            color.Push(ImGuiCol.FrameBgActive, UiColors.IslandChipOffHovered);
-            color.Push(ImGuiCol.TitleBg, surface);
-            color.Push(ImGuiCol.TitleBgActive, surface);
-            color.Push(ImGuiCol.TitleBgCollapsed, surface);
-            color.Push(ImGuiCol.MenuBarBg, UiColors.IslandRow);
-            color.Push(ImGuiCol.ScrollbarBg, Vector4.Zero);
-            color.Push(ImGuiCol.ScrollbarGrab, UiColors.IslandLine);
-            color.Push(ImGuiCol.ScrollbarGrabHovered, UiColors.IslandChipOffBorder);
-            color.Push(ImGuiCol.ScrollbarGrabActive, UiColors.IslandGrip);
-            color.Push(ImGuiCol.CheckMark, accent);
-            color.Push(ImGuiCol.SliderGrab, accent);
-            color.Push(ImGuiCol.SliderGrabActive, UiColors.Mix(accent, UiColors.IslandText, 0.25f));
-            color.Push(ImGuiCol.Button, UiColors.IslandTile);
-            color.Push(ImGuiCol.ButtonHovered, UiColors.IslandTileHovered);
-            color.Push(ImGuiCol.ButtonActive, UiColors.IslandChipOffHovered);
-            color.Push(ImGuiCol.Header, UiColors.IslandTile);
-            color.Push(ImGuiCol.HeaderHovered, UiColors.IslandTileHovered);
-            color.Push(ImGuiCol.HeaderActive, UiColors.IslandChipOffHovered);
-            color.Push(ImGuiCol.Separator, UiColors.IslandBorder);
-            color.Push(ImGuiCol.SeparatorHovered, UiColors.IslandLine);
-            color.Push(ImGuiCol.SeparatorActive, accent);
-            color.Push(ImGuiCol.ResizeGrip, UiColors.IslandLine with { W = 0.5f });
-            color.Push(ImGuiCol.ResizeGripHovered, accent with { W = 0.7f });
-            color.Push(ImGuiCol.ResizeGripActive, accent);
-            color.Push(ImGuiCol.Tab, UiColors.IslandTile);
-            color.Push(ImGuiCol.TabHovered, UiColors.IslandTileHovered);
-            color.Push(ImGuiCol.TabActive, UiColors.Mix(UiColors.IslandTile, accent, 0.35f));
-            color.Push(ImGuiCol.TabUnfocused, UiColors.IslandTile);
-            color.Push(ImGuiCol.TabUnfocusedActive, UiColors.Mix(UiColors.IslandTile, accent, 0.25f));
-            color.Push(ImGuiCol.PlotLines, accent);
-            color.Push(ImGuiCol.PlotHistogram, accent);
-            color.Push(ImGuiCol.TableHeaderBg, UiColors.IslandTile);
-            color.Push(ImGuiCol.TableBorderStrong, UiColors.IslandLine);
-            color.Push(ImGuiCol.TableBorderLight, UiColors.IslandBorder);
-            color.Push(ImGuiCol.TableRowBg, Vector4.Zero);
-            color.Push(ImGuiCol.TableRowBgAlt, UiColors.IslandText with { W = 0.03f });
-            color.Push(ImGuiCol.TextSelectedBg, accent with { W = 0.35f });
-            color.Push(ImGuiCol.DragDropTarget, accent);
-            color.Push(ImGuiCol.NavHighlight, accent);
-            color.Push(ImGuiCol.ModalWindowDimBg, UiColors.ModalDimBg);
-            return new Scope(style, color);
+            ImGui.PushStyleColor(ImGuiCol.Text, UiColors.IslandText); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TextDisabled, UiColors.IslandGrip); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, surface); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.PopupBg, UiColors.IslandSurface); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.Border, UiColors.IslandBorder); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.BorderShadow, Vector4.Zero); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, UiColors.IslandTileHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.FrameBgActive, UiColors.IslandChipOffHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TitleBg, surface); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TitleBgActive, surface); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TitleBgCollapsed, surface); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.MenuBarBg, UiColors.IslandRow); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ScrollbarBg, Vector4.Zero); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ScrollbarGrab, UiColors.IslandLine); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ScrollbarGrabHovered, UiColors.IslandChipOffBorder); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ScrollbarGrabActive, UiColors.IslandGrip); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.CheckMark, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.SliderGrab, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.SliderGrabActive, UiColors.Mix(accent, UiColors.IslandText, 0.25f)); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.Button, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, UiColors.IslandTileHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, UiColors.IslandChipOffHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.Header, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.HeaderHovered, UiColors.IslandTileHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.HeaderActive, UiColors.IslandChipOffHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.Separator, UiColors.IslandBorder); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.SeparatorHovered, UiColors.IslandLine); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.SeparatorActive, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ResizeGrip, UiColors.IslandLine with { W = 0.5f }); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ResizeGripHovered, accent with { W = 0.7f }); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ResizeGripActive, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.Tab, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TabHovered, UiColors.IslandTileHovered); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TabActive, UiColors.Mix(UiColors.IslandTile, accent, 0.35f)); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TabUnfocused, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TabUnfocusedActive, UiColors.Mix(UiColors.IslandTile, accent, 0.25f)); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.PlotLines, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, UiColors.IslandTile); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TableBorderStrong, UiColors.IslandLine); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TableBorderLight, UiColors.IslandBorder); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TableRowBg, Vector4.Zero); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, UiColors.IslandText with { W = 0.03f }); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.TextSelectedBg, accent with { W = 0.35f }); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.DragDropTarget, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.NavHighlight, accent); colorCount++;
+            ImGui.PushStyleColor(ImGuiCol.ModalWindowDimBg, UiColors.ModalDimBg); colorCount++;
+            return new Scope(styleCount, colorCount);
         }
         catch
         {
-            colorDisposable?.Dispose();
-            style.Dispose();
+            if (colorCount > 0)
+                ImGui.PopStyleColor(colorCount);
+            if (styleCount > 0)
+                ImGui.PopStyleVar(styleCount);
             throw;
         }
     }
 
-    /// <summary><see cref="Push"/> 返回的作用域；释放时按相反顺序弹出配色与样式。重复释放无副作用。</summary>
+    /// <summary><see cref="Push"/> 返回的零分配作用域；释放时按相反顺序弹出配色与样式。重复释放无副作用。</summary>
     public struct Scope : IDisposable
     {
-        private IDisposable? _style;
-        private IDisposable? _color;
+        private byte _styleCount;
+        private byte _colorCount;
 
-        internal Scope(IDisposable style, IDisposable color)
+        internal Scope(byte styleCount, byte colorCount)
         {
-            _style = style;
-            _color = color;
+            _styleCount = styleCount;
+            _colorCount = colorCount;
         }
 
         /// <inheritdoc />
         public void Dispose()
         {
-            _color?.Dispose();
-            _style?.Dispose();
-            _color = null;
-            _style = null;
+            if (_colorCount > 0)
+            {
+                ImGui.PopStyleColor(_colorCount);
+                _colorCount = 0;
+            }
+            if (_styleCount > 0)
+            {
+                ImGui.PopStyleVar(_styleCount);
+                _styleCount = 0;
+            }
         }
     }
 }

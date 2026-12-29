@@ -209,8 +209,9 @@ public sealed class TargetFocusLifecycleRegressionTests
     [Fact]
     public void AllBaselineEncountersPassL1WithoutFocusPartialOverlapWarnings()
     {
-        var encountersRoot = Path.Combine(RepositoryRoots.PackTimelineRoot, "encounters");
-        var files = Directory.EnumerateFiles(encountersRoot, "*.encounter.json", SearchOption.AllDirectories)
+        var files = Directory.EnumerateDirectories(RepositoryRoots.PackDutiesRoot)
+            .Select(static d => Path.Combine(d, "timeline", "encounter.json"))
+            .Where(File.Exists)
             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -226,7 +227,7 @@ public sealed class TargetFocusLifecycleRegressionTests
 
             Assert.True(
                 report.Passed,
-                $"{Path.GetFileName(file)} failed L1: {string.Join("; ", report.Findings.Select(static f => $"{f.Code}:{f.Message}"))}");
+                $"{Path.GetRelativePath(RepositoryRoots.PackDutiesRoot, file)} failed L1: {string.Join("; ", report.Findings.Select(static f => $"{f.Code}:{f.Message}"))}");
             Assert.DoesNotContain(
                 report.Findings,
                 static f => f.Code == "L1-FOCUS-PARTIAL-ADD-OVERLAP");
@@ -236,8 +237,7 @@ public sealed class TargetFocusLifecycleRegressionTests
     [Fact]
     public void Ex75BaselineCoversWave2AggressiveShadowWithoutLoomingShadowFocusOverride()
     {
-        var ex75Path = Path.Combine(
-            RepositoryRoots.PackTimelineRoot, "encounters", "extreme", "ex75.encounter.json");
+        var ex75Path = RepositoryRoots.DutyEncounterPath("ex75");
         using var doc = JsonDocument.Parse(File.ReadAllText(ex75Path));
         var schedule = TimelineScheduleReader.Read(doc.RootElement.GetProperty("schedule"), ex75Path);
 

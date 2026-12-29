@@ -172,10 +172,14 @@ public sealed class Towers : EncounterComponent
         var earliestSec = float.MaxValue;
         var singleEligibleIdx = -1;
         var selfEligibleCount = 0;
+        var singleSoakers = !PrioritizeInsufficient && _count <= 8;
 
         for (var i = 0; i < _count; i++)
         {
             ref readonly var tower = ref _towers[i];
+            singleSoakers &= tower is { Shape: HazardShape.Circle, MinSoakers: 1, MaxSoakers: 1, CurrentSoakers: 0 }
+                && tower.RadiusYalms > 0f && float.IsFinite(tower.RadiusYalms)
+                && tower.ResolveAtSec > 0f && MathF.Abs(tower.ResolveAtSec - _towers[0].ResolveAtSec) <= 0.15f;
             var selfForbidden = selfSlot >= 0 && tower.ForbiddenSoakers.Has(selfSlot);
             if (selfForbidden)
             {
@@ -282,7 +286,8 @@ public sealed class Towers : EncounterComponent
             SlotCount = slotCount,
             Slots = slots,
             ResolveAtSec = earliestSec,
-            AllowedPartyMask = globalAllowed
+            AllowedPartyMask = globalAllowed,
+            IsSingleSoakerTowerSet = singleSoakers
         });
     }
 

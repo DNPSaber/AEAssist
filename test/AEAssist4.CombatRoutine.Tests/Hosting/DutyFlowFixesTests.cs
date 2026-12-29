@@ -752,10 +752,10 @@ public sealed class DutyFlowFixesTests
         Assert.True(badResult.IsValid);
         Assert.Contains(badResult.Issues, i => i.Code == "DF_BACKTRACK_WAYPOINT" && i.Severity == DutyFlowValidationSeverity.Warning);
 
-        // 全量校验仓内 49 份真实副本流程文件：0 Error 且 0 Warning。
-        var flowsDir = FindFlowsDirectory();
-        var files = Directory.GetFiles(flowsDir, "*.flow.json");
-        Assert.True(files.Length >= 49, $"Expected at least 49 flow files, found {files.Length}.");
+        // 全量校验仓内 76 份真实副本流程文件：0 Error 且 0 Warning。
+        var dutiesDir = FindOfficialDutiesDirectory();
+        var files = Directory.GetFiles(dutiesDir, "flow.json", SearchOption.AllDirectories);
+        Assert.Equal(76, files.Length);
 
         var allIssues = new List<string>();
         foreach (var file in files)
@@ -962,16 +962,16 @@ public sealed class DutyFlowFixesTests
         Assert.True(decision.LocalMovementActive);
     }
 
-    private static string FindFlowsDirectory()
+    private static string FindOfficialDutiesDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "flows");
+            var candidate = Path.Combine(dir.FullName, "data", "packs", "_official", "duties");
             if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties/flows.");
+        throw new DirectoryNotFoundException("Unable to locate data/packs/_official/duties.");
     }
 }

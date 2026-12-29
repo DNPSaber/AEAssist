@@ -13,6 +13,7 @@ namespace AEAssist4.ImGuiEx.Layout;
 /// 卡片式容器（圆角背景 + 边框 + 可选标题），内容绘制在受约束的独立子窗口中。
 /// 子窗口 ID 与高度缓存均按 <see cref="Id"/>（缺省取 <see cref="Label"/>）索引，调用方可每帧新建实例。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only bounded card ID prefix cache.")]
 public class Card
 {
     /// <summary>卡片强调色（标题竖条、边框高亮）。</summary>
@@ -52,6 +53,11 @@ public class Card
     private const float EnterSlide = 8f;
 
     private const string IdPrefix = "###AECard/";
+    private const int MaxCachedIds = 256;
+    private static readonly Dictionary<string, string> PrefixedIds = new(StringComparer.Ordinal);
+    private string? _lastRawId;
+    private string? _lastRawLabel;
+    private string? _cachedCardId;
 
     /// <summary>由 id / label 派生内容区子窗口的稳定 ImGui 标识；两者均为空时抛异常。</summary>
     public static string MakeId(string? id, string? label)
@@ -62,19 +68,39 @@ public class Card
         if (string.IsNullOrEmpty(key))
             throw new InvalidOperationException("Card needs a stable id: set Card.Id (or Card.Label) to a non-empty value.");
 
-        return key.StartsWith(IdPrefix, StringComparison.Ordinal) ? key : IdPrefix + key;
+        if (key.StartsWith(IdPrefix, StringComparison.Ordinal))
+            return key;
+        if (PrefixedIds.TryGetValue(key, out var cached))
+            return cached;
+        var created = IdPrefix + key;
+        if (PrefixedIds.Count >= MaxCachedIds)
+            PrefixedIds.Clear();
+        PrefixedIds[key] = created;
+        return created;
     }
 
     /// <summary>绘制卡片。</summary>
     /// <exception cref="InvalidOperationException"><see cref="Id"/> 与 <see cref="Label"/> 都为空。</exception>
     public void Draw()
     {
-        var cardId = MakeId(Id, Label);
+        if (_cachedCardId is null
+            || !string.Equals(_lastRawId, Id, StringComparison.Ordinal)
+            || !string.Equals(_lastRawLabel, Label, StringComparison.Ordinal))
+        {
+            _cachedCardId = MakeId(Id, Label);
+            _lastRawId = Id;
+            _lastRawLabel = Label;
+        }
+        var cardId = _cachedCardId;
 
         // 入场：卡片刚出现（换页、开窗）时淡入并从下方 8 像素滑到位；位移只影响这张卡片自己，不挤后面的内容。
         var enter = UiAnim.EaseOutCubic(UiAnim.Enter(ImGui.GetID(cardId)));
         var slide = MathF.Floor((1f - enter) * EnterSlide * ImGuiHelpers.GlobalScale);
-        using var fade = ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, enter));
+        var pushedFade = enter < 1f;
+        if (pushedFade)
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, enter));
+        try
+        {
 
         var start = ImGui.GetCursorScreenPos() + new Vector2(0f, slide);
         var width = ImGui.GetContentRegionAvail().X;
@@ -155,5 +181,11 @@ public class Card
 
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordCustom(UiWidgetRole.Card, $"{Label}{cardId}", start, cardEnd, valueText: Label);
+        }
+        finally
+        {
+            if (pushedFade)
+                ImGui.PopStyleVar();
+        }
     }
 }

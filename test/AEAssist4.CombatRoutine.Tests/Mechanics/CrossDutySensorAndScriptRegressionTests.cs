@@ -161,7 +161,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     [Fact]
     public void FourHeadsmenOnlyEnforcesTheAssignedCellAfterChainsLand()
     {
-        using var loaded = CompileDutyScript("data/packs/_official/duties/scripts/d11meso_terminal/D11mesoTerminalEncounterScript.cs", out var cache);
+        using var loaded = CompileDutyScript("data/packs/_official/duties/d11meso_terminal/scripts/D11mesoTerminalEncounterScript.cs", out var cache);
         try
         {
             var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
@@ -234,7 +234,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     [Fact]
     public void ChortReturnsAnOuterRingPullToSafetyBeforeBleeding()
     {
-        using var loaded = CompileDutyScript("data/packs/_official/duties/scripts/d13the_clyteum/D13theClyteumEncounterScript.cs", out var cache);
+        using var loaded = CompileDutyScript("data/packs/_official/duties/d13the_clyteum/scripts/D13theClyteumEncounterScript.cs", out var cache);
         try
         {
             var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
@@ -357,7 +357,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     [Fact]
     public void YolAimsTheConeAtTheMarkedAllyUntilTheActionResolves()
     {
-        using var loaded = CompileDutyScript("data/packs/_official/duties/scripts/d03bardams_mettle/D03bardamsMettleEncounterScript.cs", out var cache);
+        using var loaded = CompileDutyScript("data/packs/_official/duties/d03bardams_mettle/scripts/D03bardamsMettleEncounterScript.cs", out var cache);
         try
         {
             var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
@@ -481,7 +481,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     [Fact]
     public void BardamTrialReleasesForbiddenTargetsBeforeTheNextTrashPull()
     {
-        using var loaded = CompileDutyScript("data/packs/_official/duties/scripts/d03bardams_mettle/D03bardamsMettleEncounterScript.cs", out var cache);
+        using var loaded = CompileDutyScript("data/packs/_official/duties/d03bardams_mettle/scripts/D03bardamsMettleEncounterScript.cs", out var cache);
         try
         {
             var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
@@ -545,7 +545,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     public void FixedDutyScriptsEmitLineStackCorridorRenewMultiHit2Point3SecAndRegisterHeadmarkerAndTetherOwnership()
     {
         // 1. D02 Worqor Zormor Boss 3 (Gurfurlur 0x415Fu) SledgeHammerLineStack emits GoalHintKind.LineStack.
-        using (var d02 = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "d02worqor_zormor", "D02worqorZormorEncounterScript.cs"), out var cacheDir))
+        using (var d02 = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "d02worqor_zormor", "scripts", "D02worqorZormorEncounterScript.cs"), out var cacheDir))
         {
             try
             {
@@ -586,7 +586,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
         }
 
         // 2. M8S registers explicit party tether IDs (e.g. Winds of Decay) in EngineOwnedTetherIds.
-        using (var m8s = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "m8s", "M8sEncounterScript.cs"), out var cacheDir))
+        using (var m8s = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "m8s", "scripts", "M8sEncounterScript.cs"), out var cacheDir))
         {
             try
             {
@@ -613,7 +613,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
         }
 
         // 3. M4S WickedBoltBlazeComponent renews subsequent multi-hit deadline by 2.3s (not 1.1s).
-        using (var m4s = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "m4s", "M4sEncounterScript.cs"), out var cacheDir))
+        using (var m4s = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "m4s", "scripts", "M4sEncounterScript.cs"), out var cacheDir))
         {
             try
             {
@@ -669,7 +669,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
         }
 
         // 4. D09 Grand Cosmos Boss 3 (Lugus 0x2C13u) FiresDomainComponent registers headmarkers 50u..53u.
-        using (var d09 = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "scripts", "d09grand_cosmos", "D09grandCosmosEncounterScript.cs"), out var cacheDir))
+        using (var d09 = CompileDutyScript(Path.Combine("data", "packs", "_official", "duties", "d09grand_cosmos", "scripts", "D09grandCosmosEncounterScript.cs"), out var cacheDir))
         {
             try
             {
@@ -704,7 +704,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
     public void M5nDeepCutDualTankHeadmarkersAimFromBossTowardEachTankAndClearOnActionEffect()
     {
         using var loaded = CompileDutyScript(
-            Path.Combine("data", "packs", "_official", "duties", "scripts", "m05ndancinggreen", "M05ndancinggreenEncounterScript.cs"),
+            Path.Combine("data", "packs", "_official", "duties", "m05ndancinggreen", "scripts", "M05ndancinggreenEncounterScript.cs"),
             out var cacheDir);
         try
         {

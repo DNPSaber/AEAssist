@@ -267,7 +267,7 @@ public sealed class DutyMetadataEntry
     }
 }
 
-/// <summary>野外/开放区域 OID 索引条目（<c>overworld/overworld.json</c>）。</summary>
+/// <summary>野外/开放区域 OID 索引条目（<c>global/overworld/overworld.json</c>）。</summary>
 public sealed class OverworldEntry
 {
     /// <summary>稳定野外机制键。</summary>
@@ -301,7 +301,7 @@ public sealed class OverworldEntry
     public bool HasCustomScript { get; set; }
 }
 
-/// <summary>野外/开放区域 OID 索引表文件（<c>overworld/overworld.json</c>）。</summary>
+/// <summary>野外/开放区域 OID 索引表文件（<c>global/overworld/overworld.json</c>）。</summary>
 public sealed class OverworldRegistryDocument
 {
     /// <summary>schema 版本。</summary>
